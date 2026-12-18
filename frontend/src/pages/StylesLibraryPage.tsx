@@ -154,7 +154,7 @@ export default function StylesLibraryPage() {
     }
   }
 
-  const handleDrop = async (event: React.DragEvent<HTMLElement>) => {
+  const handleDrop = async (event: React.DragEvent<HTMLDivElement>) => {
     const files = Array.from(event.dataTransfer?.files || [])
     const pack = files.find(f => /\.(autoclip-style(\.zip)?|zip)$/i.test(f.name))
     if (!pack) return
@@ -198,7 +198,7 @@ export default function StylesLibraryPage() {
   }, [items, statusFilter, category, search, locale])
 
   return (
-    <main
+    <div
       className="ac-styles-lib"
       data-testid="styles-library-page"
       onDragOver={event => {
@@ -498,6 +498,6 @@ export default function StylesLibraryPage() {
         item={shareItem}
         onClose={() => setShareItem(null)}
       />
-    </main>
+    </div>
   )
 }

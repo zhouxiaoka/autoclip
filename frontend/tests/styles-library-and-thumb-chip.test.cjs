@@ -381,6 +381,12 @@ test('Composer thumb-chip, Header /styles tab, App route, and 21 UI locales are 
   assert.match(header, /navigate\('\/styles'\)/)
   assert.match(app, /path="\/styles"/)
 
+  // /styles responsive 5-6 column gallery & high-contrast white download capsule
+  const stylesCss = fs.readFileSync(path.join(src, 'pages/StylesLibraryPage.css'), 'utf8')
+  assert.match(stylesCss, /max-width:\s*1240px/)
+  assert.match(stylesCss, /repeat\(auto-fill,\s*minmax\(175px,\s*1fr\)\)/)
+  assert.match(stylesCss, /\.ac-styles-card__action-main--download\s*\{[\s\S]*background:\s*rgba\(255,\s*255,\s*255,\s*0\.95\)[\s\S]*color:\s*#141413/)
+
   // All 21 locales contain every styles_lib.* key with intact placeholders
   const localesDir = path.join(src, 'i18n/locales')
   const files = fs.readdirSync(localesDir).filter(f => f.endsWith('.json'))

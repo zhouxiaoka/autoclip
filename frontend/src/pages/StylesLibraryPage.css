@@ -5,22 +5,25 @@
    ========================================================================= */
 
 .ac-styles-lib {
+  width: 100%;
+  box-sizing: border-box;
   min-height: calc(100vh - 64px);
   background: var(--ac-bg);
-  padding: 28px clamp(16px, 4vw, 56px) 64px;
+  padding: 28px clamp(16px, 3vw, 40px) 64px;
 }
 
 .ac-styles-lib__inner {
-  max-width: 1320px;
+  width: 100%;
+  max-width: 1240px;
   margin: 0 auto;
 }
 
 .ac-styles-lib__head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 14px;
   margin-bottom: 20px;
 }
 
@@ -197,11 +200,12 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
-/* Responsive multi-column 9:16 borderless gallery (5-6 columns on desktop) */
+/* Responsive multi-column 9:16 borderless gallery (5-6 columns on 1280px+ desktop) */
 .ac-styles-lib__grid {
+  width: 100%;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 22px 16px;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 20px 14px;
 }
 
 .ac-styles-card {
@@ -331,11 +335,11 @@
   z-index: 3;
   padding: 5px;
   border-radius: 999px;
-  background: rgba(18, 18, 22, 0.54);
+  background: rgba(16, 16, 20, 0.64);
   backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.26);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
   display: flex;
   align-items: center;
   gap: 5px;
@@ -356,9 +360,10 @@
   flex: 1 1 auto;
   min-width: 0;
   appearance: none;
-  border: none;
-  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.95);
   color: #141413;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
   border-radius: 999px;
   height: 30px;
   padding: 0 11px;
@@ -376,8 +381,15 @@
   transition: background 140ms ease, transform 140ms ease;
 }
 
-.ac-styles-card__action-main:hover:not(:disabled) {
+.ac-styles-card__action-main--download {
+  background: rgba(255, 255, 255, 0.95);
+  color: #141413;
+}
+
+.ac-styles-card__action-main:hover:not(:disabled),
+.ac-styles-card__action-main--download:hover:not(:disabled) {
   background: #ffffff;
+  color: #141413;
 }
 
 .ac-styles-card__action-main.is-active {
