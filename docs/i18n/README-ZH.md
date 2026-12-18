@@ -30,7 +30,7 @@
 <p><sub>macOS (Homebrew): <code>brew install --cask autoclip</code></sub></p>
 <!-- hero-cta:end -->
 
-[看真实成片](#真实成片) · [快速开始](#快速开始) · [使用文档](https://docs.autoclip.tv/cn/introduction) · [官网下载](https://autoclip.tv/)
+[看真实成片](#真实成片) · [100+ 免费风格](https://autoclip.tv/templates/) · [快速开始](#快速开始) · [使用文档](https://docs.autoclip.tv/cn/introduction) · [官网下载](https://autoclip.tv/)
 
 <p>
   <a href="../../README.md">English</a> · <strong>简体中文</strong> · <a href="README-ZH-TW.md">繁體中文</a> · <a href="README-JA.md">日本語</a> · <a href="README-KO.md">한국어</a> · <a href="README-ES.md">Español</a> · <a href="README-PT.md">Português</a> · <a href="README-RU.md">Русский</a> · <a href="README-FR.md">Français</a> · <a href="README-ID.md">Bahasa Indonesia</a> · <a href="README-TR.md">Türkçe</a> · <a href="README-VI.md">Tiếng Việt</a> · <a href="README-DE.md">Deutsch</a> · <a href="README-IT.md">Italiano</a> · <a href="README-PL.md">Polski</a> · <a href="README-TH.md">ไทย</a> · <a href="README-NL.md">Nederlands</a> · <a href="README-UK.md">Українська</a> · <a href="README-HI.md">हिन्दी</a> · <a href="README-AR.md">العربية</a>
@@ -246,7 +246,7 @@
 | **先圈定范围** | 粘贴带时间戳的链接，有章节时直接点选，也可以手动指定起止时间。第一次试剪，挑一段完整的问答即可。 |
 | **挑高光、调取景** | 导入已有 SRT，或先转写音频。预览 AI 选出的片段，微调切点，转成 9:16 竖屏或保留原画幅。 |
 | **让两种语言同屏** | 选择译文语言，开启「同时保留原文」。可以批量同步字幕样式，也可以导出无字幕版本继续精剪。 |
-| **沿用账号风格** | 用有权使用的参考片[提取风格](https://autoclip.tv/features/style-cloner/)，在自己的片段上预览字幕效果，保存后就能用在下一条短片里。也可以直接从[模板库](https://autoclip.tv/templates/)挑选。 |
+| **沿用账号风格** | 在顶栏 **风格库** 浏览 **[100+ 套持续更新的免费成片风格](https://autoclip.tv/templates/)**，支持悬停预览动效、搜索与分类筛选；也可用有权使用的参考片[提取风格](https://autoclip.tv/features/style-cloner/)，或一键导入/导出 `.autoclip-style.zip` 风格包。 |
 
 剪[直播高光](https://autoclip.tv/features/game-streams/)可以导入回放或连接 OBS。批处理和 AI Agent 工作流可用 [CLI 或 MCP](#快速开始)。
 
