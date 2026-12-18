@@ -1,0 +1,49 @@
+id: threadwork
+version: 2
+name: {zh: "织物工坊", en: "Threadwork"}
+fit:
+  formats: {vlog: 1.0, product_review: 0.9}
+  needs_face: false
+canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
+base:
+  framing: full_face
+  face_y: 0.36
+  head_zone: [240, 1200]
+  zoom:
+    mode: creep
+    creep: 0.0
+  transitions: {broll: none, max: 0}
+  grade: "eq=contrast=1.03:saturation=1.03"
+  picture_layout: crop
+overlay:
+  entry: index.html
+  slots:
+    hook: {top: 180, alt_top: 180}
+    subtitle: {top: 1310, max_rows: 2}
+  safe_area: tiktok
+  limits: {emphasis_gap_s: 2.5}
+fields:
+  required: [title_lines, cues]
+  optional: [kicker, speakers]
+audio: {bgm: none}
+cover: {layout: street_9x16, from_overlay: true}
+caption_layout:
+  # Allow 25 full-width characters across two rows. SVG measures the displayed text.
+  font_px: 35
+  inset_px: 96
+  source_limit: 38
+  paging_mode: phrase
+  bilingual_align: synced
+  strip_speaker_prefix: true
+  en_key_propagates: false
+  burn_cover_title: true
+  keep_punctuation: true
+meta:
+  desc: {zh: "彩线穿梭、绣花布标与针脚字幕，适合竖屏手艺特写", en: "Woven trim, an embroidered label and a stitched caption patch for portrait craft footage"}
+  tags: [craft, textile, fashion]
+  category: general
+  order: 58
+  package_version: "1.0.0"
+  author: AutoClip
+  preview_layout: crop
+qa: {}

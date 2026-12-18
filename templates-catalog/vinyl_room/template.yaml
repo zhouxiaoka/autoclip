@@ -1,0 +1,48 @@
+id: vinyl_room
+version: 2
+name: {zh: "黑胶会客室", en: "Vinyl Room"}
+fit:
+  formats: {podcast_studio: 1.0, sit_down_interview: 1.0}
+  needs_face: true
+canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
+base:
+  framing: window
+  face_y: 0.45
+  head_zone: [656, 1264]
+  zoom:
+    mode: creep
+    creep: 0.0
+  transitions: {broll: none, max: 0}
+  grade: "eq=contrast=1.03:saturation=0.96"
+  picture_layout: fit
+overlay:
+  entry: index.html
+  slots:
+    hook: {top: 230, alt_top: 230}
+    subtitle: {top: 1340, max_rows: 2}
+  safe_area: xiaohongshu
+  limits: {emphasis_gap_s: 3.0}
+fields:
+  required: [title_lines, cues]
+  optional: [kicker, speakers]
+audio: {bgm: none}
+cover: {layout: street_9x16, from_overlay: true}
+caption_layout:
+  font_px: 56
+  inset_px: 124
+  source_limit: 38
+  paging_mode: phrase
+  bilingual_align: per_cue
+  strip_speaker_prefix: true
+  en_key_propagates: false
+  burn_cover_title: true
+  keep_punctuation: true
+meta:
+  desc: {zh: "旋转黑胶与真实播放进度，横屏访谈下方放置双语字幕", en: "A spinning record and a playback ruler frame wide interviews with two caption tracks"}
+  tags: [music, interview, record]
+  category: podcast
+  order: 33
+  package_version: "1.0.0"
+  author: AutoClip
+  preview_layout: fit
+qa: {}

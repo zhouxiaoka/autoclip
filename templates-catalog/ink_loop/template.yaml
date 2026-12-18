@@ -1,0 +1,48 @@
+id: ink_loop
+version: 2
+name: {zh: "圈出重点", en: "Ink Loop"}
+fit:
+  formats: {vlog: 1.0, keynote_stage: 1.0, sit_down_interview: 0.9}
+  needs_face: true
+canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
+base:
+  framing: full_face
+  face_y: 0.36
+  head_zone: [240, 1200]
+  zoom:
+    mode: creep
+    creep: 0.02
+  transitions: {broll: none, max: 0}
+  grade: "eq=contrast=1.04:saturation=1.0"
+  picture_layout: crop
+overlay:
+  entry: index.html
+  slots:
+    hook: {top: 180, alt_top: 180}
+    subtitle: {top: 1310, max_rows: 2}
+  safe_area: tiktok
+  limits: {emphasis_gap_s: 2.5}
+fields:
+  required: [title_lines, cues]
+  optional: [kicker, speakers]
+audio: {bgm: none}
+cover: {layout: street_9x16, from_overlay: true}
+caption_layout:
+  font_px: 56
+  inset_px: 96
+  source_limit: 38
+  paging_mode: phrase
+  bilingual_align: synced
+  strip_speaker_prefix: true
+  en_key_propagates: false
+  burn_cover_title: true
+  keep_punctuation: true
+meta:
+  desc: {zh: "口播重点词随字幕手绘圈出，第二行保留原文", en: "A hand-drawn loop picks out one word per phrase, keeping the second language still"}
+  tags: [education, speech, marker]
+  category: knowledge
+  order: 27
+  package_version: "1.0.0"
+  author: AutoClip
+  preview_layout: crop
+qa: {}

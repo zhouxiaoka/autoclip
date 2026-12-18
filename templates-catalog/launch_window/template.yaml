@@ -1,0 +1,48 @@
+id: launch_window
+version: 2
+name: {zh: "升空时刻", en: "Launch Window"}
+fit:
+  formats: {vlog: 1.0, live_replay: 0.9, keynote_stage: 0.6}
+  needs_face: false
+canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
+base:
+  framing: full_face
+  face_y: 0.36
+  head_zone: [240, 1200]
+  zoom:
+    mode: creep
+    creep: 0.0
+  transitions: {broll: none, max: 0}
+  grade: "eq=contrast=1.05:saturation=1.08"
+  picture_layout: crop
+overlay:
+  entry: index.html
+  slots:
+    hook: {top: 1070, alt_top: 1070}
+    subtitle: {top: 1310, max_rows: 2}
+  safe_area: tiktok
+  limits: {emphasis_gap_s: 2.5}
+fields:
+  required: [title_lines, cues]
+  optional: [kicker, speakers]
+audio: {bgm: none}
+cover: {layout: street_9x16, from_overlay: true}
+caption_layout:
+  font_px: 56
+  inset_px: 96
+  source_limit: 38
+  paging_mode: phrase
+  bilingual_align: synced
+  strip_speaker_prefix: true
+  en_key_propagates: false
+  burn_cover_title: true
+  keep_punctuation: true
+meta:
+  desc: {zh: "竖屏纪实，刻度线跟随影片时间，开场大字渐隐", en: "An elapsed time scale and a fading condensed title for vertical action footage"}
+  tags: [science, documentary, launch]
+  category: knowledge
+  order: 39
+  package_version: "1.0.0"
+  author: AutoClip
+  preview_layout: crop
+qa: {}
