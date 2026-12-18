@@ -1,6 +1,12 @@
 name: Publish Template Catalog
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'templates-catalog/**'
+      - '!templates-catalog/_shared/**'
   workflow_dispatch:
     inputs:
       release_tag:
@@ -14,12 +20,19 @@ on:
         default: 'templates-catalog'
         type: string
 
+concurrency:
+  group: publish-templates-${{ inputs.release_tag || 'templates-catalog' }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
 jobs:
   verify-and-publish:
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || 'templates-catalog' }}
+      TEMPLATES_DIR: ${{ inputs.templates_dir || 'templates-catalog' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -35,7 +48,7 @@ jobs:
       - name: Verify and pack all templates
         run: |
           mkdir -p dist-templates
-          for dir in "${{ inputs.templates_dir }}"/*; do
+          for dir in "$TEMPLATES_DIR"/*; do
             if [ -d "$dir" ] && [ -f "$dir/template.yaml" ]; then
               python scripts/template_factory.py verify "$dir"
               python scripts/template_factory.py pack "$dir" --out dist-templates
@@ -45,16 +58,23 @@ jobs:
       - name: Build catalog.json
         run: |
           python scripts/template_factory.py build-catalog dist-templates \
-            --base-url "https://github.com/${{ github.repository }}/releases/download/${{ inputs.release_tag }}" \
+            --base-url "https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}" \
             --out dist-templates/catalog.json
 
       - name: Publish GitHub Release with catalog.json, template packs, and previews
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            MAIN_TIP=$(git ls-remote origin refs/heads/main | awk '{print $1}')
+            if [ -n "$MAIN_TIP" ] && [ "$MAIN_TIP" != "${{ github.sha }}" ]; then
+              echo "Skipping stale push rerun (${{ github.sha }} != main tip $MAIN_TIP)"
+              exit 0
+            fi
+          fi
           shopt -s nullglob
           ASSETS=(dist-templates/*.zip dist-templates/*.poster.webp dist-templates/*.preview.mp4 dist-templates/*.preview.webm dist-templates/catalog.json)
-          TAG="${{ inputs.release_tag }}"
+          TAG="$RELEASE_TAG"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${ASSETS[@]}" --clobber
           else
