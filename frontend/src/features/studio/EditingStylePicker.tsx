@@ -4,7 +4,15 @@ import { useFlag } from '../../analytics/flags'
 import { trackTemplatePreviewFailed, trackTemplatePreviewPlayed } from '../../analytics/studio'
 import { loadStylePreview, posterForTemplate } from './editingStyleMedia'
 import { PREVIEW_SECONDS, type EditingStyle, type HtmlTemplateChoice } from './editingStyle'
-import { assignPreview, itemCategory, previewUrl, useMedia } from './editingStyleCatalogUtils'
+import {
+  assignPreview,
+  classifyPreviewError,
+  fallbackPreviewUrl,
+  itemCategory,
+  previewUrl,
+  tryFallbackPreview,
+  useMedia,
+} from './editingStyleCatalogUtils'
 import EditingStyleGalleryModal from './EditingStyleGalleryModal'
 import EditingStyleRemoteCard from './EditingStyleRemoteCard'
 import EditingStyleToolbar from './EditingStyleToolbar'
@@ -121,7 +129,7 @@ export default function EditingStylePicker({
       if (!node) return
       const src = previewUrl(node, urls)
       if (!src) return
-      assignPreview(node, src)
+      assignPreview(node, src, fallbackPreviewUrl(src, urls))
       if (node.dataset.primed === '1' || node.dataset.show === '1') return
       try {
         node.muted = true
@@ -164,7 +172,8 @@ export default function EditingStylePicker({
       node.dataset.show = '1'
       void loadStylePreview(id, itemById.get(id)).then(urls => {
         if (cancel || !want.has(id)) return
-        assignPreview(node, previewUrl(node, urls))
+        const src = previewUrl(node, urls)
+        assignPreview(node, src, fallbackPreviewUrl(src, urls))
         if (!started.current.has(id)) {
           started.current.add(id)
           if (node.dataset.primed !== '1' && node.readyState >= 2 && node.currentTime > 0.04) {
@@ -188,9 +197,14 @@ export default function EditingStylePicker({
           const errName = err instanceof Error ? err.name : (err && typeof err === 'object' && 'name' in err ? String((err as { name?: unknown }).name || '') : '')
           // Hover-out / selection change / unmount aborts and browser autoplay blocks are expected, not decode failures (AUTOCLIP-FRONTEND-E).
           if (cancel || !want.has(id) || errName === 'AbortError' || errName === 'NotAllowedError') return
-          if (reportedFail.current.has(id)) return
+          if (tryFallbackPreview(node)) {
+            void node.play()?.catch(() => {})
+            return
+          }
+          const errorKind = classifyPreviewError(node.error?.code)
+          if (!errorKind || reportedFail.current.has(id)) return
           reportedFail.current.add(id)
-          trackTemplatePreviewFailed({ template: id, error_kind: node.error?.code === 4 ? 'unsupported' : 'decode' })
+          trackTemplatePreviewFailed({ template: id, error_kind: errorKind })
         })
       }).catch(() => {
         if (reportedFail.current.has(id)) return
@@ -319,10 +333,15 @@ export default function EditingStylePicker({
                 onError={event => {
                   const node = event.currentTarget
                   node.classList.remove('is-playing')
+                  if (tryFallbackPreview(node)) {
+                    if (node.dataset.show === '1') void node.play()?.catch(() => {})
+                    return
+                  }
                   node.dataset.show = '0'
-                  if (reportedFail.current.has(id)) return
+                  const errorKind = classifyPreviewError(node.error?.code)
+                  if (!errorKind || reportedFail.current.has(id)) return
                   reportedFail.current.add(id)
-                  trackTemplatePreviewFailed({ template: id, error_kind: node.error?.code === 4 ? 'unsupported' : 'decode' })
+                  trackTemplatePreviewFailed({ template: id, error_kind: errorKind })
                 }}
                 onPlaying={event => {
                   if (event.currentTarget.dataset.show === '1') event.currentTarget.classList.add('is-playing')
