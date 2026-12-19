@@ -1,6 +1,7 @@
 """Studio template catalog, recommendation, and AI style cloning routes."""
 
 import asyncio
+from pathlib import Path
 import uuid
 from urllib.parse import urlparse
 
