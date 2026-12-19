@@ -126,9 +126,25 @@ def build_creator_wrapped(
     ref_now = _as_utc(now) or datetime.now(timezone.utc)
     today = ref_now.date()
 
-    projects = db.query(Project).all()
+    # Project only needed columns so unrelated ORM fields (outline, description, etc.) are never materialized.
+    projects = db.query(
+        Project.id,
+        Project.video_duration,
+        Project.created_at,
+        Project.completed_at,
+        Project.processing_config,
+    ).all()
     project_by_id = {p.id: p for p in projects}
-    clips = db.query(Clip).filter(Clip.status == ClipStatus.COMPLETED).all()
+    clips = (
+        db.query(
+            Clip.id,
+            Clip.project_id,
+            Clip.created_at,
+            Clip.clip_metadata,
+        )
+        .filter(Clip.status == ClipStatus.COMPLETED)
+        .all()
+    )
 
     def _in_period(dt: datetime | None) -> bool:
         if norm_period == "all":
@@ -139,14 +155,14 @@ def build_creator_wrapped(
             return dt.year == ref_now.year
         return dt.year == ref_now.year and dt.month == ref_now.month
 
-    period_clips: list[tuple[Clip, datetime | None]] = []
+    period_clips: list[tuple[Any, datetime | None]] = []
     for clip in clips:
         ts = _as_utc(clip.created_at)
         if _in_period(ts):
             period_clips.append((clip, ts))
 
     project_ids_with_clips = {clip.project_id for clip, _ in period_clips if clip.project_id}
-    period_projects: list[Project] = []
+    period_projects: list[Any] = []
     seen_pids: set[str] = set()
     for p in projects:
         ts = _as_utc(p.completed_at or p.created_at)

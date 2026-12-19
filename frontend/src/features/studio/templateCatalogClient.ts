@@ -71,9 +71,11 @@ const BUILTIN_DEFAULTS: TemplateCatalogItem[] = HTML_TEMPLATE_CHOICES.map((id, i
 
 let currentItems: TemplateCatalogItem[] = BUILTIN_DEFAULTS
 let loadedOnce = false
+let loadedLocale: string | null = null
 let catalogSettled = false
 let silentSyncedOnce = false
 let inflight: Promise<TemplateCatalogItem[]> | null = null
+let inflightLocale: string | null = null
 const listeners = new Set<() => void>()
 
 function emit() {
@@ -118,27 +120,34 @@ export function resolveLocalizedCopy(copy: LocalizedCopy | undefined, locale: st
   return copy.en || copy.zh || fallback
 }
 
-function applyResponse(data: Partial<TemplateCatalogResponse> | null | undefined): TemplateCatalogItem[] {
+function applyResponse(
+  data: Partial<TemplateCatalogResponse> | null | undefined,
+  locale?: string,
+): TemplateCatalogItem[] {
   if (data && Array.isArray(data.templates) && data.templates.length > 0) {
     currentItems = data.templates
     loadedOnce = true
+    loadedLocale = locale ?? getLocale()
     emit()
   }
   return currentItems
 }
 
 export async function fetchTemplateCatalog(force = false): Promise<TemplateCatalogItem[]> {
-  if (!force && loadedOnce) return currentItems
-  if (!force && inflight) return inflight
-  const run = (async () => {
+  const activeLocale = getLocale()
+  const localeChanged = loadedLocale !== null && loadedLocale !== activeLocale
+  if (!force && !localeChanged && loadedOnce) return currentItems
+  if (!force && !localeChanged && inflight && inflightLocale === activeLocale) return inflight
+  let run: Promise<TemplateCatalogItem[]> | null = null
+  run = (async () => {
     try {
       await ensureApi()
-      const locale = encodeURIComponent(getLocale())
+      const locale = encodeURIComponent(activeLocale)
       const res = await authedFetch(`/studio/templates?locale=${locale}`)
       if (!res.ok) return currentItems
       const data = await res.json() as TemplateCatalogResponse
-      const applied = applyResponse(data)
-      // Silently fetch remote 65-template catalog once on startup if only built-ins are cached.
+      const applied = applyResponse(data, activeLocale)
+      // Silently fetch remote template catalog once on startup if only built-ins are cached.
       if (!silentSyncedOnce && applied.every(item => item.source === 'builtin')) {
         silentSyncedOnce = true
         void syncTemplateCatalog()
@@ -157,10 +166,14 @@ export async function fetchTemplateCatalog(force = false): Promise<TemplateCatal
       emit()
       return currentItems
     } finally {
-      inflight = null
+      if (inflight === run) {
+        inflight = null
+        inflightLocale = null
+      }
     }
   })()
   inflight = run
+  inflightLocale = activeLocale
   return run
 }
 
@@ -445,9 +458,11 @@ export async function importTemplateArchive(
 export function resetTemplateCatalogForTests(): void {
   currentItems = BUILTIN_DEFAULTS
   loadedOnce = false
+  loadedLocale = null
   catalogSettled = false
   silentSyncedOnce = false
   inflight = null
+  inflightLocale = null
   emit()
 }
 
@@ -457,6 +472,7 @@ export function useTemplateCatalog(): {
   remote: TemplateCatalogItem[]
   loaded: boolean
 } {
+  const locale = getLocale()
   const [items, setItems] = useState<TemplateCatalogItem[]>(() => currentItems)
   const [loaded, setLoaded] = useState<boolean>(() => catalogSettled)
 
@@ -470,7 +486,7 @@ export function useTemplateCatalog(): {
       void fetchTemplateCatalog()
     }
     return () => { listeners.delete(onChange) }
-  }, [])
+  }, [locale])
 
   const installed = useMemo(() => items.filter(item => item.installed), [items])
   const remote = useMemo(() => items.filter(item => !item.installed), [items])

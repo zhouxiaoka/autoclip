@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -188,8 +189,30 @@ def _installed_entry(folder: Path) -> LoadedTemplate | None:
         return None
 
 
+_USER_TEMPLATES_CACHE_LOCK = threading.RLock()
+_USER_TEMPLATES_CACHE: dict[str, tuple[tuple, dict[str, LoadedTemplate]]] = {}
+_FINGERPRINT_FILES = ('template.yaml', 'index.html', 'template.js', 'style.css', '.installed.json')
+
+
+def _folder_fingerprint(folder: Path) -> tuple:
+    stats: list[tuple[str, int, int]] = []
+    for name in _FINGERPRINT_FILES:
+        try:
+            st = (folder / name).stat()
+            stats.append((name, st.st_mtime_ns, st.st_size))
+        except OSError:
+            stats.append((name, 0, -1))
+    return (folder.name, tuple(stats))
+
+
+def clear_user_templates_cache() -> None:
+    """Clear in-process user template scan cache (used in tests)."""
+    with _USER_TEMPLATES_CACHE_LOCK:
+        _USER_TEMPLATES_CACHE.clear()
+
+
 def load_user_templates(root: Path | None = None) -> dict[str, LoadedTemplate]:
-    """Scan user-installed templates; invalid or unreadable folders are skipped rather than crashing."""
+    """Scan user-installed templates with mtime-keyed in-memory caching."""
     base = root if root is not None else user_templates_root()
     try:
         if not base.is_dir():
@@ -207,11 +230,20 @@ def load_user_templates(root: Path | None = None) -> dict[str, LoadedTemplate]:
                 folders.append(path)
         except OSError as error:
             logger.warning('Skipping unreadable user template entry %s: %s', path.name, error)
+    sorted_folders = sorted(folders)
+    cache_key = str(base.resolve())
+    fingerprint = tuple(_folder_fingerprint(folder) for folder in sorted_folders)
+    with _USER_TEMPLATES_CACHE_LOCK:
+        hit = _USER_TEMPLATES_CACHE.get(cache_key)
+        if hit is not None and hit[0] == fingerprint:
+            return dict(hit[1])
     found: dict[str, LoadedTemplate] = {}
-    for folder in sorted(folders):
+    for folder in sorted_folders:
         loaded = _installed_entry(folder)
         if loaded:
             found[loaded.spec.id] = loaded
+    with _USER_TEMPLATES_CACHE_LOCK:
+        _USER_TEMPLATES_CACHE[cache_key] = (fingerprint, dict(found))
     return found
 
 
