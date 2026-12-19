@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { getLocale, t } from '../i18n'
 import { acToast, Icon } from '../ui'
 import { useFlag } from '../analytics/flags'
+import { trackTemplateOverride, trackTemplatePreviewPlayed } from '../analytics/studio'
 import { chosenTemplate } from '../features/studio/editingStyle'
 import {
   CATEGORY_ORDER,
@@ -25,6 +26,7 @@ import {
   sliceProgressiveItems,
   STYLES_LIBRARY_BATCH_SIZE,
 } from '../features/studio/stylesLibraryPagination'
+import { applyColdStartExplorationSlots } from '../features/studio/templateExploration'
 import TemplateCloneModal from '../features/studio/TemplateCloneModal'
 import './StylesLibraryPage.css'
 
@@ -91,7 +93,16 @@ export default function StylesLibraryPage() {
       }
       node.muted = true
       node.play().then(() => {
-        if (!cancelled) node.dataset.playing = '1'
+        if (!cancelled) {
+          node.dataset.playing = '1'
+          const rankIdx = orderedItemsRef.current.findIndex(entry => entry.id === item.id)
+          trackTemplatePreviewPlayed({
+            template: item.id,
+            trigger: 'hover',
+            ...(rankIdx >= 0 ? { candidate_rank: rankIdx + 1 } : {}),
+            exploration_slot: explorationIdsRef.current.has(item.id),
+          })
+        }
       }).catch(() => undefined)
     })
     return () => {
@@ -104,19 +115,39 @@ export default function StylesLibraryPage() {
     }
   }, [hoveredId, items, reducedMotion])
 
-  const selectTemplate = (id: string) => {
+  const selectTemplate = (id: string, rank?: number, isExploration?: boolean) => {
     selectionSeqRef.current += 1
+    if (id !== selectedId) {
+      trackTemplateOverride({
+        from_template: selectedId,
+        to_template: id,
+        template: id,
+        stage: 'pre_import',
+        ...(typeof rank === 'number' && rank >= 1 ? { candidate_rank: rank } : {}),
+        ...(typeof isExploration === 'boolean' ? { exploration_slot: isExploration } : {}),
+      })
+    }
     writeRememberedTemplate(id)
     setSelectedId(id)
   }
 
-  const handleExplicitDownload = async (item: TemplateCatalogItem) => {
+  const handleExplicitDownload = async (item: TemplateCatalogItem, rank?: number, isExploration?: boolean) => {
     if (installingId || item.installed) return
     const ownerSeq = ++selectionSeqRef.current
     setInstallingId(item.id)
     try {
       await installRemoteTemplate(item.id)
       if (selectionSeqRef.current === ownerSeq) {
+        if (item.id !== selectedId) {
+          trackTemplateOverride({
+            from_template: selectedId,
+            to_template: item.id,
+            template: item.id,
+            stage: 'pre_import',
+            ...(typeof rank === 'number' && rank >= 1 ? { candidate_rank: rank } : {}),
+            ...(typeof isExploration === 'boolean' ? { exploration_slot: isExploration } : {}),
+          })
+        }
         writeRememberedTemplate(item.id)
         setSelectedId(item.id)
       }
@@ -211,13 +242,26 @@ export default function StylesLibraryPage() {
     })
   }, [items, statusFilter, category, search, searchIndex])
 
+  const { items: orderedItems, explorationIds } = useMemo(
+    () => applyColdStartExplorationSlots(filteredItems, {
+      searchQuery: search,
+      statusFilter,
+      category,
+    }),
+    [filteredItems, search, statusFilter, category],
+  )
+  const orderedItemsRef = useRef(orderedItems)
+  orderedItemsRef.current = orderedItems
+  const explorationIdsRef = useRef(explorationIds)
+  explorationIdsRef.current = explorationIds
+
   useEffect(() => {
     setVisibleCount(STYLES_LIBRARY_BATCH_SIZE)
   }, [search, category, statusFilter])
 
   const { visibleItems, remainingCount, hasMore } = useMemo(
-    () => sliceProgressiveItems(filteredItems, visibleCount),
-    [filteredItems, visibleCount],
+    () => sliceProgressiveItems(orderedItems, visibleCount),
+    [orderedItems, visibleCount],
   )
 
   useEffect(() => {
@@ -227,14 +271,14 @@ export default function StylesLibraryPage() {
     const observer = new IntersectionObserver(
       entries => {
         if (entries.some(entry => entry.isIntersecting)) {
-          setVisibleCount(prev => nextProgressiveCount(prev, filteredItems.length))
+          setVisibleCount(prev => nextProgressiveCount(prev, orderedItems.length))
         }
       },
       { rootMargin: '400px 0px' },
     )
     observer.observe(sentinel)
     return () => observer.disconnect()
-  }, [hasMore, filteredItems.length])
+  }, [hasMore, orderedItems.length])
 
   return (
     <div
@@ -368,13 +412,15 @@ export default function StylesLibraryPage() {
         ) : (
           <>
             <div className="ac-styles-lib__grid" data-testid="styles-lib-grid">
-              {visibleItems.map(item => {
+              {visibleItems.map((item, idx) => {
               const name = resolveTemplateDisplayName(item, locale, item.id)
               const poster = posterForTemplate(item.id, item)
               const isSelected = item.installed && item.id === selectedId
               const isInstalling = installingId === item.id
               const isUninstalling = uninstallingId === item.id
               const catLabel = categoryLabel(itemCategory(item))
+              const rank = idx + 1
+              const isExploration = explorationIds.has(item.id)
 
               return (
                 <article
@@ -384,6 +430,7 @@ export default function StylesLibraryPage() {
                   data-style-id={item.id}
                   data-installed={item.installed ? 'true' : 'false'}
                   data-selected={isSelected ? 'true' : 'false'}
+                  data-exploration-slot={isExploration ? 'true' : undefined}
                   onMouseEnter={() => setHoveredId(item.id)}
                   onMouseLeave={() => setHoveredId(prev => prev === item.id ? null : prev)}
                   onFocus={() => setHoveredId(item.id)}
@@ -395,7 +442,7 @@ export default function StylesLibraryPage() {
                 >
                   <div
                     className={`ac-styles-card__frame${isSelected ? ' is-selected' : ''}${item.installed ? ' is-clickable' : ''}`}
-                    onClick={item.installed ? () => selectTemplate(item.id) : undefined}
+                    onClick={item.installed ? () => selectTemplate(item.id, rank, isExploration) : undefined}
                   >
                     <img
                       className="ac-styles-card__poster"
@@ -430,7 +477,7 @@ export default function StylesLibraryPage() {
                               data-style-id={item.id}
                               onClick={event => {
                                 event.stopPropagation()
-                                selectTemplate(item.id)
+                                selectTemplate(item.id, rank, isExploration)
                               }}
                             >
                               {isSelected ? (
@@ -469,7 +516,7 @@ export default function StylesLibraryPage() {
                             disabled={Boolean(installingId)}
                             onClick={event => {
                               event.stopPropagation()
-                              void handleExplicitDownload(item)
+                              void handleExplicitDownload(item, rank, isExploration)
                             }}
                           >
                             ↓ {t('styles_lib.action_get')}

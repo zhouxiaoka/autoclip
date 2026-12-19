@@ -1547,6 +1547,9 @@
         },
         "template": {
           "type": "string"
+        },
+        "exploration_slot": {
+          "type": "boolean"
         }
       },
       "enums": {
@@ -1611,6 +1614,9 @@
         },
         "template": {
           "type": "string"
+        },
+        "exploration_slot": {
+          "type": "boolean"
         }
       },
       "enums": {

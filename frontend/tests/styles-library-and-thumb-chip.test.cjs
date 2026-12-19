@@ -265,6 +265,7 @@ test('StylesLibraryPage: supports search, category & status filters, explicit re
       Icon: { Trash: () => h('svg', { width: 14, height: 14 }) },
     },
     '../analytics/flags': { useFlag: () => true },
+    '../analytics/studio': { trackTemplateOverride() {}, trackTemplatePreviewPlayed() {} },
     '../features/studio/editingStyle': {
       chosenTemplate: id => id || 'editorial',
       isBuiltinTemplate: id => id === 'editorial',
@@ -514,6 +515,7 @@ test('StylesLibraryPage: progressive 60-card batch rendering for 1,000+ template
       Icon: { Trash: () => h('svg', { width: 14, height: 14 }) },
     },
     '../analytics/flags': { useFlag: () => false },
+    '../analytics/studio': { trackTemplateOverride() {}, trackTemplatePreviewPlayed() {} },
     '../features/studio/editingStyle': {
       chosenTemplate: id => id || 'style_0000',
       isBuiltinTemplate: id => id === 'style_0000',
