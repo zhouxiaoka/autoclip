@@ -3323,5 +3323,12 @@
   "editing_style.clone.pick_local_fallback": "ローカル参考動画を選択",
   "editing_style.clone.link_fallback_hint": "オンラインリンクの取得が制限された場合、ローカルの MP4/MOV 動画を選択またはドロップしてそのまま続行できます。",
   "editing_style.clone.disk_full_hint": "ローカルディスクに 2 GB 以上の空き容量を確保して再試行してください。",
-  "editing_style.clone.visual_rule_fallback_note": "ビジョンモデルが利用できないため、ローカルの色彩・安全領域ルールで編集可能なスタイルを生成しました。"
+  "editing_style.clone.visual_rule_fallback_note": "ビジョンモデルが利用できないため、ローカルの色彩・安全領域ルールで編集可能なスタイルを生成しました。",
+  "trial_clip.home_prompt": "素材や API キーがなくても大丈夫？15 秒のデモ動画を今すぐ試す →",
+  "trial_clip.cta_with_style": "「{{style}}」で 15 秒試作",
+  "trial_clip.rendering_progress": "「{{style}}」で 15 秒デモをレンダリング中（{{percent}}%）…",
+  "trial_clip.screening_convert_prompt": "仕上がりが気に入りましたか？無料 API キーを設定して、あなたの長尺動画も一括クリップ化しましょう。",
+  "trial_clip.screening_convert_cta": "API キーを設定 / 無料枠",
+  "trial_clip.failed": "15 秒デモのレンダリングに失敗しました",
+  "trial_clip.timeout": "15 秒デモのレンダリングがタイムアウトしました"
 }

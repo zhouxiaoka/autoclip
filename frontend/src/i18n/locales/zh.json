@@ -3323,5 +3323,12 @@
   "editing_style.clone.pick_local_fallback": "选择本地参考视频",
   "editing_style.clone.link_fallback_hint": "在线链接受平台反爬或登录限制时无法直接拉取，点击下方按钮选择或直接拖入本地 MP4/MOV 视频即可无缝继续克隆。",
   "editing_style.clone.disk_full_hint": "请先清理至少 2 GB 本地磁盘空间后再重试。",
-  "editing_style.clone.visual_rule_fallback_note": "视觉模型暂不可用，已通过本地色彩与安全区规则生成可编辑初始风格，可直接微调并保存。"
+  "editing_style.clone.visual_rule_fallback_note": "视觉模型暂不可用，已通过本地色彩与安全区规则生成可编辑初始风格，可直接微调并保存。",
+  "trial_clip.home_prompt": "没有素材或 API Key？15 秒免配 Key 试剪一条真成片 →",
+  "trial_clip.cta_with_style": "用「{{style}}」试剪 15 秒",
+  "trial_clip.rendering_progress": "正在用「{{style}}」本地渲染 15 秒真成片（{{percent}}%）…",
+  "trial_clip.screening_convert_prompt": "喜欢这套成片质感？免费配置 API Key，把你的长视频也一键变爆款",
+  "trial_clip.screening_convert_cta": "去配 Key / 领免费额度",
+  "trial_clip.failed": "15 秒试剪渲染失败，请稍后重试",
+  "trial_clip.timeout": "15 秒试剪渲染超时，请稍后重试"
 }

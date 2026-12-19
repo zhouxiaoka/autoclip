@@ -1,0 +1,117 @@
+/* Quiet-Luxury Monochrome 15s Zero-Key Demo Trial Entry
+ * Warm Porcelain (#FAF9F6) x Optical Glass 1px hairline x Deep Graphite (#141413).
+ */
+.v4-trial-bar {
+  margin-top: 12px;
+  padding: 11px 16px;
+  border-radius: 16px;
+  background: #faf9f6;
+  border: 1px solid rgba(20, 20, 19, 0.09);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.v4-trial-bar__left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.v4-trial-bar__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #141413;
+  flex-shrink: 0;
+  opacity: 0.72;
+}
+
+.v4-trial-bar__prompt {
+  font-size: 13px;
+  color: #3f3d39;
+  line-height: 1.4;
+}
+
+.v4-trial-bar__right {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.v4-trial-bar__cta {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid #141413;
+  background: #141413;
+  color: #faf9f6;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.v4-trial-bar__cta:hover {
+  opacity: 0.88;
+  transform: translateY(-0.5px);
+}
+
+.v4-trial-bar__progress {
+  width: 150px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(20, 20, 19, 0.1);
+  overflow: hidden;
+}
+
+.v4-trial-bar__progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #141413;
+  transition: width 0.25s ease;
+}
+
+.v4-trial-bar__error {
+  margin-top: 8px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: #faf9f6;
+  border: 1px solid rgba(20, 20, 19, 0.16);
+  color: #141413;
+  font-size: 12.5px;
+}
+
+[data-theme='dark'] .v4-trial-bar,
+[data-theme='dark'] .v4-trial-bar__error {
+  background: #1c1c1a;
+  border-color: rgba(250, 249, 246, 0.12);
+}
+
+[data-theme='dark'] .v4-trial-bar__dot {
+  background: #faf9f6;
+}
+
+[data-theme='dark'] .v4-trial-bar__prompt,
+[data-theme='dark'] .v4-trial-bar__error {
+  color: #e6e4de;
+}
+
+[data-theme='dark'] .v4-trial-bar__cta {
+  background: #faf9f6;
+  border-color: #faf9f6;
+  color: #141413;
+}
+
+[data-theme='dark'] .v4-trial-bar__progress {
+  background: rgba(250, 249, 246, 0.14);
+}
+
+[data-theme='dark'] .v4-trial-bar__progress-fill {
+  background: #faf9f6;
+}

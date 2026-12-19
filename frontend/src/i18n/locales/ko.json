@@ -3323,5 +3323,12 @@
   "editing_style.clone.pick_local_fallback": "로컬 참고 영상 선택",
   "editing_style.clone.link_fallback_hint": "플랫폼 제한으로 링크를 가져올 수 없을 때 로컬 MP4/MOV 영상을 선택하거나 끌어다 놓아 바로 복제를 이어갈 수 있습니다.",
   "editing_style.clone.disk_full_hint": "로컬 디스크 여유 공간을 2 GB 이상 확보한 뒤 다시 시도하세요.",
-  "editing_style.clone.visual_rule_fallback_note": "비전 모델을 사용할 수 없어 로컬 색상 및 안전 영역 규칙으로 편집 가능한 스타일을 생성했습니다."
+  "editing_style.clone.visual_rule_fallback_note": "비전 모델을 사용할 수 없어 로컬 색상 및 안전 영역 규칙으로 편집 가능한 스타일을 생성했습니다.",
+  "trial_clip.home_prompt": "영상이나 API 키가 없어도 괜찮아요 · 15초 데모 클립 바로 만들기 →",
+  "trial_clip.cta_with_style": "「{{style}}」로 15초 체험",
+  "trial_clip.rendering_progress": "「{{style}}」 스타일로 15초 데모 렌더링 중 ({{percent}}%)…",
+  "trial_clip.screening_convert_prompt": "완성된 퀄리티가 마음에 드시나요? 무료 API 키를 설정하고 내 긴 영상도 바로 쇼츠로 만들어 보세요.",
+  "trial_clip.screening_convert_cta": "API 키 설정 / 무료 크레딧",
+  "trial_clip.failed": "15초 데모 렌더링에 실패했습니다",
+  "trial_clip.timeout": "15초 데모 렌더링 시간이 초과되었습니다"
 }

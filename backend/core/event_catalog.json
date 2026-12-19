@@ -2018,6 +2018,79 @@
         "auto_installed",
         "source"
       ]
+    },
+    "studio_trial_clip_started": {
+      "status": "keep",
+      "domain": "studio",
+      "required": [
+        "setup_needed"
+      ],
+      "properties": {
+        "template_id": {
+          "type": "string",
+          "description": "Selected template slug for the 15s demo trial clip."
+        },
+        "setup_needed": {
+          "type": "boolean",
+          "description": "True when user has not configured any API key yet."
+        }
+      }
+    },
+    "studio_trial_clip_completed": {
+      "status": "keep",
+      "domain": "studio",
+      "required": [
+        "outcome",
+        "fallback_used"
+      ],
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "failed"
+          ],
+          "description": "Terminal outcome of 15s trial clip render."
+        },
+        "template_id": {
+          "type": "string",
+          "description": "Resolved template slug actually rendered."
+        },
+        "fallback_used": {
+          "type": "boolean",
+          "description": "True when remote template fell back to built-in editorial."
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "End-to-end trial render wall-clock duration in ms."
+        },
+        "error_code": {
+          "type": "string",
+          "description": "Structured error code when outcome is failed."
+        }
+      }
+    },
+    "studio_trial_clip_setup_clicked": {
+      "status": "keep",
+      "domain": "studio",
+      "required": [
+        "source"
+      ],
+      "properties": {
+        "template_id": {
+          "type": "string",
+          "description": "Template slug active when clicking Configure API Key."
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "screening_modal",
+            "home_bar"
+          ],
+          "description": "Entry surface for the setup CTA."
+        }
+      }
     }
   }
 }

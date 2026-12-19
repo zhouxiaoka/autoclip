@@ -1,10 +1,14 @@
 """Creator Wrapped stats and pure-local SVG QR share routes (v1.8.0)."""
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.core.database import get_db
+from backend.core.failure_codes import UserFacingError
 from backend.services.studio.creator_wrapped import (
     ALLOWED_PERIODS,
     build_creator_wrapped,
@@ -12,6 +16,13 @@ from backend.services.studio.creator_wrapped import (
 )
 
 router = APIRouter()
+
+
+class TrialClipRequest(BaseModel):
+    template_id: str = Field(default="editorial", max_length=64)
+    platform: str = Field(default="xiaohongshu", max_length=32)
+    language: str = Field(default="zh", max_length=16)
+    aspect: Literal["portrait", "landscape", "original"] = "portrait"
 
 
 @router.get("/creator-wrapped")
@@ -40,3 +51,25 @@ def get_share_qr_svg(
         media_type="image/svg+xml",
         headers={"Cache-Control": "public, max-age=86400"},
     )
+
+
+@router.post("/trial-clip")
+def create_trial_clip(
+    body: TrialClipRequest = TrialClipRequest(),
+    db: Session = Depends(get_db),
+):
+    """Render a zero-key 15s demo clip locally with the user's selected style."""
+    from backend.services.studio.trial_clip import start_trial_clip
+
+    try:
+        return start_trial_clip(
+            db,
+            template_id=body.template_id,
+            platform=body.platform,
+            language=body.language,
+            aspect=body.aspect,
+        )
+    except UserFacingError as error:
+        code = getattr(error, "code", None)
+        status = 507 if code == "disk" else 504 if code == "timeout" else 422
+        raise HTTPException(status, {"detail": str(error), "error_code": code or "validation"}) from None

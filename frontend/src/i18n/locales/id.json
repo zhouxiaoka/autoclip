@@ -3323,5 +3323,12 @@
   "editing_style.clone.pick_local_fallback": "Choose local reference video",
   "editing_style.clone.link_fallback_hint": "Online platforms sometimes block direct link fetching. Choose or drop a local MP4/MOV clip here to continue cloning immediately.",
   "editing_style.clone.disk_full_hint": "Free up at least 2 GB of local disk space, then retry.",
-  "editing_style.clone.visual_rule_fallback_note": "Generated locally from reference frame color and safe-zone rules (vision model unavailable). You can tweak any variable and save."
+  "editing_style.clone.visual_rule_fallback_note": "Generated locally from reference frame color and safe-zone rules (vision model unavailable). You can tweak any variable and save.",
+  "trial_clip.home_prompt": "No clip or API key yet? Try a 15s demo clip →",
+  "trial_clip.cta_with_style": "Try 15s demo · {{style}}",
+  "trial_clip.rendering_progress": "Rendering 15s demo with {{style}} ({{percent}}%)…",
+  "trial_clip.screening_convert_prompt": "Love this output quality? Configure a free API key to turn your own long videos into viral clips.",
+  "trial_clip.screening_convert_cta": "Set up API key / Free credits",
+  "trial_clip.failed": "15s demo render failed, please retry",
+  "trial_clip.timeout": "15s demo render timed out, please retry"
 }

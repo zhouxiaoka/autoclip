@@ -400,3 +400,55 @@ export function trackDeeplinkStyleActivated(properties: {
     source: properties.source,
   })
 }
+
+/** v1.8.0 Growth: user started the zero-key 15s real demo trial clip from Home. */
+export function trackStudioTrialClipStarted(properties: {
+  template_id: string
+  setup_needed: boolean
+}) {
+  const payload: Properties = {
+    setup_needed: Boolean(properties.setup_needed),
+  }
+  if (/^[a-z][a-z0-9_-]{0,63}$/.test(properties.template_id)) {
+    payload.template_id = properties.template_id
+  }
+  captureBusinessEvent('studio_trial_clip_started', payload)
+}
+
+/** v1.8.0 Growth: zero-key 15s demo trial clip finished or failed. */
+export function trackStudioTrialClipCompleted(properties: {
+  outcome: 'completed' | 'failed'
+  template_id: string
+  fallback_used: boolean
+  duration_ms?: number
+  error_code?: string
+}) {
+  const payload: Properties = {
+    outcome: properties.outcome,
+    fallback_used: Boolean(properties.fallback_used),
+  }
+  if (/^[a-z][a-z0-9_-]{0,63}$/.test(properties.template_id)) {
+    payload.template_id = properties.template_id
+  }
+  if (typeof properties.duration_ms === 'number' && Number.isFinite(properties.duration_ms) && properties.duration_ms >= 0) {
+    payload.duration_ms = Math.round(properties.duration_ms)
+  }
+  if (properties.error_code && /^[a-z0-9_]{1,40}$/.test(properties.error_code)) {
+    payload.error_code = properties.error_code
+  }
+  captureBusinessEvent('studio_trial_clip_completed', payload)
+}
+
+/** v1.8.0 Growth: user clicked Configure API Key CTA inside the 15s trial clip screening room. */
+export function trackStudioTrialClipSetupClicked(properties: {
+  template_id?: string | null
+  source: 'screening_modal' | 'home_bar'
+}) {
+  const payload: Properties = {
+    source: properties.source,
+  }
+  if (typeof properties.template_id === 'string' && /^[a-z][a-z0-9_-]{0,63}$/.test(properties.template_id)) {
+    payload.template_id = properties.template_id
+  }
+  captureBusinessEvent('studio_trial_clip_setup_clicked', payload)
+}

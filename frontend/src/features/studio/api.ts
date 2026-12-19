@@ -243,5 +243,20 @@ signal); every HTTP answer (even a 500) is seen. */
   video: (pid: string, jid: string, download = false) => `${api.defaults.baseURL}/studio/${pid}/exports/${jid}/video${download ? '?download=true' : ''}`,
   cleanVideo: (pid: string, draftId: string, download = true) => `${api.defaults.baseURL}/studio/${encodeURIComponent(pid)}/drafts/${encodeURIComponent(draftId)}/clean-video${download ? '?download=true' : ''}`,
   draftSrt: (pid: string, draftId: string) => `${api.defaults.baseURL}/studio/${encodeURIComponent(pid)}/drafts/${encodeURIComponent(draftId)}/subtitles.srt`,
+  startTrialClip: (body: {
+    template_id?: string
+    platform?: string
+    language?: string
+    aspect?: 'portrait' | 'landscape' | 'original'
+  }): Promise<{
+    project_id: string
+    job_id: string
+    template_id: string
+    requested_template: string
+    status: string
+    fallback_used: boolean
+    duration_sec: number
+    title: string
+  }> => api.post('/studio/trial-clip', body, { timeout: 60000 }),
 }
 export { errorText, errorCode } from './errorText'

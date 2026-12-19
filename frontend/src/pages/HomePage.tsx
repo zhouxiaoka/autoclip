@@ -32,6 +32,7 @@ import { nextLiveFailure } from '../features/diagnostics/failureHintPolicy'
 import { shouldShowProjectListLoading } from './projectListLoading'
 import HomeStyleCurtainWall from '../features/home/HomeStyleCurtainWall'
 import ReleaseCinemaCurtain from '../features/home/ReleaseCinemaCurtain'
+import ZeroKeyTrialBar from '../features/home/ZeroKeyTrialBar'
 import { acknowledgeWhatsNew, evaluateWhatsNew, type WhatsNewState } from '../features/home/whatsNew'
 import TemplateCloneModal from '../features/studio/TemplateCloneModal'
 import CreatorWrappedModal from '../features/share/CreatorWrappedModal'
@@ -408,6 +409,19 @@ export default function HomePage() {
             />
           )}
           <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} selectedStyleMeta={selectedStyleMeta} /></div>
+          <ZeroKeyTrialBar
+            templateId={activeTemplateId}
+            templateName={selectedStyleMeta?.name || activeTemplateId}
+            setupNeeded={setupNeeded === true}
+            onProjectCreated={() => { void loadProjects().catch(() => undefined) }}
+            onSetupApiKey={() => {
+              if (setupNeeded === true) {
+                setSetupRequest(n => n + 1)
+              } else {
+                navigate('/settings?section=analysis')
+              }
+            }}
+          />
           {setupNeeded === false && templatesOn && (
             <HomeStyleCurtainWall
               selectedId={selectedTemplate ?? undefined}

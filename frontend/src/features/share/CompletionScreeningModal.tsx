@@ -19,6 +19,8 @@ export interface CompletionScreeningModalProps {
   sourceDurationSec: number
   elapsedSec?: number
   clips: ScreeningClipItem[]
+  isTrialClip?: boolean
+  onSetupApiKey?: () => void
   onPublishOrExport?: (clip: ScreeningClipItem) => void
   onOpenFolder?: (clip: ScreeningClipItem) => void
 }
@@ -30,6 +32,8 @@ export default function CompletionScreeningModal({
   sourceDurationSec,
   elapsedSec,
   clips,
+  isTrialClip = false,
+  onSetupApiKey,
   onPublishOrExport,
   onOpenFolder,
 }: CompletionScreeningModalProps) {
@@ -298,6 +302,22 @@ export default function CompletionScreeningModal({
                     </button>
                   )}
                 </div>
+
+                {isTrialClip && onSetupApiKey ? (
+                  <div className="v4-trial-convert-bar" data-testid="trial-screening-convert-bar">
+                    <span className="v4-trial-convert-bar__text">
+                      {t('trial_clip.screening_convert_prompt')}
+                    </span>
+                    <button
+                      type="button"
+                      className="v4-btn-primary v4-trial-convert-bar__cta"
+                      data-testid="trial-screening-setup-btn"
+                      onClick={onSetupApiKey}
+                    >
+                      {t('trial_clip.screening_convert_cta')}
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>
