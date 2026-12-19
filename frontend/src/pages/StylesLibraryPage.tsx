@@ -32,10 +32,8 @@ type StatusFilter = 'all' | 'installed' | 'remote'
 
 const LIBRARY_CATEGORY_ORDER = ['knowledge', 'interview', 'gaming', 'general'] as const
 
-function matchesSearch(item: TemplateCatalogItem, query: string, locale: string): boolean {
-  const q = query.trim().toLowerCase()
-  if (!q) return true
-  const fields = [
+function buildSearchBlob(item: TemplateCatalogItem, locale: string): string {
+  return [
     item.id,
     resolveTemplateDisplayName(item, locale, item.id),
     item.name?.zh || '',
@@ -46,7 +44,8 @@ function matchesSearch(item: TemplateCatalogItem, query: string, locale: string)
     ...(Array.isArray(item.tags) ? item.tags : []),
     item.category || '',
   ]
-  return fields.some(value => value.toLowerCase().includes(q))
+    .join('\n')
+    .toLowerCase()
 }
 
 export default function StylesLibraryPage() {
@@ -189,7 +188,16 @@ export default function StylesLibraryPage() {
     return list
   }, [categoryCounts, mineCount])
 
+  const searchIndex = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const item of items) {
+      map.set(item.id, buildSearchBlob(item, locale))
+    }
+    return map
+  }, [items, locale])
+
   const filteredItems = useMemo(() => {
+    const q = search.trim().toLowerCase()
     return items.filter(item => {
       if (statusFilter === 'installed' && !item.installed) return false
       if (statusFilter === 'remote' && item.installed) return false
@@ -198,9 +206,10 @@ export default function StylesLibraryPage() {
       } else if (category !== 'all') {
         if (itemCategory(item) !== category) return false
       }
-      return matchesSearch(item, search, locale)
+      if (!q) return true
+      return (searchIndex.get(item.id) || '').includes(q)
     })
-  }, [items, statusFilter, category, search, locale])
+  }, [items, statusFilter, category, search, searchIndex])
 
   useEffect(() => {
     setVisibleCount(STYLES_LIBRARY_BATCH_SIZE)

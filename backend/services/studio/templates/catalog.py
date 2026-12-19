@@ -187,17 +187,50 @@ def _cache_path(user_root: Path | None = None) -> Path:
     return base / '.catalog-cache.json'
 
 
+_catalog_mem_lock = threading.RLock()
+_catalog_mem_cache: dict[str, tuple[int, int, CatalogManifest, dict]] = {}
+_template_locks_guard = threading.Lock()
+_template_locks: dict[str, threading.RLock] = {}
+_catalog_sync_lock = threading.RLock()
+
+
+def template_write_lock(template_id: str) -> threading.RLock:
+    """Return a per-template reentrant lock to prevent Windows WinError 32 races."""
+    key = (template_id or '').strip().lower() or '__default__'
+    with _template_locks_guard:
+        lock = _template_locks.get(key)
+        if lock is None:
+            lock = threading.RLock()
+            _template_locks[key] = lock
+        return lock
+
+
+def clear_catalog_memory_cache() -> None:
+    """Clear in-process catalog cache (used in tests)."""
+    with _catalog_mem_lock:
+        _catalog_mem_cache.clear()
+
+
 def read_cached_catalog(*, user_root: Path | None = None) -> tuple[CatalogManifest | None, dict]:
     path = _cache_path(user_root)
-    if not path.is_file():
+    try:
+        st = path.stat()
+    except OSError:
         return None, {}
+    cache_key = str(path.resolve())
+    with _catalog_mem_lock:
+        hit = _catalog_mem_cache.get(cache_key)
+        if hit is not None and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
+            return hit[2], dict(hit[3])
     try:
         raw = json.loads(path.read_text(encoding='utf-8'))
         manifest = CatalogManifest.model_validate(raw.get('manifest') or {})
         meta = {'etag': raw.get('etag', ''), 'fetched_at': float(raw.get('fetched_at') or 0)}
-        return manifest, meta
     except Exception:
         return None, {}
+    with _catalog_mem_lock:
+        _catalog_mem_cache[cache_key] = (st.st_mtime_ns, st.st_size, manifest, dict(meta))
+    return manifest, meta
 
 
 _cache_write_lock = threading.Lock()
@@ -306,6 +339,25 @@ _bg_sync_running = False
 
 
 def sync_catalog(
+    *,
+    force: bool = False,
+    url: str | None = None,
+    urls: list[str] | None = None,
+    user_root: Path | None = None,
+    fetcher: Fetcher | None = None,
+) -> CatalogManifest:
+    """Fetch remote ``catalog.json`` with ETag/TTL caching and multi-mirror fallback."""
+    with _catalog_sync_lock:
+        return _sync_catalog_locked(
+            force=force,
+            url=url,
+            urls=urls,
+            user_root=user_root,
+            fetcher=fetcher,
+        )
+
+
+def _sync_catalog_locked(
     *,
     force: bool = False,
     url: str | None = None,
@@ -604,59 +656,61 @@ def install_remote_template(
     fetcher: Fetcher | None = None,
 ) -> registry.LoadedTemplate:
     """Download and install a template by ID from the remote catalog."""
-    manifest = catalog
-    if manifest is None:
-        manifest, _ = read_cached_catalog(user_root=user_root)
-    if manifest is None:
-        manifest = sync_catalog(force=True, user_root=user_root, fetcher=fetcher)
+    with template_write_lock(template_id):
+        manifest = catalog
+        if manifest is None:
+            manifest, _ = read_cached_catalog(user_root=user_root)
+        if manifest is None:
+            manifest = sync_catalog(force=True, user_root=user_root, fetcher=fetcher)
 
-    entry = next((item for item in manifest.templates if item.id == template_id), None)
-    if entry is None:
-        manifest = sync_catalog(force=True, user_root=user_root, fetcher=fetcher)
         entry = next((item for item in manifest.templates if item.id == template_id), None)
-    if entry is None:
-        raise TemplateCatalogError(f'模板目录中未找到模板: {template_id}')
+        if entry is None:
+            manifest = sync_catalog(force=True, user_root=user_root, fetcher=fetcher)
+            entry = next((item for item in manifest.templates if item.id == template_id), None)
+        if entry is None:
+            raise TemplateCatalogError(f'模板目录中未找到模板: {template_id}')
 
-    do_fetch = fetcher or _http_get
-    archive_bytes = b''
-    used_url = entry.download_url
-    last_error: TemplateCatalogError | None = None
-    candidates = _archive_download_urls(entry.download_url)
-    for idx, candidate_url in enumerate(candidates):
-        timeout = ARCHIVE_PRIMARY_TIMEOUT_SEC if idx < len(candidates) - 1 else ARCHIVE_TIMEOUT_SEC
-        try:
-            status, body, _ = do_fetch(candidate_url, timeout=timeout, max_bytes=MAX_ARCHIVE_BYTES)
-        except TemplateCatalogError as error:
-            last_error = error
-            logger.debug('Template archive mirror failed (%s): %s', candidate_url, error)
-            continue
-        if status == 200 and body:
-            archive_bytes = body
-            used_url = candidate_url
-            break
-    if not archive_bytes:
-        if last_error is not None:
-            raise last_error
-        raise TemplateCatalogError(f'下载模板包失败: {template_id}')
-    return install_from_archive(
-        archive_bytes,
-        expected_sha256=entry.sha256,
-        expected_id=entry.id,
-        source_url=used_url,
-        user_root=user_root,
-    )
+        do_fetch = fetcher or _http_get
+        archive_bytes = b''
+        used_url = entry.download_url
+        last_error: TemplateCatalogError | None = None
+        candidates = _archive_download_urls(entry.download_url)
+        for idx, candidate_url in enumerate(candidates):
+            timeout = ARCHIVE_PRIMARY_TIMEOUT_SEC if idx < len(candidates) - 1 else ARCHIVE_TIMEOUT_SEC
+            try:
+                status, body, _ = do_fetch(candidate_url, timeout=timeout, max_bytes=MAX_ARCHIVE_BYTES)
+            except TemplateCatalogError as error:
+                last_error = error
+                logger.debug('Template archive mirror failed (%s): %s', candidate_url, error)
+                continue
+            if status == 200 and body:
+                archive_bytes = body
+                used_url = candidate_url
+                break
+        if not archive_bytes:
+            if last_error is not None:
+                raise last_error
+            raise TemplateCatalogError(f'下载模板包失败: {template_id}')
+        return install_from_archive(
+            archive_bytes,
+            expected_sha256=entry.sha256,
+            expected_id=entry.id,
+            source_url=used_url,
+            user_root=user_root,
+        )
 
 
 def uninstall_template(template_id: str, *, user_root: Path | None = None) -> bool:
     """Remove a user-installed template folder. Built-in templates cannot be deleted."""
     if not is_valid_template_slug(template_id):
         raise TemplateCatalogError(f'无效的模板 ID: {template_id}')
-    base = user_root if user_root is not None else user_templates_root()
-    target = base / template_id
-    if not target.is_dir():
-        raise TemplateCatalogError(f'未安装可卸载的用户模板: {template_id}')
-    shutil.rmtree(target)
-    return True
+    with template_write_lock(template_id):
+        base = user_root if user_root is not None else user_templates_root()
+        target = base / template_id
+        if not target.is_dir():
+            raise TemplateCatalogError(f'未安装可卸载的用户模板: {template_id}')
+        shutil.rmtree(target)
+        return True
 
 
 def _local_preview_path(folder: Path, filename: str) -> Path | None:
