@@ -40,6 +40,7 @@ export default function CompletionScreeningModal({
   useTranslation()
   const [activeId, setActiveId] = useState<string>(() => clips[0]?.id || '')
   const [playing, setPlaying] = useState(false)
+  const [isLandscape, setIsLandscape] = useState(false)
   const [shareCardOpen, setShareCardOpen] = useState(false)
   const videoRef = useRef<HTMLVideoElement | null>(null)
 
@@ -49,6 +50,7 @@ export default function CompletionScreeningModal({
       setActiveId(clips[0]?.id || '')
     }
     setPlaying(false)
+    setIsLandscape(false)
   }, [open, clips, activeId])
 
   useEffect(() => {
@@ -147,12 +149,13 @@ export default function CompletionScreeningModal({
                     <video
                       key={activeClip.id}
                       ref={videoRef}
-                      className="v4-optical-frame__video"
+                      className={`v4-optical-frame__video${isLandscape ? ' v4-optical-frame__video--landscape' : ''}`}
                       src={activeClip.videoUrl}
                       poster={activeClip.coverUrl}
                       playsInline
                       preload="metadata"
                       crossOrigin="anonymous"
+                      onLoadedMetadata={(e) => setIsLandscape(e.currentTarget.videoWidth > e.currentTarget.videoHeight)}
                       onPlay={() => setPlaying(true)}
                       onPause={() => setPlaying(false)}
                       onEnded={() => setPlaying(false)}

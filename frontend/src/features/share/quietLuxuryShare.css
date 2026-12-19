@@ -168,6 +168,11 @@
   display: block;
 }
 
+.v4-optical-frame__video--landscape {
+  object-fit: contain;
+  background: #141413;
+}
+
 .v4-duration-pill {
   position: absolute;
   top: 10px;

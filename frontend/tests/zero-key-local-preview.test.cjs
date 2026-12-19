@@ -23,6 +23,8 @@ test('Scheme A own-video local preview wires FirstRunSetup, CreativeImport, and 
   assert.match(hostSrc, /studioApi\.startLocalPreview/)
   assert.match(modalSrc, /local-preview-no-subtitle-note/)
   assert.match(modalSrc, /local-preview-convert-bar/)
+  assert.match(modalSrc, /videoWidth > e\.currentTarget\.videoHeight/)
+  assert.match(modalSrc, /v4-optical-frame__video--landscape/)
   assert.match(homeSrc, /useLocalVideoPreview/)
   assert.doesNotMatch(homeSrc, /ZeroKeyTrialBar/)
   assert.match(studioTs, /export function trackStudioLocalPreviewStarted/)
