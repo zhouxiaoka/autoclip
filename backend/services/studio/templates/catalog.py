@@ -18,6 +18,7 @@ import io
 import json
 import logging
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -27,6 +28,7 @@ import urllib.parse
 import urllib.request
 import uuid
 import zipfile
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Literal
@@ -49,7 +51,7 @@ CATALOG_TIMEOUT_SEC = 12.0
 CATALOG_PRIMARY_TIMEOUT_SEC = 6.0
 ARCHIVE_PRIMARY_TIMEOUT_SEC = 8.0
 ARCHIVE_TIMEOUT_SEC = 30.0
-MAX_CATALOG_BYTES = 2 * 1024 * 1024
+MAX_CATALOG_BYTES = 16 * 1024 * 1024
 MAX_ARCHIVE_BYTES = 15 * 1024 * 1024
 MAX_EXTRACTED_BYTES = 30 * 1024 * 1024
 PREVIEW_ASSET_NAMES = ('poster.webp', 'preview.mp4', 'preview.webm')
@@ -233,10 +235,43 @@ def _open_with_proxy_fallback(req: urllib.request.Request, *, timeout: float):
         return direct_opener.open(req, timeout=timeout)
 
 
+def _safe_decompress_gzip(data: bytes, *, max_bytes: int) -> bytes:
+    """Safely gunzip payload with strict uncompressed byte cap to prevent zip-bombs."""
+    decompressor = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    out_chunks: list[bytes] = []
+    total = 0
+    chunk_size = 65536
+    view = memoryview(data)
+    try:
+        for offset in range(0, len(view), chunk_size):
+            remaining = max_bytes - total
+            piece = decompressor.decompress(view[offset:offset + chunk_size], remaining + 1)
+            total += len(piece)
+            if total > max_bytes or decompressor.unconsumed_tail:
+                raise TemplateCatalogError('远端模板文件超过体积上限')
+            if piece:
+                out_chunks.append(piece)
+        tail = decompressor.flush(max_bytes - total + 1)
+        total += len(tail)
+        if total > max_bytes:
+            raise TemplateCatalogError('远端模板文件超过体积上限')
+        if tail:
+            out_chunks.append(tail)
+    except zlib.error as error:
+        raise TemplateCatalogError('远端模板文件解压失败') from error
+    return b''.join(out_chunks)
+
+
 def _http_get(url: str, *, headers: dict[str, str] | None = None, timeout: float = CATALOG_TIMEOUT_SEC, max_bytes: int = MAX_CATALOG_BYTES) -> tuple[int, bytes, dict[str, str]]:
     if not _allowed_url(url):
         raise TemplateCatalogError('模板目录地址不安全，仅支持 HTTPS')
-    req = urllib.request.Request(url, headers={'User-Agent': 'AutoClip-TemplateCatalog/1.0', **(headers or {})})
+    req_headers: dict[str, str] = {
+        'User-Agent': 'AutoClip-TemplateCatalog/1.0',
+        'Accept-Encoding': 'gzip',
+    }
+    if headers:
+        req_headers.update(headers)
+    req = urllib.request.Request(url, headers=req_headers)
     try:
         with _open_with_proxy_fallback(req, timeout=timeout) as resp:
             chunks: list[bytes] = []
@@ -250,7 +285,11 @@ def _http_get(url: str, *, headers: dict[str, str] | None = None, timeout: float
                     raise TemplateCatalogError('远端模板文件超过体积上限')
                 chunks.append(chunk)
             resp_headers = {k.lower(): v for k, v in resp.headers.items()}
-            return int(resp.status), b''.join(chunks), resp_headers
+            body = b''.join(chunks)
+            encodings = [e.strip().lower() for e in resp_headers.get('content-encoding', '').split(',') if e.strip()]
+            if 'gzip' in encodings and body:
+                body = _safe_decompress_gzip(body, max_bytes=max_bytes)
+            return int(resp.status), body, resp_headers
     except urllib.error.HTTPError as error:
         if error.code in (304, 404):
             return int(error.code), b'', {}
@@ -489,8 +528,39 @@ def install_from_archive(
     return registry.get_loaded(spec.id, user_root=base)
 
 
+_GITHUB_HOSTS = frozenset({'github.com', 'objects.githubusercontent.com'})
+_SHARD_SUFFIX_RE = re.compile(r'^-p[1-9][0-9]*$')
+
+
+def _is_github_host(url: str) -> bool:
+    host = (urllib.parse.urlparse(url).hostname or '').lower()
+    return host in _GITHUB_HOSTS
+
+
+def _matches_sharded_release_base(base_dir: str, mirror_bases: list[str]) -> bool:
+    """Return True if ``base_dir`` is a same-repo sharded GitHub Release (e.g. ``templates-catalog-p2``).
+
+    Strict prefix + regex check prevents SSRF / arbitrary external hosts from inheriting COS mirrors.
+    """
+    if not _allowed_url(base_dir):
+        return False
+    parsed = urllib.parse.urlparse(base_dir)
+    if parsed.query or parsed.fragment or parsed.username or parsed.password:
+        return False
+    for mirror_base in mirror_bases:
+        if not mirror_base.endswith('/releases/download/templates-catalog'):
+            continue
+        if base_dir.startswith(mirror_base) and _SHARD_SUFFIX_RE.match(base_dir[len(mirror_base):]):
+            return True
+    return False
+
+
 def _archive_download_urls(download_url: str) -> list[str]:
-    """Return ordered archive URLs: primary download_url plus matching filenames on catalog mirrors."""
+    """Return ordered archive URLs: primary download_url plus matching filenames on catalog mirrors.
+
+    Supports both exact mirror bases (e.g. ``templates-catalog``) and sharded GitHub Releases
+    (``templates-catalog-p2``, ``p3``, ...) falling back to flat non-GitHub mirrors such as COS.
+    """
     urls = [download_url]
     if '/' not in download_url:
         return urls
@@ -498,12 +568,19 @@ def _archive_download_urls(download_url: str) -> list[str]:
     if not filename or filename in {'.', '..'} or '/' in filename or '\\' in filename:
         return urls
     mirror_bases = [u.rsplit('/', 1)[0] for u in catalog_urls() if '/' in u]
-    if base_dir not in mirror_bases:
+    if base_dir in mirror_bases:
+        for mirror_base in mirror_bases:
+            candidate = f'{mirror_base}/{filename}'
+            if candidate not in urls:
+                urls.append(candidate)
         return urls
-    for mirror_base in mirror_bases:
-        candidate = f'{mirror_base}/{filename}'
-        if candidate not in urls:
-            urls.append(candidate)
+    if _matches_sharded_release_base(base_dir, mirror_bases):
+        for mirror_base in mirror_bases:
+            if _is_github_host(mirror_base):
+                continue
+            candidate = f'{mirror_base}/{filename}'
+            if candidate not in urls:
+                urls.append(candidate)
     return urls
 
 

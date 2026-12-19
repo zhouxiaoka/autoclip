@@ -3257,6 +3257,7 @@
   "styles_lib.uninstall_failed": "제거에 실패했습니다. 다시 시도해 주세요",
   "styles_lib.action_get": "받기",
   "styles_lib.action_use": "사용",
+  "styles_lib.load_more": "더 보기 ({{remaining}}개 남음)",
   "deeplink.style_applied": "\"{{name}}\" 스타일로 전환했습니다",
   "deeplink.style_installed": "\"{{name}}\" 스타일을 설치하고 적용했습니다",
   "deeplink.style_failed": "스타일을 불러올 수 없습니다. 다시 시도해 주세요",

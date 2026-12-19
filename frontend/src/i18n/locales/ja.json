@@ -3257,6 +3257,7 @@
   "styles_lib.uninstall_failed": "削除に失敗しました。もう一度お試しください",
   "styles_lib.action_get": "入手",
   "styles_lib.action_use": "使用",
+  "styles_lib.load_more": "さらに読み込む（残り {{remaining}} 件）",
   "deeplink.style_applied": "スタイル「{{name}}」に切り替えました",
   "deeplink.style_installed": "スタイル「{{name}}」をインストールして適用しました",
   "deeplink.style_failed": "スタイルを読み込めませんでした。もう一度お試しください",

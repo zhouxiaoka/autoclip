@@ -20,6 +20,11 @@ import {
   type TemplateCatalogItem,
 } from '../features/studio/templateCatalogClient'
 import { readRememberedTemplate, writeRememberedTemplate } from '../features/studio/templateMemory'
+import {
+  nextProgressiveCount,
+  sliceProgressiveItems,
+  STYLES_LIBRARY_BATCH_SIZE,
+} from '../features/studio/stylesLibraryPagination'
 import TemplateCloneModal from '../features/studio/TemplateCloneModal'
 import './StylesLibraryPage.css'
 
@@ -59,9 +64,11 @@ export default function StylesLibraryPage() {
   const [uninstallingId, setUninstallingId] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
   const [cloneOpen, setCloneOpen] = useState(false)
+  const [visibleCount, setVisibleCount] = useState<number>(STYLES_LIBRARY_BATCH_SIZE)
 
   const videosRef = useRef<Record<string, HTMLVideoElement | null>>({})
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null)
   const selectionSeqRef = useRef(0)
 
   const reducedMotion = useMemo(() => {
@@ -195,6 +202,31 @@ export default function StylesLibraryPage() {
     })
   }, [items, statusFilter, category, search, locale])
 
+  useEffect(() => {
+    setVisibleCount(STYLES_LIBRARY_BATCH_SIZE)
+  }, [search, category, statusFilter])
+
+  const { visibleItems, remainingCount, hasMore } = useMemo(
+    () => sliceProgressiveItems(filteredItems, visibleCount),
+    [filteredItems, visibleCount],
+  )
+
+  useEffect(() => {
+    if (!hasMore) return
+    const sentinel = loadMoreSentinelRef.current
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          setVisibleCount(prev => nextProgressiveCount(prev, filteredItems.length))
+        }
+      },
+      { rootMargin: '400px 0px' },
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [hasMore, filteredItems.length])
+
   return (
     <div
       className="ac-styles-lib"
@@ -325,8 +357,9 @@ export default function StylesLibraryPage() {
             </button>
           </div>
         ) : (
-          <div className="ac-styles-lib__grid" data-testid="styles-lib-grid">
-            {filteredItems.map(item => {
+          <>
+            <div className="ac-styles-lib__grid" data-testid="styles-lib-grid">
+              {visibleItems.map(item => {
               const name = resolveTemplateDisplayName(item, locale, item.id)
               const poster = posterForTemplate(item.id, item)
               const isSelected = item.installed && item.id === selectedId
@@ -453,7 +486,24 @@ export default function StylesLibraryPage() {
                 </article>
               )
             })}
-          </div>
+            </div>
+            {hasMore && (
+              <div
+                ref={loadMoreSentinelRef}
+                className="ac-styles-lib__load-more"
+                data-testid="styles-lib-load-more-wrap"
+              >
+                <button
+                  type="button"
+                  className="ac-styles-lib__btn"
+                  data-testid="styles-lib-load-more-btn"
+                  onClick={() => setVisibleCount(prev => nextProgressiveCount(prev, filteredItems.length))}
+                >
+                  {t('styles_lib.load_more', { remaining: remainingCount })}
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
 
