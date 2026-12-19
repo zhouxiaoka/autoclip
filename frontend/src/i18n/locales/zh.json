@@ -3327,8 +3327,9 @@
   "trial_clip.home_prompt": "没有素材或 API Key？15 秒免配 Key 试剪一条真成片 →",
   "trial_clip.cta_with_style": "用「{{style}}」试剪 15 秒",
   "trial_clip.rendering_progress": "正在用「{{style}}」本地渲染 15 秒真成片（{{percent}}%）…",
-  "trial_clip.screening_convert_prompt": "喜欢这套成片质感？免费配置 API Key，把你的长视频也一键变爆款",
+  "trial_clip.screening_convert_prompt": "喜欢这套成片质感？配置免费 API Key，一键剪辑你的长视频",
   "trial_clip.screening_convert_cta": "去配 Key / 领免费额度",
   "trial_clip.failed": "15 秒试剪渲染失败，请稍后重试",
-  "trial_clip.timeout": "15 秒试剪渲染超时，请稍后重试"
+  "trial_clip.timeout": "15 秒试剪渲染超时，请稍后重试",
+  "trial_clip.screening_headline": "{{seconds}} 秒免配 Key 试剪成片已就绪"
 }

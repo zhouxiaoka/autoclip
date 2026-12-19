@@ -3330,5 +3330,6 @@
   "trial_clip.screening_convert_prompt": "Love this output quality? Configure a free API key to turn your own long videos into viral clips.",
   "trial_clip.screening_convert_cta": "Set up API key / Free credits",
   "trial_clip.failed": "15s demo render failed, please retry",
-  "trial_clip.timeout": "15s demo render timed out, please retry"
+  "trial_clip.timeout": "15s demo render timed out, please retry",
+  "trial_clip.screening_headline": "Your {{seconds}}s zero-key demo clip is ready"
 }

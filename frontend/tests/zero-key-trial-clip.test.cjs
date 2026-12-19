@@ -38,6 +38,7 @@ test('All 21 UI locales define all 7 trial_clip.* keys with intact placeholders'
     'trial_clip.home_prompt',
     'trial_clip.cta_with_style',
     'trial_clip.rendering_progress',
+    'trial_clip.screening_headline',
     'trial_clip.screening_convert_prompt',
     'trial_clip.screening_convert_cta',
     'trial_clip.failed',
@@ -50,5 +51,6 @@ test('All 21 UI locales define all 7 trial_clip.* keys with intact placeholders'
     }
     assert.match(dict['trial_clip.cta_with_style'], /\{\{style\}\}/)
     assert.match(dict['trial_clip.rendering_progress'], /\{\{percent\}\}/)
+    assert.match(dict['trial_clip.screening_headline'], /\{\{seconds\}\}/)
   }
 })

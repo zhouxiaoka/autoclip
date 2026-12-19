@@ -183,10 +183,12 @@ export default function CompletionScreeningModal({
                     <span>{t('share.v4.ready_badge')}</span>
                   </div>
                   <h2 className="v4-headline" style={{ marginTop: 8 }}>
-                    {t('share.v4.screening_headline', {
-                      minutes: sourceMins,
-                      count: clips.length,
-                    })}
+                    {isTrialClip
+                      ? t('trial_clip.screening_headline', { seconds: Math.max(1, Math.round(totalDur)) })
+                      : t('share.v4.screening_headline', {
+                          minutes: sourceMins,
+                          count: clips.length,
+                        })}
                   </h2>
                   <p className="v4-subtitle" style={{ marginTop: 8 }}>
                     {t('share.v4.screening_subtitle')}

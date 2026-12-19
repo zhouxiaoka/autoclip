@@ -3330,5 +3330,6 @@
   "trial_clip.screening_convert_prompt": "완성된 퀄리티가 마음에 드시나요? 무료 API 키를 설정하고 내 긴 영상도 바로 쇼츠로 만들어 보세요.",
   "trial_clip.screening_convert_cta": "API 키 설정 / 무료 크레딧",
   "trial_clip.failed": "15초 데모 렌더링에 실패했습니다",
-  "trial_clip.timeout": "15초 데모 렌더링 시간이 초과되었습니다"
+  "trial_clip.timeout": "15초 데모 렌더링 시간이 초과되었습니다",
+  "trial_clip.screening_headline": "{{seconds}}초 데모 클립이 완성되었습니다"
 }

@@ -3330,5 +3330,6 @@
   "trial_clip.screening_convert_prompt": "仕上がりが気に入りましたか？無料 API キーを設定して、あなたの長尺動画も一括クリップ化しましょう。",
   "trial_clip.screening_convert_cta": "API キーを設定 / 無料枠",
   "trial_clip.failed": "15 秒デモのレンダリングに失敗しました",
-  "trial_clip.timeout": "15 秒デモのレンダリングがタイムアウトしました"
+  "trial_clip.timeout": "15 秒デモのレンダリングがタイムアウトしました",
+  "trial_clip.screening_headline": "{{seconds}} 秒のデモクリップが完成しました"
 }
