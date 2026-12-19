@@ -160,6 +160,11 @@ VISION_FALLBACK_MESSAGE = '视觉服务暂不可用，已切换为字幕分析�
 VISION_INVALID_FALLBACK_CODE = 'vision_invalid_subtitle_fallback'
 VISION_INVALID_FALLBACK_MESSAGE = '画面结果不可用，已改用字幕继续制作。'
 
+from backend.core.model_catalog import (  # noqa: E402, F401
+    AUTO_TEXT_FASTTRACK_PROVIDERS,
+    is_auto_text_fasttrack_provider,
+)
+
 
 def _is_parse_failure(error) -> bool:
     from backend.services.studio import intelligence
@@ -338,7 +343,14 @@ def recommend(video: Path, options: ImportOptions):
             raise
         configured = False
         degrade_reason = VISION_FALLBACK_CODE
-    short, no_audio = _subtitle_blockers(video, duration, options, consent, configured)
+    auto_text_fasttrack = False
+    if consent.analysis_mode == 'auto' and configured:
+        try:
+            from backend.services.studio.vision_settings import effective as _effective_vision
+            auto_text_fasttrack = is_auto_text_fasttrack_provider(_effective_vision())
+        except Exception:  # noqa: BLE001 - best-effort provider fast-track
+            auto_text_fasttrack = False
+    short, no_audio = _subtitle_blockers(video, duration, options, consent, configured and not auto_text_fasttrack)
     mode = 'manual'
     diagnostics = None
     local_evidence = None
@@ -349,7 +361,7 @@ def recommend(video: Path, options: ImportOptions):
     elif overlong:
         mode = 'local'
         local_evidence, result = _local_recommendation(video, duration)
-    elif consent.analysis_mode == 'subtitle' or (consent.analysis_mode == 'auto' and (not consent.allow_visual_screening or not configured)) or (configured and not analysis_preferences.visual_screening_allowed(consent, vision_configured=configured)):
+    elif consent.analysis_mode == 'subtitle' or auto_text_fasttrack or (consent.analysis_mode == 'auto' and (not consent.allow_visual_screening or not configured)) or (configured and not analysis_preferences.visual_screening_allowed(consent, vision_configured=configured)):
         mode = 'local'
         _require_local_transcription(video, consent.analysis_mode)
         local_evidence, result = _local_recommendation(video, duration)

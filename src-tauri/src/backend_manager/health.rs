@@ -25,10 +25,10 @@ pub(crate) struct HealthMonitorState {
 
 /// Maximum consecutive `/health` failures allowed when the backend's heartbeat sidecar
 /// proves it is actively rendering (`stage == "render"` or `ffmpeg_children > 0`).
-/// 18 × (5s interval + 5s timeout) = ~180s bounded cap prevents false watchdog kills during
-/// heavy Windows rendering while still recovering genuinely deadlocked processes.
-pub(crate) const MAX_ACTIVE_RENDER_HEALTH_FAILURES: u8 = 18;
-pub(crate) const ACTIVE_HEARTBEAT_FRESHNESS: Duration = Duration::from_secs(45);
+/// 36 × (5s interval + 5s timeout) = ~360s bounded cap prevents false watchdog kills during
+/// heavy Windows long-video rendering while still recovering genuinely deadlocked processes.
+pub(crate) const MAX_ACTIVE_RENDER_HEALTH_FAILURES: u8 = 36;
+pub(crate) const ACTIVE_HEARTBEAT_FRESHNESS: Duration = Duration::from_secs(90);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HealthFailureAction {

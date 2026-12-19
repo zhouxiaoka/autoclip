@@ -1000,7 +1000,7 @@ fn active_render_heartbeat_defers_watchdog_kill_with_bounded_cap() {
         Duration::from_secs(45)
     ));
 
-    // Watchdog defers past 6 failures during active render, but still terminates at bounded cap (18)
+    // Watchdog defers past 6 failures during active render, but still terminates at bounded cap (36)
     let start = std::time::Instant::now();
     let mut state = super::HealthMonitorState::new(start, Duration::from_secs(90), 6);
     state.record_success();
@@ -1010,14 +1010,14 @@ fn active_render_heartbeat_defers_watchdog_kill_with_bounded_cap() {
             super::HealthFailureAction::Retry
         );
     }
-    for i in 6..18 {
+    for i in 6..36 {
         assert_eq!(
             state.record_failure_with_activity(start + Duration::from_secs(i * 10), true),
             super::HealthFailureAction::WaitActiveWork
         );
     }
     assert_eq!(
-        state.record_failure_with_activity(start + Duration::from_secs(180), true),
+        state.record_failure_with_activity(start + Duration::from_secs(360), true),
         super::HealthFailureAction::TerminateAndRecover
     );
 

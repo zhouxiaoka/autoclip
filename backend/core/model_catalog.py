@@ -97,6 +97,32 @@ def known_text_only(model: str) -> bool:
     return any(marker in name for marker in _TEXT_ONLY_MARKERS)
 
 
+# SR-99%: Providers whose auto-mode speculative 30s visual screening routinely fails or is text-only.
+# Fast-tracking them straight to the native subtitle/text route avoids 30s wasted calls and false degrade tags.
+AUTO_TEXT_FASTTRACK_PROVIDERS = frozenset({'lmstudio', 'groq', 'nvidia', 'apimart', 'deepseek'})
+_OLLAMA_VISION_MARKERS = (
+    'vl', 'vision', 'llava', 'minicpm-v', 'gemma3', 'pixtral', 'internvl', 'moondream', 'bakllava',
+)
+
+
+def is_auto_text_fasttrack_provider(config: dict | None) -> bool:
+    """True when ``auto`` mode should skip speculative visual screening and use the native text route."""
+    if not isinstance(config, dict):
+        return False
+    provider = str(config.get('provider') or '').strip().lower()
+    if not provider:
+        identity = config.get('identity')
+        if isinstance(identity, dict):
+            provider = str(identity.get('provider') or '').strip().lower()
+    if provider in AUTO_TEXT_FASTTRACK_PROVIDERS:
+        return True
+    if provider == 'ollama':
+        model = str(config.get('model') or config.get('text_model') or '').strip().lower()
+        if not model or not any(marker in model for marker in _OLLAMA_VISION_MARKERS):
+            return True
+    return False
+
+
 _CATALOG_VISION_IDS = {
     model.lower() for preset in iter_providers()
     for model in (*preset.candidates['vision'], *(preset.catalog or ()))

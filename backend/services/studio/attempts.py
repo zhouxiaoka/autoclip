@@ -502,6 +502,55 @@ def _terminal_event(receipt):
     props['$insert_id'] = f"studio-v1:{receipt.get('attempt_id')}:finished"
     return {'event': 'studio_generation_finished' if generation else 'studio_production_finished', 'properties': {k: v for k, v in props.items() if v is not None and v != ''}}
 
+def _should_defer_auto_resume_terminal(data: dict, record: dict, *, defer_flag: bool) -> bool:
+    """True when seq=1 service_restarted will be handed to #1265 1x auto-resume.
+
+    Defers emitting premature seq=1 error/service_restarted telemetry until we know
+    whether 1x auto-resume actually dispatches. If auto-resume skips or rolls back,
+    restart_recovery flushes this deferred terminal so no real failure is ever lost.
+    """
+    import os
+    if not defer_flag:
+        return False
+    if os.getenv('AUTOCLIP_DISABLE_AUTO_RESUME') == '1':
+        return False
+    if record.get('kind') != 'generation' or record.get('state') != 'failed':
+        return False
+    if record.get('error_code') != 'service_restarted':
+        return False
+    generation = data.get('generation') if isinstance(data.get('generation'), dict) else {}
+    if not generation.get('auto_start'):
+        return False
+    if generation.get('restart_reason') == 'user_quit':
+        return False
+    if generation.get('crash_exit') == 'watchdog_timeout':
+        return False
+    flow_id = record.get('flow_id')
+    prior = data.get('auto_resume') if isinstance(data.get('auto_resume'), dict) else {}
+    prior_count = int(prior.get('count') or 0) if (flow_id and prior.get('flow_id') == flow_id) else 0
+    return prior_count < 1
+
+
 def note_settled_terminals(data, previous):
+    defer_flag = bool(data.pop('_defer_auto_resume_terminal', False)) if isinstance(data, dict) else False
     prior = {a.get('attempt_id'): a.get('state') for a in ((previous or {}).get('attempts') or []) if isinstance(a, dict)}
-    return [_terminal_event(r) for r in (data.get('attempts') or []) if isinstance(r, dict) and r.get('state') in TERMINAL and prior.get(r.get('attempt_id')) == 'open']
+    events = []
+    for r in (data.get('attempts') or []):
+        if not isinstance(r, dict) or r.get('state') not in TERMINAL or prior.get(r.get('attempt_id')) != 'open':
+            continue
+        if _should_defer_auto_resume_terminal(data, r, defer_flag=defer_flag):
+            r['auto_resume_deferred'] = True
+            continue
+        events.append(_terminal_event(r))
+    return events
+
+
+def flush_deferred_auto_resume_terminals(data) -> list[dict]:
+    """Emit any deferred seq=1 service_restarted terminal when auto-resume did not dispatch."""
+    events = []
+    for r in (data.get('attempts') or []):
+        if isinstance(r, dict) and r.get('auto_resume_deferred'):
+            r.pop('auto_resume_deferred', None)
+            if r.get('state') in TERMINAL:
+                events.append(_terminal_event(r))
+    return events
