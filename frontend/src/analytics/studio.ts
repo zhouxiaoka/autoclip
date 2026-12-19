@@ -124,7 +124,7 @@ export function trackLegacyEntry(properties: Record<string, unknown>, assigned: 
 }
 
 /** Enum/boolean summary of one output variant for delivery events; never titles, captions or names. */
-export type VariantProperties = { strategy_id?: string; template?: string; packaging_style?: string; framing?: string; artifact_type?: 'video' | 'publish_kit' | 'combined' | 'cover_3x4'; outro_applied?: boolean; recommended_template?: string; accepted_recommendation?: boolean }
+export type VariantProperties = { strategy_id?: string; template?: string; packaging_style?: string; framing?: string; artifact_type?: 'video' | 'publish_kit' | 'combined' | 'cover_3x4'; outro_applied?: boolean; recommended_template?: string; accepted_recommendation?: boolean; matcher_version?: 'v1' | 'v2'; candidate_rank?: number; collection?: string; archetype?: string }
 
 /** Share intent only: which enum target, never the caption, title or link text. */
 export function trackOutputShare(projectId: string, properties: { share_target: 'copy_caption' | 'use_case_discussion' | 'copy_and_save' | 'github_star' | 'creator_launcher' } & VariantProperties) {
@@ -218,10 +218,11 @@ export function studioImportProperties(body: FormData): Record<string, unknown> 
   const material_origin = obsCaptureId ? 'obs' : 'user'
   const supplied = body.get?.('flow_id')
   const flow_id = typeof supplied === 'string' && /^t-[a-z0-9-]{10,100}$/.test(supplied) ? supplied : telemetryId()
+  const TEMPLATE_SLUG_RE = /^[a-z][a-z0-9_-]{1,63}$/
   const chosen = body.get?.('html_template')
-  const template = typeof chosen === 'string' && (chosen === 'classic' || /^[a-z][a-z0-9_-]{1,31}$/.test(chosen)) ? chosen : undefined
+  const template = typeof chosen === 'string' && (chosen === 'classic' || TEMPLATE_SLUG_RE.test(chosen)) ? chosen : undefined
   const recommendedRaw = body.get?.('recommended_template')
-  const recommended_template = recommendedRaw === 'editorial' || recommendedRaw === 'street' || recommendedRaw === 'classic' ? recommendedRaw : undefined
+  const recommended_template = typeof recommendedRaw === 'string' && (recommendedRaw === 'classic' || TEMPLATE_SLUG_RE.test(recommendedRaw)) ? recommendedRaw : undefined
   return { material_origin, flow_id, source_type, replay_source, has_subtitle: !!body.get?.('subtitle'), goal: body.get?.('goal'), aspect: body.get?.('aspect') || 'auto', portrait_style: body.get?.('portrait_style') || 'auto', template, recommended_template, accepted_recommendation: template && recommended_template ? template === recommended_template : undefined, platform_count: Array.from(body.entries?.() || []).filter(([key]) => key === 'platforms').length,
     // Omitted means the backend's saved preference: do not claim it is enabled.
     brand_outro_enabled: body.get?.('brand_outro_enabled') === 'true' ? true : body.get?.('brand_outro_enabled') === 'false' ? false : undefined }

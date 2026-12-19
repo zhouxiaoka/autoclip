@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 TEMPLATES = ('editorial', 'street', 'classic')
-REASONS = ('seated_interview', 'street_quick', 'speech', 'default', 'timeout')
+REASONS = ('seated_interview', 'street_quick', 'speech', 'profile_match', 'default', 'timeout')
 SCENES = ('seated_interview', 'street', 'speech', 'unknown')
 PEOPLE = ('solo', 'duo', 'group', 'unknown')
 PACES = ('calm', 'fast', 'unknown')
@@ -71,20 +71,40 @@ def decide(signals: dict) -> tuple[str, str]:
     return 'editorial', 'default'
 
 
-def pack(template: str, reason: str, signals: dict | None) -> dict:
+def pack(
+    template: str,
+    reason: str,
+    signals: dict | None,
+    *,
+    candidates: list[dict] | None = None,
+    matcher_version: str = 'v1',
+) -> dict:
+    from backend.services.studio.templates.spec import is_valid_template_slug
+
     raw = signals or {}
+    valid_template = template if (template in TEMPLATES or is_valid_template_slug(template)) else 'editorial'
+    valid_reason = reason if reason in REASONS else 'default'
+    resolved_candidates = candidates if candidates is not None else [{
+        'id': valid_template,
+        'score': 1.0,
+        'reason_code': valid_reason,
+        'collection': None,
+        'archetype': None,
+    }]
     return {
-        'template': template if template in TEMPLATES else 'editorial',
-        'reason_code': reason if reason in REASONS else 'default',
+        'template': valid_template,
+        'reason_code': valid_reason,
         'signals': {
             key: raw.get(key) if raw.get(key) in allowed else 'unknown'
             for key, allowed in _SIGNAL_KEYS.items()
         },
+        'matcher_version': matcher_version if matcher_version in ('v1', 'v2') else 'v1',
+        'candidates': resolved_candidates,
     }
 
 
 def fallback(reason: str = 'default') -> dict:
-    return pack('editorial', reason, signals_from_media(None, None, None))
+    return pack('editorial', reason, signals_from_media(None, None, None), matcher_version='v1')
 
 
 def probe_header(header: bytes, budget: float) -> dict:
@@ -126,7 +146,16 @@ def probe_header(header: bytes, budget: float) -> dict:
     return signals_from_media(width, height, duration)
 
 
-def recommend_template(*, url: str | None = None, header: bytes | None = None, budget: float = BUDGET_SEC, probe=None, clock=None) -> dict:
+def recommend_template(
+    *,
+    url: str | None = None,
+    header: bytes | None = None,
+    budget: float = BUDGET_SEC,
+    probe=None,
+    clock=None,
+    locale: str | None = None,
+    catalog_items=None,
+) -> dict:
     """Return before `budget` seconds. `url` is not fetched."""
     del url  # accepted so the route can validate it; the probe never opens it
     clock = time.monotonic if clock is None else clock
@@ -143,5 +172,26 @@ def recommend_template(*, url: str | None = None, header: bytes | None = None, b
         return fallback('timeout')
     if clock() - started > budget:
         return fallback('timeout')
-    template, reason = decide(signals if isinstance(signals, dict) else {})
-    return pack(template, reason, signals if isinstance(signals, dict) else {})
+    norm_signals = signals if isinstance(signals, dict) else {}
+    v1_template, v1_reason = decide(norm_signals)
+    try:
+        from backend.services.studio.template_matcher_v2 import match_templates_v2
+
+        matcher_ver, matched = match_templates_v2(
+            norm_signals,
+            catalog_items=catalog_items,
+            locale=locale,
+            top_k=3,
+        )
+        if matcher_ver == 'v2' and matched:
+            top = matched[0]
+            return pack(
+                top.id,
+                top.reason_code,
+                norm_signals,
+                candidates=[c.to_dict() for c in matched],
+                matcher_version='v2',
+            )
+    except Exception:  # noqa: BLE001 - V2 matching never breaks V1 recommendation
+        pass
+    return pack(v1_template, v1_reason, norm_signals, matcher_version='v1')
