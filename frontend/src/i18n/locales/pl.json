@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "Zamiast tego wyślij pełny oryginał",
   "settings.diagnostics.original_hint": "Domyślnie wyłączone. Całe wideo zostanie przesłane i może zawierać treści prywatne.",
   "settings.diagnostics.privacy": "Zobacz szczegóły prywatności",
-  "settings.diagnostics.privacy_use": "Nowe instalacje domyślnie wysyłają raporty i klipy. Przesłane pliki służą wyłącznie do diagnozowania i ulepszania AutoClip, nigdy do trenowania modeli. Są automatycznie usuwane po 14 dniach.",
+  "settings.diagnostics.privacy_use": "Domyślnie wyłączone. Raporty błędów i krótkie klipy są wysyłane wyłącznie po wyraźnej zgodzie. Dane służą tylko do diagnozowania usterek, nigdy do trenowania modeli, i są automatycznie usuwane po 14 dniach.",
   "settings.diagnostics.privacy_content": "Szczegóły błędów nie zawierają kluczy API, treści napisów, nazw projektów ani osobistych ścieżek plików.",
   "settings.diagnostics.privacy_video": "Klipy pochodzą z okolic błędu lub, jeśli miejsce nie jest znane, z początku filmu. Dla filmów importowanych z linku dołączany jest tylko oczyszczony link źródłowy.",
   "settings.diagnostics.privacy_stop": "Wyłączenie automatycznych raportów anuluje nieukończone wysyłanie. Wyłączenie pełnych oryginałów anuluje nieukończone wysyłanie oryginałów.",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "Configure free API key",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "Wysłać diagnostykę, aby pomóc w analizie?",
+  "diagnostics.optin.logs": "Wyślij anonimowe logi diagnostyczne",
+  "diagnostics.optin.media": "Dołącz zanonimizowany klip wideo (maks. 60 s)",
+  "diagnostics.optin.submit": "Wyślij diagnostykę",
+  "diagnostics.optin.dismiss": "Nie teraz (pozostaw wyłączone)",
+  "diagnostics.optin.saved": "Zapisano ustawienia diagnostyki."
 }

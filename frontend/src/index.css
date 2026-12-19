@@ -1,14 +1,13 @@
 @import "tailwindcss";
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@500&family=Noto+Sans+SC:wght@400;500&display=swap');
 
 /* ===== AutoClip · Calm Premium design tokens (see DESIGN.md) ===== */
 :root{
   --ac-bg:#F6F5F3; --ac-card:#FFFFFF; --ac-ink:#1A1A19; --ac-sub:#6E6B66; --ac-muted:#A8A59F;
   --ac-line:#EBE9E4; --ac-line-2:#F0EEEA; --ac-accent:#2D6BFF; --ac-thumb:#EEECE8; --ac-sel:#EFEDE9;
   --ac-cta-bg:#1A1A19; --ac-cta-fg:#FFFFFF; --ac-ok:#5BB36A; --ac-error:#E66A5C; --ac-warn:#E6B23C;
-  --ac-font-sans:"Geist","PingFang SC","Noto Sans SC",system-ui,-apple-system,sans-serif;
-  --ac-font-serif:"Instrument Serif",Georgia,serif;
-  --ac-font-mono:"Geist Mono",ui-monospace,monospace;
+  --ac-font-sans:"Geist",-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC","Segoe UI",system-ui,sans-serif;
+  --ac-font-serif:"Instrument Serif","New York","Iowan Old Style","Palatino Linotype",Georgia,"Times New Roman",serif;
+  --ac-font-mono:"Geist Mono","SF Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   --ac-shadow:0 1px 2px rgba(26,26,25,.03), 0 8px 24px rgba(26,26,25,.05);
   /* Motion Design System (Apple Spring + Material 3 Expressive) */
   --ac-ease-spring:cubic-bezier(0.22, 1, 0.36, 1);

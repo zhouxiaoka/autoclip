@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "إرسال الأصل الكامل بدلًا منه",
   "settings.diagnostics.original_hint": "متوقف افتراضيًا. سيُرفع الفيديو بالكامل وقد يحتوي على محتوى خاص.",
   "settings.diagnostics.privacy": "عرض تفاصيل الخصوصية",
-  "settings.diagnostics.privacy_use": "ترسل التثبيتات الجديدة التقارير والمقاطع افتراضيًا. تُستخدم الرفعات فقط لاستكشاف الأخطاء وتحسين AutoClip، ولا تُستخدم أبدًا لتدريب النماذج. وتُحذف تلقائيًا بعد 14 يومًا.",
+  "settings.diagnostics.privacy_use": "مغلق افتراضياً. لا تُرسل تقارير الفشل أو المقاطع القصيرة إلا بعد موافقتك الصريحة. تُستخدم البيانات لاستكشاف الأخطاء فقط ولا تُستخدم لتدريب النماذج، وتُحذف تلقائياً بعد 14 يوماً.",
   "settings.diagnostics.privacy_content": "تستثني تفاصيل الخطأ مفاتيح API ونص الترجمة وأسماء المشاريع ومسارات الملفات الشخصية.",
   "settings.diagnostics.privacy_video": "تأتي المقاطع من محيط الخطأ أو، إذا كان موضعه غير معروف، من البداية. وللفيديوهات المستوردة عبر رابط، يُرفق رابط المصدر المنقّى فقط.",
   "settings.diagnostics.privacy_stop": "يؤدي إيقاف التقارير التلقائية إلى إلغاء الرفعات غير المكتملة. وإيقاف الأصول الكاملة يلغي رفعات الأصول غير المكتملة.",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "Configure free API key",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "هل تريد إرسال التشخيص للمساعدة في حل المشكلة؟",
+  "diagnostics.optin.logs": "إرسال سجلات تشخيص مجهولة الهوية",
+  "diagnostics.optin.media": "إرفاق مقطع فيديو منزوع البيانات (حتى 60 ثانية)",
+  "diagnostics.optin.submit": "إرسال التشخيص",
+  "diagnostics.optin.dismiss": "ليس الآن (إبقاءه مغلقاً)",
+  "diagnostics.optin.saved": "تم حفظ تفضيل التشخيص."
 }

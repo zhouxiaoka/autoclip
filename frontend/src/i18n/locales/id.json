@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "Kirim file asli lengkap sebagai gantinya",
   "settings.diagnostics.original_hint": "Nonaktif secara default. Seluruh video akan diunggah dan mungkin berisi konten pribadi.",
   "settings.diagnostics.privacy": "Lihat detail privasi",
-  "settings.diagnostics.privacy_use": "Instalasi baru mengirim laporan dan klip secara default. Unggahan hanya digunakan untuk pemecahan masalah dan peningkatan AutoClip, bukan untuk melatih model. Data dihapus otomatis setelah 14 hari.",
+  "settings.diagnostics.privacy_use": "Nonaktif secara default. Laporan kegagalan dan klip singkat hanya dikirim setelah Anda menyetujuinya secara eksplisit. Data hanya digunakan untuk perbaikan, tidak pernah untuk melatih model, dan otomatis dihapus setelah 14 hari.",
   "settings.diagnostics.privacy_content": "Detail error tidak menyertakan kunci API, teks subtitle, nama proyek, atau path file pribadi.",
   "settings.diagnostics.privacy_video": "Klip diambil di sekitar lokasi error, atau dari awal jika posisinya tidak diketahui. Untuk video yang diimpor lewat tautan, hanya tautan sumber yang sudah dibersihkan yang dilampirkan.",
   "settings.diagnostics.privacy_stop": "Menonaktifkan laporan otomatis akan membatalkan unggahan yang belum selesai. Menonaktifkan video asli lengkap akan membatalkan unggahan video asli yang belum selesai.",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "Configure free API key",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "Kirim diagnostik untuk membantu pemecahan masalah?",
+  "diagnostics.optin.logs": "Kirim log diagnostik anonim untuk pemecahan masalah",
+  "diagnostics.optin.media": "Lampirkan klip video teranonimisasi (maks. 60 dtk)",
+  "diagnostics.optin.submit": "Kirim diagnostik",
+  "diagnostics.optin.dismiss": "Nanti saja (tetap nonaktif)",
+  "diagnostics.optin.saved": "Preferensi diagnostik disimpan."
 }

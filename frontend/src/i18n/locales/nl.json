@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "In plaats daarvan het volledige origineel verzenden",
   "settings.diagnostics.original_hint": "Standaard uit. De hele video wordt geüpload en kan privé-inhoud bevatten.",
   "settings.diagnostics.privacy": "Privacydetails bekijken",
-  "settings.diagnostics.privacy_use": "Nieuwe installaties sturen standaard rapporten en clips. Uploads worden alleen gebruikt om problemen op te lossen en AutoClip te verbeteren, nooit om modellen te trainen. Ze worden na 14 dagen automatisch verwijderd.",
+  "settings.diagnostics.privacy_use": "Standaard uitgeschakeld. Foutrapporten en korte clips worden pas verzonden na jouw expliciete toestemming. Geüploade gegevens worden alleen gebruikt voor probleemoplossing, nooit om modellen te trainen, en worden na 14 dagen automatisch verwijderd.",
   "settings.diagnostics.privacy_content": "Foutdetails sluiten API-sleutels, ondertiteltekst, projectnamen en persoonlijke bestandspaden uit.",
   "settings.diagnostics.privacy_video": "Clips komen uit de buurt van de fout of, als de positie onbekend is, vanaf het begin. Voor via link geïmporteerde video's wordt alleen de opgeschoonde bronlink bijgevoegd.",
   "settings.diagnostics.privacy_stop": "Automatische rapporten uitzetten annuleert onvoltooide uploads. Volledige originelen uitzetten annuleert onvoltooide originele uploads.",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "Configure free API key",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "Diagnostiek verzenden om te helpen oplossen?",
+  "diagnostics.optin.logs": "Anonieme diagnostische logboeken verzenden",
+  "diagnostics.optin.media": "Geanonimiseerde videoclip bijvoegen (max. 60 s)",
+  "diagnostics.optin.submit": "Diagnostiek verzenden",
+  "diagnostics.optin.dismiss": "Niet nu (uit laten)",
+  "diagnostics.optin.saved": "Diagnostiekvoorkeur opgeslagen."
 }

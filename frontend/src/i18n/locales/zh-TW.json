@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "改為傳送完整原片",
   "settings.diagnostics.original_hint": "預設關閉。開啟後會上傳整支影片，可能包含私人內容。",
   "settings.diagnostics.privacy": "查看隱私說明",
-  "settings.diagnostics.privacy_use": "新安裝預設傳送失敗報告與短片段。上傳的資料僅用於疑難排解和改進產品，不用於訓練模型，14 天後自動刪除。",
+  "settings.diagnostics.privacy_use": "預設關閉，僅在你主動勾選或開啟後才會傳送失敗報告或短片段。上傳的資料僅用於排查與改進產品，不用於訓練模型，14 天後自動刪除。",
   "settings.diagnostics.privacy_content": "錯誤訊息不含 API 金鑰、字幕內文、專案名稱或個人檔案路徑。",
   "settings.diagnostics.privacy_video": "短片段優先擷取出錯位置，無法定位時取片頭。透過連結匯入的影片僅附上清理過的來源連結。",
   "settings.diagnostics.privacy_stop": "關閉自動報告會取消未完成的上傳。關閉原片選項會取消未完成的原片上傳。",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "想讓 AI 從整條長影片自動挑高光並批次出片？",
   "local_preview.screening_convert_cta": "配置免費 API Key",
   "local_preview.failed": "本地 30 秒樣片渲染失敗，請稍後重試",
-  "local_preview.timeout": "本地 30 秒樣片渲染逾時，請換一條較短的影片重試"
+  "local_preview.timeout": "本地 30 秒樣片渲染逾時，請換一條較短的影片重試",
+  "diagnostics.optin.title": "是否傳送診斷協助排查？",
+  "diagnostics.optin.logs": "傳送匿名診斷日誌協助排查",
+  "diagnostics.optin.media": "附帶脫敏影片片段（最長 60 秒）",
+  "diagnostics.optin.submit": "提交診斷",
+  "diagnostics.optin.dismiss": "暫不傳送（保持關閉）",
+  "diagnostics.optin.saved": "已依你的選擇開啟診斷。"
 }

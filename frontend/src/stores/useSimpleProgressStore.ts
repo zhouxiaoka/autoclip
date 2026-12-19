@@ -219,15 +219,15 @@ export const STAGE_DISPLAY_NAMES: Record<string, string> = {
   get 'FAILED'() { return t("处理失败") },
 }
 
-// 阶段颜色映射
+// 阶段颜色映射（Calm Premium 石墨/暖灰单色体系 + DESIGN.md 语义色）
 export const STAGE_COLORS: Record<string, string> = {
-  'INGEST': '#1890ff',      // 蓝色
-  'SUBTITLE': '#52c41a',    // 绿色
-  'ANALYZE': '#fa8c16',     // 橙色
-  'HIGHLIGHT': '#722ed1',   // 紫色
-  'EXPORT': '#eb2f96',      // 粉色
-  'DONE': '#13c2c2',        // 青色
-  'FAILED': '#ff4d4f',      // 红色
+  'INGEST': '#6E6B66',      // 暖灰
+  'SUBTITLE': '#524F4A',    // 深暖灰
+  'ANALYZE': '#3A3835',     // 石墨灰
+  'HIGHLIGHT': '#2B2A28',   // 深石墨
+  'EXPORT': '#1A1A19',      // 主墨色
+  'DONE': '#5BB36A',        // 完成语义绿
+  'FAILED': '#E66A5C',      // 失败语义红
 }
 
 // 获取阶段显示名称

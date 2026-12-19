@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "Invia invece l'originale completo",
   "settings.diagnostics.original_hint": "Disattivato per impostazione predefinita. L'intero video verrà caricato e potrebbe contenere contenuti privati.",
   "settings.diagnostics.privacy": "Vedi dettagli sulla privacy",
-  "settings.diagnostics.privacy_use": "Le nuove installazioni inviano segnalazioni e clip per impostazione predefinita. I caricamenti sono usati solo per risolvere problemi e migliorare AutoClip, mai per addestrare modelli. Vengono eliminati automaticamente dopo 14 giorni.",
+  "settings.diagnostics.privacy_use": "Disattivato per impostazione predefinita. I report di errore e le brevi clip vengono inviati solo dopo consenso esplicito. I dati servono solo per il debug, mai per addestrare modelli, e vengono eliminati automaticamente dopo 14 giorni.",
   "settings.diagnostics.privacy_content": "I dettagli dell'errore escludono API key, testo dei sottotitoli, nomi dei progetti e percorsi di file personali.",
   "settings.diagnostics.privacy_video": "Le clip provengono dai dintorni dell'errore o, se la posizione è sconosciuta, dall'inizio. Per i video importati tramite link, viene allegato solo il link sorgente ripulito.",
   "settings.diagnostics.privacy_stop": "Disattivare le segnalazioni automatiche annulla i caricamenti non completati. Disattivare gli originali completi annulla i caricamenti originali non completati.",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "Configure free API key",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "Inviare dati diagnostici per aiutare la risoluzione?",
+  "diagnostics.optin.logs": "Invia log diagnostici anonimi per la risoluzione",
+  "diagnostics.optin.media": "Allega una breve clip video anonimizzata (max 60 s)",
+  "diagnostics.optin.submit": "Invia diagnostica",
+  "diagnostics.optin.dismiss": "Non ora (mantieni disattivato)",
+  "diagnostics.optin.saved": "Preferenza diagnostica salvata."
 }

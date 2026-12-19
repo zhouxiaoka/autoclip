@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "Отправлять исходное видео целиком",
   "settings.diagnostics.original_hint": "По умолчанию выключено. При включении загружается всё видео, в котором могут быть личные материалы.",
   "settings.diagnostics.privacy": "Подробнее о конфиденциальности",
-  "settings.diagnostics.privacy_use": "При новой установке отчёты и фрагменты отправляются по умолчанию. Данные используются только для разбора сбоев и улучшения AutoClip, не для обучения моделей. Через 14 дней они автоматически удаляются.",
+  "settings.diagnostics.privacy_use": "По умолчанию отключено. Отчёты об ошибках и короткие фрагменты отправляются только после вашего явного согласия. Данные используются только для устранения неполадок, не для обучения моделей, и автоматически удаляются через 14 дней.",
   "settings.diagnostics.privacy_content": "Сведения об ошибке не содержат ключей API, текста субтитров, названий проектов и путей к личным файлам.",
   "settings.diagnostics.privacy_video": "Фрагмент берётся из места сбоя, а если оно неизвестно — из начала видео. Для видео, добавленного по ссылке, прикладывается только исходная ссылка без конфиденциальных параметров.",
   "settings.diagnostics.privacy_stop": "Если выключить автоматические отчёты, незавершённые загрузки отменятся. Если выключить отправку оригиналов, отменятся незавершённые загрузки оригиналов.",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "Configure free API key",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "Отправить диагностику для разбора ошибки?",
+  "diagnostics.optin.logs": "Отправить анонимные журналы диагностики",
+  "diagnostics.optin.media": "Прикрепить обезличенный фрагмент видео (до 60 с)",
+  "diagnostics.optin.submit": "Отправить диагностику",
+  "diagnostics.optin.dismiss": "Не отправлять (оставить выкл.)",
+  "diagnostics.optin.saved": "Настройки диагностики сохранены."
 }

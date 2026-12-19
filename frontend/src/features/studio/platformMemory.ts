@@ -95,7 +95,10 @@ export function resolvePlatforms(
   remembered: string[] | null = readRememberedPlatforms(),
   successHistory: boolean = hasSuccessHistory(),
 ): { platforms: string[]; source: PlatformSource } {
-  if (!enabled) return { platforms: ['douyin'], source: 'user' }
+  if (!enabled) {
+    const zh = locale.toLowerCase().startsWith('zh')
+    return { platforms: zh ? ['douyin'] : ['tiktok'], source: 'user' }
+  }
   if (remembered?.length) return { platforms: knownPlatforms(remembered), source: 'remembered' }
   return { platforms: platformsForLocale(locale, successHistory), source: 'locale' }
 }

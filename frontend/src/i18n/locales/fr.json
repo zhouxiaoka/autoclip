@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "Envoyer plutôt la vidéo originale complète",
   "settings.diagnostics.original_hint": "Désactivé par défaut. Si vous activez cette option, la vidéo entière sera envoyée et peut contenir des éléments privés.",
   "settings.diagnostics.privacy": "Consulter les détails de confidentialité",
-  "settings.diagnostics.privacy_use": "Les nouvelles installations envoient les rapports et les extraits par défaut. Les données servent uniquement à analyser les problèmes et à améliorer AutoClip, jamais à entraîner des modèles. Elles sont supprimées automatiquement après 14 jours.",
+  "settings.diagnostics.privacy_use": "Désactivé par défaut. Les rapports d’erreur et courts extraits ne sont envoyés qu’après votre accord explicite. Les données servent uniquement au dépannage, jamais à l’entraînement de modèles, et sont supprimées automatiquement après 14 jours.",
   "settings.diagnostics.privacy_content": "Les détails de l’erreur excluent les clés API, le texte des sous-titres, les noms de projets et les chemins de fichiers personnels.",
   "settings.diagnostics.privacy_video": "L’extrait est pris autour de l’erreur ou, si sa position est inconnue, au début de la vidéo. Pour une vidéo importée par lien, seul le lien source débarrassé des données sensibles est joint.",
   "settings.diagnostics.privacy_stop": "Désactiver les rapports automatiques annule les envois non terminés. Désactiver l’envoi des originaux annule les envois d’originaux non terminés.",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "Configure free API key",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "Envoyer des diagnostics pour aider au dépannage ?",
+  "diagnostics.optin.logs": "Envoyer des journaux de diagnostic anonymes",
+  "diagnostics.optin.media": "Joindre un court extrait vidéo anonymisé (max. 60 s)",
+  "diagnostics.optin.submit": "Envoyer le diagnostic",
+  "diagnostics.optin.dismiss": "Pas maintenant (laisser désactivé)",
+  "diagnostics.optin.saved": "Préférence de diagnostic enregistrée."
 }

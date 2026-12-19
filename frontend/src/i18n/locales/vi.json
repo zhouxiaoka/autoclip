@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "Gửi video gốc đầy đủ",
   "settings.diagnostics.original_hint": "Mặc định tắt. Khi bật, toàn bộ video sẽ được tải lên và có thể chứa nội dung riêng tư.",
   "settings.diagnostics.privacy": "Xem thông tin quyền riêng tư",
-  "settings.diagnostics.privacy_use": "Bản cài đặt mới mặc định gửi báo cáo lỗi và đoạn video ngắn. Dữ liệu tải lên chỉ dùng để khắc phục sự cố và cải thiện AutoClip, không dùng để huấn luyện mô hình, và sẽ tự động xóa sau 14 ngày.",
+  "settings.diagnostics.privacy_use": "Mặc định tắt. Báo cáo lỗi và đoạn clip ngắn chỉ được gửi sau khi bạn chủ động đồng ý. Dữ liệu chỉ dùng để khắc phục sự cố, không dùng để huấn luyện mô hình và tự động xóa sau 14 ngày.",
   "settings.diagnostics.privacy_content": "Thông tin lỗi không bao gồm khóa API, nội dung phụ đề, tên dự án hoặc đường dẫn tệp cá nhân.",
   "settings.diagnostics.privacy_video": "Đoạn video ngắn được cắt quanh vị trí lỗi, hoặc từ đầu video nếu không xác định được vị trí. Với video nhập bằng liên kết, chỉ đính kèm liên kết nguồn đã được làm sạch.",
   "settings.diagnostics.privacy_stop": "Tắt báo cáo tự động sẽ hủy các lượt tải lên chưa hoàn tất. Tắt tùy chọn video gốc sẽ hủy các lượt tải lên video gốc chưa hoàn tất.",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "Configure free API key",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "Gửi chẩn đoán để hỗ trợ khắc phục?",
+  "diagnostics.optin.logs": "Gửi nhật ký chẩn đoán ẩn danh để khắc phục sự cố",
+  "diagnostics.optin.media": "Đính kèm đoạn video đã ẩn danh (tối đa 60 giây)",
+  "diagnostics.optin.submit": "Gửi chẩn đoán",
+  "diagnostics.optin.dismiss": "Để sau (giữ tắt)",
+  "diagnostics.optin.saved": "Đã lưu tùy chọn chẩn đoán."
 }

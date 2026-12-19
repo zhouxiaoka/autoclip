@@ -18,12 +18,14 @@ All release artifacts are built reproducibly on GitHub Actions ([`.github/workfl
 
 ## Privacy Policy
 
-This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+AutoClip is a local-first desktop application. It does not upload your media files, subtitles, or API keys to AutoClip servers unless you explicitly opt in or initiate an action that requires a third-party service.
 
 Specifically:
-- Video cutting, reframing, caption burning, and rendering run locally on the user's machine; source videos are never uploaded to any AutoClip server.
-- Model API keys are stored locally and sent only to the model provider endpoint explicitly configured by the user.
-- Optional anonymous crash reporting and usage analytics are clearly documented in [Privacy Policy](docs/PRIVACY.en.md) and can be disabled at any time in **Settings**.
+- **Local media processing**: Video cutting, reframing, caption burning, and rendering run locally on the user's machine; source videos are never uploaded to any AutoClip server by default.
+- **User-configured AI providers**: Model API keys are stored locally on the device and sent only to the model provider endpoint explicitly configured by the user (or run completely offline with Ollama / LM Studio).
+- **Strict opt-in failure diagnostics**: Failure diagnostic logs and redacted video clips (up to 60 seconds) are **disabled by default** (`off`) and are only uploaded after the user explicitly checks the consent options; uploaded diagnostics are automatically deleted after 14 days and are never used to train models.
+- **Anonymous analytics & crash reporting**: Anonymous usage analytics (PostHog) and optional crash reports (Sentry, when configured at build time; `send_default_pii` disabled, no video/subtitles/keys) are documented in [Privacy Policy](docs/PRIVACY.en.md) and can be disabled individually at any time in **Settings → App**.
+- **No third-party font CDN requests**: The desktop UI uses local and system fonts and makes no external requests to Google Fonts or other third-party font hosts on startup.
 
 ## Verification & Support
 
