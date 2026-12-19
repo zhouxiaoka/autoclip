@@ -1,13 +1,13 @@
 {
   "name": "autoclip",
-  "version": "1.6.5",
+  "version": "1.7.9",
   "displayName": "AutoClip",
   "description": "Agent skills and the official AutoClip MCP server for local-first AI clipping: turn long videos and links into ready-to-post shorts, covers, and publish kits.",
   "author": {
     "name": "zhouxiaoka",
     "url": "https://github.com/zhouxiaoka"
   },
-  "homepage": "https://zhouxiaoka.github.io/autoclip_intro/",
+  "homepage": "https://autoclip.tv",
   "repository": "https://github.com/zhouxiaoka/autoclip",
   "license": "MIT",
   "keywords": [

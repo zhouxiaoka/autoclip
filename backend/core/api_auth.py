@@ -150,9 +150,12 @@ class ApiTokenAuthMiddleware:
             return
 
         configured_token = (os.getenv("AUTOCLIP_API_TOKEN") or "").strip()
-        if configured_token:
+        require_token = (os.getenv("AUTOCLIP_REQUIRE_API_TOKEN") or "").strip().lower() in {
+            "1", "true", "yes", "on",
+        }
+        if configured_token or require_token:
             presented = _extract_presented_token(scope)
-            if not presented or not hmac.compare_digest(presented, configured_token):
+            if not configured_token or not presented or not hmac.compare_digest(presented, configured_token):
                 await self._reject(
                     scope,
                     receive,

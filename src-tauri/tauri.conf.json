@@ -62,18 +62,6 @@
     }
   },
   "plugins": {
-    "fs": {
-      "all": true,
-      "readFile": true,
-      "writeFile": true,
-      "readDir": true,
-      "copyFile": true,
-      "createDir": true,
-      "removeDir": true,
-      "removeFile": true,
-      "renameFile": true,
-      "exists": true
-    },
     "os": {
       "all": true
     },
@@ -81,7 +69,7 @@
       "all": true
     },
     "shell": {
-      "open": true
+      "open": "^(https?://|mailto:)"
     },
     "deep-link": {
       "desktop": {

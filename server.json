@@ -4,7 +4,7 @@
   "title": "AutoClip",
   "description": "Clip long videos into short clips with covers and captions. Local CLI and MCP.",
   "version": "1.7.9",
-  "websiteUrl": "https://zhouxiaoka.github.io/autoclip_intro/",
+  "websiteUrl": "https://autoclip.tv",
   "repository": {
     "url": "https://github.com/zhouxiaoka/autoclip",
     "source": "github",
