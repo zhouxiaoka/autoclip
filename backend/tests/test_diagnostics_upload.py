@@ -60,7 +60,9 @@ def test_privacy_copy_exists_in_all_eight_locales():
         assert data[media_scope]
         assert data[retention]
         if lang == 'zh':
-            assert '默认发送失败报告和短片段' in data[prefix + 'privacy_use']
+            assert '默认关闭' in data[prefix + 'privacy_use']
+            assert '主动勾选或开启后才发送' in data[prefix + 'privacy_use']
+            assert '默认发送失败报告和短片段' not in data[prefix + 'privacy_use']
             assert '默认关闭' in data[prefix + 'original_hint']
         else:
             assert data[prefix + 'original_hint'] != '默认关闭。开启后会上传整个视频，可能包含私人内容。'
