@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "ส่งไฟล์ต้นฉบับเต็มแทน",
   "settings.diagnostics.original_hint": "ปิดเป็นค่าเริ่มต้น วิดีโอทั้งหมดจะถูกอัปโหลดและอาจมีเนื้อหาส่วนตัว",
   "settings.diagnostics.privacy": "ดูรายละเอียดความเป็นส่วนตัว",
-  "settings.diagnostics.privacy_use": "การติดตั้งใหม่จะส่งรายงานและคลิปเป็นค่าเริ่มต้น ข้อมูลที่อัปโหลดใช้เพื่อแก้ปัญหาและปรับปรุง AutoClip เท่านั้น ไม่ใช้ฝึกโมเดล และจะถูกลบอัตโนมัติหลัง 14 วัน",
+  "settings.diagnostics.privacy_use": "ปิดไว้โดยค่าเริ่มต้น ระบบจะส่งรายงานข้อผิดพลาดหรือคลิปสั้นเมื่อคุณเลือกยินยอมเท่านั้น ข้อมูลใช้เพื่อแก้ไขปัญหาเท่านั้น ไม่นำไปฝึกโมเดล และจะถูกลบอัตโนมัติใน 14 วัน",
   "settings.diagnostics.privacy_content": "รายละเอียดข้อผิดพลาดไม่รวม API Key ข้อความคำบรรยาย ชื่อโปรเจกต์ และเส้นทางไฟล์ส่วนตัว",
   "settings.diagnostics.privacy_video": "คลิปจะตัดจากช่วงรอบข้อผิดพลาด หรือจากช่วงเริ่มต้นหากไม่ทราบตำแหน่ง สำหรับวิดีโอที่นำเข้าด้วยลิงก์ จะแนบเฉพาะลิงก์ต้นทางที่ตัดข้อมูลส่วนตัวแล้วเท่านั้น",
   "settings.diagnostics.privacy_stop": "การปิดรายงานอัตโนมัติจะยกเลิกการอัปโหลดที่ยังไม่เสร็จ และการปิดไฟล์ต้นฉบับเต็มจะยกเลิกการอัปโหลดไฟล์เต็มที่ยังไม่เสร็จ",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "Configure free API key",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "ส่งข้อมูลวินิจฉัยเพื่อช่วยตรวจสอบปัญหาหรือไม่?",
+  "diagnostics.optin.logs": "ส่งบันทึกการวินิจฉัยแบบไม่ระบุตัวตน",
+  "diagnostics.optin.media": "แนบคลิปวิดีโอที่ปกปิดข้อมูลแล้ว (สูงสุด 60 วินาที)",
+  "diagnostics.optin.submit": "ส่งข้อมูลวินิจฉัย",
+  "diagnostics.optin.dismiss": "ยังไม่ใช่ตอนนี้ (ปิดไว้)",
+  "diagnostics.optin.saved": "บันทึกการตั้งค่าการวินิจฉัยแล้ว"
 }

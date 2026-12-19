@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "대신 원본 영상 전체 보내기",
   "settings.diagnostics.original_hint": "기본값은 꺼짐입니다. 켜면 사적인 내용이 담겨 있을 수 있는 영상 전체를 업로드합니다.",
   "settings.diagnostics.privacy": "개인정보 처리 안내",
-  "settings.diagnostics.privacy_use": "처음 설치하면 보고서와 짧은 영상을 기본으로 보냅니다. 업로드한 데이터는 문제 조사와 제품 개선에만 사용하며, 모델 학습에는 사용하지 않습니다. 14일 후 자동 삭제합니다.",
+  "settings.diagnostics.privacy_use": "기본적으로 꺼져 있습니다. 사용자가 직접 동의한 경우에만 오류 보고서나 짧은 클립을 전송합니다. 업로드된 데이터는 문제 해결과 제품 개선에만 사용되며 모델 학습에는 사용되지 않고 14일 후 자동 삭제됩니다.",
   "settings.diagnostics.privacy_content": "오류 정보에는 API 키, 자막 본문, 프로젝트 이름, 개인 파일 경로가 포함되지 않습니다.",
   "settings.diagnostics.privacy_video": "오류가 발생한 지점 주변을 잘라 보냅니다. 위치를 모르면 영상 시작 부분을 사용합니다. 링크로 가져온 영상은 민감한 정보를 제거한 원본 링크만 첨부합니다.",
   "settings.diagnostics.privacy_stop": "자동 보고서를 끄면 완료되지 않은 업로드를 취소합니다. 원본 전송을 끄면 완료되지 않은 원본 업로드를 취소합니다.",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "무료 API 키 설정",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "문제 해결을 위해 진단을 보낼까요?",
+  "diagnostics.optin.logs": "문제 해결을 위해 익명 진단 로그 보내기",
+  "diagnostics.optin.media": "비식별화된 짧은 영상 클립 첨부(최대 60초)",
+  "diagnostics.optin.submit": "진단 제출",
+  "diagnostics.optin.dismiss": "나중에(꺼짐 유지)",
+  "diagnostics.optin.saved": "진단 설정이 저장되었습니다."
 }

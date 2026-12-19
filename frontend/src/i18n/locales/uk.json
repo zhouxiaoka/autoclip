@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "Надсилати повний оригінал натомість",
   "settings.diagnostics.original_hint": "Вимкнено за замовчуванням. Буде завантажене все відео, яке може містити приватний контент.",
   "settings.diagnostics.privacy": "Переглянути деталі приватності",
-  "settings.diagnostics.privacy_use": "Нові інсталяції за замовчуванням надсилають звіти та фрагменти. Завантаження використовуються лише для діагностики та покращення AutoClip, ніколи для навчання моделей. Вони автоматично видаляються через 14 днів.",
+  "settings.diagnostics.privacy_use": "Вимкнено за замовчуванням. Звіти про помилки та короткі фрагменти надсилаються лише після вашої явної згоди. Дані використовуються лише для виправлення помилок, не для навчання моделей, і автоматично видаляються через 14 днів.",
   "settings.diagnostics.privacy_content": "Деталі помилок не містять API-ключів, тексту субтитрів, назв проєктів і особистих шляхів до файлів.",
   "settings.diagnostics.privacy_video": "Фрагменти беруться поблизу місця помилки або, якщо воно невідоме, із початку. Для відео, імпортованих за посиланням, додається лише очищене вихідне посилання.",
   "settings.diagnostics.privacy_stop": "Вимкнення автоматичних звітів скасовує незавершені завантаження. Вимкнення повних оригіналів скасовує незавершені завантаження оригіналів.",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "Configure free API key",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "Надіслати діагностику для усунення помилки?",
+  "diagnostics.optin.logs": "Надіслати анонімні журнали діагностики",
+  "diagnostics.optin.media": "Додати знеособлений фрагмент відео (до 60 с)",
+  "diagnostics.optin.submit": "Надіслати діагностику",
+  "diagnostics.optin.dismiss": "Не надсилати (залишити вимк.)",
+  "diagnostics.optin.saved": "Налаштування діагностики збережено."
 }

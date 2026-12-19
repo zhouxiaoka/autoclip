@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "Send the full original instead",
   "settings.diagnostics.original_hint": "Off by default. The entire video will be uploaded and may contain private content.",
   "settings.diagnostics.privacy": "View privacy details",
-  "settings.diagnostics.privacy_use": "New installations send reports and clips by default. Uploads are used only to troubleshoot and improve AutoClip, never to train models. They are deleted automatically after 14 days.",
+  "settings.diagnostics.privacy_use": "Off by default. Failure reports and short clips are only sent after you explicitly opt in. Uploaded data is used solely to troubleshoot and improve AutoClip, never to train models, and is automatically deleted after 14 days.",
   "settings.diagnostics.privacy_content": "Error details exclude API keys, subtitle text, project names and personal file paths.",
   "settings.diagnostics.privacy_video": "Clips come from around the error or, if its position is unknown, from the start. For videos imported by link, only the cleaned source link is attached.",
   "settings.diagnostics.privacy_stop": "Turning off automatic reports cancels unfinished uploads. Turning off full originals cancels unfinished original uploads.",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "Configure free API key",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "Send diagnostics to help troubleshoot?",
+  "diagnostics.optin.logs": "Send anonymous diagnostic logs to help troubleshoot",
+  "diagnostics.optin.media": "Attach a redacted video clip (up to 60s)",
+  "diagnostics.optin.submit": "Submit diagnostics",
+  "diagnostics.optin.dismiss": "Not now (keep off)",
+  "diagnostics.optin.saved": "Diagnostics preference saved."
 }

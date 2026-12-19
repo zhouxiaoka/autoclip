@@ -2260,7 +2260,7 @@
   "settings.diagnostics.original": "به‌جای آن، ویدیوی اصلی کامل ارسال شود",
   "settings.diagnostics.original_hint": "به‌طور پیش‌فرض خاموش است. کل ویدیو بارگذاری می‌شود و ممکن است محتوای خصوصی داشته باشد.",
   "settings.diagnostics.privacy": "مشاهدهٔ جزئیات حریم خصوصی",
-  "settings.diagnostics.privacy_use": "نصب‌های جدید به‌طور پیش‌فرض گزارش‌ها و بُرش‌ها را ارسال می‌کنند. بارگذاری‌ها فقط برای رفع اشکال و بهبود AutoClip استفاده می‌شوند و هرگز برای آموزش مدل‌ها به کار نمی‌روند. پس از ۱۴ روز خودکار حذف می‌شوند.",
+  "settings.diagnostics.privacy_use": "به‌صورت پیش‌فرض خاموش است. گزارش خطا و کلیپ کوتاه تنها پس از موافقت صریح شما ارسال می‌شود. داده‌ها فقط برای رفع مشکل استفاده می‌شوند، هرگز برای آموزش مدل به کار نمی‌روند و پس از ۱۴ روز به‌طور خودکار حذف می‌شوند.",
   "settings.diagnostics.privacy_content": "جزئیات خطا شامل کلیدهای API، متن زیرنویس، نام پروژه‌ها و مسیرهای شخصی فایل نیست.",
   "settings.diagnostics.privacy_video": "بُرش‌ها از اطراف محل خطا گرفته می‌شوند یا اگر محل آن معلوم نباشد، از ابتدا. برای ویدیوهایی که با پیوند وارد شده‌اند، فقط پیوند پاک‌سازی‌شدهٔ منبع پیوست می‌شود.",
   "settings.diagnostics.privacy_stop": "خاموش کردن گزارش خودکار، بارگذاری‌های ناتمام را لغو می‌کند. خاموش کردن ارسال ویدیوی اصلی کامل، بارگذاری‌های ناتمام ویدیوی اصلی را لغو می‌کند.",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "Configure free API key",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "آیا داده‌های عیب‌یابی برای بررسی مشکل ارسال شود؟",
+  "diagnostics.optin.logs": "ارسال گزارش‌های عیب‌یابی ناشناس برای بررسی مشکل",
+  "diagnostics.optin.media": "پیوست کلیپ ویدیویی ناشناس‌شده (حداکثر ۶۰ ثانیه)",
+  "diagnostics.optin.submit": "ارسال عیب‌یابی",
+  "diagnostics.optin.dismiss": "فعلاً نه (خاموش بماند)",
+  "diagnostics.optin.saved": "تنظیمات عیب‌یابی ذخیره شد."
 }

@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "Enviar o original completo no lugar do trecho",
   "settings.diagnostics.original_hint": "Desativado por padrão. Ao ativar, o vídeo inteiro será enviado e poderá conter informações privadas.",
   "settings.diagnostics.privacy": "Ver detalhes de privacidade",
-  "settings.diagnostics.privacy_use": "Novas instalações enviam relatórios e trechos por padrão. Os dados servem apenas para investigar falhas e melhorar o AutoClip, nunca para treinar modelos. São excluídos automaticamente após 14 dias.",
+  "settings.diagnostics.privacy_use": "Desativado por padrão. Relatórios de erro e clipes curtos só são enviados após seu consentimento explícito. Os dados são usados apenas para depuração, nunca para treinar modelos, e são excluídos automaticamente após 14 dias.",
   "settings.diagnostics.privacy_content": "Os detalhes do erro não incluem chaves de API, texto das legendas, nomes de projetos nem caminhos de arquivos pessoais.",
   "settings.diagnostics.privacy_video": "O trecho é extraído próximo à falha ou do início quando o ponto é desconhecido. Para vídeos importados por link, apenas o link de origem sem dados sensíveis é anexado.",
   "settings.diagnostics.privacy_stop": "Desativar os relatórios automáticos cancela os envios não concluídos. Desativar o envio do original cancela os envios de originais ainda não concluídos.",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "Configure free API key",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "Enviar diagnósticos para ajudar a investigar?",
+  "diagnostics.optin.logs": "Enviar logs de diagnóstico anônimos",
+  "diagnostics.optin.media": "Anexar um trecho de vídeo anonimizado (até 60 s)",
+  "diagnostics.optin.submit": "Enviar diagnóstico",
+  "diagnostics.optin.dismiss": "Agora não (manter desativado)",
+  "diagnostics.optin.saved": "Preferência de diagnóstico salva."
 }

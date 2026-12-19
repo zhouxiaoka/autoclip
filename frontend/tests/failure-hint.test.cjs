@@ -34,21 +34,77 @@ test('the startup card and the import prompt are gone', () => {
   assert.match(viewSource, /FAILURE_HINT_MS/)
   assert.match(viewSource, /FAILURE_HINT_MAX_MS/)
   assert.match(viewSource, /navigate\('\/settings\?section=diagnostics'\)/)
-  assert.doesNotMatch(viewSource, /setConsent|aria-modal|ac-dialog-backdrop|autoFocus/)
+  assert.doesNotMatch(viewSource, /aria-modal|ac-dialog-backdrop|autoFocus/)
   assert.doesNotMatch(viewSource, /已发送|成功发送/)
+  assert.match(viewSource, /failure-hint-consent-logs/)
+  assert.match(viewSource, /failure-hint-consent-media/)
+  assert.match(viewSource, /failure-hint-submit/)
+  assert.match(viewSource, /failure-hint-dismiss/)
+  assert.match(viewSource, /disabled=\{!selection\.logs \|\| submitting\}/)
+  assert.match(viewSource, /disabled=\{!canSubmit \|\| submitting\}/)
 })
 
-test('the short hint does not mention media, and an explicit off choice does not claim collection', () => {
+test('opt-in selection defaults to both unchecked, disables media until logs checked, and dismiss never enables consent', () => {
   const on = { diagnostics: true, media: true }
   for (const origin of ['file', 'link', 'unknown']) assert.equal(hint.hintKind(origin, on), 'on')
   assert.equal(hint.hintKind('file', { diagnostics: true, media: false }), 'on')
-  assert.equal(hint.hintKind('file', { diagnostics: false, media: true }), 'off')
-  assert.equal(hint.hintKind('link', { diagnostics: false, media: false }), 'off')
-  assert.equal(hint.hintKind('file', { diagnostics: true, media: true, unreadable: true }), 'off')
+  assert.equal(hint.hintKind('file', { diagnostics: false, media: true }), 'optin')
+  assert.equal(hint.hintKind('link', { diagnostics: false, media: false }), 'optin')
+  assert.equal(hint.hintKind('file', { diagnostics: true, media: true, unreadable: true }), 'optin')
   assert.equal(hint.HINT_COPY.on, '我们会收集本次错误信息，帮助改善体验，可在设置中关闭。')
   assert.doesNotMatch(hint.HINT_COPY.on, /视频|片段|原片|已发送|成功/)
-  assert.match(hint.HINT_COPY.off, /不会自动发送/)
-  assert.doesNotMatch(hint.HINT_COPY.off, /会收集|视频/)
+
+  // Strict opt-in defaults: both unchecked, submit disabled, media ignored while logs unchecked.
+  let sel = hint.createOptInSelection()
+  assert.deepEqual(sel, { logs: false, media: false })
+  assert.equal(hint.canSubmitOptIn(sel), false)
+  assert.equal(hint.buildOptInConsentPayload(sel), null)
+
+  // Checking media while logs is unchecked must keep both false.
+  sel = hint.setOptInMedia(sel, true)
+  assert.deepEqual(sel, { logs: false, media: false })
+  assert.equal(hint.buildOptInConsentPayload(sel), null)
+
+  // Checking logs enables submit with media still false.
+  sel = hint.setOptInLogs(sel, true)
+  assert.deepEqual(sel, { logs: true, media: false })
+  assert.equal(hint.canSubmitOptIn(sel), true)
+  assert.deepEqual(hint.buildOptInConsentPayload(sel), {
+    diagnostics: true,
+    media: false,
+    full_original: false,
+    informed: true,
+  })
+
+  // Checking media after logs enables media in payload while keeping full_original false.
+  sel = hint.setOptInMedia(sel, true)
+  assert.deepEqual(hint.buildOptInConsentPayload(sel), {
+    diagnostics: true,
+    media: true,
+    full_original: false,
+    informed: true,
+  })
+
+  // Unchecking logs resets media back to false and disables submit.
+  sel = hint.setOptInLogs(sel, false)
+  assert.deepEqual(sel, { logs: false, media: false })
+  assert.equal(hint.canSubmitOptIn(sel), false)
+  assert.equal(hint.buildOptInConsentPayload(sel), null)
+
+  // Dismiss handler in FailureHint.tsx never calls setConsent.
+  const dismissBody = viewSource.slice(viewSource.indexOf('const handleDismiss'), viewSource.indexOf('const handleSubmit'))
+  assert.doesNotMatch(dismissBody, /setConsent/)
+
+  // All 21 locales define diagnostics.optin.* keys and no stale default-on privacy_use copy.
+  const localesDir = path.join(root, 'frontend/src/i18n/locales')
+  const files = fs.readdirSync(localesDir).filter(f => f.endsWith('.json'))
+  assert.equal(files.length, 21)
+  for (const file of files) {
+    const dict = JSON.parse(fs.readFileSync(path.join(localesDir, file), 'utf8'))
+    for (const k of ['diagnostics.optin.title', 'diagnostics.optin.logs', 'diagnostics.optin.media', 'diagnostics.optin.submit', 'diagnostics.optin.dismiss', 'diagnostics.optin.saved']) {
+      assert.ok(typeof dict[k] === 'string' && dict[k].trim().length > 0, `${file} missing ${k}`)
+    }
+  }
 })
 
 test('the first failure is remembered across a restart and does not repeat', () => {
@@ -102,4 +158,11 @@ test('the hint dismisses itself and pauses while hovered', () => {
   assert.equal(done, 1)
   clock.resume(9_000)
   assert.equal(done, 1)
+})
+
+test('index.css has zero external Google Fonts imports and STAGE_COLORS has zero legacy purple/pink', () => {
+  const indexCss = fs.readFileSync(path.join(root, 'frontend/src/index.css'), 'utf8')
+  const progressStore = fs.readFileSync(path.join(root, 'frontend/src/stores/useSimpleProgressStore.ts'), 'utf8')
+  assert.doesNotMatch(indexCss, /fonts\.googleapis\.com|fonts\.gstatic\.com/i)
+  assert.doesNotMatch(progressStore, /#722ed1|#eb2f96/i)
 })

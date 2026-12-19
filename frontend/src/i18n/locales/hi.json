@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "इसके बजाय पूरा मूल वीडियो भेजें",
   "settings.diagnostics.original_hint": "डिफ़ॉल्ट रूप से बंद। पूरा वीडियो अपलोड किया जाएगा और इसमें निजी सामग्री हो सकती है।",
   "settings.diagnostics.privacy": "गोपनीयता विवरण देखें",
-  "settings.diagnostics.privacy_use": "नए इंस्टॉलेशन डिफ़ॉल्ट रूप से रिपोर्ट और क्लिप्स भेजते हैं। अपलोड का उपयोग केवल AutoClip की समस्या निवारण और सुधार के लिए किया जाता है, मॉडल प्रशिक्षित करने के लिए कभी नहीं। वे 14 दिनों के बाद अपने आप हटा दिए जाते हैं।",
+  "settings.diagnostics.privacy_use": "डिफ़ॉल्ट रूप से बंद। विफलता रिपोर्ट और छोटी क्लिप केवल आपकी स्पष्ट सहमति के बाद ही भेजी जाती हैं। अपलोड डेटा केवल समस्या निवारण के लिए है, मॉडल प्रशिक्षण के लिए नहीं, और 14 दिनों बाद स्वतः हट जाता है।",
   "settings.diagnostics.privacy_content": "त्रुटि विवरण में API की, सबटाइटल टेक्स्ट, प्रोजेक्ट नाम और व्यक्तिगत फ़ाइल पथ शामिल नहीं होते हैं।",
   "settings.diagnostics.privacy_video": "क्लिप्स त्रुटि के आसपास से आते हैं या, यदि इसका स्थान अज्ञात है, तो शुरुआत से। लिंक द्वारा इम्पोर्ट किए गए वीडियो के लिए, केवल साफ़ किया गया स्रोत लिंक संलग्न किया जाता है।",
   "settings.diagnostics.privacy_stop": "स्वचालित रिपोर्ट बंद करने से अधूरे अपलोड रद्द हो जाते हैं। पूर्ण मूल बंद करने से अधूरे मूल अपलोड रद्द हो जाते हैं।",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "Configure free API key",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "समस्या निवारण के लिए डायग्नोस्टिक्स भेजें?",
+  "diagnostics.optin.logs": "समस्या निवारण के लिए अनाम डायग्नोस्टिक लॉग भेजें",
+  "diagnostics.optin.media": "संसोधित वीडियो क्लिप संलग्न करें (अधिकतम 60 सेकंड)",
+  "diagnostics.optin.submit": "डायग्नोस्टिक्स भेजें",
+  "diagnostics.optin.dismiss": "अभी नहीं (बंद रखें)",
+  "diagnostics.optin.saved": "डायग्नोस्टिक्स प्राथमिकता सहेजी गई।"
 }

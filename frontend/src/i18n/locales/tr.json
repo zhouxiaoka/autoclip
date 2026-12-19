@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "Bunun yerine tam orijinali gönder",
   "settings.diagnostics.original_hint": "Varsayılan olarak kapalıdır. Açılırsa videonun tamamı yüklenir ve özel içerik barındırabilir.",
   "settings.diagnostics.privacy": "Gizlilik ayrıntılarını görüntüle",
-  "settings.diagnostics.privacy_use": "Yeni kurulumlar varsayılan olarak rapor ve kısa klip gönderir. Yüklemeler yalnızca sorun giderme ve AutoClip'i iyileştirme amacıyla kullanılır, model eğitiminde kullanılmaz. 14 gün sonra otomatik silinir.",
+  "settings.diagnostics.privacy_use": "Varsayılan olarak kapalıdır. Hata raporları ve kısa klipler yalnızca açık onayınızdan sonra gönderilir. Yüklenen veriler yalnızca sorun giderme için kullanılır, model eğitimi için kullanılmaz ve 14 gün sonra otomatik olarak silinir.",
   "settings.diagnostics.privacy_content": "Hata ayrıntıları API anahtarlarını, altyazı metinlerini, proje adlarını veya kişisel dosya yollarını içermez.",
   "settings.diagnostics.privacy_video": "Klipler hatanın oluştuğu bölümden veya konumu bilinmiyorsa baştan alınır. Bağlantıyla içe aktarılan videolarda yalnızca temizlenmiş kaynak bağlantısı eklenir.",
   "settings.diagnostics.privacy_stop": "Otomatik raporları kapatmak tamamlanmamış yüklemeleri iptal eder. Tam orijinalleri kapatmak tamamlanmamış orijinal yüklemelerini iptal eder.",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "Configure free API key",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "Sorun giderme için tanılama gönderilsin mi?",
+  "diagnostics.optin.logs": "Sorun giderme için anonim tanılama günlükleri gönder",
+  "diagnostics.optin.media": "Anonimleştirilmiş video klibi ekle (en fazla 60 sn)",
+  "diagnostics.optin.submit": "Tanılamayı gönder",
+  "diagnostics.optin.dismiss": "Şimdi değil (kapalı tut)",
+  "diagnostics.optin.saved": "Tanılama tercihi kaydedildi."
 }

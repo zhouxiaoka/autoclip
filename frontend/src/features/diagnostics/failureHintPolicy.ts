@@ -6,11 +6,47 @@ export const FAILURE_HINT_MS = 7000
 export const FAILURE_HINT_MAX_MS = 20000
 
 export type TaskOrigin = 'file' | 'link' | 'unknown'
-export type HintKind = 'on' | 'off'
+export type HintKind = 'on' | 'optin'
 
-export const HINT_COPY: Record<HintKind, string> = {
+export const HINT_COPY: Record<'on', string> = {
   on: '我们会收集本次错误信息，帮助改善体验，可在设置中关闭。',
-  off: '这次不会自动发送内容。可以在设置中打开。',
+}
+
+export interface OptInSelection {
+  logs: boolean
+  media: boolean
+}
+
+export function createOptInSelection(): OptInSelection {
+  return { logs: false, media: false }
+}
+
+export function setOptInLogs(state: OptInSelection, checked: boolean): OptInSelection {
+  return checked ? { ...state, logs: true } : { logs: false, media: false }
+}
+
+export function setOptInMedia(state: OptInSelection, checked: boolean): OptInSelection {
+  if (!state.logs) return { logs: false, media: false }
+  return { logs: true, media: Boolean(checked) }
+}
+
+export function canSubmitOptIn(state: OptInSelection): boolean {
+  return state.logs === true
+}
+
+export function buildOptInConsentPayload(state: OptInSelection): {
+  diagnostics: boolean
+  media: boolean
+  full_original: false
+  informed: true
+} | null {
+  if (!canSubmitOptIn(state)) return null
+  return {
+    diagnostics: true,
+    media: Boolean(state.media),
+    full_original: false,
+    informed: true,
+  }
 }
 
 type ConsentLike = { diagnostics?: boolean; media?: boolean; unreadable?: boolean }
@@ -57,9 +93,9 @@ export function taskOrigin(project: {
   return 'unknown'
 }
 
-/** The short hint never mentions video. An explicit off choice must not claim that anything is collected. */
+/** When diagnostics consent is already granted, show the passive status note; otherwise show strict opt-in choices. */
 export function hintKind(_origin: TaskOrigin, consent: ConsentLike): HintKind {
-  if (consent.unreadable || consent.diagnostics !== true) return 'off'
+  if (consent.unreadable || consent.diagnostics !== true) return 'optin'
   return 'on'
 }
 

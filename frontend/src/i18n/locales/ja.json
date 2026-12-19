@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "元の動画全体を送信",
   "settings.diagnostics.original_hint": "初期設定はオフです。オンにすると、私的な内容を含む可能性のある動画全体を送信します。",
   "settings.diagnostics.privacy": "プライバシーの詳細",
-  "settings.diagnostics.privacy_use": "新規インストール時はレポートと短い動画を送信します。送信したデータは調査と製品改善にのみ使用し、モデルの学習には使用しません。14日後に自動削除されます。",
+  "settings.diagnostics.privacy_use": "既定ではオフです。明示的に有効にした場合のみ障害レポートや短いクリップを送信します。アップロードされたデータは調査と品質改善のみに使用され、モデルの学習には使われず、14日後に自動削除されます。",
   "settings.diagnostics.privacy_content": "エラー情報にAPIキー、字幕の本文、プロジェクト名、個人のファイルパスは含まれません。",
   "settings.diagnostics.privacy_video": "エラーが起きた箇所の前後を切り出します。箇所が不明な場合は冒頭を使います。リンクから取り込んだ動画では、機密情報を除いた元のリンクのみを添付します。",
   "settings.diagnostics.privacy_stop": "自動送信をオフにすると未完了のアップロードを取り消します。元の動画の送信をオフにすると、未完了の元動画のアップロードを取り消します。",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "無料 API キーを設定",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "トラブルシューティング用に診断を送信しますか？",
+  "diagnostics.optin.logs": "匿名の診断ログを送信して原因調査に協力する",
+  "diagnostics.optin.media": "マスキング済みの短い動画クリップを添付（最大 60 秒）",
+  "diagnostics.optin.submit": "診断を送信",
+  "diagnostics.optin.dismiss": "今は送信しない（オフのまま）",
+  "diagnostics.optin.saved": "診断設定を保存しました。"
 }

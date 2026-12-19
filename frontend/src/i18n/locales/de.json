@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "Stattdessen das vollständige Originalvideo senden",
   "settings.diagnostics.original_hint": "Standardmäßig aus. Wenn aktiviert, wird das gesamte Video hochgeladen, das private Inhalte enthalten kann.",
   "settings.diagnostics.privacy": "Datenschutzhinweise anzeigen",
-  "settings.diagnostics.privacy_use": "Neuinstallationen senden standardmäßig Fehlerberichte und kurze Clips. Hochgeladene Daten dienen nur zur Fehlerbehebung und Verbesserung von AutoClip, niemals zum Training von Modellen, und werden nach 14 Tagen automatisch gelöscht.",
+  "settings.diagnostics.privacy_use": "Standardmäßig deaktiviert. Fehlerberichte und kurze Clips werden erst nach ausdrücklicher Zustimmung gesendet. Hochgeladene Daten dienen nur der Fehlerbehebung, niemals dem Modelltraining, und werden nach 14 Tagen automatisch gelöscht.",
   "settings.diagnostics.privacy_content": "Fehlerdetails enthalten keine API-Schlüssel, Untertiteltexte, Projektnamen oder persönlichen Dateipfade.",
   "settings.diagnostics.privacy_video": "Clips stammen aus dem Bereich des Fehlers oder, falls unbekannt, vom Anfang. Bei per Link importierten Videos wird nur der bereinigte Quelllink angehängt.",
   "settings.diagnostics.privacy_stop": "Das Deaktivieren automatischer Berichte bricht laufende Uploads ab. Das Deaktivieren vollständiger Originaldateien bricht laufende Original-Uploads ab.",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
   "local_preview.screening_convert_cta": "Configure free API key",
   "local_preview.failed": "Local 30s preview failed, please retry",
-  "local_preview.timeout": "Local 30s preview timed out, please retry"
+  "local_preview.timeout": "Local 30s preview timed out, please retry",
+  "diagnostics.optin.title": "Diagnosedaten zur Fehlerbehebung senden?",
+  "diagnostics.optin.logs": "Anonyme Diagnoseprotokolle zur Fehlerbehebung senden",
+  "diagnostics.optin.media": "Reduzierten Videoclip anhängen (max. 60 Sek.)",
+  "diagnostics.optin.submit": "Diagnose senden",
+  "diagnostics.optin.dismiss": "Nicht senden (aus lassen)",
+  "diagnostics.optin.saved": "Diagnoseeinstellung gespeichert."
 }

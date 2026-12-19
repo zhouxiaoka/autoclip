@@ -354,6 +354,57 @@
   background: var(--ac-card); color: var(--ac-ink); border: 1px solid var(--ac-line); border-radius: 12px;
   box-shadow: var(--ac-shadow); font-size: 13px; line-height: 1.45;
 }
+.ac-failure-hint--optin {
+  width: min(460px, calc(100vw - 32px));
+  flex-direction: column; align-items: stretch; gap: 10px;
+  padding: 14px 16px;
+}
+.ac-failure-hint__head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.ac-failure-hint__title {
+  font-size: 13.5px; font-weight: 500; color: var(--ac-ink);
+}
+.ac-failure-hint__checks {
+  display: flex; flex-direction: column; gap: 7px;
+}
+.ac-failure-hint__check {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12.5px; color: var(--ac-ink); cursor: pointer; user-select: none;
+}
+.ac-failure-hint__check input[type="checkbox"] {
+  accent-color: var(--ac-ink);
+  width: 14px; height: 14px; flex: 0 0 auto; cursor: pointer;
+}
+.ac-failure-hint__check.is-disabled {
+  color: var(--ac-muted); cursor: not-allowed;
+}
+.ac-failure-hint__check.is-disabled input[type="checkbox"] {
+  cursor: not-allowed;
+}
+.ac-failure-hint__actions {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap;
+  padding-top: 4px; border-top: 1px solid var(--ac-line-2);
+}
+.ac-failure-hint__btn-secondary {
+  height: 30px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--ac-line); background: transparent; color: var(--ac-sub);
+  font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.ac-failure-hint__btn-secondary:hover:not(:disabled) {
+  color: var(--ac-ink); border-color: var(--ac-muted);
+}
+.ac-failure-hint__btn-primary {
+  height: 30px; padding: 0 14px; border-radius: 999px;
+  border: 1px solid var(--ac-cta-bg); background: var(--ac-cta-bg); color: var(--ac-cta-fg);
+  font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
+  transition: opacity 0.15s ease;
+}
+.ac-failure-hint__btn-primary:hover:not(:disabled) { opacity: 0.88; }
+.ac-failure-hint__btn-primary:disabled {
+  opacity: 0.36; cursor: not-allowed;
+}
 .ac-failure-hint-link {
   flex: 0 0 auto; border: 0; background: transparent; padding: 0; cursor: pointer;
   color: var(--ac-sub); font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px;

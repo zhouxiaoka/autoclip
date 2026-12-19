@@ -3,7 +3,7 @@
 *[中文版 →](./PRIVACY.md)*
 
 **Effective Date: June 3, 2026**
-**Last Updated: October 9, 2026**
+**Last Updated: December 19, 2026**
 
 > ⚠️ This is a draft template. Please have legal counsel review it before publishing (see "Clauses Requiring Legal Review" at the end).
 
@@ -18,6 +18,7 @@ This policy is drafted with reference to China's Personal Information Protection
 - **Cutting and rendering stay on your device.** Video, audio, and project files stay on your machine and are not uploaded to our servers.
 - When you choose a cloud model, that data goes directly to the provider, not through our servers. The subtitle route sends the relevant subtitles or copy. If you explicitly enable a cloud visual model, sampled frames and the necessary text are sent as well. Fees depend on that provider.
 - **Third-party API keys you configure** (Qwen, OpenAI, Gemini, DeepSeek, Doubao Seed, Kimi, GLM, Grok) **are stored only on your device**, never uploaded, and never appear in any analytics data. Ollama / LM Studio run as local services.
+- **Local/system fonts with zero third-party font requests**: The desktop UI uses local and system font stacks and makes no network requests to Google Fonts or any external font CDN on startup or during use.
 - We **do not collect** your name, phone number, or ID documents. An email address is received only if you type one into feedback, and it is not published on the public GitHub post.
 
 ---
@@ -48,12 +49,22 @@ Local correlation mappings retain up to 500 projects active within 35 days and 1
 
 To fix crashes, the Software may send stack traces via **Sentry** when a DSN is configured at build time and you have not turned off **Crash reports** in Settings → App. This does **not** include video content, transcripts, or API keys. `send_default_pii` is off. The client does not explicitly set a user identifier or IP field; the recipient can still obtain connection-source information and may infer an approximate region from it.
 
-### 2.3 Information You Provide
+### 2.3 Failure Diagnostics & Redacted Video Clips (Strictly Off by Default, Opt-in Only)
+
+To help troubleshoot failed jobs, the Software offers optional failure diagnostics. **Both diagnostic logs and video clips are strictly off by default on new installations — nothing is uploaded unless you explicitly opt in**:
+
+- **Separate explicit opt-in**: Data is sent only after you check the corresponding option in the failure prompt or under **Settings → App**:
+  1. **Anonymous diagnostic logs**: Contains error code, failing stage, sanitized execution metadata, app version, and OS/architecture. **Never includes** API keys, subtitle text, project names, or personal file paths.
+  2. **Redacted video clip (up to 60s, separate opt-in, disabled until logs are checked)**: Uploaded only if you separately check the media option; link-imported tasks send only the sanitized source URL, never the downloaded video. Full original video remains off unless explicitly enabled.
+- **Use & retention**: Used solely to troubleshoot and improve AutoClip, **never to train AI models**. Uploaded diagnostics are automatically deleted after **14 days**.
+- **Withdrawal & deletion**: You can turn diagnostics off at any time in **Settings → App** (canceling pending uploads), delete an uploaded case in-app, or email **christine95zhouye@gmail.com** to request deletion.
+
+### 2.4 Information You Provide
 
 - **In-app feedback**: When you press Send, the note, its category, optional contact, and the app version, operating system, architecture, model name, failure stage, and a short error summary go to **PostHog first**, then we publish the note on GitHub: problems become Issues, and ideas or other notes become Discussions. An optional email stays in the maintainer inbox and is not placed on the public post. This is something you submit on purpose, not silent collection; sending does not depend on the anonymous analytics switch. Video content, subtitles, and API keys are not included; key-like text in an error summary is redacted before sending.
 - **Third-party platform accounts/cookies**: If you use download or upload features for platforms such as Bilibili or YouTube, the related credentials (cookies, etc.) are **stored only on your device** to perform the actions you initiate. We do not collect or upload them.
 
-### 2.4 Information We Do Not Collect
+### 2.5 Information We Do Not Collect
 
 - Your original video/audio content (our servers do not receive it; a cloud visual model you enable receives sampled frames)
 - Subtitle or transcript text (our servers do not receive it; the subtitle route sends the relevant subtitles or copy to the provider you chose)
@@ -78,9 +89,9 @@ We **do not** use this data for advertising, and we **do not** sell any of your 
 
 ## 4. Your Choices and Rights
 
-### 4.1 Turn Off Usage Analytics
+### 4.1 Turn Off Usage Analytics, Crash Reports, or Diagnostics
 
-You can disable "Anonymous Usage Analytics" at any time under **Settings → App**. Once disabled, the Software **immediately stops sending usage analytics** and also stops requesting feature flags. This setting persists across restarts. Turning analytics off does not block an explicit feedback submission.
+You can disable "Anonymous Usage Analytics" and "Crash reports" independently at any time under **Settings → App** (and failure diagnostics remain off unless you explicitly opt in). Once disabled, the Software **immediately stops sending usage analytics** and stops requesting feature flags. These settings persist across restarts. Turning analytics off does not block an explicit feedback submission.
 
 ### 4.2 Your Legal Rights
 
@@ -102,6 +113,8 @@ To exercise these rights or file a complaint, contact us using the details below
   - Windows: tick "Also delete my AutoClip data (projects, settings, API keys)" in the uninstaller to also delete `%APPDATA%\AutoClip` and the app's WebView data (`%APPDATA%\com.autoclip.desktop`, `%LOCALAPPDATA%\com.autoclip.desktop`); it is unticked by default. A silent uninstall deletes the same directories only when `/DELETEAPPDATA` is passed explicitly; upgrades never delete them.
   - macOS / Linux: delete the data directory `~/Library/Application Support/AutoClip` or `~/.local/share/AutoClip` manually.
 - **Anonymous analytics data**: stored by PostHog, retained according to our retention policy (by default no longer than **12 months**), after which it is automatically deleted or anonymized.
+- **Crash reports**: stored by Sentry, retained for no longer than **90 days** by default.
+- **Opt-in failure diagnostics (off by default)**: uploaded only with your explicit opt-in, automatically deleted after **14 days**, or earlier on request via in-app deletion or `christine95zhouye@gmail.com`.
 
 ---
 

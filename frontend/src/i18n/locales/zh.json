@@ -2255,7 +2255,7 @@
   "settings.diagnostics.original": "改为发送完整原片",
   "settings.diagnostics.original_hint": "默认关闭。开启后会上传整个视频，可能包含私人内容。",
   "settings.diagnostics.privacy": "查看隐私说明",
-  "settings.diagnostics.privacy_use": "新安装默认发送失败报告和短片段。上传的数据仅用于排查和改进产品，不用于训练模型，14 天后自动删除。",
+  "settings.diagnostics.privacy_use": "默认关闭，仅在你主动勾选或开启后才发送失败报告或短片段。上传的数据仅用于排查和改进产品，不用于训练模型，14 天后自动删除。",
   "settings.diagnostics.privacy_content": "错误信息不含 API 密钥、字幕正文、项目名或个人文件路径。",
   "settings.diagnostics.privacy_video": "短片段优先截取出错位置，无法定位时取片头。链接导入的视频只附清理过的来源链接。",
   "settings.diagnostics.privacy_stop": "关闭自动报告会取消未完成的上传。关闭原片选项会取消未完成的原片上传。",
@@ -3335,5 +3335,11 @@
   "local_preview.screening_convert_prompt": "想让 AI 从整条长视频自动挑高光并批量出片？",
   "local_preview.screening_convert_cta": "配置免费 API Key",
   "local_preview.failed": "本地 30 秒样片渲染失败，请稍后重试",
-  "local_preview.timeout": "本地 30 秒样片渲染超时，请换一条较短的视频重试"
+  "local_preview.timeout": "本地 30 秒样片渲染超时，请换一条较短的视频重试",
+  "diagnostics.optin.title": "是否发送诊断帮助排查？",
+  "diagnostics.optin.logs": "发送匿名诊断日志帮助排查",
+  "diagnostics.optin.media": "附带脱敏视频片段（最长 60 秒）",
+  "diagnostics.optin.submit": "提交诊断",
+  "diagnostics.optin.dismiss": "暂不发送（保持关闭）",
+  "diagnostics.optin.saved": "已按你的选择开启诊断。"
 }
