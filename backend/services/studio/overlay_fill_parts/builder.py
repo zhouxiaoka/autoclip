@@ -342,6 +342,14 @@ def build_fill(
             creator_pack_payload = plan.to_overlay_dict()
     from backend.services.studio.caption_appearance import coerce_caption_appearance
     appearance_payload = coerce_caption_appearance(caption_appearance).to_fill_dict() if caption_appearance is not None else None
+    from backend.services.studio.narrative_beats import resolve_narrative_beats
+    narrative_beats_payload = resolve_narrative_beats(
+        packaging,
+        template_id=template,
+        title_lines=lines[:2],
+        cues=of._get(packaging, 'cues', None) or words,
+        duration=duration,
+    )
     return {
         'fps': fps,
         'T': duration,
@@ -373,6 +381,7 @@ def build_fill(
         'translated': translated,
         **({'caption_appearance': appearance_payload} if appearance_payload is not None else {}),
         **({'creator_pack': creator_pack_payload} if creator_pack_payload is not None else {}),
+        **({'narrative_beats': narrative_beats_payload} if narrative_beats_payload is not None else {}),
     }
 
 
