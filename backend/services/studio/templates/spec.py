@@ -79,6 +79,9 @@ class MetaSpec(BaseModel):
     min_app_version: str | None = Field(default=None, max_length=32)
     author: str = Field(default='AutoClip', max_length=64)
     preview_layout: Literal['crop', 'blur', 'fit'] = 'blur'
+    collection: str | None = Field(default=None, max_length=64)
+    archetype: str | None = Field(default=None, max_length=64)
+    match_profile: dict | None = None
 
 
 class CaptionLayoutSpec(BaseModel):
@@ -347,6 +350,7 @@ class TemplateSpec(BaseModel):
     meta: MetaSpec | None = None
     variables: list[TemplateVariableSpec] = Field(default_factory=list, max_length=12)
     motion_runtime: Literal['svg', 'gsap'] = 'svg'
+    motion_policy: Literal['self_contained', 'allow_motion_v3', 'allow_automotion'] = 'self_contained'
     qa: dict = Field(default_factory=dict)
 
     @field_validator('id')
