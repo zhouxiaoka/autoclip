@@ -523,6 +523,10 @@
     "deeplink_source": [
       "protocol",
       "query"
+    ],
+    "matcher_version": [
+      "v1",
+      "v2"
     ]
   },
   "attribution": {
@@ -1434,7 +1438,35 @@
       "domain": "studio",
       "required": [
         "outcome"
-      ]
+      ],
+      "optional_properties": {
+        "matcher_version": {
+          "type": "string",
+          "enum": "matcher_version"
+        },
+        "candidate_rank": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "collection": {
+          "type": "string"
+        },
+        "archetype": {
+          "type": "string"
+        },
+        "accepted_recommendation": {
+          "type": "boolean"
+        },
+        "recommended_template": {
+          "type": "string"
+        },
+        "template": {
+          "type": "string"
+        }
+      },
+      "enums": {
+        "matcher_version": "matcher_version"
+      }
     },
     "studio_download_requested": {
       "status": "core",
@@ -1448,7 +1480,35 @@
       "domain": "studio",
       "required": [
         "download_mode"
-      ]
+      ],
+      "optional_properties": {
+        "matcher_version": {
+          "type": "string",
+          "enum": "matcher_version"
+        },
+        "candidate_rank": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "collection": {
+          "type": "string"
+        },
+        "archetype": {
+          "type": "string"
+        },
+        "accepted_recommendation": {
+          "type": "boolean"
+        },
+        "recommended_template": {
+          "type": "string"
+        },
+        "template": {
+          "type": "string"
+        }
+      },
+      "enums": {
+        "matcher_version": "matcher_version"
+      }
     },
     "studio_download_failed": {
       "status": "core",
@@ -1463,15 +1523,99 @@
     },
     "studio_template_overridden": {
       "status": "keep",
-      "domain": "studio"
+      "domain": "studio",
+      "optional_properties": {
+        "matcher_version": {
+          "type": "string",
+          "enum": "matcher_version"
+        },
+        "candidate_rank": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "collection": {
+          "type": "string"
+        },
+        "archetype": {
+          "type": "string"
+        },
+        "accepted_recommendation": {
+          "type": "boolean"
+        },
+        "recommended_template": {
+          "type": "string"
+        },
+        "template": {
+          "type": "string"
+        }
+      },
+      "enums": {
+        "matcher_version": "matcher_version"
+      }
     },
     "studio_template_picker_shown": {
       "status": "keep",
-      "domain": "studio"
+      "domain": "studio",
+      "optional_properties": {
+        "matcher_version": {
+          "type": "string",
+          "enum": "matcher_version"
+        },
+        "candidate_rank": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "collection": {
+          "type": "string"
+        },
+        "archetype": {
+          "type": "string"
+        },
+        "accepted_recommendation": {
+          "type": "boolean"
+        },
+        "recommended_template": {
+          "type": "string"
+        },
+        "template": {
+          "type": "string"
+        }
+      },
+      "enums": {
+        "matcher_version": "matcher_version"
+      }
     },
     "studio_template_preview_played": {
       "status": "keep",
-      "domain": "studio"
+      "domain": "studio",
+      "optional_properties": {
+        "matcher_version": {
+          "type": "string",
+          "enum": "matcher_version"
+        },
+        "candidate_rank": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "collection": {
+          "type": "string"
+        },
+        "archetype": {
+          "type": "string"
+        },
+        "accepted_recommendation": {
+          "type": "boolean"
+        },
+        "recommended_template": {
+          "type": "string"
+        },
+        "template": {
+          "type": "string"
+        }
+      },
+      "enums": {
+        "matcher_version": "matcher_version"
+      }
     },
     "studio_template_preview_failed": {
       "status": "keep",
@@ -1483,7 +1627,35 @@
     },
     "studio_template_render_finished": {
       "status": "keep",
-      "domain": "studio"
+      "domain": "studio",
+      "optional_properties": {
+        "matcher_version": {
+          "type": "string",
+          "enum": "matcher_version"
+        },
+        "candidate_rank": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "collection": {
+          "type": "string"
+        },
+        "archetype": {
+          "type": "string"
+        },
+        "accepted_recommendation": {
+          "type": "boolean"
+        },
+        "recommended_template": {
+          "type": "string"
+        },
+        "template": {
+          "type": "string"
+        }
+      },
+      "enums": {
+        "matcher_version": "matcher_version"
+      }
     },
     "studio_template_clone_started": {
       "status": "keep",

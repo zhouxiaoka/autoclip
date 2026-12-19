@@ -24,7 +24,7 @@ from backend.services.platform_strategy import PORTRAIT_SAFE_AREAS
 SAFE_AREAS = PORTRAIT_SAFE_AREAS
 PACKAGING_FIELDS = ('title_lines', 'cues', 'kicker', 'emphasis', 'numbers', 'gloss', 'speakers', 'stickers')
 
-TEMPLATE_ID_RE = re.compile(r'^[a-z][a-z0-9_-]{1,31}$')
+TEMPLATE_ID_RE = re.compile(r'^[a-z][a-z0-9_-]{1,63}$')
 RESERVED_TEMPLATE_IDS = frozenset({'classic', 'none', 'auto', 'default', 'custom', 'all', 'sync', 'install'})
 
 

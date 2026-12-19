@@ -93,7 +93,8 @@ export function safeStudioProperties(value: Record<string, unknown> | null = {})
     to_template: ['interview_zh', 'podcast_en', 'landscape', 'none', 'editorial', 'street', 'news', 'cinema', 'classic'],
     recommended: ['interview_zh', 'podcast_en', 'landscape', 'none', 'editorial', 'street', 'news', 'cinema', 'classic'],
     recommended_template: ['interview_zh', 'podcast_en', 'landscape', 'none', 'editorial', 'street', 'news', 'cinema', 'classic'],
-    reason_code: ['seated_interview', 'street_quick', 'speech', 'default', 'timeout'],
+    reason_code: ['seated_interview', 'street_quick', 'speech', 'profile_match', 'default', 'timeout'],
+    matcher_version: ['v1', 'v2'],
     flag_variant: ['visual', 'text'],
     source_kind: ['link', 'file', 'none'],
     step: ['extract', 'analyze', 'render', 'ready'],
@@ -136,18 +137,23 @@ export function safeStudioProperties(value: Record<string, unknown> | null = {})
     hook_angle: ['contrarian', 'result', 'question', 'custom'],
   }
   const TEMPLATE_KEYS = new Set(['template', 'requested_template', 'from_template', 'to_template', 'recommended', 'recommended_template'])
-  const TEMPLATE_SLUG = /^[a-z][a-z0-9_-]{1,31}$/
+  const SLUG_TOKEN_KEYS = new Set(['collection', 'archetype'])
+  const TEMPLATE_SLUG = /^[a-z][a-z0-9_-]{1,63}$/
   for (const [key, allowed] of Object.entries(enums)) {
     let raw: unknown = input[key]
     if (key === 'os') raw = canonOs(raw)
     if (key === 'outcome') raw = canonOutcome(raw)
     if (typeof raw === 'string' && (allowed.includes(raw) || (TEMPLATE_KEYS.has(key) && TEMPLATE_SLUG.test(raw)))) out[key] = raw
   }
+  for (const key of SLUG_TOKEN_KEYS) {
+    const raw = input[key]
+    if (typeof raw === 'string' && TEMPLATE_SLUG.test(raw)) out[key] = raw
+  }
   for (const key of ['outro_applied', 'brand_outro_enabled', 'reused_content_profile', 'has_crop_track', 'has_manual_adjustment', 'auto_frame_retained', 'tags_enabled', 'packaging_fallback', 'burned_captions', 'subtitle_enabled', 'has_subtitle', 'has_platform_subtitle', 'has_lead_in', 'blocked', 'goal_content', 'goal_highlight', 'goal_promo', 'allow_visual_screening', 'scheduled', 'is_recommended', 'accepted_recommendation', 'is_first_success_device', ...['requested', 'succeeded', 'failed'].flatMap(p => ['content', 'highlight', 'promo'].map(g => `${p}_${g}`))]) {
     if (typeof input[key] === 'boolean') out[key] = input[key] as boolean
   }
   if (typeof input.downgraded === 'boolean') out.downgraded = input.downgraded
-  for (const key of ['warning_count', 'outro_applied_count', 'outro_fallback_count', 'outro_unknown_count', 'full_frame_count', 'framing_pending_count', 'framing_captions_count', 'example_version', 'framed_count', 'scene_count', 'fit_count', 'created_versions', 'duration_ms', 'request_duration_ms', 'ttfc_ms', 'stage_ms_download', 'stage_ms_transcribe', 'stage_ms_analyze', 'stage_ms_render', 'latency_ms', 'first_frame_ms', 'variant_count', 'completed_variant_count', 'failed_variant_count', 'skipped_variant_count', 'on_demand_variant_count', 'interview_count', 'podcast_count', 'landscape_count', 'editorial_count', 'street_count', 'news_count', 'cinema_count', 'classic_count', 'html_downgrade_count', 'speaker_framed_count', 'packaging_fallback_count', 'trimmed_count', 'platform_count', 'source_duration_sec', 'attempt_index_on_device', 'result_count', 'requested_count', 'succeeded_count', 'failed_count', 'cpu_count', 'retry_count', 'degrade_count', 'billable_calls_before_failure', 'prompt_tokens', 'completion_tokens', 'reasoning_tokens', 'llm_calls', 'eta_initial_min', 'eta_error_ratio', 'running_count']) {
+  for (const key of ['warning_count', 'outro_applied_count', 'outro_fallback_count', 'outro_unknown_count', 'full_frame_count', 'framing_pending_count', 'framing_captions_count', 'example_version', 'framed_count', 'scene_count', 'fit_count', 'created_versions', 'duration_ms', 'request_duration_ms', 'ttfc_ms', 'stage_ms_download', 'stage_ms_transcribe', 'stage_ms_analyze', 'stage_ms_render', 'latency_ms', 'first_frame_ms', 'variant_count', 'completed_variant_count', 'failed_variant_count', 'skipped_variant_count', 'on_demand_variant_count', 'interview_count', 'podcast_count', 'landscape_count', 'editorial_count', 'street_count', 'news_count', 'cinema_count', 'classic_count', 'html_downgrade_count', 'speaker_framed_count', 'packaging_fallback_count', 'trimmed_count', 'platform_count', 'source_duration_sec', 'attempt_index_on_device', 'result_count', 'requested_count', 'succeeded_count', 'failed_count', 'cpu_count', 'retry_count', 'degrade_count', 'billable_calls_before_failure', 'prompt_tokens', 'completion_tokens', 'reasoning_tokens', 'llm_calls', 'eta_initial_min', 'eta_error_ratio', 'running_count', 'candidate_rank']) {
     if (typeof input[key] === 'number' && Number.isFinite(input[key]) && (input[key] as number) >= 0) out[key] = input[key] as number
   }
   for (const prefix of ['requested', 'succeeded', 'failed']) {
