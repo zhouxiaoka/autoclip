@@ -3323,5 +3323,17 @@
   "editing_style.clone.pick_local_fallback": "選擇本地參考影片",
   "editing_style.clone.link_fallback_hint": "線上連結受平台反爬或登入限制時無法直接擷取，點擊下方按鈕選擇或拖入本地 MP4/MOV 影片即可無縫繼續克隆。",
   "editing_style.clone.disk_full_hint": "請先清理至少 2 GB 本地磁碟空間後再重試。",
-  "editing_style.clone.visual_rule_fallback_note": "視覺模型暫不可用，已透過本地色彩與安全區規則產生可編輯初始風格，可直接微調並儲存。"
+  "editing_style.clone.visual_rule_fallback_note": "視覺模型暫不可用，已透過本地色彩與安全區規則產生可編輯初始風格，可直接微調並儲存。",
+  "local_preview.setup_modal_cta": "暫不配 Key，先免 Key 試出自己影片前 30 秒",
+  "local_preview.blocked_card_prompt": "尚未配置 AI 分析服務商，但可以先用本地引擎試出前 30 秒風格樣片（0 費用）",
+  "local_preview.blocked_card_cta": "用「{{style}}」免 Key 試出前 30 秒",
+  "local_preview.setup_key_secondary": "去配免費 API Key",
+  "local_preview.rendering_progress": "正在用「{{style}}」本地直出前 30 秒樣片（{{percent}}%）…",
+  "local_preview.retry_pick_video": "重新選擇本地影片",
+  "local_preview.screening_headline": "你的影片前 {{seconds}} 秒風格樣片已就緒",
+  "local_preview.no_subtitle_note": "目前為免 Key 極速樣片；配置 API Key 或啟用本地語音後將自動產生精準字幕",
+  "local_preview.screening_convert_prompt": "想讓 AI 從整條長影片自動挑高光並批次出片？",
+  "local_preview.screening_convert_cta": "配置免費 API Key",
+  "local_preview.failed": "本地 30 秒樣片渲染失敗，請稍後重試",
+  "local_preview.timeout": "本地 30 秒樣片渲染逾時，請換一條較短的影片重試"
 }

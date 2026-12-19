@@ -19,6 +19,8 @@ export interface CompletionScreeningModalProps {
   sourceDurationSec: number
   elapsedSec?: number
   clips: ScreeningClipItem[]
+  localPreview?: { subtitleMode: 'provided' | 'local_asr' | 'none' }
+  onSetupApiKey?: () => void
   onPublishOrExport?: (clip: ScreeningClipItem) => void
   onOpenFolder?: (clip: ScreeningClipItem) => void
 }
@@ -30,12 +32,15 @@ export default function CompletionScreeningModal({
   sourceDurationSec,
   elapsedSec,
   clips,
+  localPreview,
+  onSetupApiKey,
   onPublishOrExport,
   onOpenFolder,
 }: CompletionScreeningModalProps) {
   useTranslation()
   const [activeId, setActiveId] = useState<string>(() => clips[0]?.id || '')
   const [playing, setPlaying] = useState(false)
+  const [isLandscape, setIsLandscape] = useState(false)
   const [shareCardOpen, setShareCardOpen] = useState(false)
   const videoRef = useRef<HTMLVideoElement | null>(null)
 
@@ -45,6 +50,7 @@ export default function CompletionScreeningModal({
       setActiveId(clips[0]?.id || '')
     }
     setPlaying(false)
+    setIsLandscape(false)
   }, [open, clips, activeId])
 
   useEffect(() => {
@@ -143,12 +149,13 @@ export default function CompletionScreeningModal({
                     <video
                       key={activeClip.id}
                       ref={videoRef}
-                      className="v4-optical-frame__video"
+                      className={`v4-optical-frame__video${isLandscape ? ' v4-optical-frame__video--landscape' : ''}`}
                       src={activeClip.videoUrl}
                       poster={activeClip.coverUrl}
                       playsInline
                       preload="metadata"
                       crossOrigin="anonymous"
+                      onLoadedMetadata={(e) => setIsLandscape(e.currentTarget.videoWidth > e.currentTarget.videoHeight)}
                       onPlay={() => setPlaying(true)}
                       onPause={() => setPlaying(false)}
                       onEnded={() => setPlaying(false)}
@@ -179,10 +186,12 @@ export default function CompletionScreeningModal({
                     <span>{t('share.v4.ready_badge')}</span>
                   </div>
                   <h2 className="v4-headline" style={{ marginTop: 8 }}>
-                    {t('share.v4.screening_headline', {
-                      minutes: sourceMins,
-                      count: clips.length,
-                    })}
+                    {localPreview
+                      ? t('local_preview.screening_headline', { seconds: Math.max(1, Math.round(totalDur)) })
+                      : t('share.v4.screening_headline', {
+                          minutes: sourceMins,
+                          count: clips.length,
+                        })}
                   </h2>
                   <p className="v4-subtitle" style={{ marginTop: 8 }}>
                     {t('share.v4.screening_subtitle')}
@@ -216,6 +225,12 @@ export default function CompletionScreeningModal({
                     })}
                   </div>
                 </div>
+
+                {localPreview?.subtitleMode === 'none' ? (
+                  <p className="v4-local-preview-sub-note" data-testid="local-preview-no-subtitle-note">
+                    {t('local_preview.no_subtitle_note')}
+                  </p>
+                ) : null}
 
                 {/* Adaptive Clip Catalog: hidden when N === 1 so single-clip layout stays poised */}
                 {clips.length >= 2 && (
@@ -298,6 +313,22 @@ export default function CompletionScreeningModal({
                     </button>
                   )}
                 </div>
+
+                {localPreview && onSetupApiKey ? (
+                  <div className="v4-trial-convert-bar" data-testid="local-preview-convert-bar">
+                    <span className="v4-trial-convert-bar__text">
+                      {t('local_preview.screening_convert_prompt')}
+                    </span>
+                    <button
+                      type="button"
+                      className="v4-btn-primary v4-trial-convert-bar__cta"
+                      data-testid="local-preview-setup-btn"
+                      onClick={onSetupApiKey}
+                    >
+                      {t('local_preview.screening_convert_cta')}
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>

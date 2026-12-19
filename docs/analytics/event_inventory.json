@@ -863,6 +863,18 @@
     "deeplink_style_activated": {
       "status": "keep",
       "domain": "studio"
+    },
+    "studio_local_preview_started": {
+      "status": "keep",
+      "domain": "studio"
+    },
+    "studio_local_preview_completed": {
+      "status": "keep",
+      "domain": "studio"
+    },
+    "studio_local_preview_setup_clicked": {
+      "status": "keep",
+      "domain": "studio"
     }
   }
 }

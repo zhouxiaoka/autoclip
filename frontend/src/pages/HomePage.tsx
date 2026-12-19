@@ -32,6 +32,7 @@ import { nextLiveFailure } from '../features/diagnostics/failureHintPolicy'
 import { shouldShowProjectListLoading } from './projectListLoading'
 import HomeStyleCurtainWall from '../features/home/HomeStyleCurtainWall'
 import ReleaseCinemaCurtain from '../features/home/ReleaseCinemaCurtain'
+import { useLocalVideoPreview } from '../features/home/LocalVideoPreviewHost'
 import { acknowledgeWhatsNew, evaluateWhatsNew, type WhatsNewState } from '../features/home/whatsNew'
 import TemplateCloneModal from '../features/studio/TemplateCloneModal'
 import CreatorWrappedModal from '../features/share/CreatorWrappedModal'
@@ -375,6 +376,16 @@ export default function HomePage() {
     return Number.isFinite(ts) && (Date.now() - ts) <= 7 * 24 * 60 * 60 * 1000
   }).length
 
+  const localPreview = useLocalVideoPreview({
+    templateId: activeTemplateId,
+    templateName: selectedStyleMeta?.name || activeTemplateId,
+    onProjectCreated: () => { void loadProjects().catch(() => undefined) },
+    onSetupApiKey: () => {
+      if (setupNeeded === true) setSetupRequest(n => n + 1)
+      else navigate('/settings?section=analysis')
+    },
+  })
+
   return (
     <Layout style={{
       minHeight: '100vh',
@@ -391,7 +402,11 @@ export default function HomePage() {
           onDrop={event => void handleStylePackDrop(event)}
         >
           {liveFailure && <FailureHint active project={liveFailure} />}
-          <FirstRunSetup onStatus={setSetupNeeded} openRequest={setupRequest} />
+          <FirstRunSetup
+            onStatus={setSetupNeeded}
+            openRequest={setupRequest}
+            onTryLocalPreview={() => localPreview.pickAndRun('setup_modal')}
+          />
           {setupNeeded === false && weeklyCompletedCount > 0 && (
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
               <span className="ac-home-weekly-pill" data-testid="home-weekly-pill">
@@ -407,7 +422,8 @@ export default function HomePage() {
               onDismiss={dismissWhatsNew}
             />
           )}
-          <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} selectedStyleMeta={selectedStyleMeta} /></div>
+          <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} selectedStyleMeta={selectedStyleMeta} onLocalPreviewFile={f => localPreview.runWithFile(f, 'import_blocked_card')} localPreviewBusy={localPreview.busy} /></div>
+          {localPreview.renderHost()}
           {setupNeeded === false && templatesOn && (
             <HomeStyleCurtainWall
               selectedId={selectedTemplate ?? undefined}

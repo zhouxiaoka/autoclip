@@ -3323,5 +3323,17 @@
   "editing_style.clone.pick_local_fallback": "Choose local reference video",
   "editing_style.clone.link_fallback_hint": "Online platforms sometimes block direct link fetching. Choose or drop a local MP4/MOV clip here to continue cloning immediately.",
   "editing_style.clone.disk_full_hint": "Free up at least 2 GB of local disk space, then retry.",
-  "editing_style.clone.visual_rule_fallback_note": "Generated locally from reference frame color and safe-zone rules (vision model unavailable). You can tweak any variable and save."
+  "editing_style.clone.visual_rule_fallback_note": "Generated locally from reference frame color and safe-zone rules (vision model unavailable). You can tweak any variable and save.",
+  "local_preview.setup_modal_cta": "Try 30s of your own video without a key",
+  "local_preview.blocked_card_prompt": "No AI provider configured yet, but you can render a 30s local style preview of your own video (zsh).",
+  "local_preview.blocked_card_cta": "Preview first 30s with {{style}} (no key)",
+  "local_preview.setup_key_secondary": "Set up free API key",
+  "local_preview.rendering_progress": "Rendering your 30s preview with {{style}} ({{percent}}%)…",
+  "local_preview.retry_pick_video": "Choose another local video",
+  "local_preview.screening_headline": "Your first {{seconds}}s style preview is ready",
+  "local_preview.no_subtitle_note": "Rendered in fast zero-key mode. Configure an API key or enable local speech to add synced captions automatically.",
+  "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
+  "local_preview.screening_convert_cta": "Configure free API key",
+  "local_preview.failed": "Local 30s preview failed, please retry",
+  "local_preview.timeout": "Local 30s preview timed out, please retry"
 }

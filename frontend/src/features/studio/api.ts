@@ -243,5 +243,40 @@ signal); every HTTP answer (even a 500) is seen. */
   video: (pid: string, jid: string, download = false) => `${api.defaults.baseURL}/studio/${pid}/exports/${jid}/video${download ? '?download=true' : ''}`,
   cleanVideo: (pid: string, draftId: string, download = true) => `${api.defaults.baseURL}/studio/${encodeURIComponent(pid)}/drafts/${encodeURIComponent(draftId)}/clean-video${download ? '?download=true' : ''}`,
   draftSrt: (pid: string, draftId: string) => `${api.defaults.baseURL}/studio/${encodeURIComponent(pid)}/drafts/${encodeURIComponent(draftId)}/subtitles.srt`,
+  startLocalPreview: (opts: {
+    file: File
+    subtitleFile?: File | null
+    template_id?: string
+    platform?: string
+    aspect?: 'auto' | 'portrait' | 'landscape' | 'original'
+    language?: string
+    max_duration_sec?: number
+  }): Promise<{
+    project_id: string
+    job_id: string
+    template_id: string
+    requested_template: string
+    status: string
+    fallback_used: boolean
+    duration_sec: number
+    subtitle_mode: 'provided' | 'local_asr' | 'none'
+    aspect: 'portrait' | 'landscape' | 'original'
+    title: string
+  }> => {
+    const body = new FormData()
+    body.append('file', opts.file, opts.file.name || 'video.mp4')
+    if (opts.subtitleFile) {
+      body.append('subtitle_file', opts.subtitleFile, opts.subtitleFile.name || 'subtitles.srt')
+    }
+    body.append('template_id', opts.template_id || 'editorial')
+    body.append('platform', opts.platform || 'xiaohongshu')
+    body.append('aspect', opts.aspect || 'auto')
+    body.append('language', opts.language || 'zh')
+    body.append('max_duration_sec', String(opts.max_duration_sec ?? 30))
+    return api.post('/studio/local-preview', body, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000,
+    })
+  },
 }
 export { errorText, errorCode } from './errorText'

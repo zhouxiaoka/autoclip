@@ -168,6 +168,11 @@
   display: block;
 }
 
+.v4-optical-frame__video--landscape {
+  object-fit: contain;
+  background: #141413;
+}
+
 .v4-duration-pill {
   position: absolute;
   top: 10px;
@@ -835,4 +840,36 @@
 .v4-wrapped-entry-pill:hover {
   background: #ffffff;
   border-color: rgba(20, 20, 19, 0.24);
+}
+
+.v4-local-preview-sub-note {
+  margin: 0;
+  font-size: 12px;
+  color: #7a7770;
+  line-height: 1.5;
+}
+
+.v4-trial-convert-bar {
+  margin-top: 14px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid rgba(20, 20, 19, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.v4-trial-convert-bar__text {
+  font-size: 12.5px;
+  color: #3f3d39;
+  line-height: 1.45;
+  flex: 1;
+  min-width: 180px;
+}
+
+.v4-trial-convert-bar__cta {
+  flex-shrink: 0;
 }
