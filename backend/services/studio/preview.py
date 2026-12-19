@@ -13,6 +13,13 @@ import uuid
 from backend.core import project_cancellation
 from backend.core.sentry_setup import capture_studio_exception
 from backend.services.studio import jobs, store
+from backend.services.studio.source_health import (
+    is_disk_full_error,
+    probe_has_video_stream,
+    source_file_missing_or_empty,
+    stderr_indicates_unreadable_source,
+    unreadable_source_error,
+)
 from backend.utils.ffmpeg_utils import get_ffmpeg_path, get_ffprobe_path
 
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='source-preview')
@@ -139,6 +146,8 @@ def _convert(project_id: str, source: Path, output: Path, token: str, automatic:
     try:
         with project_cancellation.bind(project_id):
             project_cancellation.checkpoint(project_id)
+            if source_file_missing_or_empty(source):
+                raise unreadable_source_error()
             output.parent.mkdir(parents=True, exist_ok=True)
             free_bytes = shutil.disk_usage(output.parent).free
             if free_bytes < _DISK_RESERVE_BYTES:
@@ -194,8 +203,24 @@ def _convert(project_id: str, source: Path, output: Path, token: str, automatic:
         with _lock:
             _states[token] = {'status': 'cancelled'}
     except Exception as error:
-        capture_studio_exception(error, 'render')
+        if isinstance(error, UserFacingError):
+            classified = error
+        elif is_disk_full_error(error):
+            classified = UserFacingError(messages()['disk'], code='disk')
+        elif (
+            isinstance(error, FileNotFoundError)
+            or source_file_missing_or_empty(source)
+            or stderr_indicates_unreadable_source(getattr(error, 'stderr', None))
+            or (isinstance(error, subprocess.CalledProcessError) and not probe_has_video_stream(source))
+        ):
+            classified = unreadable_source_error()
+        else:
+            classified = error
+        capture_studio_exception(classified, 'render')
         with _lock:
-            _states[token] = {'status': 'failed', 'error': '兼容预览生成失败，请检查视频文件后重试'}
+            _states[token] = {
+                'status': 'failed',
+                'error': str(classified) if isinstance(classified, UserFacingError) else '兼容预览生成失败，请检查视频文件后重试',
+            }
     finally:
         temporary.unlink(missing_ok=True)

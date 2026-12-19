@@ -9,6 +9,13 @@ from pathlib import Path
 
 from backend.core.failure_codes import UserFacingError
 from backend.services.studio.render_parts.preflight_and_probe import check_remix_duration
+from backend.services.studio.source_health import (
+    disk_full_error,
+    probe_has_video_stream,
+    source_file_missing_or_empty,
+    stderr_indicates_unreadable_source,
+    unreadable_source_error,
+)
 
 
 def _r():
@@ -168,11 +175,27 @@ def _render_tier2_deterministic_fallback(
         raise
     except OSError as os_err:
         if _is_disk_full_error(os_err):
-            raise
+            raise disk_full_error() from None
         r.logger.warning('Render fallback ladder tier=2 failed project=%s reason=%s err=%s', project_id, reason, type(os_err).__name__)
+        if (
+            source_file_missing_or_empty(video)
+            or stderr_indicates_unreadable_source(str(os_err))
+            or stderr_indicates_unreadable_source(getattr(cause, 'stderr', None) or str(cause))
+            or not probe_has_video_stream(video, ffprobe_path=r.get_ffprobe_path())
+        ):
+            raise unreadable_source_error() from None
         raise cause from None
     except Exception as t2_err:  # noqa: BLE001 - preserve original Tier 1 classified error when Tier 2 also fails
+        if _is_disk_full_error(t2_err) or _is_disk_full_error(cause):
+            raise disk_full_error() from None
         r.logger.warning('Render fallback ladder tier=2 failed project=%s reason=%s err=%s', project_id, reason, type(t2_err).__name__)
+        if (
+            source_file_missing_or_empty(video)
+            or stderr_indicates_unreadable_source(getattr(t2_err, 'stderr', None) or str(t2_err))
+            or stderr_indicates_unreadable_source(getattr(cause, 'stderr', None) or str(cause))
+            or not probe_has_video_stream(video, ffprobe_path=r.get_ffprobe_path())
+        ):
+            raise unreadable_source_error() from None
         raise cause from None
 
     elapsed = time.monotonic() - started

@@ -10,6 +10,11 @@ from pathlib import Path
 from backend.core.failure_attribution import ModelResponseInvalid
 from backend.core.failure_codes import UserFacingError
 from backend.services.studio.models import Draft, Preferences, Scene
+from backend.services.studio.source_health import (
+    source_file_missing_or_empty,
+    stderr_indicates_unreadable_source,
+    unreadable_source_error,
+)
 
 
 def _intel():
@@ -30,12 +35,17 @@ def validate_scenes(scenes, duration):
 def _sampling_bounds(video):
     """Container/audio duration can outlive the last decodable video frame."""
     intel = _intel()
+    if source_file_missing_or_empty(video):
+        raise unreadable_source_error()
     try:
         result = intel.subprocess.run([intel.get_ffprobe_path(), '-v', 'error', '-select_streams', 'v:0',
             '-show_entries', 'stream=duration,avg_frame_rate:format=duration', '-of', 'json', str(video)],
             check=True, capture_output=True, timeout=30)
         info = json.loads(result.stdout)
-        stream = info['streams'][0]
+        streams = info.get('streams') if isinstance(info, dict) else None
+        if not streams:
+            raise unreadable_source_error()
+        stream = streams[0]
         try:
             duration = float(stream.get('duration', ''))
         except (ValueError, TypeError):
@@ -48,9 +58,17 @@ def _sampling_bounds(video):
         except (ValueError, TypeError, ZeroDivisionError):
             frame_seconds = 1
         return max(0, duration - max(.1, frame_seconds) - .001), max(.5, frame_seconds)
+    except UserFacingError:
+        raise
     except intel.subprocess.TimeoutExpired:
         raise intel.FrameExtractError('读取素材画面超时，请检查视频后重试；原素材已保留') from None
-    except (OSError, intel.subprocess.SubprocessError, ValueError, KeyError, IndexError, TypeError):
+    except intel.subprocess.CalledProcessError as exc:
+        if stderr_indicates_unreadable_source(exc.stderr) or source_file_missing_or_empty(video):
+            raise unreadable_source_error() from None
+        raise intel.FrameExtractError('无法读取素材画面，请检查视频后重试；原素材已保留') from None
+    except (OSError, intel.subprocess.SubprocessError, ValueError, KeyError, IndexError, TypeError) as exc:
+        if isinstance(exc, FileNotFoundError) or source_file_missing_or_empty(video):
+            raise unreadable_source_error() from None
         raise intel.FrameExtractError('无法读取素材画面，请检查视频后重试；原素材已保留') from None
 
 
