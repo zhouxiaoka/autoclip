@@ -77,3 +77,63 @@ test('All 21 UI locales carry deeplink toast keys with intact placeholders', () 
     }
   }
 })
+
+test('ensureTemplateInstalled waits for cold-start sidecar, sends X-AutoClip-Token, and retries once on transient failure', async () => {
+  const waitCalls = []
+  const fetchCalls = []
+  let attempt = 0
+  const mod = loadTs(path.join(src, 'features/studio/templateCatalogClient.ts'), {
+    '../../i18n': { getLocale: () => 'zh' },
+    '../../utils/apiConfig': {
+      buildApiUrl: (p) => `http://127.0.0.1:8000/api/v1${p}`,
+      isApiReady: () => false,
+      waitForApiReady: async (ms) => { waitCalls.push(ms) },
+    },
+    '../../services/apiToken': {
+      apiTokenHeaders: () => ({ 'X-AutoClip-Token': 'cold-start-secret' }),
+    },
+    './editingStyle': { HTML_TEMPLATE_CHOICES: ['editorial'] },
+    __globals: {
+      window: { __TAURI_INTERNALS__: {} },
+      fetch: async (url, init) => {
+        attempt += 1
+        fetchCalls.push({ url, headers: init?.headers || {} })
+        if (attempt === 1) {
+          throw new Error('ECONNREFUSED')
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            id: 'depth_billboard',
+            status: 'installed',
+            auto_installed: true,
+            name: { zh: '景深海报', en: 'Depth Billboard' },
+          }),
+        }
+      },
+    },
+  })
+
+  const result = await mod.ensureTemplateInstalled('depth_billboard', { retryBackoffMs: 1 })
+  assert.equal(result.id, 'depth_billboard')
+  assert.equal(result.auto_installed, true)
+  assert.equal(waitCalls[0], 15000)
+  assert.ok(fetchCalls.length >= 2)
+  assert.equal(fetchCalls[0].headers['X-AutoClip-Token'], 'cold-start-secret')
+  assert.equal(fetchCalls[1].headers['X-AutoClip-Token'], 'cold-start-secret')
+})
+
+test('Cold-start Deep-Link deduplication and Rust PendingDeepLinks buffer contract', () => {
+  const hostSrc = fs.readFileSync(path.join(src, 'features/studio/DeepLinkHost.tsx'), 'utf8')
+  const onOpenIdx = hostSrc.indexOf('await onOpenUrl(')
+  const getCurrentIdx = hostSrc.indexOf('await getCurrent()')
+  assert.ok(onOpenIdx > 0 && getCurrentIdx > onOpenIdx, 'onOpenUrl must be registered before getCurrent()')
+  assert.match(hostSrc, /take_pending_deep_links/)
+  assert.match(hostSrc, /claimColdStartDeepLinkUrl/)
+
+  const libRs = fs.readFileSync(path.join(root, '..', 'src-tauri/src/lib.rs'), 'utf8')
+  assert.match(libRs, /struct PendingDeepLinks/)
+  assert.match(libRs, /fn take_pending_deep_links/)
+  assert.match(libRs, /\.manage\(PendingDeepLinks::new\(\)\)/)
+})
