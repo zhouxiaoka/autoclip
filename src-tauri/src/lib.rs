@@ -13,6 +13,41 @@ mod tray;
 mod power;
 mod telemetry_runtime;
 
+struct PendingDeepLinks(std::sync::Mutex<Vec<String>>);
+
+impl PendingDeepLinks {
+    fn new() -> Self {
+        Self(std::sync::Mutex::new(Vec::new()))
+    }
+
+    fn push_urls<I, S>(&self, urls: I)
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        if let Ok(mut queue) = self.0.lock() {
+            for raw in urls {
+                let url = raw.into();
+                if queue.len() < 16 && !queue.contains(&url) {
+                    queue.push(url);
+                }
+            }
+        }
+    }
+
+    fn take_all(&self) -> Vec<String> {
+        self.0
+            .lock()
+            .map(|mut queue| std::mem::take(&mut *queue))
+            .unwrap_or_default()
+    }
+}
+
+#[tauri::command]
+fn take_pending_deep_links(state: tauri::State<'_, PendingDeepLinks>) -> Vec<String> {
+    state.take_all()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Use the same platform data-directory resolver as Tauri's path API.
@@ -64,10 +99,12 @@ pub fn run() {
             get_export_directory,
             choose_export_directory,
             reset_export_directory,
-            reveal_in_folder
+            reveal_in_folder,
+            take_pending_deep_links
         ])
         .manage(BackendManager::new())
         .manage(crate::quit_guard::QuitGuardState::new())
+        .manage(PendingDeepLinks::new())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 // P2 #10: if QuitGuard never mounted, do not trap the user.
@@ -111,12 +148,16 @@ pub fn run() {
                 }
             });
 
-            // Focus the main window whenever an autoclip:// deep link arrives.
+            // Focus the main window and buffer early autoclip:// deep links until WebView mounts.
             // Never log the URL because autoclip:// links may carry an API key.
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
                 let handle = app.handle().clone();
-                app.deep_link().on_open_url(move |_event| {
+                app.deep_link().on_open_url(move |event| {
+                    let urls: Vec<String> = event.urls().into_iter().map(|u| u.to_string()).collect();
+                    if !urls.is_empty() {
+                        handle.state::<PendingDeepLinks>().push_urls(urls);
+                    }
                     if let Some(window) = handle.get_webview_window("main") {
                         let _ = window.unminimize();
                         let _ = window.show();

@@ -18,6 +18,19 @@ import { readRememberedTemplate, writeRememberedTemplate } from './templateMemor
  * Global listener for `autoclip://style/<id>`, `autoclip://wrapped`, and
  * dev/E2E query params (`?deeplink_style=...`, `?deeplink_wrapped=1`).
  */
+const handledColdStartUrls = new Set<string>()
+
+export function claimColdStartDeepLinkUrl(url: string): boolean {
+  const key = (url || '').trim().toLowerCase()
+  if (!key || handledColdStartUrls.has(key)) return false
+  handledColdStartUrls.add(key)
+  return true
+}
+
+export function resetColdStartDeepLinkCacheForTests(): void {
+  handledColdStartUrls.clear()
+}
+
 export default function DeepLinkHost() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -84,16 +97,32 @@ export default function DeepLinkHost() {
       if (!(await isDesktopMode())) return
       try {
         const { getCurrent, onOpenUrl } = await import('@tauri-apps/plugin-deep-link')
-        const handleUrls = (urls: string[]) => {
+        const handleUrls = (urls: string[], dedupeColdStart = false) => {
           for (const url of urls) {
+            if (dedupeColdStart && !claimColdStartDeepLinkUrl(url)) continue
             const parsed = parseAppDeepLink(url)
             if (parsed) void executeLink(parsed)
           }
         }
+        // Register live listener FIRST so no URL arriving during getCurrent/drain is ever missed.
+        unlisten = await onOpenUrl(urls => handleUrls(urls, false))
+        if (!active) {
+          unlisten?.()
+          unlisten = null
+          return
+        }
+        // Drain any early OS open-url events buffered in Rust before WebView mounted.
+        try {
+          const { invoke } = await import('@tauri-apps/api/core')
+          const buffered = await invoke<string[]>('take_pending_deep_links')
+          if (active && Array.isArray(buffered) && buffered.length) {
+            handleUrls(buffered, true)
+          }
+        } catch {
+          /* Older shells or web environments without take_pending_deep_links safely skip. */
+        }
         const current = await getCurrent()
-        if (active && current?.length) handleUrls(current)
-        if (!active) return
-        unlisten = await onOpenUrl(handleUrls)
+        if (active && current?.length) handleUrls(current, true)
       } catch {
         /* Web builds or desktop environments without deep-link plugin safely no-op. */
       }
