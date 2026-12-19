@@ -361,8 +361,6 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                 automotion_enabled=_am_enabled,
                 template_motion_policy=_tpl_policy,
             )
-            if isinstance(result, dict) and 'packaging_plan' not in result:
-                result = {**result, 'packaging_plan': post_plan.to_dict()}
             if post_plan.allow_automotion:
                 from backend.services.studio.automotion.studio_bridge import (
                     apply_automotion_post_packaging,
