@@ -209,7 +209,7 @@ export type SelectedStyleMeta = {
   previewUrl?: string | null
 }
 
-export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null, onTemplateChange, openStyleRequest = 0, selectedStyleMeta = null, onOpenStyles }: {
+export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null, onTemplateChange, openStyleRequest = 0, selectedStyleMeta = null, onOpenStyles, onLocalPreviewFile, localPreviewBusy = false }: {
   onImported: () => Promise<void>
   blocked?: boolean
   onBlocked?: () => void
@@ -220,6 +220,8 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   openStyleRequest?: number
   selectedStyleMeta?: SelectedStyleMeta | null
   onOpenStyles?: () => void
+  onLocalPreviewFile?: (file: File) => void
+  localPreviewBusy?: boolean
 }) {
   useTranslation()
   const navigate = useNavigate()
@@ -946,14 +948,58 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     setBatchActive(false)
     setRemoteQueueRevision(value => value + 1)
   }
+  const [welcomeDroppedFile, setWelcomeDroppedFile] = useState<File | null>(null)
+  const previewStyleLabel = selectedStyleMeta?.name || styleDisplayName(options.html_template)
+
   if (batchActive && (!blocked || remoteQueueCount > 0)) {
     return <BatchVideoImport onImported={onImported} onClose={closeBatchQueue} />
   }
-  if (blocked) return <><section className="ac-welcome" aria-labelledby="welcome-title">
+  if (blocked) return <><section
+    className="ac-welcome"
+    aria-labelledby="welcome-title"
+    onDragOver={e => {
+      if (onLocalPreviewFile && Array.from(e.dataTransfer?.items || []).some(i => i.kind === 'file')) {
+        e.preventDefault()
+      }
+    }}
+    onDrop={e => {
+      if (!onLocalPreviewFile) return
+      const dropped = Array.from(e.dataTransfer?.files || []).find(f => /\.(mp4|mov|mkv|webm|m4v)$/i.test(f.name))
+      if (!dropped) return
+      e.preventDefault()
+      setWelcomeDroppedFile(dropped)
+    }}
+  >
     <div className="ac-welcome-copy">
       <h1 id="welcome-title">{t('把长视频剪成精彩片段')}</h1>
       <p>{t('导入一段视频或粘贴链接，让 AI 帮你找到值得分享的片段。')}</p>
       <Btn variant="cta" onClick={onBlocked}>{t('剪自己的视频')}</Btn>
+      {welcomeDroppedFile && onLocalPreviewFile ? (
+        <div className="v4-local-preview-card" data-testid="import-blocked-preview-card">
+          <div className="v4-local-preview-card__head">
+            <span className="v4-local-preview-card__title">
+              <span className="v4-local-preview-card__dot" aria-hidden="true" />
+              {t('local_preview.blocked_card_prompt')}
+            </span>
+            <span className="v4-local-preview-card__file" title={welcomeDroppedFile.name}>
+              {welcomeDroppedFile.name}
+            </span>
+          </div>
+          <div className="v4-local-preview-card__actions">
+            <button
+              type="button"
+              className="v4-local-preview-cta"
+              disabled={localPreviewBusy}
+              onClick={() => onLocalPreviewFile(welcomeDroppedFile)}
+            >
+              {t('local_preview.blocked_card_cta', { style: previewStyleLabel })}
+            </button>
+            <button type="button" className="v4-local-preview-secondary" onClick={onBlocked}>
+              {t('local_preview.setup_key_secondary')}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
     <figure className="ac-welcome-sample" aria-labelledby="welcome-sample-title">
       <figcaption>
@@ -970,6 +1016,30 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       <div className="studio-import-box">
         {replayPicker}
         <ImportSetupCard onExample={onExample} exampleBusy={exampleBusy} keptMaterial={Boolean(url.trim() || file || activeRemote)} />
+        {file && onLocalPreviewFile ? (
+          <div className="v4-local-preview-card" data-testid="import-blocked-preview-card">
+            <div className="v4-local-preview-card__head">
+              <span className="v4-local-preview-card__title">
+                <span className="v4-local-preview-card__dot" aria-hidden="true" />
+                {t('local_preview.blocked_card_prompt')}
+              </span>
+              <span className="v4-local-preview-card__file" title={file.name}>{file.name}</span>
+            </div>
+            <div className="v4-local-preview-card__actions">
+              <button
+                type="button"
+                className="v4-local-preview-cta"
+                disabled={localPreviewBusy}
+                onClick={() => onLocalPreviewFile(file)}
+              >
+                {t('local_preview.blocked_card_cta', { style: previewStyleLabel })}
+              </button>
+              <button type="button" className="v4-local-preview-secondary" onClick={() => navigate('/settings?section=analysis')}>
+                {t('local_preview.setup_key_secondary')}
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
     </section>{persistentQueueBanner}</>
   }

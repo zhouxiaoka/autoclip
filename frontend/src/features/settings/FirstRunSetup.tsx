@@ -72,7 +72,15 @@ function choicesFor(latest: readonly string[], selected: string, locked: boolean
 }
 
 /** The welcome screen opens this chooser when the user starts their own video. */
-export default function FirstRunSetup({ onStatus, openRequest = 0 }: { onStatus?: (needed: boolean) => void; openRequest?: number }) {
+export default function FirstRunSetup({
+  onStatus,
+  openRequest = 0,
+  onTryLocalPreview,
+}: {
+  onStatus?: (needed: boolean) => void
+  openRequest?: number
+  onTryLocalPreview?: () => void
+}) {
   const navigate = useNavigate()
   const m = useQuickConnect('home_setup')
   const { settings } = m
@@ -247,7 +255,24 @@ export default function FirstRunSetup({ onStatus, openRequest = 0 }: { onStatus?
     footer={<div className="ac-setup-foot">
       {connecting
         ? <Btn variant="text" size="sm" disabled={m.saving} onClick={() => setStep('choose')}>{t('返回')}</Btn>
-        : <Btn variant="text" size="sm" onClick={later}>{t('稍后设置')}</Btn>}
+        : (
+          <div className="v4-setup-foot-links">
+            <Btn variant="text" size="sm" onClick={later}>{t('稍后设置')}</Btn>
+            {onTryLocalPreview ? (
+              <button
+                type="button"
+                className="v4-setup-preview-link"
+                data-testid="setup-try-local-preview-btn"
+                onClick={() => {
+                  setOpen(false)
+                  onTryLocalPreview()
+                }}
+              >
+                {t('local_preview.setup_modal_cta')}
+              </button>
+            ) : null}
+          </div>
+        )}
       {connecting
         ? <Btn variant="cta" size="sm" loading={m.saving} disabled={!main || !connectionReady(main)} onClick={() => void saveConnection()}>{t('一键配置模型')}</Btn>
         : <Btn variant="cta" size="sm" onClick={primary}>{t(label.key, label.values)}</Btn>}

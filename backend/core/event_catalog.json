@@ -2018,6 +2018,99 @@
         "auto_installed",
         "source"
       ]
+    },
+    "studio_local_preview_started": {
+      "status": "keep",
+      "domain": "studio",
+      "required": [
+        "source",
+        "has_subtitle_file"
+      ],
+      "properties": {
+        "template_id": {
+          "type": "string",
+          "description": "Selected template slug for zero-key <=30s local preview."
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "setup_modal",
+            "import_blocked_card",
+            "welcome_drop"
+          ],
+          "description": "Entry surface used to trigger own-video local preview."
+        },
+        "has_subtitle_file": {
+          "type": "boolean",
+          "description": "True when user supplied an SRT file with their video."
+        }
+      }
+    },
+    "studio_local_preview_completed": {
+      "status": "keep",
+      "domain": "studio",
+      "required": [
+        "outcome",
+        "subtitle_mode",
+        "fallback_used"
+      ],
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "failed"
+          ],
+          "description": "Terminal outcome of own-video local preview render."
+        },
+        "template_id": {
+          "type": "string",
+          "description": "Resolved template slug rendered."
+        },
+        "subtitle_mode": {
+          "type": "string",
+          "enum": [
+            "provided",
+            "local_asr",
+            "none"
+          ],
+          "description": "Subtitle source used during zero-key preview."
+        },
+        "fallback_used": {
+          "type": "boolean",
+          "description": "True when remote template fell back to built-in editorial."
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "End-to-end preview wall-clock duration in ms."
+        },
+        "error_code": {
+          "type": "string",
+          "description": "Structured error code when outcome is failed."
+        }
+      }
+    },
+    "studio_local_preview_setup_clicked": {
+      "status": "keep",
+      "domain": "studio",
+      "required": [
+        "source"
+      ],
+      "properties": {
+        "template_id": {
+          "type": "string",
+          "description": "Template slug active when clicking Configure API Key."
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "screening_modal",
+            "import_blocked_card"
+          ],
+          "description": "Surface where Configure API Key CTA was clicked."
+        }
+      }
     }
   }
 }

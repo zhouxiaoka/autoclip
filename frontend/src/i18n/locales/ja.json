@@ -3323,5 +3323,17 @@
   "editing_style.clone.pick_local_fallback": "ローカル参考動画を選択",
   "editing_style.clone.link_fallback_hint": "オンラインリンクの取得が制限された場合、ローカルの MP4/MOV 動画を選択またはドロップしてそのまま続行できます。",
   "editing_style.clone.disk_full_hint": "ローカルディスクに 2 GB 以上の空き容量を確保して再試行してください。",
-  "editing_style.clone.visual_rule_fallback_note": "ビジョンモデルが利用できないため、ローカルの色彩・安全領域ルールで編集可能なスタイルを生成しました。"
+  "editing_style.clone.visual_rule_fallback_note": "ビジョンモデルが利用できないため、ローカルの色彩・安全領域ルールで編集可能なスタイルを生成しました。",
+  "local_preview.setup_modal_cta": "API キーなしで自分の動画を 30 秒試す",
+  "local_preview.blocked_card_prompt": "No AI provider configured yet, but you can render a 30s local style preview of your own video (zsh).",
+  "local_preview.blocked_card_cta": "「{{style}}」で最初の 30 秒を無料プレビュー",
+  "local_preview.setup_key_secondary": "無料 API キーを設定",
+  "local_preview.rendering_progress": "Rendering your 30s preview with {{style}} ({{percent}}%)…",
+  "local_preview.retry_pick_video": "Choose another local video",
+  "local_preview.screening_headline": "最初の {{seconds}} 秒スタイルプレビューが完成しました",
+  "local_preview.no_subtitle_note": "Rendered in fast zero-key mode. Configure an API key or enable local speech to add synced captions automatically.",
+  "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
+  "local_preview.screening_convert_cta": "無料 API キーを設定",
+  "local_preview.failed": "Local 30s preview failed, please retry",
+  "local_preview.timeout": "Local 30s preview timed out, please retry"
 }

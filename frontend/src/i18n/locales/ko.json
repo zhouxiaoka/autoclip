@@ -3323,5 +3323,17 @@
   "editing_style.clone.pick_local_fallback": "로컬 참고 영상 선택",
   "editing_style.clone.link_fallback_hint": "플랫폼 제한으로 링크를 가져올 수 없을 때 로컬 MP4/MOV 영상을 선택하거나 끌어다 놓아 바로 복제를 이어갈 수 있습니다.",
   "editing_style.clone.disk_full_hint": "로컬 디스크 여유 공간을 2 GB 이상 확보한 뒤 다시 시도하세요.",
-  "editing_style.clone.visual_rule_fallback_note": "비전 모델을 사용할 수 없어 로컬 색상 및 안전 영역 규칙으로 편집 가능한 스타일을 생성했습니다."
+  "editing_style.clone.visual_rule_fallback_note": "비전 모델을 사용할 수 없어 로컬 색상 및 안전 영역 규칙으로 편집 가능한 스타일을 생성했습니다.",
+  "local_preview.setup_modal_cta": "API 키 없이 내 영상 앞 30초 미리보기",
+  "local_preview.blocked_card_prompt": "No AI provider configured yet, but you can render a 30s local style preview of your own video (zsh).",
+  "local_preview.blocked_card_cta": "「{{style}}」로 앞 30초 무료 미리보기",
+  "local_preview.setup_key_secondary": "무료 API 키 설정",
+  "local_preview.rendering_progress": "Rendering your 30s preview with {{style}} ({{percent}}%)…",
+  "local_preview.retry_pick_video": "Choose another local video",
+  "local_preview.screening_headline": "내 영상 앞 {{seconds}}초 스타일 미리보기 완성",
+  "local_preview.no_subtitle_note": "Rendered in fast zero-key mode. Configure an API key or enable local speech to add synced captions automatically.",
+  "local_preview.screening_convert_prompt": "Want AI to pick highlights and batch-clip your entire long video?",
+  "local_preview.screening_convert_cta": "무료 API 키 설정",
+  "local_preview.failed": "Local 30s preview failed, please retry",
+  "local_preview.timeout": "Local 30s preview timed out, please retry"
 }

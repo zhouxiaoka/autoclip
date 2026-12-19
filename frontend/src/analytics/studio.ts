@@ -400,3 +400,59 @@ export function trackDeeplinkStyleActivated(properties: {
     source: properties.source,
   })
 }
+
+/** v1.8.0 Scheme A: user started zero-key <=30s local preview of their own video. */
+export function trackStudioLocalPreviewStarted(properties: {
+  template_id: string
+  source: 'setup_modal' | 'import_blocked_card' | 'welcome_drop'
+  has_subtitle_file: boolean
+}) {
+  const payload: Properties = {
+    source: properties.source,
+    has_subtitle_file: Boolean(properties.has_subtitle_file),
+  }
+  if (/^[a-z][a-z0-9_-]{0,63}$/.test(properties.template_id)) {
+    payload.template_id = properties.template_id
+  }
+  captureBusinessEvent('studio_local_preview_started', payload)
+}
+
+/** v1.8.0 Scheme A: zero-key local preview finished or failed. */
+export function trackStudioLocalPreviewCompleted(properties: {
+  outcome: 'completed' | 'failed'
+  template_id: string
+  subtitle_mode: 'provided' | 'local_asr' | 'none'
+  fallback_used: boolean
+  duration_ms?: number
+  error_code?: string
+}) {
+  const payload: Properties = {
+    outcome: properties.outcome,
+    subtitle_mode: properties.subtitle_mode,
+    fallback_used: Boolean(properties.fallback_used),
+  }
+  if (/^[a-z][a-z0-9_-]{0,63}$/.test(properties.template_id)) {
+    payload.template_id = properties.template_id
+  }
+  if (typeof properties.duration_ms === 'number' && Number.isFinite(properties.duration_ms) && properties.duration_ms >= 0) {
+    payload.duration_ms = Math.round(properties.duration_ms)
+  }
+  if (properties.error_code && /^[a-z0-9_]{1,40}$/.test(properties.error_code)) {
+    payload.error_code = properties.error_code
+  }
+  captureBusinessEvent('studio_local_preview_completed', payload)
+}
+
+/** v1.8.0 Scheme A: user clicked Configure API Key CTA after viewing their own video preview. */
+export function trackStudioLocalPreviewSetupClicked(properties: {
+  template_id?: string | null
+  source: 'screening_modal' | 'import_blocked_card'
+}) {
+  const payload: Properties = {
+    source: properties.source,
+  }
+  if (typeof properties.template_id === 'string' && /^[a-z][a-z0-9_-]{0,63}$/.test(properties.template_id)) {
+    payload.template_id = properties.template_id
+  }
+  captureBusinessEvent('studio_local_preview_setup_clicked', payload)
+}
