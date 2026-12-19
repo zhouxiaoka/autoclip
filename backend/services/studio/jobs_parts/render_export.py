@@ -338,73 +338,90 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                 else:
                     raise
         elapsed = round((_j.monotonic() - started) * 1000)
-        if (
-            getattr(draft, 'aspect', None) in ('portrait', 'landscape', 'original')
-            and not (isinstance(result, dict) and result.get('degraded_plain_render'))
-        ):
-            try:
-                from backend.services import labs_settings
-                if labs_settings.is_automotion_enabled():
-                    from backend.services.studio.automotion.studio_bridge import (
-                        apply_automotion_post_packaging,
-                    )
-                    out_mp4 = _j.store.directory(project_id) / 'output' / 'studio' / f'{job_id}.mp4'
-                    if out_mp4.is_file():
-                        srt_candidate = None
-                        try:
-                            # Prefer clip-aligned / LLM-corrected / bilingual SRT over raw ASR input.srt
-                            src_video = _j.source(project_id)
-                            candidates = [
-                                out_mp4.with_suffix('.bilingual.srt'),
-                                out_mp4.with_suffix('.srt'),
-                            ]
-                            if src_video is not None:
-                                candidates.extend([
-                                    src_video.parent / 'bilingual.srt',
-                                    src_video.parent / 'polished.srt',
-                                    src_video.parent / 'translated.srt',
-                                    src_video.parent / 'input.srt',
-                                ])
-                            srt_candidate = next((p for p in candidates if p.is_file()), None)
-                        except Exception as exc:
-                            logger.debug('automotion subtitle lookup skipped (%s)', type(exc).__name__)
-                            srt_candidate = None
-                        am_work_dir = _j.store.directory(project_id) / 'output' / 'studio' / f'.automotion_{job_id}'
-                        _, am_meta = apply_automotion_post_packaging(
-                            out_mp4,
-                            srt_candidate,
-                            title=str(getattr(draft, 'title', '') or ''),
-                            language=str(getattr(draft, 'language', '') or ''),
-                            work_dir=am_work_dir,
-                            burn_captions=bool(getattr(draft, 'subtitles', True)),
-                        )
-                        if isinstance(result, dict):
-                            result = {**result, **am_meta}
+        try:
+            from backend.services import labs_settings
+            from backend.services.studio.motion_spec_v3 import motion_spec_v3_enabled
+            from backend.services.studio.packaging_plan import PackagingPlanResolver
 
-                        def _record_am_flags(data):
-                            for section_key in ('generation', 'analysis'):
-                                sec = data.get(section_key)
-                                if isinstance(sec, dict):
-                                    sec['automotion_enabled'] = bool(am_meta.get('automotion_enabled', True))
-                                    if am_meta.get('automotion_fallback'):
-                                        sec['automotion_fallback'] = True
-                                    elif 'automotion_fallback' not in sec:
-                                        sec['automotion_fallback'] = False
-
-                        _j.store.change(project_id, _record_am_flags)
-            except Exception as am_err:  # noqa: BLE001 - silent fail-safe, never fail _render
-                logger.warning('AutoMotion post-packaging hook failed (%s); preserving clean render', type(am_err).__name__)
+            _am_enabled = bool(labs_settings.is_automotion_enabled())
+            _tpl_policy = None
+            if html_template and template_registry.is_html_template(html_template):
                 try:
-                    def _record_am_fallback(data):
+                    _loaded_tpl = template_registry.get_loaded(html_template)
+                    if _loaded_tpl is not None:
+                        _tpl_policy = getattr(_loaded_tpl.spec, 'motion_policy', None)
+                except Exception:
+                    _tpl_policy = None
+            post_plan = PackagingPlanResolver.from_render_result(
+                result,
+                html_template=html_template,
+                aspect=getattr(draft, 'aspect', None),
+                subtitles_enabled=bool(getattr(draft, 'subtitles', True)),
+                motion_v3_enabled=bool(features and motion_spec_v3_enabled(features)),
+                automotion_enabled=_am_enabled,
+                template_motion_policy=_tpl_policy,
+            )
+            if post_plan.allow_automotion:
+                from backend.services.studio.automotion.studio_bridge import (
+                    apply_automotion_post_packaging,
+                )
+                out_mp4 = _j.store.directory(project_id) / 'output' / 'studio' / f'{job_id}.mp4'
+                if out_mp4.is_file():
+                    srt_candidate = None
+                    try:
+                        # Prefer clip-aligned / LLM-corrected / bilingual SRT over raw ASR input.srt
+                        src_video = _j.source(project_id)
+                        candidates = [
+                            out_mp4.with_suffix('.bilingual.srt'),
+                            out_mp4.with_suffix('.srt'),
+                        ]
+                        if src_video is not None:
+                            candidates.extend([
+                                src_video.parent / 'bilingual.srt',
+                                src_video.parent / 'polished.srt',
+                                src_video.parent / 'translated.srt',
+                                src_video.parent / 'input.srt',
+                            ])
+                        srt_candidate = next((p for p in candidates if p.is_file()), None)
+                    except Exception as exc:
+                        logger.debug('automotion subtitle lookup skipped (%s)', type(exc).__name__)
+                        srt_candidate = None
+                    am_work_dir = _j.store.directory(project_id) / 'output' / 'studio' / f'.automotion_{job_id}'
+                    _, am_meta = apply_automotion_post_packaging(
+                        out_mp4,
+                        srt_candidate,
+                        title=str(getattr(draft, 'title', '') or ''),
+                        language=str(getattr(draft, 'language', '') or ''),
+                        work_dir=am_work_dir,
+                        burn_captions=post_plan.burn_automotion_captions,
+                    )
+                    if isinstance(result, dict):
+                        result = {**result, **am_meta}
+
+                    def _record_am_flags(data):
                         for section_key in ('generation', 'analysis'):
                             sec = data.get(section_key)
                             if isinstance(sec, dict):
-                                sec['automotion_enabled'] = True
-                                sec['automotion_fallback'] = True
+                                sec['automotion_enabled'] = bool(am_meta.get('automotion_enabled', True))
+                                if am_meta.get('automotion_fallback'):
+                                    sec['automotion_fallback'] = True
+                                elif 'automotion_fallback' not in sec:
+                                    sec['automotion_fallback'] = False
 
-                    _j.store.change(project_id, _record_am_fallback)
-                except Exception as exc:  # noqa: BLE001
-                    logger.debug('automotion fallback state stamp skipped (%s)', type(exc).__name__)
+                    _j.store.change(project_id, _record_am_flags)
+        except Exception as am_err:  # noqa: BLE001 - silent fail-safe, never fail _render
+            logger.warning('AutoMotion post-packaging hook failed (%s); preserving clean render', type(am_err).__name__)
+            try:
+                def _record_am_fallback(data):
+                    for section_key in ('generation', 'analysis'):
+                        sec = data.get(section_key)
+                        if isinstance(sec, dict):
+                            sec['automotion_enabled'] = True
+                            sec['automotion_fallback'] = True
+
+                _j.store.change(project_id, _record_am_fallback)
+            except Exception as exc:  # noqa: BLE001
+                logger.debug('automotion fallback state stamp skipped (%s)', type(exc).__name__)
         if isinstance(result, dict) and result.get('template_render'):
             from backend.services.studio.template_telemetry import (
                 host_facts,

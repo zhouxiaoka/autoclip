@@ -118,6 +118,9 @@ class CatalogEntry(BaseModel):
     poster_url: str | None = Field(default=None, max_length=2048)
     preview_mp4_url: str | None = Field(default=None, max_length=2048)
     preview_webm_url: str | None = Field(default=None, max_length=2048)
+    collection: str | None = Field(default=None, max_length=64)
+    archetype: str | None = Field(default=None, max_length=64)
+    match_profile: dict | None = None
 
     @field_validator('id')
     @classmethod
@@ -804,6 +807,9 @@ def list_template_items(
             'poster_url': f'{asset_prefix}/{spec.id}/assets/poster.webp' if has_poster else (remote.poster_url if remote else None),
             'preview_mp4_url': f'{asset_prefix}/{spec.id}/assets/preview.mp4' if has_mp4 else (remote.preview_mp4_url if remote else None),
             'preview_webm_url': f'{asset_prefix}/{spec.id}/assets/preview.webm' if has_webm else (remote.preview_webm_url if remote else None),
+            'collection': (remote.collection if (remote and remote.collection is not None) else m.collection),
+            'archetype': (remote.archetype if (remote and remote.archetype is not None) else m.archetype),
+            'match_profile': (remote.match_profile if (remote and remote.match_profile is not None) else m.match_profile),
         })
 
     # Append built-in classic fallback unless cloud overrides hide it.
@@ -827,6 +833,9 @@ def list_template_items(
             'poster_url': None,
             'preview_mp4_url': None,
             'preview_webm_url': None,
+            'collection': None,
+            'archetype': None,
+            'match_profile': None,
         })
 
     # Append installable remote templates not yet installed locally.
@@ -858,6 +867,9 @@ def list_template_items(
                 'poster_url': entry.poster_url,
                 'preview_mp4_url': entry.preview_mp4_url,
                 'preview_webm_url': entry.preview_webm_url,
+                'collection': entry.collection,
+                'archetype': entry.archetype,
+                'match_profile': entry.match_profile,
             })
 
     # Unified shelf sort across built-in, installed, and cloud templates:
