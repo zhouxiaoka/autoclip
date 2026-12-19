@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-_INTERVAL_ACTIVE = 15.0
+_INTERVAL_ACTIVE = 10.0
 _INTERVAL_IDLE = 60.0
 _STALE_S = 120.0
 

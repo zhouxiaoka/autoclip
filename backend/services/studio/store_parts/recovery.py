@@ -179,7 +179,7 @@ def _recover_interrupted_run(data):
 
 
 @_serialized
-def recover(project_id: str):
+def recover(project_id: str, *, defer_auto_resume_terminal: bool = False):
     s = _store()
     path = s.directory(project_id) / 'metadata' / 'studio.json'
     data = s.read(project_id)
@@ -228,6 +228,8 @@ def recover(project_id: str):
         stage = analysis.get('phase') if analysis.get('phase') in ('screening', 'production') else 'other'
         analysis.update(status='failed', error=s.RESTART_MESSAGE, error_code=s.RESTART_CODE, failure_stage=stage, shutdown_kind='unknown')
     if patched:
+        if defer_auto_resume_terminal:
+            data['_defer_auto_resume_terminal'] = True
         try:
             s.write(project_id, data)
         except OSError:
@@ -237,6 +239,8 @@ def recover(project_id: str):
             s._pending_links.pop(path, None)
             if dead_instance:
                 s._defer_crash_recovery(dead_instance, data)
+        finally:
+            data.pop('_defer_auto_resume_terminal', None)
     else:
         s._drop_receipts(path, handled)
         s._pending_links.pop(path, None)

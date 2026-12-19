@@ -211,6 +211,25 @@ def invoke_text(
     return response, chosen
 
 
+def _is_official_preset_endpoint(catalog: str, base_url: str) -> bool:
+    """True only when ``base_url`` targets the official host declared for ``catalog`` (#1269 same-host guard)."""
+    from urllib.parse import urlparse
+
+    from backend.core import provider_presets
+
+    slug = (catalog or "").strip().lower()
+    if not slug or slug == "compatible":
+        return False
+    host = (urlparse(str(base_url or "")).hostname or "").strip().lower()
+    if slug == "openai" and (not base_url or host == "api.openai.com"):
+        return True
+    preset = provider_presets.get_provider(slug)
+    if preset is None or not preset.base_url:
+        return False
+    preset_host = (urlparse(preset.base_url).hostname or "").strip().lower()
+    return bool(preset_host and host == preset_host)
+
+
 def retry_missing_text_model(
     mgr: Any,
     error: Exception,
@@ -225,7 +244,11 @@ def retry_missing_text_model(
     """One substitute when the text model is gone. Does not write settings."""
     from backend.core import llm_telemetry
     from backend.core.llm_degrade import consume_chunk_call
-    from backend.core.model_recovery import remember_model, resolve_available_analysis_model
+    from backend.core.model_recovery import (
+        preset_analysis_hints,
+        remember_model,
+        resolve_available_analysis_model,
+    )
     from backend.core.upstream_errors import UpstreamErrorType, classify_exception
 
     if classify_exception(error).error_type is not UpstreamErrorType.MODEL_NOT_FOUND:
@@ -236,15 +259,30 @@ def retry_missing_text_model(
     headers = getattr(route.provider, "kwargs", {}).get("http_headers")
     auth_options = {"extra_headers": headers} if headers else {}
     failed = sent or asked
-    alt = resolve_available_analysis_model(
-        base_url=base,
-        api_key=key,
-        provider=catalog,
-        failed_model=failed,
-        exclude=(asked, sent),
-        **auth_options,
+    official_preset = _is_official_preset_endpoint(catalog, base)
+
+    candidates: list[str] = []
+    excluded_lower = {m.lower() for m in (asked, sent, failed) if m}
+
+    def _add_candidate(model_id: str | None) -> None:
+        cleaned = str(model_id or "").strip()
+        if cleaned and cleaned.lower() not in excluded_lower and cleaned not in candidates:
+            candidates.append(cleaned)
+
+    # 1. Live /models discovery (source of truth for openai, gemini, seed, and compatible gateways).
+    _add_candidate(
+        resolve_available_analysis_model(
+            base_url=base,
+            api_key=key,
+            provider=catalog,
+            failed_model=failed,
+            exclude=(asked, sent),
+            **auth_options,
+        )
     )
-    if not alt or alt == failed:
+
+    # 2. Same-host / same-key configured fallback chain.
+    if not candidates:
         try:
             from backend.core.model_router import resolve_capability_chain
             from backend.services import ai_model_settings as ai
@@ -257,26 +295,23 @@ def retry_missing_text_model(
                     if (c.base_url or "").rstrip("/") == (base or "").rstrip("/")
                     and (c.api_key or "") == (key or "")
                 }
-                excluded = {m.lower() for m in (asked, sent, failed) if m}
                 for cand in resolve_capability_chain(saved_settings, "analysis"):
-                    if cand.connection_id in matching_conn_ids and cand.model_id.lower() not in excluded:
-                        alt = cand.model_id
+                    if cand.connection_id in matching_conn_ids and cand.model_id.lower() not in excluded_lower:
+                        _add_candidate(cand.model_id)
                         break
         except Exception:  # noqa: BLE001 - router fallback is best-effort
             pass
-    if not alt or alt == failed:
-        # Preserve official OpenAI offline preset recovery when /models is unreachable.
-        from urllib.parse import urlparse
 
-        from backend.core.model_recovery import preset_analysis_hints
+    # 3. Official preset safe ladder (same-host verified only: openai, gemini, seed, etc.) when live list is empty.
+    if not candidates and official_preset:
+        hints = preset_analysis_hints(catalog, exclude=(asked, sent, failed), limit=1)
+        if hints:
+            _add_candidate(hints[0])
 
-        host = (urlparse(str(base or "")).hostname or "").lower()
-        if catalog == "openai" and (not base or host == "api.openai.com"):
-            hints = preset_analysis_hints("openai", exclude=(asked, sent, failed), limit=1)
-            if hints:
-                alt = hints[0]
-    if not alt or alt == failed:
+    if not candidates:
         raise error
+
+    alt = candidates[0]
     token = llm_telemetry.set_retry_count(llm_telemetry.current_retry_count() + 1)
     try:
         response, chosen = mgr._invoke_text(route, prompt, input_data, alt, kwargs)

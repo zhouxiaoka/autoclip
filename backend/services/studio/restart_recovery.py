@@ -50,7 +50,7 @@ def reconcile_interrupted_projects(session_factory=None) -> list[str]:
             # Capture the dead instance id before recover() drops it from analysis.
             prior_analysis = data.get('analysis') if isinstance(data.get('analysis'), dict) else {}
             dead_instance = prior_analysis.get('instance')
-            data = store.recover(project_id)  # explicit repair: persists the failed terminal
+            data = store.recover(project_id, defer_auto_resume_terminal=True)  # explicit repair: persists the failed terminal
             generation = data.get('generation') or {}
             if generation.get('auto_start'):
                 sync_project_completion(project_id)
@@ -169,6 +169,8 @@ def auto_resume_interrupted_projects(
       otherwise re-queues with ``fresh=False`` so saved SRT / LLM checkpoints are reused.
     """
     if not project_ids or max_projects <= 0 or os.getenv('AUTOCLIP_DISABLE_AUTO_RESUME') == '1':
+        if project_ids:
+            _flush_unresumed_terminals(project_ids)
         return []
     from backend.models.project import Project
     from backend.services.studio import attempts, jobs, preflight, readiness, store
@@ -338,6 +340,9 @@ def auto_resume_interrupted_projects(
         except Exception as error:  # noqa: BLE001 - auto-resume must never block startup
             logger.warning('Studio auto-resume skipped %s: %s', project_id, type(error).__name__)
 
+    unresumed = [pid for pid in project_ids if pid not in resumed]
+    if unresumed:
+        _flush_unresumed_terminals(unresumed)
     if resumed:
         logger.info(
             'Studio auto-resume requeued %d interrupted project(s) (auto_resumed=true): %s',
@@ -345,6 +350,24 @@ def auto_resume_interrupted_projects(
             ', '.join(resumed),
         )
     return resumed
+
+
+def _flush_unresumed_terminals(project_ids: list[str]) -> None:
+    """Emit deferred seq=1 service_restarted terminals for projects that were not auto-resumed."""
+    from backend.services.studio import attempts, store, terminal_outbox
+
+    for pid in project_ids:
+        try:
+            events_to_send: list[dict] = []
+
+            def _collect(data, _out=events_to_send):
+                _out.extend(attempts.flush_deferred_auto_resume_terminals(data))
+
+            store.change(pid, _collect)
+            if events_to_send:
+                terminal_outbox.record_events(events_to_send)
+        except Exception:  # noqa: BLE001 - best-effort telemetry flush
+            logger.debug('Deferred auto-resume terminal flush skipped for %s', pid)
 
 
 def auto_resume_in_background(
