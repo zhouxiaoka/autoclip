@@ -42,6 +42,8 @@
 
 </div>
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-zhouxiaoka-autoclip-ce3bf530/badge.svg)](https://www.tensorblock.co/mcp/servers/github-zhouxiaoka-autoclip-ce3bf530)
+
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
 **[最新リリース](https://github.com/zhouxiaoka/autoclip/releases/latest)**。バージョンは `autoclip --version` の表示です。デスクトップ・CLI・MCP を同時更新。自動制作、字幕のページ分割、人物構図、長尺キューの修正は [変更履歴](../CHANGELOG.md) を参照し、旧版から更新してください。

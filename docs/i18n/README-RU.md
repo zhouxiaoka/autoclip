@@ -42,6 +42,8 @@
 
 </div>
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-zhouxiaoka-autoclip-ce3bf530/badge.svg)](https://www.tensorblock.co/mcp/servers/github-zhouxiaoka-autoclip-ce3bf530)
+
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
 **[Актуальный релиз](https://github.com/zhouxiaoka/autoclip/releases/latest)** — это то, что показывает `autoclip --version`, вместе с desktop, CLI и MCP. Автовыпуск, разбивка субтитров, кадрирование и очередь длинных видео описаны в [истории изменений](../CHANGELOG.md). Обновите старые версии.

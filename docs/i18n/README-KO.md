@@ -42,6 +42,8 @@
 
 </div>
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-zhouxiaoka-autoclip-ce3bf530/badge.svg)](https://www.tensorblock.co/mcp/servers/github-zhouxiaoka-autoclip-ce3bf530)
+
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
 **[최신 정식 릴리스](https://github.com/zhouxiaoka/autoclip/releases/latest)**. 버전은 `autoclip --version`이 보여 주는 값입니다. 데스크톱·CLI·MCP를 함께 업데이트했습니다. 자동 제작, 자막 페이지 분할, 인물 구도, 긴 영상 대기열 수정은 [변경 기록](../CHANGELOG.md)을 확인하고 이전 버전에서 업그레이드하세요.

@@ -42,6 +42,8 @@ Aplikasi ini gratis; model cloud dikenai biaya sesuai pemakaian. Buka editor kap
 
 </div>
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-zhouxiaoka-autoclip-ce3bf530/badge.svg)](https://www.tensorblock.co/mcp/servers/github-zhouxiaoka-autoclip-ce3bf530)
+
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
 **[Rilis terbaru](https://github.com/zhouxiaoka/autoclip/releases/latest)** adalah versi yang dilaporkan oleh `autoclip --version`, dengan pembaruan serentak untuk desktop, CLI, dan MCP. Lihat [catatan perubahan](../CHANGELOG.md) untuk perbaikan output cepat, paginasi takarir (subtitle), pembingkaian pembicara, dan antrean video berdurasi panjang. Harap tingkatkan instalasi versi lama.
