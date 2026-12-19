@@ -3319,5 +3319,9 @@
   "share.v4.wrapped_style_dna": "常用风格 DNA",
   "share.v4.wrapped_title": "AutoClip {{year}} 创作者战报",
   "share.v4.wrapped_total_clips": "累计产出成片",
-  "share.v4.wrapped_watermark_free": "永久无水印"
+  "share.v4.wrapped_watermark_free": "永久无水印",
+  "editing_style.clone.pick_local_fallback": "选择本地参考视频",
+  "editing_style.clone.link_fallback_hint": "在线链接受平台反爬或登录限制时无法直接拉取，点击下方按钮选择或直接拖入本地 MP4/MOV 视频即可无缝继续克隆。",
+  "editing_style.clone.disk_full_hint": "请先清理至少 2 GB 本地磁盘空间后再重试。",
+  "editing_style.clone.visual_rule_fallback_note": "视觉模型暂不可用，已通过本地色彩与安全区规则生成可编辑初始风格，可直接微调并保存。"
 }
