@@ -1,4 +1,5 @@
 """State read/write, telemetry/attribution attachment, and draft CRUD for Studio store."""
+import errno
 import hashlib
 import json
 import logging
@@ -26,6 +27,19 @@ from backend.services.studio.store_parts.locking import (
 )
 
 logger = logging.getLogger('backend.services.studio.store')
+
+
+def _write_temp_state(tmp: Path, payload: str, s) -> None:
+    """Write temporary project-state JSON with bounded Windows sharing-lock retry."""
+    delays = (.05, .2, .5, 1.0)
+    for attempt in range(len(delays) + 1):
+        try:
+            tmp.write_text(payload, encoding='utf-8')
+            return
+        except PermissionError as error:
+            if getattr(error, 'winerror', None) not in (5, 32, 33) or attempt == len(delays):
+                raise
+            s.sleep(delays[attempt])
 
 
 def _store():
@@ -155,9 +169,10 @@ def write(project_id, data, *, restore=False):
                 history.append({'run_id': key, 'finished_at': s.now(), 'plan': plan_summary, 'analysis': summary})
     data['analysis_history'] = history[-100:]
     tmp = path.with_suffix('.' + uuid.uuid4().hex + '.tmp')
+    payload = json.dumps(data, ensure_ascii=False, indent=2)
     refs = None
     try:
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+        _write_temp_state(tmp, payload, s)
         s._fsync_file(tmp)
         refs = s._write_refs(path, data, previous if path.exists() else None)
         s._replace_state(tmp, path)
@@ -176,10 +191,13 @@ def write(project_id, data, *, restore=False):
             schedule_new_failures(project_id, previous, data)
         except Exception:
             logger.warning('diagnostics schedule failed')
-    except OSError:
+    except OSError as os_err:
         if refs is not None:
             s.rollback_refs(refs)  # the surviving studio.json keeps its references protected
         s._remember_io_failure(path, previous, data)
+        if getattr(os_err, 'errno', None) == errno.ENOSPC or getattr(os_err, 'winerror', None) == 112:
+            from backend.core.failure_codes import UserFacingError
+            raise UserFacingError('磁盘空间不足，无法保存项目状态，请清理空间后重试', code='disk') from None
         raise
     finally:
         try:
