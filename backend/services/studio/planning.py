@@ -160,30 +160,10 @@ VISION_FALLBACK_MESSAGE = '视觉服务暂不可用，已切换为字幕分析�
 VISION_INVALID_FALLBACK_CODE = 'vision_invalid_subtitle_fallback'
 VISION_INVALID_FALLBACK_MESSAGE = '画面结果不可用，已改用字幕继续制作。'
 
-# SR-99%: Providers whose auto-mode speculative 30s visual screening routinely fails or is text-only.
-# Fast-tracking them straight to the native subtitle/text route avoids 30s wasted calls and false degrade tags.
-AUTO_TEXT_FASTTRACK_PROVIDERS = frozenset({'lmstudio', 'groq', 'nvidia', 'apimart', 'deepseek'})
-_OLLAMA_VISION_MARKERS = (
-    'vl', 'vision', 'llava', 'minicpm-v', 'gemma3', 'pixtral', 'internvl', 'moondream', 'bakllava',
+from backend.core.model_catalog import (  # noqa: E402, F401
+    AUTO_TEXT_FASTTRACK_PROVIDERS,
+    is_auto_text_fasttrack_provider,
 )
-
-
-def is_auto_text_fasttrack_provider(config: dict | None) -> bool:
-    """True when ``auto`` mode should skip speculative visual screening and use the native text route."""
-    if not isinstance(config, dict):
-        return False
-    provider = str(config.get('provider') or '').strip().lower()
-    if not provider:
-        identity = config.get('identity')
-        if isinstance(identity, dict):
-            provider = str(identity.get('provider') or '').strip().lower()
-    if provider in AUTO_TEXT_FASTTRACK_PROVIDERS:
-        return True
-    if provider == 'ollama':
-        model = str(config.get('model') or config.get('text_model') or '').strip().lower()
-        if not model or not any(marker in model for marker in _OLLAMA_VISION_MARKERS):
-            return True
-    return False
 
 
 def _is_parse_failure(error) -> bool:
