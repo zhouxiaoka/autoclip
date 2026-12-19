@@ -4,11 +4,44 @@ from __future__ import annotations
 import base64
 import errno
 import re
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Callable, Literal
 
 from backend.core.failure_codes import UserFacingError
+
+MIN_CLONE_DISK_BYTES = 2 * 1024 * 1024 * 1024
+
+
+def _existing_ancestor(path: Path) -> Path:
+    cur = Path(path)
+    while not cur.exists() and cur.parent != cur:
+        cur = cur.parent
+    return cur
+
+
+def check_clone_disk_space(target_dir: Path, *, min_bytes: int | None = None) -> None:
+    """Fail fast before Style Clone download or frame extraction when free disk space < 2 GB."""
+    required = MIN_CLONE_DISK_BYTES if min_bytes is None else int(min_bytes)
+    checked: set[Path] = set()
+    for candidate in (Path(target_dir), Path(tempfile.gettempdir())):
+        target = _existing_ancestor(candidate)
+        if target in checked:
+            continue
+        checked.add(target)
+        try:
+            free_bytes = int(shutil.disk_usage(target).free)
+        except OSError:
+            continue
+        if free_bytes < required:
+            free_mb = max(0, free_bytes // (1024 * 1024))
+            req_mb = max(1, required // (1024 * 1024))
+            raise UserFacingError(
+                f'磁盘可用空间不足（剩余约 {free_mb} MB，至少需要 {req_mb} MB），请清理磁盘空间后重试。',
+                code='disk',
+            )
 
 
 def _cl():
@@ -76,6 +109,7 @@ def _ffprobe_bin() -> str | None:
 def extract_reference_frames(video_path: Path, out_dir: Path, *, count: int = 6) -> list[Path]:
     """Extract up to ``count`` evenly-spaced JPEG keyframes from the first 15s of a video."""
     cl = _cl()
+    check_clone_disk_space(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     ff = cl._ffmpeg_bin()
     # Probe duration (best-effort)
@@ -248,6 +282,7 @@ def resolve_and_validate_reference_url(url: str, *, max_hops: int = 5) -> str:
 
 
 def download_reference_url(url: str, out_dir: Path) -> Path:
+    check_clone_disk_space(out_dir)
     """Download a short reference clip (<=20s, <=50MB) via yt-dlp with proxy/client recovery."""
     cl = _cl()
     url = resolve_and_validate_reference_url(url)

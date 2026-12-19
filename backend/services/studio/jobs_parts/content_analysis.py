@@ -138,6 +138,33 @@ def run_content(project_id, video, platform_min_sec=None, platform_min_label='',
     return clips
 
 
+RELAXED_TIMELINE_MIN_SCORE = 0.45
+
+
+def run_content_with_timeline_retry(project_id, video, min_sec=None, label=''):
+    """Run subtitle/content analysis with at most 1 bounded relaxed-threshold retry on timeline_empty.
+
+    If the 1x relaxed retry still yields timeline_empty, re-raises so callers can degrade smoothly
+    into deterministic local_quick_cut without looping or blowing LLM budget.
+    """
+    _j = jobs_facade()
+    try:
+        return _j.run_content(project_id, video, min_sec, label) if min_sec else _j.run_content(project_id, video)
+    except (ContentPipelineFailure, UserFacingError) as error:
+        if getattr(error, 'code', None) != 'timeline_empty':
+            raise
+        from backend.core.llm_degrade import consume_chunk_call
+        if not consume_chunk_call():
+            raise
+        from backend.pipeline.step3_scoring import relaxed_min_score
+        logger.info(
+            'Content analysis returned timeline_empty on %s; retrying once with relaxed min_score=%.2f (dropping min_sec=%s)',
+            project_id, RELAXED_TIMELINE_MIN_SCORE, min_sec,
+        )
+        with relaxed_min_score(RELAXED_TIMELINE_MIN_SCORE):
+            return _j.run_content(project_id, video)
+
+
 def _snapshotted_captions(generation) -> bool:
     """The burn-captions switch frozen when this generation started.
 
@@ -477,7 +504,7 @@ def _content_drafts(project_id, plan, video, platforms=()):
                     raise
         if route == 'subtitle' or prefs.goal == 'content':
           try:
-            clips = _j.run_content(project_id, video, min_sec, label) if min_sec else _j.run_content(project_id, video)
+            clips = run_content_with_timeline_retry(project_id, video, min_sec, label)
           except (ContentPipelineFailure, UserFacingError) as error:
             if _should_rescue_subtitle_analyze_with_local_quick_cut(error):
                 source_duration = float(_j.intelligence._probe(video).get('duration') or 0)

@@ -555,7 +555,10 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                         raise subtitle_error
                     if subtitle_clips is None:
                         try:
-                            subtitle_clips = _j.run_content(project_id, video)
+                            from backend.services.studio.jobs_parts.content_analysis import (
+                                run_content_with_timeline_retry,
+                            )
+                            subtitle_clips = run_content_with_timeline_retry(project_id, video)
                         except Exception as error:
                             from backend.services.studio.jobs_parts.recovery_policy import (
                                 _salvage_srt_local_quick_cut_drafts,
