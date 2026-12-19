@@ -73,6 +73,7 @@ function loadModule(absPath, mocks, window) {
     clearTimeout,
     queueMicrotask,
     AbortController,
+    IntersectionObserver: globalThis.IntersectionObserver,
   })
   return exports
 }
@@ -425,6 +426,7 @@ test('Composer thumb-chip, Header /styles tab, App route, and 21 UI locales are 
     'styles_lib.current_style',
     'styles_lib.action_get',
     'styles_lib.action_use',
+    'styles_lib.load_more',
     'styles_lib.download_and_use',
     'styles_lib.use_style',
     'styles_lib.share_style',
@@ -456,6 +458,148 @@ test('Composer thumb-chip, Header /styles tab, App route, and 21 UI locales are 
       if (key === 'styles_lib.installed_toast' || key === 'styles_lib.uninstalled_toast') {
         assert.match(json[key], /\{\{name\}\}/, `${file} missing {{name}} in ${key}`)
       }
+      if (key === 'styles_lib.load_more') {
+        assert.match(json[key], /\{\{remaining\}\}/, `${file} missing {{remaining}} in ${key}`)
+      }
     }
+  }
+})
+
+test('StylesLibraryPage: progressive 60-card batch rendering for 1,000+ templates with IntersectionObserver, load-more button, and filter reset', async () => {
+  const { Window } = await import('happy-dom')
+  const window = new Window({ url: 'http://localhost/' })
+  const restore = installDom(window)
+  const { createRoot } = require('react-dom/client')
+  const h = React.createElement
+
+  let ioCallback = null
+  class FakeIntersectionObserver {
+    constructor(cb) {
+      ioCallback = cb
+    }
+    observe() {}
+    disconnect() {}
+  }
+  const savedIO = Object.getOwnPropertyDescriptor(globalThis, 'IntersectionObserver')
+  Object.defineProperty(globalThis, 'IntersectionObserver', { value: FakeIntersectionObserver, writable: true, configurable: true })
+
+  const categories = ['knowledge', 'interview', 'gaming', 'general']
+  const LARGE_ITEMS = Array.from({ length: 1050 }, (_, idx) => {
+    const id = `style_${String(idx).padStart(4, '0')}`
+    const cat = categories[idx % categories.length]
+    return {
+      id,
+      name: { zh: `风格 ${idx}`, en: `Style ${idx}` },
+      desc: { zh: `说明 ${idx}`, en: `Desc ${idx}` },
+      tags: [cat],
+      category: cat,
+      order: idx,
+      version: '1.0.0',
+      source: idx === 0 ? 'builtin' : 'remote',
+      installed: idx === 0,
+      removable: false,
+      update_available: false,
+      latest_version: '1.0.0',
+      poster_url: `/poster/${id}.jpg`,
+      preview_mp4_url: null,
+      preview_webm_url: null,
+    }
+  })
+
+  const mocks = {
+    'react-i18next': { useTranslation() {} },
+    '../i18n': { t, getLocale: () => 'zh' },
+    '../ui': {
+      acToast: { error() {}, success() {} },
+      Icon: { Trash: () => h('svg', { width: 14, height: 14 }) },
+    },
+    '../analytics/flags': { useFlag: () => false },
+    '../features/studio/editingStyle': {
+      chosenTemplate: id => id || 'style_0000',
+      isBuiltinTemplate: id => id === 'style_0000',
+    },
+    '../features/studio/editingStyleCatalogUtils': {
+      CATEGORY_ORDER: ['gaming', 'interview', 'knowledge', 'general'],
+      categoryLabel: cat => cat,
+      itemCategory: item => item.category || 'general',
+      resolveTemplateDisplayName: item => item.name.zh,
+    },
+    '../features/studio/editingStyleMedia': {
+      loadStylePreview: async () => ({ mp4: '', webm: '' }),
+      posterForTemplate: id => `/poster/${id}.jpg`,
+    },
+    '../features/studio/templateCatalogClient': {
+      useTemplateCatalog: () => ({
+        items: LARGE_ITEMS,
+        installed: LARGE_ITEMS.filter(i => i.installed),
+        remote: LARGE_ITEMS.filter(i => !i.installed),
+        loaded: true,
+      }),
+      installRemoteTemplate: async () => LARGE_ITEMS,
+      uninstallUserTemplate: async () => LARGE_ITEMS,
+      importTemplateArchive: async () => ({ installed: 'style_0000', templates: LARGE_ITEMS }),
+      resolveLocalizedCopy: (copy, _loc, fb) => copy?.zh || copy?.en || fb,
+    },
+    '../features/studio/templateMemory': {
+      readRememberedTemplate: () => 'style_0000',
+      writeRememberedTemplate: () => {},
+    },
+    '../features/studio/TemplateCloneModal': {
+      default: () => null,
+    },
+  }
+
+  const StylesLibraryPage = loadModule(path.join(src, 'pages/StylesLibraryPage.tsx'), mocks, window).default
+  const host = window.document.createElement('div')
+  window.document.body.appendChild(host)
+  const root = createRoot(host)
+
+  try {
+    await React.act(async () => { root.render(h(StylesLibraryPage)) })
+
+    // 1. Initial render caps DOM at 60 cards even with 1,050 items in memory
+    assert.equal(host.querySelectorAll('[data-testid="styles-lib-card"]').length, 60)
+    assert.ok(host.querySelector('[data-testid="styles-lib-load-more-btn"]'), 'explicit load-more fallback button renders')
+
+    // 2. Clicking load-more loads next batch of 60 -> 120 cards
+    await React.act(async () => { host.querySelector('[data-testid="styles-lib-load-more-btn"]').click() })
+    assert.equal(host.querySelectorAll('[data-testid="styles-lib-card"]').length, 120)
+
+    // 3. IntersectionObserver trigger loads another batch of 60 -> 180 cards
+    assert.ok(typeof ioCallback === 'function', 'IntersectionObserver attached to sentinel')
+    await React.act(async () => { ioCallback([{ isIntersecting: true }]) })
+    assert.equal(host.querySelectorAll('[data-testid="styles-lib-card"]').length, 180)
+
+    // 4. In-memory search finds item #999 instantly across all 1,050 items
+    const searchInput = host.querySelector('[data-testid="styles-lib-search"]')
+    await React.act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+      if (searchInput._valueTracker) searchInput._valueTracker.setValue('')
+      setter.call(searchInput, 'style_0999')
+      searchInput.dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+    assert.equal(host.querySelectorAll('[data-testid="styles-lib-card"]').length, 1)
+    assert.equal(host.querySelector('[data-testid="styles-lib-card"]').getAttribute('data-style-id'), 'style_0999')
+    assert.equal(host.querySelector('[data-testid="styles-lib-load-more-btn"]'), null)
+
+    // 5. Clearing search resets visible batch back to 60
+    await React.act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+      setter.call(searchInput, '')
+      searchInput.dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+    assert.equal(host.querySelectorAll('[data-testid="styles-lib-card"]').length, 60)
+
+    // 6. Expanding to 120 then switching category resets back to 60
+    await React.act(async () => { host.querySelector('[data-testid="styles-lib-load-more-btn"]').click() })
+    assert.equal(host.querySelectorAll('[data-testid="styles-lib-card"]').length, 120)
+    await React.act(async () => { host.querySelector('[data-testid="styles-lib-cat-knowledge"]').click() })
+    assert.equal(host.querySelectorAll('[data-testid="styles-lib-card"]').length, 60)
+  } finally {
+    await React.act(async () => { root.unmount() })
+    host.remove()
+    if (savedIO) Object.defineProperty(globalThis, 'IntersectionObserver', savedIO)
+    else delete globalThis.IntersectionObserver
+    try { window.happyDOM.abort?.(); window.close() } finally { restore() }
   }
 })

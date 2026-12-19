@@ -3257,6 +3257,7 @@
   "styles_lib.uninstall_failed": "Failed to uninstall, please try again",
   "styles_lib.action_get": "Get",
   "styles_lib.action_use": "Use",
+  "styles_lib.load_more": "Muat lebih banyak ({{remaining}} tersisa)",
   "deeplink.style_applied": "Switched to style \"{{name}}\"",
   "deeplink.style_installed": "Installed and switched to style \"{{name}}\"",
   "deeplink.style_failed": "Could not load that style. Please try again.",

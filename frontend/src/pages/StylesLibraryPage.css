@@ -468,3 +468,9 @@
 .ac-styles-lib__empty span {
   font-size: 13px;
 }
+
+.ac-styles-lib__load-more {
+  display: flex;
+  justify-content: center;
+  padding: 28px 0 12px;
+}

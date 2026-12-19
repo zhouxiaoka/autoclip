@@ -436,3 +436,121 @@ def test_install_remote_template_falls_back_to_cos_mirror_and_system_proxy_direc
     req = catalog.urllib.request.Request(cos_url)
     assert catalog._open_with_proxy_fallback(req, timeout=6.0) == 'direct-ok'
     assert direct_calls == [cos_url]
+
+
+def test_sharded_release_cos_fallback_and_ssrf_guard(tmp_path, monkeypatch):
+    monkeypatch.setenv('AUTOCLIP_DATA_DIR', str(tmp_path / 'data'))
+    monkeypatch.delenv('AUTOCLIP_TEMPLATE_CATALOG_URL', raising=False)
+    monkeypatch.delenv('AUTOCLIP_TEMPLATE_CATALOG_MIRRORS', raising=False)
+
+    cos_base = 'https://autoclip-config-1311545920.cos.ap-shanghai.myqcloud.com/templates-catalog'
+
+    # 1. templates-catalog-p2 and templates-catalog-p99 fall back to flat COS mirror (skipping p1 GitHub)
+    p2_url = 'https://github.com/zhouxiaoka/autoclip/releases/download/templates-catalog-p2/foo-1.0.0.zip'
+    assert catalog._archive_download_urls(p2_url) == [p2_url, f'{cos_base}/foo-1.0.0.zip']
+
+    p99_url = 'https://github.com/zhouxiaoka/autoclip/releases/download/templates-catalog-p99/bar-2.3.1.zip'
+    assert catalog._archive_download_urls(p99_url) == [p99_url, f'{cos_base}/bar-2.3.1.zip']
+
+    # 2. Malicious / external / malformed shard URLs MUST NEVER inherit COS mirror (SSRF guard)
+    malicious_urls = [
+        'https://evil.example.com/zhouxiaoka/autoclip/releases/download/templates-catalog-p2/foo.zip',
+        'https://github.com/evil/autoclip/releases/download/templates-catalog-p2/foo.zip',
+        'https://github.com/zhouxiaoka/autoclip/releases/download/templates-catalog-p0/foo.zip',
+        'https://github.com/zhouxiaoka/autoclip/releases/download/templates-catalog-p2-extra/foo.zip',
+        'https://github.com/zhouxiaoka/autoclip/releases/download/templates-catalog-p2@evil.com/foo.zip',
+        'https://github.com/zhouxiaoka/autoclip/releases/download/templates-catalog-p2?x=1/foo.zip',
+    ]
+    for bad_url in malicious_urls:
+        assert catalog._archive_download_urls(bad_url) == [bad_url], f'Unexpected mirror for {bad_url}'
+
+    # 3. End-to-end install_remote_template on templates-catalog-p2 falls back to COS when GitHub fails
+    folder = _scaffold_template(tmp_path / 'src_p2', 'shard_demo')
+    zip_bytes = _zip_dir(folder)
+    sha = hashlib.sha256(zip_bytes).hexdigest()
+    gh_p2 = 'https://github.com/zhouxiaoka/autoclip/releases/download/templates-catalog-p2/shard_demo-1.0.0.zip'
+    cos_flat = f'{cos_base}/shard_demo-1.0.0.zip'
+    manifest = catalog.CatalogManifest(
+        schema_version=1,
+        templates=[
+            catalog.CatalogEntry(
+                id='shard_demo',
+                version='1.0.0',
+                name={'zh': '分片镜像', 'en': 'Shard Demo'},
+                sha256=sha,
+                download_url=gh_p2,
+                size_bytes=len(zip_bytes),
+            )
+        ],
+    )
+    tried: list[str] = []
+
+    def fetcher(url: str, **_kw):
+        tried.append(url)
+        if 'github.com' in url:
+            raise catalog.TemplateCatalogError('github timeout')
+        return 200, zip_bytes, {}
+
+    loaded = catalog.install_remote_template('shard_demo', catalog=manifest, fetcher=fetcher)
+    assert loaded.spec.id == 'shard_demo'
+    assert tried == [gh_p2, cos_flat]
+
+
+def test_http_get_gzip_decompression_and_zip_bomb_rejection(monkeypatch):
+    import gzip
+
+    assert catalog.MAX_CATALOG_BYTES == 16 * 1024 * 1024
+
+    captured_headers: dict[str, str] = {}
+
+    class FakeResp:
+        def __init__(self, raw_bytes: bytes, headers: dict[str, str], status: int = 200):
+            self._buf = io.BytesIO(raw_bytes)
+            self.headers = headers
+            self.status = status
+
+        def read(self, n: int = -1) -> bytes:
+            return self._buf.read(n)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+    # 1. Valid gzip response is transparently decompressed and Accept-Encoding: gzip is sent
+    payload = json.dumps({'schema_version': 1, 'templates': [{'id': f'tpl_{i}'} for i in range(200)]}).encode('utf-8')
+    gz_payload = gzip.compress(payload)
+    assert len(gz_payload) < len(payload)
+
+    def fake_open_ok(req, *, timeout):
+        captured_headers.update({k.lower(): v for k, v in req.header_items()})
+        return FakeResp(gz_payload, {'Content-Encoding': 'gzip'})
+
+    monkeypatch.setattr(catalog, '_open_with_proxy_fallback', fake_open_ok)
+    status, body, _ = catalog._http_get('https://autoclip.tv/catalog.json', max_bytes=1024 * 1024)
+    assert status == 200
+    assert captured_headers.get('accept-encoding') == 'gzip'
+    assert body == payload
+
+    # 2. Zip-bomb: tiny compressed body (< 1 KB) expanding to 200 KB is rejected when max_bytes=32 KB
+    bomb_raw = b'0' * (200 * 1024)
+    bomb_gz = gzip.compress(bomb_raw, compresslevel=9)
+    assert len(bomb_gz) < 2048
+
+    monkeypatch.setattr(
+        catalog,
+        '_open_with_proxy_fallback',
+        lambda _req, *, timeout: FakeResp(bomb_gz, {'Content-Encoding': 'gzip'}),
+    )
+    with pytest.raises(catalog.TemplateCatalogError, match='超过体积上限'):
+        catalog._http_get('https://autoclip.tv/catalog.json', max_bytes=32 * 1024)
+
+    # 3. Corrupted gzip stream raises TemplateCatalogError
+    monkeypatch.setattr(
+        catalog,
+        '_open_with_proxy_fallback',
+        lambda _req, *, timeout: FakeResp(b'not-a-valid-gzip-stream', {'Content-Encoding': 'gzip'}),
+    )
+    with pytest.raises(catalog.TemplateCatalogError, match='解压失败'):
+        catalog._http_get('https://autoclip.tv/catalog.json', max_bytes=32 * 1024)
