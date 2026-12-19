@@ -26,6 +26,8 @@ export type TemplateCatalogItem = {
   desc: LocalizedCopy
   tags: string[]
   category: string
+  collection?: string | null
+  ordinary_footage_verified?: boolean | null
   order: number
   featured?: boolean
   version: string
