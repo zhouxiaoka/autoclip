@@ -72,8 +72,8 @@ _SUBTITLE_TRANSLATION_PROMPT = (
     '只返回 {"title":"...","cues":[{"n":1,"text":"..."}]}。'
 )
 _VALID_MOTION_SKINS = ('kinetic_frameless', 'warm_paper_collage', 'swiss_editorial')
-_MIN_RENDER_DISK_BYTES = 256 * 1024 * 1024
-_MAX_RENDER_DISK_BYTES = 1024 * 1024 * 1024
+_MIN_RENDER_DISK_BYTES = 2 * 1024 * 1024 * 1024
+_MAX_RENDER_DISK_BYTES = 4 * 1024 * 1024 * 1024
 _RENDER_BYTES_PER_SEC = 2 * 1024 * 1024
 _DISK_FULL_TOKENS = (
     'no space left on device',

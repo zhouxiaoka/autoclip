@@ -731,10 +731,10 @@ def _encode_draft(
                         raise RuntimeError('渲染镜头失败') from None
                     overlay_retried = True
                 except Exception as error:
-                    # A hang, filter error or encode error on the HTML path becomes classic.
-                    # The classic retry, and a deleted project, still fail the export.
+                    # A hang (TimeoutExpired), filter error or encode error on the HTML path becomes classic.
+                    # Once already on classic (or after HTML downgrade), fall into Tier-2 deterministic fallback.
                     if overlay_path is None or overlay_retried:
-                        if isinstance(error, (subprocess.CalledProcessError, RuntimeError)) and not _is_disk_full_error(error):
+                        if isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError)) and not _is_disk_full_error(error):
                             _render_tier2_deterministic_fallback(
                                 project_id=project_id,
                                 video=video,
@@ -746,7 +746,7 @@ def _encode_draft(
                                 target_fps=target_fps,
                                 keep_audio=keep_audio,
                                 warnings=warnings,
-                                reason='scene_encode_failed',
+                                reason='scene_encode_timeout' if isinstance(error, subprocess.TimeoutExpired) else 'scene_encode_failed',
                                 cause=error,
                             )
                             tier2_used = True
@@ -785,11 +785,11 @@ def _encode_draft(
                 concat_timeout = max(240, sum(durations) * 3)
                 try:
                     r.project_cancellation.run(_concat_cmd(audio_filter), check=True, capture_output=True, timeout=concat_timeout, progress_path=partial)
-                except subprocess.CalledProcessError as concat_err:
-                    if _is_disk_full_error(concat_err):
+                except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as concat_err:
+                    if isinstance(concat_err, subprocess.CalledProcessError) and _is_disk_full_error(concat_err):
                         raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件') from None
                     retried_plain_ok = False
-                    if keep_audio and audio_filter and audio_filter != plain_audio_filter:
+                    if isinstance(concat_err, subprocess.CalledProcessError) and keep_audio and audio_filter and audio_filter != plain_audio_filter:
                         r.logger.warning('Concat loudnorm failed; retrying concat with plain audio resample')
                         try:
                             partial.unlink(missing_ok=True)
@@ -798,9 +798,9 @@ def _encode_draft(
                         try:
                             r.project_cancellation.run(_concat_cmd(plain_audio_filter), check=True, capture_output=True, timeout=concat_timeout, progress_path=partial)
                             retried_plain_ok = True
-                        except subprocess.CalledProcessError as plain_err:
+                        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as plain_err:
                             concat_err = plain_err
-                            if _is_disk_full_error(concat_err):
+                            if isinstance(concat_err, subprocess.CalledProcessError) and _is_disk_full_error(concat_err):
                                 raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件') from None
                     if not retried_plain_ok:
                         _render_tier2_deterministic_fallback(
@@ -814,7 +814,7 @@ def _encode_draft(
                             target_fps=target_fps,
                             keep_audio=keep_audio,
                             warnings=warnings,
-                            reason='concat_failed',
+                            reason='concat_timeout' if isinstance(concat_err, subprocess.TimeoutExpired) else 'concat_failed',
                             cause=concat_err,
                         )
                         tier2_used = True

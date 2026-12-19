@@ -1,6 +1,8 @@
 """
 Step 3: 内容评分 - 对每个话题进行质量评分，筛选出高质量内容
 """
+from contextlib import contextmanager
+import contextvars
 import json
 import math
 import re
@@ -19,24 +21,42 @@ logger = failure_logger(__name__)
 
 # CLI `--min-score` 之类的显式覆盖：优先级最高。None = 用设置页保存的值，再退到 MIN_SCORE_THRESHOLD
 MIN_SCORE_OVERRIDE: Optional[float] = None
+_MIN_SCORE_CTX: contextvars.ContextVar[Optional[float]] = contextvars.ContextVar(
+    'autoclip_min_score_override', default=None
+)
+
+
+@contextmanager
+def relaxed_min_score(threshold: float = 0.45):
+    """Thread-local bounded min-score relaxation for 1x timeline_empty recovery."""
+    token = _MIN_SCORE_CTX.set(float(threshold))
+    try:
+        yield
+    finally:
+        _MIN_SCORE_CTX.reset(token)
 
 
 def resolve_min_score_threshold() -> float:
-    """显式覆盖 > 设置页「最低评分阈值」（settings.json，热重载）> 代码默认 0.7。
+    """显式覆盖 > 线程局部放宽覆盖 > 设置页「最低评分阈值」（settings.json，热重载）> 代码默认 0.7。
     设置页那个值以前只改了 API 进程的内存，流水线从来没读过。"""
     if MIN_SCORE_OVERRIDE is not None:
         return float(MIN_SCORE_OVERRIDE)
+    ctx_override = _MIN_SCORE_CTX.get()
+    base = float(MIN_SCORE_THRESHOLD)
     try:
         from ..core.llm_manager import get_llm_manager
         value = get_llm_manager().get_processing_setting("min_score_threshold")
         if value is not None:
             value = float(value)
             if 0.0 < value <= 1.0:
-                return value
-            logger.warning(f"设置页的最低评分阈值 {value} 不在 (0, 1]，使用默认 {MIN_SCORE_THRESHOLD}")
+                base = value
+            else:
+                logger.warning(f"设置页的最低评分阈值 {value} 不在 (0, 1]，使用默认 {MIN_SCORE_THRESHOLD}")
     except Exception as e:  # noqa: BLE001
         logger.debug("读取设置页评分阈值失败，使用默认值: %s message_length=%s", type(e).__name__, len(str(e)))
-    return float(MIN_SCORE_THRESHOLD)
+    if ctx_override is not None and 0.0 < ctx_override <= 1.0:
+        return min(base, float(ctx_override))
+    return base
 
 class ClipScorer:
     """内容评分器"""
