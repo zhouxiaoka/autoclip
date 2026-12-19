@@ -273,7 +273,10 @@ signal); every HTTP answer (even a 500) is seen. */
     body.append('aspect', opts.aspect || 'auto')
     body.append('language', opts.language || 'zh')
     body.append('max_duration_sec', String(opts.max_duration_sec ?? 30))
-    return api.post('/studio/local-preview', body, { timeout: 120000 })
+    return api.post('/studio/local-preview', body, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000,
+    })
   },
 }
 export { errorText, errorCode } from './errorText'

@@ -15,6 +15,9 @@ test('Scheme A own-video local preview wires FirstRunSetup, CreativeImport, and 
 
   assert.match(setupSrc, /setup-try-local-preview-btn/)
   assert.match(setupSrc, /local_preview\.setup_modal_cta/)
+  assert.match(setupSrc, /v4-setup-foot-stack/)
+  assert.match(setupSrc, /v4-setup-foot-cta/)
+  assert.match(setupSrc, /v4-setup-preview-row/)
   assert.match(importSrc, /import-blocked-preview-card/)
   assert.match(importSrc, /local_preview\.blocked_card_cta/)
   assert.match(hostSrc, /studioApi\.startLocalPreview/)
@@ -27,10 +30,22 @@ test('Scheme A own-video local preview wires FirstRunSetup, CreativeImport, and 
   assert.match(studioTs, /export function trackStudioLocalPreviewSetupClicked/)
 })
 
-test('LocalVideoPreview CSS enforces quiet-luxury monochrome palette', () => {
+test('studioApi.startLocalPreview sends multipart/form-data headers to avoid shared JSON default 422', () => {
+  const apiSrc = fs.readFileSync(path.join(src, 'features/studio/api.ts'), 'utf8')
+  const startIdx = apiSrc.indexOf('startLocalPreview:')
+  assert.ok(startIdx > 0, 'startLocalPreview method must exist')
+  const block = apiSrc.slice(startIdx)
+  assert.match(block, /new FormData\(\)/)
+  assert.match(block, /body\.append\('file'/)
+  assert.match(block, /headers:\s*\{\s*'Content-Type':\s*'multipart\/form-data'\s*\}/)
+})
+
+test('LocalVideoPreview CSS enforces quiet-luxury monochrome palette and non-wrapping primary CTA', () => {
   const css = fs.readFileSync(path.join(src, 'features/home/LocalVideoPreview.css'), 'utf8')
   assert.match(css, /#faf9f6/i)
   assert.match(css, /#141413/i)
+  assert.match(css, /\.v4-setup-foot-cta\s*\{[^}]*white-space:\s*nowrap/s)
+  assert.match(css, /\.v4-setup-foot-cta\s*\{[^}]*flex-shrink:\s*0/s)
   assert.doesNotMatch(css, /linear-gradient|conic-gradient|radial-gradient|text-transform:\s*uppercase/i)
 })
 

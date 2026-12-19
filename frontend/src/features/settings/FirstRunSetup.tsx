@@ -252,30 +252,30 @@ export default function FirstRunSetup({
 
   return <Dialog open={open} onClose={later} title={dialogTitle}
     description={connecting ? (choice === 'other' || !liveLink ? t('把 API 密钥粘贴到下方即可。') : t('在浏览器完成注册后，把 API 密钥粘贴到下方。')) : undefined}
-    footer={<div className="ac-setup-foot">
-      {connecting
-        ? <Btn variant="text" size="sm" disabled={m.saving} onClick={() => setStep('choose')}>{t('返回')}</Btn>
-        : (
-          <div className="v4-setup-foot-links">
-            <Btn variant="text" size="sm" onClick={later}>{t('稍后设置')}</Btn>
-            {onTryLocalPreview ? (
-              <button
-                type="button"
-                className="v4-setup-preview-link"
-                data-testid="setup-try-local-preview-btn"
-                onClick={() => {
-                  setOpen(false)
-                  onTryLocalPreview()
-                }}
-              >
-                {t('local_preview.setup_modal_cta')}
-              </button>
-            ) : null}
-          </div>
-        )}
-      {connecting
-        ? <Btn variant="cta" size="sm" loading={m.saving} disabled={!main || !connectionReady(main)} onClick={() => void saveConnection()}>{t('一键配置模型')}</Btn>
-        : <Btn variant="cta" size="sm" onClick={primary}>{t(label.key, label.values)}</Btn>}
+    footer={<div className="v4-setup-foot-stack">
+      <div className="ac-setup-foot">
+        {connecting
+          ? <Btn variant="text" size="sm" disabled={m.saving} onClick={() => setStep('choose')}>{t('返回')}</Btn>
+          : <Btn variant="text" size="sm" onClick={later}>{t('稍后设置')}</Btn>}
+        {connecting
+          ? <Btn variant="cta" size="sm" className="v4-setup-foot-cta" loading={m.saving} disabled={!main || !connectionReady(main)} onClick={() => void saveConnection()}>{t('一键配置模型')}</Btn>
+          : <Btn variant="cta" size="sm" className="v4-setup-foot-cta" onClick={primary}>{t(label.key, label.values)}</Btn>}
+      </div>
+      {!connecting && onTryLocalPreview ? (
+        <div className="v4-setup-preview-row">
+          <button
+            type="button"
+            className="v4-setup-preview-link"
+            data-testid="setup-try-local-preview-btn"
+            onClick={() => {
+              setOpen(false)
+              onTryLocalPreview()
+            }}
+          >
+            {t('local_preview.setup_modal_cta')}
+          </button>
+        </div>
+      ) : null}
     </div>}>
     <ConfigProvider theme={{ token: { zIndexPopupBase: 1300 } }}>
       <div className="ac-setup-dialog ac-ai-settings">
