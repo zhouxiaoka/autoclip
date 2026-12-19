@@ -1,13 +1,10 @@
 # Translating AutoClip
 
-AutoClip currently ships with **13 languages** across the desktop UI, tray menus, and READMEs. Contributions to improve existing translations or add new languages are warmly welcome!
+AutoClip currently ships with **21 languages** across the desktop UI, tray menus, and READMEs. Contributions to improve existing translations or add new languages are warmly welcome!
 
-## Supported Languages (13)
+## Supported Languages (21)
 
-`en` (English) · `zh` (简体中文) · `zh-TW` (繁體中文) · `ja` (日本語) · `ko` (한국어) · `es` (Español) · `pt` (Português) · `ru` (Русский) · `fr` (Français) · `id` (Bahasa Indonesia) · `tr` (Türkçe) · `vi` (Tiếng Việt) · `de` (Deutsch)
-
-**Most-requested next languages (toward 20+):**
-`it` (Italiano) · `pl` (Polski) · `th` (ไทย) · `nl` (Nederlands) · `uk` (Українська) · `hi` (हिन्दी) · `ar` (العربية)
+`en` (English) · `zh` (简体中文) · `zh-TW` (繁體中文) · `ja` (日本語) · `ko` (한국어) · `es` (Español) · `pt` (Português) · `ru` (Русский) · `fr` (Français) · `id` (Bahasa Indonesia) · `tr` (Türkçe) · `vi` (Tiếng Việt) · `de` (Deutsch) · `it` (Italiano) · `pl` (Polski) · `th` (ไทย) · `nl` (Nederlands) · `uk` (Українська) · `hi` (हिन्दी) · `ar` (العربية) · `fa` (فارسی)
 
 ---
 

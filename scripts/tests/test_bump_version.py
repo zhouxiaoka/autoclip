@@ -15,7 +15,7 @@ class VersionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        for name in ('TAURI_CONF', 'CARGO_TOML', 'PYPROJECT', 'SERVER_JSON', 'MCPB_MANIFEST', 'MCPB_PYPROJECT', 'DESKTOP_CONFIG', 'PACKAGE_INIT'):
+        for name in ('TAURI_CONF', 'CARGO_TOML', 'PYPROJECT', 'SERVER_JSON', 'MCPB_MANIFEST', 'MCPB_PYPROJECT', 'CLAUDE_PLUGIN', 'DESKTOP_CONFIG', 'PACKAGE_INIT'):
             source = getattr(bump, name)
             target = Path(self.temp.name) / f'{name.lower()}_{source.name}'
             target.write_text(source.read_text(encoding='utf-8'), encoding='utf-8')
@@ -56,6 +56,14 @@ class VersionTests(unittest.TestCase):
     def test_stale_server_json_or_mcpb_manifest_blocks_version_contract(self):
         stale = bump.SERVER_JSON.read_text(encoding='utf-8').replace(bump.current_versions()['server.json'], '0.0.1', 1)
         bump.SERVER_JSON.write_text(stale, encoding='utf-8')
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(bump.main(['--check']), 1)
+
+    def test_stale_claude_plugin_blocks_version_contract(self):
+        stale = bump.CLAUDE_PLUGIN.read_text(encoding='utf-8').replace(
+            bump.current_versions()['.claude-plugin/plugin.json'], '0.0.1', 1
+        )
+        bump.CLAUDE_PLUGIN.write_text(stale, encoding='utf-8')
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(bump.main(['--check']), 1)
 

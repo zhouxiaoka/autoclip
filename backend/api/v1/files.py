@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
+from ...core import path_utils
 from ...core.database import get_db
 from ...models.clip import Clip
 from ...models.collection import Collection
@@ -29,10 +30,44 @@ def _require_project(db: Session, project_id: str) -> Project:
     return proj
 
 
+def _allowed_media_roots() -> tuple[Path, ...]:
+    roots: list[Path] = []
+    for getter in (
+        path_utils.get_data_directory,
+        path_utils.get_projects_directory,
+        path_utils.get_output_directory,
+    ):
+        try:
+            resolved = getter().resolve()
+        except OSError:
+            continue
+        if resolved not in roots:
+            roots.append(resolved)
+    return tuple(roots)
+
+
+def _is_within_allowed_roots(candidate: Path, roots: tuple[Path, ...]) -> bool:
+    for root in roots:
+        try:
+            if candidate.is_relative_to(root):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def _require_video_path(raw_path: str | None, label: str) -> Path:
-    if not raw_path or not Path(raw_path).exists():
+    if not raw_path:
         raise HTTPException(status_code=404, detail=f"{label}文件不存在")
-    return Path(raw_path)
+    try:
+        resolved = Path(raw_path).expanduser().resolve(strict=False)
+    except (OSError, ValueError):
+        raise HTTPException(status_code=403, detail=f"{label}文件路径无效")
+    if not _is_within_allowed_roots(resolved, _allowed_media_roots()):
+        raise HTTPException(status_code=403, detail=f"{label}文件路径不在允许的数据目录内")
+    if not resolved.exists() or not resolved.is_file():
+        raise HTTPException(status_code=404, detail=f"{label}文件不存在")
+    return resolved
 
 
 @router.post("/upload")
@@ -122,6 +157,8 @@ async def get_project_collection_video(project_id: str, collection_id: str, db: 
     col = db.query(Collection).filter(Collection.id == collection_id).first()
     if not col:
         raise HTTPException(status_code=404, detail="合集不存在")
+    if col.project_id != project_id:
+        raise HTTPException(status_code=403, detail="合集不属于该项目")
     path = _require_video_path(col.export_path, "合集")
     return FileResponse(path=str(path), filename=f"collection_{collection_id}.mp4", media_type="video/mp4", content_disposition_type="inline", headers={"Accept-Ranges": "bytes", "Cache-Control": "no-cache"})
 

@@ -46,6 +46,9 @@ PYPROJECT = ROOT / "pyproject.toml"
 SERVER_JSON = ROOT / "server.json"
 MCPB_MANIFEST = ROOT / "packaging" / "mcpb" / "manifest.json"
 MCPB_PYPROJECT = ROOT / "packaging" / "mcpb" / "pyproject.toml"
+CLAUDE_PLUGIN = ROOT / ".claude-plugin" / "plugin.json"
+HOMEBREW_CASK = ROOT / "packaging" / "homebrew" / "autoclip.rb"
+WINGET_DIR = ROOT / "packaging" / "winget"
 DESKTOP_CONFIG = ROOT / "backend" / "core" / "desktop_config.py"
 PACKAGE_INIT = ROOT / "backend" / "__init__.py"
 CHANGELOG = ROOT / "docs" / "CHANGELOG.md"
@@ -105,10 +108,26 @@ def current_versions() -> dict[str, str]:
         m_dep = MCPB_DEP_VERSION.search(mcpb_text)
         out["mcpb/pyproject.toml:dep"] = m_dep.group(0).split("==", 1)[1].rstrip('"') if m_dep else "?"
 
+    if CLAUDE_PLUGIN.is_file():
+        out[".claude-plugin/plugin.json"] = str(json.loads(_read(CLAUDE_PLUGIN)).get("version") or "?")
+
     m = re.search(r'os\.getenv\("AUTOCLIP_APP_VERSION",\s*"([^"]+)"\)', _read(DESKTOP_CONFIG))
     out["desktop_config.py"] = m.group(1) if m else "?"
     m = re.search(r'^__version__\s*=\s*"([^"]+)"', _read(PACKAGE_INIT), re.MULTILINE)
     out["backend/__init__.py"] = m.group(1) if m else "?"
+    return out
+
+
+def dist_manifest_versions() -> dict[str, str]:
+    """Read versions from Homebrew cask and WinGet manifests (updated on release via update_pkg_manifests.py)."""
+    out: dict[str, str] = {}
+    if HOMEBREW_CASK.is_file():
+        m = re.search(r'^\s*version\s+"([^"]+)"', _read(HOMEBREW_CASK), re.MULTILINE)
+        out["homebrew/autoclip.rb"] = m.group(1) if m else "?"
+    if WINGET_DIR.is_dir():
+        for path in sorted(WINGET_DIR.glob("*.yaml")):
+            m = re.search(r"^PackageVersion:\s*['\"]?([^'\"\s]+)['\"]?", _read(path), re.MULTILINE)
+            out[f"winget/{path.name}"] = m.group(1) if m else "?"
     return out
 
 
@@ -153,6 +172,11 @@ def set_version(new: str) -> None:
         if dep_n != 1:
             raise SystemExit("mcpb/pyproject.toml 里没找到 autoclip-mcp== 依赖版本")
         _write(MCPB_PYPROJECT, mcpb_text)
+
+    if CLAUDE_PLUGIN.is_file():
+        plugin = json.loads(_read(CLAUDE_PLUGIN))
+        plugin["version"] = new
+        _write(CLAUDE_PLUGIN, json.dumps(plugin, ensure_ascii=False, indent=2) + "\n")
 
     dc = _read(DESKTOP_CONFIG)
     dc_new, n = re.subn(r'(os\.getenv\("AUTOCLIP_APP_VERSION",\s*")[^"]+(")', rf"\g<1>{new}\g<2>", dc, count=1)
@@ -227,6 +251,13 @@ def main(argv: list[str] | None = None) -> int:
         ):
             print("版本号不一致", file=sys.stderr)
             return 1
+        dist_versions = dist_manifest_versions()
+        if dist_versions:
+            for k, v in dist_versions.items():
+                print(f"{k:24s} {v}")
+            if len(set(dist_versions.values())) != 1 or "?" in dist_versions.values():
+                print("分发清单（Homebrew / WinGet）版本号不一致", file=sys.stderr)
+                return 1
         if pypi == product:
             print(f"一致：{product}")
         else:
@@ -244,7 +275,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.commit:
         candidates = (
             TAURI_CONF, CARGO_TOML, CARGO_LOCK, PYPROJECT,
-            SERVER_JSON, MCPB_MANIFEST, MCPB_PYPROJECT,
+            SERVER_JSON, MCPB_MANIFEST, MCPB_PYPROJECT, CLAUDE_PLUGIN,
             DESKTOP_CONFIG, PACKAGE_INIT, CHANGELOG,
         )
         files = [str(p.relative_to(ROOT)) for p in candidates if p.is_file()]

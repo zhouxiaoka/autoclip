@@ -4,6 +4,8 @@
 """
 import os
 import json
+import logging
+import tempfile
 from pathlib import Path
 from typing import Dict, Any, Optional
 from dataclasses import dataclass, field
@@ -11,6 +13,8 @@ from pydantic import BaseModel, validator
 from enum import Enum
 
 from . import path_utils
+
+logger = logging.getLogger(__name__)
 
 # 视频分类枚举
 class VideoCategory(str, Enum):
@@ -324,15 +328,31 @@ class ConfigManager:
         self._save_settings()
     
     def _save_settings(self):
-        """保存设置到文件"""
+        """原子保存设置到文件（同目录临时文件 + fsync + os.replace）"""
         config_file = path_utils.get_settings_file_path()
         config_file.parent.mkdir(parents=True, exist_ok=True)
-        
+        tmp_path: Optional[Path] = None
         try:
-            with open(config_file, 'w', encoding='utf-8') as f:
+            fd, raw_tmp = tempfile.mkstemp(
+                prefix=f".{config_file.name}.",
+                suffix=".tmp",
+                dir=str(config_file.parent),
+            )
+            tmp_path = Path(raw_tmp)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(self.settings.dict(), f, ensure_ascii=False, indent=2)
-        except Exception as e:
-            print(f"保存配置文件失败: {e}")
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp_path, config_file)
+            tmp_path = None
+        except Exception:
+            logger.exception("保存配置文件失败: %s", config_file)
+        finally:
+            if tmp_path is not None:
+                try:
+                    tmp_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
     
     def export_config(self) -> Dict[str, Any]:
         """导出配置"""

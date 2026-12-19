@@ -1,4 +1,4 @@
-"""Local diagnostics consent. Unset defaults on. This is not analytics and not model training."""
+"""Local diagnostics consent. Unset defaults off (strict opt-in). This is not analytics and not model training."""
 from __future__ import annotations
 
 import json
@@ -53,8 +53,8 @@ class Consent:
 
 
 def _unset() -> Consent:
-    """No saved choice. Diagnostics and excerpts upload by default; the notice is only a disclosure."""
-    return Consent(True, True, False, 0, CONSENT_TEXT_VERSION, None, None, False, False, False)
+    """No saved choice. Strict opt-in: 0 diagnostics logs and 0 media excerpts upload until explicitly enabled."""
+    return Consent(False, False, False, 0, CONSENT_TEXT_VERSION, None, None, False, False, False)
 
 
 def _unreadable() -> Consent:

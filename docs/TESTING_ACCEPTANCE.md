@@ -27,7 +27,7 @@
 
 ## 3. 源码检查：一个入口
 
-在隔离 checkout 安装 `requirements.txt` 与 `requirements-test.txt`（固定 Ruff / NumPy 测试依赖）、前端 `npm ci` 与诊断服务 `npm ci --prefix packaging/services/diagnostics-api`（服务 SQL 回归使用 Node 22.22+ 内置 SQLite；必装：后端测试 `test_success_rate.py` 会调用 node 和 `frontend/node_modules/typescript`，缺了直接失败，不会 skip）；媒体测试需要 ffmpeg/ffprobe 和中文字体。然后运行：
+在隔离 checkout 安装 `requirements.txt` 与 `packaging/requirements/requirements-test.txt`（固定 Ruff / NumPy 测试依赖）、前端 `npm ci` 与诊断服务 `npm ci --prefix packaging/services/diagnostics-api`（服务 SQL 回归使用 Node 22.22+ 内置 SQLite；必装：后端测试 `test_success_rate.py` 会调用 node 和 `frontend/node_modules/typescript`，缺了直接失败，不会 skip）；媒体测试需要 ffmpeg/ffprobe 和中文字体。然后运行：
 
 ```bash
 python scripts/quality_gate.py --report /absolute/local/evidence/quality.json
@@ -86,7 +86,7 @@ Privacy/telemetry 使用独立 validation 构建和隔离数据目录（前端 `
 
 升级回归使用已保留 Step 1 和旧 20 秒画像的项目。15 秒连续字幕候选须按当前 10 秒下限出片。对已确认的链接项目，移走本机源视频、保留随附字幕，卡片重试须重新下载并沿用原方案。额度耗尽从导入、确认和重试入口都应显示额度原因，同地址、相同前缀的两把测试密钥独立判定。
 
-诊断验收在隔离目录验证先本地保存再提交、重复保存与队列满时的片段清理、保存成功显示目录、磁盘失败可重试。转码期间首页仍能刷新。重启能接续未完成的上传和删除。服务端离线夹具让新建诊断与定时清理重叠，核对新文件保留、过期无归属文件清理。发版前还须按 [多 Agent 防回归与外部依赖清单](MULTI_AGENT_GUARDRAILS.md) 核对生产诊断接收服务与 PostHog 看板。
+诊断验收在隔离目录验证先本地保存再提交、重复保存与队列满时的片段清理、保存成功显示目录、磁盘失败可重试。转码期间首页仍能刷新。重启能接续未完成的上传和删除。服务端离线夹具让新建诊断与定时清理重叠，核对新文件保留、过期无归属文件清理。发版前还须按 [发布清单](RELEASE_CHECKLIST.md) 核对生产诊断接收服务与 PostHog 看板。
 
 自动制作在生成版本前失败的恢复验收，还需从真实结果页确认重试入口，修正前置条件后沿用原素材和所选平台完成出片；validation 收数应保留同一 flow、不同 attempt 的失败与成功，各尝试重复观察只入库一次。
 
@@ -173,7 +173,7 @@ Desktop Build 发布前自动生成 `build-provenance.json`，记录源提交、
 
 ## 6. 转正后与故障闭环
 
-发布负责人核对 Release latest、双平台下载/签名、latest.json 版本/地址与官网；在新版本有真实生产样本后核查自动生成终态与保存、错误码/最新反馈。发现主流程集中失败、升级损坏或数据风险时停止扩大升级，按 [发布清单](../RELEASE_CHECKLIST.md) halt 并前向修复；已升级用户不能靠 updater 自动降级。
+发布负责人核对 Release latest、双平台下载/签名、latest.json 版本/地址与官网；在新版本有真实生产样本后核查自动生成终态与保存、错误码/最新反馈。发现主流程集中失败、升级损坏或数据风险时停止扩大升级，按 [发布清单](RELEASE_CHECKLIST.md) halt 并前向修复；已升级用户不能靠 updater 自动降级。
 
 这里只规定检查点，没有偷偷创建新的定时任务或更改告警接收人。确需持续监控时在得到任务授权后配置现有平台告警/桌面 heartbeat。关闭 issue 必须对应已发版本及该反馈条件的确认；旧 Whisper “已安装但不可用”报告不能用新的缺组件事件代替验收。
 
@@ -187,4 +187,4 @@ Desktop Build 发布前自动生成 `build-provenance.json`，记录源提交、
 - 内部构建与标签前验收：[Desktop Build](../.github/workflows/desktop-build.yml)、[internal_acceptance.py](../scripts/internal_acceptance.py)、[Internal Acceptance](../.github/workflows/internal-acceptance.yml)
 - 验收校验器：[release_acceptance.py](../scripts/release_acceptance.py)，[Release Acceptance](../.github/workflows/release-acceptance.yml)
 - 转正/撤回：[Promote / Halt Release](../.github/workflows/promote-release.yml)
-- 本轮候选与缺口：[1.5.3 验收记录](RELEASE_1_5_3.md)；历史候选：[1.5.2](RELEASE_1_5_2.md)、[1.5.1](RELEASE_1_5_1.md)
+- 历史 1.5 系列验收记录：[1.5 系列验收记录](RELEASE_1_5.md)

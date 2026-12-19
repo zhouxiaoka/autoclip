@@ -22,7 +22,8 @@ _KEYS = (
 
 def schedule_new_failures(project_id: str, previous: dict | None, data: dict) -> None:
     """Called under the studio lock. Copies identifiers only; does not read media or the network."""
-    if not load().diagnostics:
+    consent = load()
+    if not consent.diagnostics or not consent.persisted or consent.unreadable:
         return
     prior = {
         row.get("attempt_id"): row.get("state")

@@ -263,7 +263,7 @@ def _input_for_diagnostics(project_id: str) -> tuple[str, str | None]:
 
 def background_enqueue(project_id: str, receipt: dict, *, cut=None) -> dict | None:
     consent = load()
-    if not consent.diagnostics or consent.unreadable:
+    if not consent.diagnostics or not consent.persisted or consent.unreadable:
         return None
     finished = receipt.get("finished_at")
     if not isinstance(finished, str):
