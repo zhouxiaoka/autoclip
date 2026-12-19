@@ -236,6 +236,7 @@ class Packaging(BaseModel):
     numbers: list[PackagingNumber] = Field(default_factory=list, max_length=6)
     gloss: list[PackagingGloss] = Field(default_factory=list, max_length=6)
     auto_emoji: bool = False
+    narrative_beats: dict | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
     def short_title_lines(self):
