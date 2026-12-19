@@ -54,6 +54,9 @@ from backend.services.studio.templates.cloner_parts.media_and_vision import (
     vision_readiness,
 )
 from backend.services.studio.templates.cloner_parts.style_document import StyleSettings
+from backend.services.studio.templates.cloner_parts.visual_fallback import (
+    infer_blueprint_from_visual_rules,
+)
 from backend.services.studio.templates.cloner_parts.synthesis_and_preview import (
     _probe_duration,
     _replace_with_retry,

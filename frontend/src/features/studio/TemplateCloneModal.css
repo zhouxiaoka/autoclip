@@ -456,3 +456,60 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Quiet-luxury monochrome recovery card for link/download_failed -> one-click local video */
+.ac-clone-recovery-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #faf9f6;
+  border: 1px solid rgba(20, 20, 19, 0.14);
+  color: #141413;
+}
+.ac-clone-recovery-msg {
+  font-size: 13px;
+  font-weight: 600;
+  color: #141413;
+  line-height: 1.45;
+}
+.ac-clone-recovery-hint {
+  font-size: 12px;
+  color: #6b6963;
+  line-height: 1.45;
+}
+.ac-clone-recovery-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.ac-clone-recovery-cta {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid #141413;
+  background: #141413;
+  color: #faf9f6;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+.ac-clone-recovery-cta:hover:not(:disabled) {
+  opacity: 0.88;
+}
+.ac-clone-recovery-cta:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ac-clone-fallback-note {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #faf9f6;
+  border: 1px solid rgba(20, 20, 19, 0.1);
+  color: #4f4d48;
+  font-size: 12px;
+  line-height: 1.45;
+}

@@ -3319,5 +3319,9 @@
   "share.v4.wrapped_style_dna": "Signature Style DNA",
   "share.v4.wrapped_title": "Bilan créateur AutoClip {{year}}",
   "share.v4.wrapped_total_clips": "Finished clips",
-  "share.v4.wrapped_watermark_free": "Zero watermark"
+  "share.v4.wrapped_watermark_free": "Zero watermark",
+  "editing_style.clone.pick_local_fallback": "Choose local reference video",
+  "editing_style.clone.link_fallback_hint": "Online platforms sometimes block direct link fetching. Choose or drop a local MP4/MOV clip here to continue cloning immediately.",
+  "editing_style.clone.disk_full_hint": "Free up at least 2 GB of local disk space, then retry.",
+  "editing_style.clone.visual_rule_fallback_note": "Generated locally from reference frame color and safe-zone rules (vision model unavailable). You can tweak any variable and save."
 }

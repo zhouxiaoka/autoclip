@@ -3319,5 +3319,9 @@
   "share.v4.wrapped_style_dna": "Signature Style DNA",
   "share.v4.wrapped_title": "AutoClip {{year}} 크리에이터 리포트",
   "share.v4.wrapped_total_clips": "누적 완성 클립",
-  "share.v4.wrapped_watermark_free": "Zero watermark"
+  "share.v4.wrapped_watermark_free": "Zero watermark",
+  "editing_style.clone.pick_local_fallback": "로컬 참고 영상 선택",
+  "editing_style.clone.link_fallback_hint": "플랫폼 제한으로 링크를 가져올 수 없을 때 로컬 MP4/MOV 영상을 선택하거나 끌어다 놓아 바로 복제를 이어갈 수 있습니다.",
+  "editing_style.clone.disk_full_hint": "로컬 디스크 여유 공간을 2 GB 이상 확보한 뒤 다시 시도하세요.",
+  "editing_style.clone.visual_rule_fallback_note": "비전 모델을 사용할 수 없어 로컬 색상 및 안전 영역 규칙으로 편집 가능한 스타일을 생성했습니다."
 }

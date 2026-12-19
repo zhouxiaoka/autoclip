@@ -3319,5 +3319,9 @@
   "share.v4.wrapped_style_dna": "常用風格 DNA",
   "share.v4.wrapped_title": "AutoClip {{year}} 創作者戰報",
   "share.v4.wrapped_total_clips": "累計產出成片",
-  "share.v4.wrapped_watermark_free": "永久無浮水印"
+  "share.v4.wrapped_watermark_free": "永久無浮水印",
+  "editing_style.clone.pick_local_fallback": "選擇本地參考影片",
+  "editing_style.clone.link_fallback_hint": "線上連結受平台反爬或登入限制時無法直接擷取，點擊下方按鈕選擇或拖入本地 MP4/MOV 影片即可無縫繼續克隆。",
+  "editing_style.clone.disk_full_hint": "請先清理至少 2 GB 本地磁碟空間後再重試。",
+  "editing_style.clone.visual_rule_fallback_note": "視覺模型暫不可用，已透過本地色彩與安全區規則產生可編輯初始風格，可直接微調並儲存。"
 }

@@ -276,6 +276,7 @@ export type CloneJobState = {
   error: string | null
   error_code?: string | null
   clone_error_code?: string | null
+  extraction_mode?: 'vision_llm' | 'visual_rule_fallback' | 'copy' | null
   frames: string[]
   blueprint: CloneBlueprint | null
   revision: number

@@ -53,6 +53,7 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
   const [nameZh, setNameZh] = useState('')
   const [nameEn, setNameEn] = useState('')
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const recoveryFileInputRef = useRef<HTMLInputElement | null>(null)
   const startedAtRef = useRef<number>(0)
   const sourceKindRef = useRef<'file' | 'link' | 'none'>('none')
 
@@ -141,23 +142,29 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
     }
   }
 
-  const handleStart = async () => {
+  const handleStart = async (overrideFile?: File | null) => {
+    const activeFile = overrideFile !== undefined ? overrideFile : file
+    const activeUrl = overrideFile ? '' : referenceUrl.trim()
     copying.current = false
-    if (!referenceUrl.trim() && !file && !promptHint.trim()) {
+    if (!activeUrl && !activeFile && !promptHint.trim()) {
       setError(t('editing_style.clone.input_required'))
       return
+    }
+    if (overrideFile) {
+      setFile(overrideFile)
+      setReferenceUrl('')
     }
     setBusy(true)
     setError(null)
     const epoch = ++request.current
     startedAtRef.current = Date.now()
-    const sourceKind = file ? 'file' : referenceUrl.trim() ? 'link' : 'none'
+    const sourceKind = activeFile ? 'file' : activeUrl ? 'link' : 'none'
     sourceKindRef.current = sourceKind
     trackTemplateCloneStarted({ source_kind: sourceKind })
     try {
       const started = await startTemplateClone({
-        referenceUrl: referenceUrl.trim(),
-        file,
+        referenceUrl: activeUrl,
+        file: activeFile,
         previewFile: useOwnPreview ? previewFile : null,
         promptHint: promptHint.trim(),
         depthMode,
@@ -254,6 +261,75 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
   const bp = job?.blueprint
   const activeVideoUrl = resolveTemplateAssetUrl(previewLang === 'en' ? (job?.preview_en_url || job?.preview_zh_url) : job?.preview_zh_url)
   const refFrameUrl = job?.frames?.[0] ? resolveTemplateAssetUrl(job.frames[0]) : null
+  const isLinkDownloadFailure = Boolean(
+    error && (
+      job?.clone_error_code === 'download_failed'
+      || job?.error_code === 'source_blocked'
+      || ((job?.source_kind || sourceKindRef.current) === 'link' && job?.step === 'extract')
+    ),
+  )
+  const isDiskFullFailure = Boolean(
+    error && (job?.error_code === 'disk' || job?.clone_error_code === 'disk_full'),
+  )
+
+  const handleRecoveryFilePicked = (picked: File | null | undefined) => {
+    if (!picked) return
+    void handleStart(picked)
+  }
+
+  const renderErrorCard = (marginTop = 0) => {
+    if (!error) return null
+    if (isLinkDownloadFailure) {
+      return (
+        <div
+          className="ac-clone-recovery-card"
+          style={marginTop ? { marginTop } : undefined}
+          onDragOver={e => {
+            e.preventDefault()
+          }}
+          onDrop={e => {
+            e.preventDefault()
+            const dropped = e.dataTransfer?.files?.[0]
+            if (dropped) handleRecoveryFilePicked(dropped)
+          }}
+        >
+          <div className="ac-clone-recovery-msg">{error}</div>
+          <div className="ac-clone-recovery-hint">{t('editing_style.clone.link_fallback_hint')}</div>
+          <div className="ac-clone-recovery-actions">
+            <input
+              ref={recoveryFileInputRef}
+              type="file"
+              accept="video/mp4,video/quicktime,video/webm"
+              style={{ display: 'none' }}
+              onChange={e => {
+                const picked = e.target.files?.[0]
+                e.target.value = ''
+                handleRecoveryFilePicked(picked)
+              }}
+            />
+            <button
+              type="button"
+              className="ac-clone-recovery-cta"
+              disabled={busy}
+              onClick={() => recoveryFileInputRef.current?.click()}
+            >
+              {t('editing_style.clone.pick_local_fallback')}
+            </button>
+          </div>
+        </div>
+      )
+    }
+    return (
+      <div className="ac-clone-err" style={marginTop ? { marginTop } : undefined}>
+        <div>{error}</div>
+        {isDiskFullFailure ? (
+          <div className="ac-clone-recovery-hint" style={{ marginTop: 6 }}>
+            {t('editing_style.clone.disk_full_hint')}
+          </div>
+        ) : null}
+      </div>
+    )
+  }
 
   const stepTitle = stepNum === 1
     ? t('editing_style.clone.title')
@@ -349,7 +425,7 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
               />
             </div>
 
-            {error ? <div className="ac-clone-err">{error}</div> : null}
+            {renderErrorCard()}
           </div>
 
           <div className="ac-clone-foot">
@@ -400,7 +476,7 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
                   <span>{t('editing_style.clone.step_render')}</span>
                 </li>
               </ol>
-              {error ? <div className="ac-clone-err" style={{ marginTop: 14 }}>{error}</div> : null}
+              {renderErrorCard(14)}
             </div>
             <div className="ac-clone-save-bar">
               <span />
@@ -441,6 +517,11 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
 
           <div className="ac-clone-right">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              {job.extraction_mode === 'visual_rule_fallback' ? (
+                <div className="ac-clone-fallback-note" role="status">
+                  {t('editing_style.clone.visual_rule_fallback_note')}
+                </div>
+              ) : null}
               <div>
                 <div className="ac-clone-sec-row"><span className="ac-clone-sec-lbl">{t('editing_style.clone.style_vars')}</span></div>
                 <div className="ac-clone-vars">
@@ -538,7 +619,7 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
                 </div>
               </div>
 
-              {error ? <div className="ac-clone-err">{error}</div> : null}
+              {renderErrorCard()}
             </div>
 
             <div className="ac-clone-save-bar">

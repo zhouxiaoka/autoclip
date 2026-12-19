@@ -3319,5 +3319,9 @@
   "share.v4.wrapped_style_dna": "よく使うスタイル DNA",
   "share.v4.wrapped_title": "AutoClip {{year}} クリエイターレポート",
   "share.v4.wrapped_total_clips": "累計クリップ数",
-  "share.v4.wrapped_watermark_free": "Zero watermark"
+  "share.v4.wrapped_watermark_free": "Zero watermark",
+  "editing_style.clone.pick_local_fallback": "ローカル参考動画を選択",
+  "editing_style.clone.link_fallback_hint": "オンラインリンクの取得が制限された場合、ローカルの MP4/MOV 動画を選択またはドロップしてそのまま続行できます。",
+  "editing_style.clone.disk_full_hint": "ローカルディスクに 2 GB 以上の空き容量を確保して再試行してください。",
+  "editing_style.clone.visual_rule_fallback_note": "ビジョンモデルが利用できないため、ローカルの色彩・安全領域ルールで編集可能なスタイルを生成しました。"
 }

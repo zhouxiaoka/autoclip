@@ -26,6 +26,7 @@ _CLONE_TO_STUDIO_CODE: dict[str, str] = {
     'vision_failed': 'provider_error',
     'llm_not_configured': 'llm_not_configured',
     'disk_full': 'disk',
+    'disk': 'disk',
     'timeout': 'timeout',
     'download_failed': 'source_blocked',
     'extract_failed': 'frame_extract_failed',
@@ -40,9 +41,23 @@ _SENTRY_SKIP_CLONE_CODES = frozenset({
     'vision_unsupported',
     'llm_not_configured',
     'disk_full',
+    'disk',
     'download_failed',
     'authentication',
     'rate_limited',
+})
+
+_VISUAL_FALLBACK_ELIGIBLE_CODES = frozenset({
+    'vision_failed',
+    'vision_unsupported',
+    'timeout',
+    'rate_limited',
+    'provider_error',
+    'invalid_response',
+    'llm_not_configured',
+    'authentication',
+    'llm_auth_invalid',
+    'insufficient_quota',
 })
 
 
@@ -156,6 +171,7 @@ def start_clone_job(
         'error': None,
         'error_code': None,
         'clone_error_code': None,
+        'extraction_mode': 'copy' if source is not None else 'vision_llm',
         'frames': [],
         'revisions': [],
         'revision': 0,
@@ -199,18 +215,37 @@ def start_clone_job(
             with cl._jobs_lock:
                 state['step'] = 'analyze'
             fit_error = None
+            extraction_mode = 'copy' if source is not None else 'vision_llm'
             if source is not None:
                 doc = source
             else:
-                inferred = cl.infer_blueprint(
-                    frames=frames, reference_video=vid_path, prompt_hint=prompt_hint, depth_mode=depth_mode, vision_caller=vision_caller,
-                )
+                try:
+                    inferred = cl.infer_blueprint(
+                        frames=frames, reference_video=vid_path, prompt_hint=prompt_hint, depth_mode=depth_mode, vision_caller=vision_caller,
+                    )
+                except Exception as vision_exc:
+                    _, v_clone_code = _classify_clone_codes(vision_exc, step='analyze')
+                    can_visual_fallback = bool(frames) and (
+                        v_clone_code in _VISUAL_FALLBACK_ELIGIBLE_CODES
+                        or isinstance(vision_exc, (TimeoutError, ValueError))
+                    )
+                    if not can_visual_fallback:
+                        raise
+                    cl.logger.warning(
+                        'Template clone job %s vision analysis failed (%s/%s); degrading to local visual_rule_fallback',
+                        job_id, type(vision_exc).__name__, v_clone_code,
+                    )
+                    inferred = cl.infer_blueprint_from_visual_rules(
+                        frames=frames, prompt_hint=prompt_hint, depth_mode=depth_mode,
+                    )
+                    extraction_mode = 'visual_rule_fallback'
                 fit_error = inferred.fit_error
                 doc = StyleDocument.from_blueprint(inferred)
             tid = cl.make_unique_slug(doc.settings.name_en)
 
             with cl._jobs_lock:
                 state['fit_error'] = fit_error
+                state['extraction_mode'] = extraction_mode
                 state['step'] = 'render'
                 state['template_id'] = tid
                 state['revisions'] = [doc]
