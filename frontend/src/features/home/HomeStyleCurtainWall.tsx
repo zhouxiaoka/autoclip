@@ -2,9 +2,24 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getLocale, t } from '../../i18n'
 import { acToast } from '../../ui'
+import {
+  trackTemplateOverride,
+  trackTemplatePickerShown,
+  trackTemplatePreviewFailed,
+  trackTemplatePreviewPlayed,
+} from '../../analytics/studio'
+import { telemetryId } from '../../analytics/workflow'
 import { chosenTemplate, type HtmlTemplateChoice } from '../studio/editingStyle'
-import { resolveTemplateDisplayName } from '../studio/editingStyleCatalogUtils'
+import {
+  assignPreview,
+  classifyPreviewError,
+  fallbackPreviewUrl,
+  previewUrl,
+  resolveTemplateDisplayName,
+  tryFallbackPreview,
+} from '../studio/editingStyleCatalogUtils'
 import { loadStylePreview, posterForTemplate } from '../studio/editingStyleMedia'
+import { readStyle } from '../studio/editingStyleSession'
 import {
   installRemoteTemplate,
   useTemplateCatalog,
@@ -101,6 +116,25 @@ export default function HomeStyleCurtainWall({
   const selected = chosenTemplate(selectedId)
   const initialAnchorIdRef = useRef(selected)
   const lastSelectedRef = useRef(selected)
+  const shownTrackedRef = useRef(false)
+  const flowIdRef = useRef<string>(typeof telemetryId === 'function' ? telemetryId() : '')
+  const reportedPlayRef = useRef<Set<string>>(new Set())
+  const reportedFailRef = useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    if (shownTrackedRef.current || items.length === 0) return
+    shownTrackedRef.current = true
+    const snap = typeof readStyle === 'function' ? readStyle() : null
+    const rec = snap?.result
+    trackTemplatePickerShown({
+      recommended: rec?.template || initialAnchorIdRef.current || 'editorial',
+      reason_code: rec?.reason_code || 'default',
+      matcher_version: rec?.matcher_version || 'v2',
+      flag_variant: 'home_strip',
+      source_kind: 'none',
+      latency_ms: snap?.latencyMs ?? 0,
+    })
+  }, [items.length])
 
   useEffect(() => {
     if (lastSelectedRef.current !== selected) {
@@ -123,6 +157,18 @@ export default function HomeStyleCurtainWall({
     [items],
   )
 
+  const rankById = useMemo(() => {
+    const map = new Map<string, number>()
+    let rank = 1
+    for (const entry of [...row1, ...row2]) {
+      if (!map.has(entry.item.id)) {
+        map.set(entry.item.id, rank)
+        rank += 1
+      }
+    }
+    return map
+  }, [row1, row2])
+
   const reducedMotion = useMemo(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -134,19 +180,59 @@ export default function HomeStyleCurtainWall({
     const item = items.find(entry => entry.id === itemId)
     if (!item) return
     let cancelled = false
+    const snap = typeof readStyle === 'function' ? readStyle() : null
+    const matcherVersion = snap?.result?.matcher_version || 'v2'
+    const rank = rankById.get(item.id)
     void loadStylePreview(item.id, item).then(urls => {
       if (cancelled) return
       const node = videosRef.current[hoveredKey]
-      const src = urls.mp4 || urls.webm
+      const src = previewUrl(node, urls)
       if (!node || !src) return
-      if (node.dataset.src !== src) {
-        node.dataset.src = src
-        node.src = src
-      }
+      assignPreview(node, src, fallbackPreviewUrl(src, urls))
       node.muted = true
-      node.play().then(() => {
-        if (!cancelled) node.dataset.playing = '1'
-      }).catch(() => undefined)
+      const begun = typeof performance !== 'undefined' ? performance.now() : 0
+      const emitPlay = () => {
+        if (cancelled) return
+        node.dataset.playing = '1'
+        if (reportedPlayRef.current.has(item.id)) return
+        reportedPlayRef.current.add(item.id)
+        trackTemplatePreviewPlayed({
+          template: item.id,
+          trigger: 'hover',
+          first_frame_ms: begun ? Math.max(0, Math.round(performance.now() - begun)) : 0,
+          ...(rank ? { candidate_rank: rank } : {}),
+          ...(item.collection ? { collection: item.collection } : {}),
+          ...(item.archetype ? { archetype: item.archetype } : {}),
+          exploration_slot: false,
+          matcher_version: matcherVersion,
+          is_recommended: item.id === snap?.result?.template,
+        })
+      }
+      const handlePlayError = (err: unknown) => {
+        node.dataset.playing = '0'
+        const errName = err instanceof Error ? err.name : (err && typeof err === 'object' && 'name' in err ? String((err as { name?: unknown }).name || '') : '')
+        if (cancelled || errName === 'AbortError' || errName === 'NotAllowedError') return
+        if (tryFallbackPreview(node)) {
+          node.play().then(emitPlay).catch((fallbackErr: unknown) => {
+            const fbName = fallbackErr instanceof Error ? fallbackErr.name : ''
+            if (cancelled || fbName === 'AbortError' || fbName === 'NotAllowedError') return
+            const kind = classifyPreviewError(node.error?.code)
+            if (!kind || reportedFailRef.current.has(item.id)) return
+            reportedFailRef.current.add(item.id)
+            trackTemplatePreviewFailed({ template: item.id, error_kind: kind })
+          })
+          return
+        }
+        const kind = classifyPreviewError(node.error?.code)
+        if (!kind || reportedFailRef.current.has(item.id)) return
+        reportedFailRef.current.add(item.id)
+        trackTemplatePreviewFailed({ template: item.id, error_kind: kind })
+      }
+      node.play().then(emitPlay).catch(handlePlayError)
+    }).catch(() => {
+      if (cancelled || reportedFailRef.current.has(item.id)) return
+      reportedFailRef.current.add(item.id)
+      trackTemplatePreviewFailed({ template: item.id, error_kind: 'unknown' })
     })
     return () => {
       cancelled = true
@@ -156,16 +242,36 @@ export default function HomeStyleCurtainWall({
         node.pause()
       }
     }
-  }, [hoveredKey, items, reducedMotion])
+  }, [hoveredKey, items, rankById, reducedMotion])
 
   const displayName = (item: TemplateCatalogItem): string => (
     resolveTemplateDisplayName(item, locale, item.id)
   )
 
+  const emitOverrideIfChanged = (item: TemplateCatalogItem) => {
+    if (item.id === selected) return
+    const snap = typeof readStyle === 'function' ? readStyle() : null
+    const rank = rankById.get(item.id)
+    trackTemplateOverride({
+      from_template: selected,
+      to_template: item.id,
+      template: item.id,
+      stage: 'pre_import',
+      ...(rank ? { candidate_rank: rank } : {}),
+      ...(item.collection ? { collection: item.collection } : {}),
+      ...(item.archetype ? { archetype: item.archetype } : {}),
+      exploration_slot: false,
+      matcher_version: snap?.result?.matcher_version || 'v2',
+      ...(snap?.result?.template ? { recommended: snap.result.template, recommended_template: snap.result.template } : {}),
+      ...(flowIdRef.current ? { flow_id: flowIdRef.current } : {}),
+    })
+  }
+
   const handleSelectInstalled = (item: TemplateCatalogItem) => {
     if (!item.installed) return
     selectionSeqRef.current += 1
     pendingFocusIdRef.current = item.id
+    emitOverrideIfChanged(item)
     onSelect(item.id)
   }
 
@@ -178,6 +284,7 @@ export default function HomeStyleCurtainWall({
       // Only claim selection if no newer selection happened while downloading.
       if (selectionSeqRef.current === ownerSeq) {
         pendingFocusIdRef.current = item.id
+        emitOverrideIfChanged(item)
         onSelect(item.id)
       }
     } catch {

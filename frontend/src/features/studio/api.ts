@@ -278,5 +278,18 @@ signal); every HTTP answer (even a 500) is seen. */
       timeout: 120000,
     })
   },
+  recommendTemplate: (
+    input: { url?: string; file?: File | null },
+    signal?: AbortSignal,
+  ): Promise<unknown> => {
+    const body = new FormData()
+    if (input.url) body.append('url', input.url)
+    if (input.file) body.append('header', input.file.slice(0, 1024 * 1024), 'clip.mp4')
+    return api.post('/studio/template-recommend', body, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      signal,
+      timeout: 2000,
+    })
+  },
 }
 export { errorText, errorCode } from './errorText'
