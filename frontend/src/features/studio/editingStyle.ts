@@ -3,7 +3,7 @@ export type BuiltinTemplateChoice = (typeof HTML_TEMPLATE_CHOICES)[number]
 export type HtmlTemplateChoice = string
 export type EditingStyle = HtmlTemplateChoice
 export const DEFAULT_HTML_TEMPLATE: BuiltinTemplateChoice = 'editorial'
-export const TEMPLATE_SLUG_RE = /^[a-z][a-z0-9_-]{1,31}$/
+export const TEMPLATE_SLUG_RE = /^[a-z][a-z0-9_-]{1,63}$/
 
 export function isBuiltinTemplate(value: string | undefined): value is BuiltinTemplateChoice {
   return Boolean(value && (HTML_TEMPLATE_CHOICES as readonly string[]).includes(value))
@@ -27,6 +27,7 @@ export type StyleSignals = {
 export type StyleRecommendation = {
   template: EditingStyle
   reason_code: ReasonCode
+  matcher_version?: 'v1' | 'v2'
   signals: StyleSignals
 }
 
@@ -42,8 +43,7 @@ export function chosenTemplate(value: string | undefined): HtmlTemplateChoice {
 export function templateImportFields(enabled: boolean, value: string | undefined, recommended?: string | null): { html_template?: HtmlTemplateChoice; recommended_template?: HtmlTemplateChoice } {
   if (!enabled) return {}
   const html_template = chosenTemplate(value)
-  const recommended_template = recommended === 'editorial' || recommended === 'street' || recommended === 'classic' ? recommended : undefined
-  // Recommendation stays on the three scored styles. Additional templates are explicit choices.
+  const recommended_template = recommended && isValidTemplateChoice(recommended) ? recommended : undefined
   return recommended_template ? { html_template, recommended_template } : { html_template }
 }
 
@@ -57,8 +57,9 @@ export function normalizeRecommendation(raw: unknown): StyleRecommendation | nul
   const body = raw as Record<string, unknown>
   const signals = body.signals && typeof body.signals === 'object' ? body.signals as Record<string, unknown> : {}
   return {
-    template: oneOf(body.template, HTML_TEMPLATE_CHOICES, 'editorial'),
+    template: typeof body.template === 'string' && isValidTemplateChoice(body.template) ? body.template : 'editorial',
     reason_code: oneOf(body.reason_code, REASON_CODES, 'default'),
+    ...(body.matcher_version === 'v1' || body.matcher_version === 'v2' ? { matcher_version: body.matcher_version } : {}),
     signals: {
       scene: oneOf(signals.scene, ['seated_interview', 'street', 'speech', 'unknown'] as const, 'unknown'),
       people: oneOf(signals.people, ['solo', 'duo', 'group', 'unknown'] as const, 'unknown'),

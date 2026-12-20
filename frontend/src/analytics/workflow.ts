@@ -95,7 +95,7 @@ export function safeStudioProperties(value: Record<string, unknown> | null = {})
     recommended_template: ['interview_zh', 'podcast_en', 'landscape', 'none', 'editorial', 'street', 'news', 'cinema', 'classic'],
     reason_code: ['seated_interview', 'street_quick', 'speech', 'profile_match', 'default', 'timeout'],
     matcher_version: ['v1', 'v2'],
-    flag_variant: ['visual', 'text'],
+    flag_variant: ['visual', 'text', 'home_strip', 'styles_tab'],
     source_kind: ['link', 'file', 'none'],
     step: ['extract', 'analyze', 'render', 'ready'],
     clone_error_code: ['vision_unsupported', 'preview_missing_runtime', 'preview_downgraded', 'preview_encode_failed', 'vision_failed', 'llm_not_configured', 'disk_full', 'timeout', 'download_failed', 'extract_failed', 'invalid_response', 'authentication', 'rate_limited', 'provider_error', 'unexpected'],

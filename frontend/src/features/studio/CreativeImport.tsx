@@ -16,7 +16,7 @@ import TemplatePicker, { templateImportFields, type HtmlTemplateChoice } from '.
 import { OutputCaptionsSwitch } from '../settings/OutputCaptionsSetting'
 import { OutputBrandingSwitch } from '../settings/OutputBrandingSetting'
 import StyleProbeLine from './StyleProbeLine'
-import { readStyle } from './editingStyleSession'
+import { beginStyleRecommendation, readStyle } from './editingStyleSession'
 import { defaultImportOptions, FIRST_WINDOW_END_SEC, ImportOptions } from './types'
 import ImportPreferences from './ImportPreferences'
 import { detectBilingualSrtText } from './bilingualSrt'
@@ -292,6 +292,34 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const [platforms, setPlatforms] = useState<string[]>(restored?.platforms || initialPlatforms.current.platforms)
   const autoEditFlag = useFlag('studio_auto_edit_v1') === true
   const oneClickLauncher = useFlag('studio_one_click_launcher_v1') === true
+
+  // Keep V2 template recommendation warm whenever templates are enabled, even when the legacy
+  // EditingStylePicker dialog is not mounted (Home liquid-glass curtain wall + /styles flow).
+  useEffect(() => {
+    if (!templatesOn) return
+    const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
+    const portrait = !explicitNonPortrait && (
+      options.aspect === 'portrait'
+      || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform))
+    )
+    if (!portrait) return
+    const trimmedUrl = url.trim()
+    const key = effectiveSource === 'file'
+      ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : 'home:default')
+      : (trimmedUrl ? `url:${trimmedUrl}` : 'home:default')
+    const delay = key.startsWith('url:') ? 400 : 0
+    const handle = window.setTimeout(() => {
+      if (typeof beginStyleRecommendation !== 'function' || typeof studioApi?.recommendTemplate !== 'function') return
+      beginStyleRecommendation(
+        key,
+        signal => studioApi.recommendTemplate(
+          { url: effectiveSource === 'link' && trimmedUrl ? trimmedUrl : undefined, file: effectiveSource === 'file' ? file : null },
+          signal,
+        ),
+      )
+    }, delay)
+    return () => window.clearTimeout(handle)
+  }, [templatesOn, options.aspect, platforms, effectiveSource, file, url])
   const [workflowMode, setWorkflowMode] = useState<'clip' | 'auto_edit'>(restored?.workflowMode || 'clip')
   const [motionSkin, setMotionSkin] = useState<'kinetic_frameless' | 'warm_paper_collage' | 'swiss_editorial'>(restored?.motionSkin || 'kinetic_frameless')
   const [preferences, setPreferences] = useState(false)
@@ -741,8 +769,9 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       body.append('portrait_style', options.portrait_style || 'auto')
       const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
       const portraitChosen = !explicitNonPortrait && (options.aspect === 'portrait' || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)))
-      const styleKey = templatesOn && visualOn && portraitChosen ? (effectiveSource === 'file' ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : null) : (url.trim() ? `url:${url.trim()}` : null)) : null
-      const recommendation = visualOn && styleKey && readStyle().key === styleKey ? readStyle().result?.template : undefined
+      const styleKey = templatesOn && portraitChosen ? (effectiveSource === 'file' ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : 'home:default') : (url.trim() ? `url:${url.trim()}` : 'home:default')) : null
+      const styleSnap = readStyle()
+      const recommendation = styleKey && styleSnap.key === styleKey ? styleSnap.result?.template : styleSnap.result?.template
       const templateFields = portraitChosen ? templateImportFields(templatesOn, options.html_template, recommendation) : {}
       if (templateFields.html_template) body.append('html_template', templateFields.html_template)
       if (templateFields.recommended_template) body.append('recommended_template', templateFields.recommended_template)
