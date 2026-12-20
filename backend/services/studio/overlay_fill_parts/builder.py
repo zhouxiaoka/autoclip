@@ -61,6 +61,43 @@ def _attach_auto_emoji(moments: list[dict], packaging) -> None:
                 previous = (cue_index, moment['t1'], glyph)
 
 
+import re
+
+_CJK_CHAR_RE = re.compile(r'[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]')
+_LATIN_LETTER_RE = re.compile(r'[A-Za-z]')
+
+
+def _is_latin_dominant(text: str) -> bool:
+    """Return True when a cue is primarily Latin/English rather than CJK."""
+    non_space = re.sub(r'\s+', '', text or '')
+    if not non_space or not _LATIN_LETTER_RE.search(non_space):
+        return False
+    return (len(_CJK_CHAR_RE.findall(non_space)) / len(non_space)) < 0.25
+
+
+def _cue_paging_limits(
+    text: str,
+    *,
+    line_limit: int | None,
+    layout,
+    base_phrase_limit: float,
+    base_group_limit: float,
+    base_hold_limit: float,
+) -> tuple[float, float, float]:
+    """Use natural 1-2 line English width for Latin-dominant cues instead of CJK screen_chars."""
+    if not _is_latin_dominant(text):
+        return base_phrase_limit, base_group_limit, base_hold_limit
+    # Latin chars measure ~0.55 CJK units each: 18 CJK units ≈ 32-36 English chars (5-8 words),
+    # while 1920px landscape (line_limit ~36) holds a full 55-68 char cinema sentence.
+    latin_limit = max(float(line_limit or 10), 18.0)
+    if layout and layout.paging_mode in ('grouped_screen', 'phrase'):
+        latin_group = latin_limit
+    else:
+        latin_group = latin_limit * 10**6
+    latin_hold = latin_limit + max(float(layout.hold_slack if layout else 0), 4.0)
+    return latin_limit, latin_group, latin_hold
+
+
 def _of():
     from backend.services.studio import overlay_fill as m
     return m
@@ -165,18 +202,26 @@ def build_fill(
         if not text:
             continue
         phrase = of._cue_phrase(cue, text, emphasis)
+        cue_phrase_limit, cue_group_limit, cue_hold_limit = _cue_paging_limits(
+            text,
+            line_limit=limit,
+            layout=layout,
+            base_phrase_limit=phrase_limit,
+            base_group_limit=group_limit,
+            base_hold_limit=hold_limit,
+        )
         # Keep list markers attached before assigning time. Merging after
         # scene cuts would risk bringing a removed phrase back into view.
         marker = LIST_PREFIX.match(text) if layout and layout.keep_punctuation else None
         body = text[marker.end():] if marker else text
-        pieces = of._phrases(body, phrase_limit, phrase)
+        pieces = of._phrases(body, cue_phrase_limit, phrase)
         if not pieces:
             continue
         if layout and layout.keep_punctuation:
             pieces = of._with_punctuation(pieces, body)
             if marker:
                 prefix = marker.group()
-                first = of._wrap_units(pieces[0], max(1, phrase_limit - width(prefix)), phrase)
+                first = of._wrap_units(pieces[0], max(1, cue_phrase_limit - width(prefix)), phrase)
                 first[0] = prefix + first[0]
                 pieces[:1] = first
         timed = of._timed_in_cue(cue, word_timing, scenes)
@@ -184,7 +229,7 @@ def build_fill(
         lines_here = of.cue_lines(cue_start, cue_end, rows, scenes) if rows else None
         spoken = of._once_per_clip(
             pieces, cue_start, cue_end,
-            scenes, total, fps, of._source_words(cue, word_timing), hold_limit,
+            scenes, total, fps, of._source_words(cue, word_timing), cue_hold_limit,
             lines=lines_here, text=text,
         )
         if not spoken:
@@ -200,7 +245,7 @@ def build_fill(
             english = [{**word, 'w': token} for word, (token, _, _) in zip(english, tokens) if token]
             original = without_ending_punctuation(original)
         screen_sec = layout.screen_sec if (layout and layout.paging_mode == 'grouped_screen') else None
-        groups = of._groups(spoken, group_limit, screen_sec)
+        groups = of._groups(spoken, cue_group_limit, screen_sec)
         per_group = None
         if layout and layout.bilingual_align == 'synced':
             per_group = of._en_for_groups(english, groups, bool(timed))

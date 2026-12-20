@@ -111,7 +111,14 @@ def caption_line_limit(template: str, safe_area: str = 'xiaohongshu') -> int | N
     layout = _caption_layout(template)
     if layout is None:
         return None
-    return (_CANVAS - 2 * layout.inset_px) // layout.font_px
+    canvas_w = _CANVAS
+    try:
+        spec = template_registry.get(template)
+        if spec and getattr(spec, 'canvas', None) and spec.canvas.overlay_px:
+            canvas_w = int(spec.canvas.overlay_px[0]) or _CANVAS
+    except template_registry.TemplateRegistryError:
+        pass
+    return max(1, (canvas_w - 2 * layout.inset_px) // layout.font_px)
 
 
 def _get(packaging, name, default):

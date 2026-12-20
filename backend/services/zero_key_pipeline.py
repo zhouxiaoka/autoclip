@@ -575,6 +575,7 @@ def render_from_plan(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     outputs: list[dict[str, Any]] = []
+    top_warnings: list[str] = []
     for clip_id, clip, scenes in prepared_clips:
         mid_sec = scenes[0].start + (scenes[0].end - scenes[0].start) * 0.35
         for strategy in strategies:
@@ -651,6 +652,32 @@ def render_from_plan(
                 )
                 kit_path = kit_dst
 
+            item_warnings: list[str] = []
+            if isinstance(render_result, dict):
+                for w_msg in render_result.get("warnings") or []:
+                    if w_msg and str(w_msg) not in item_warnings:
+                        item_warnings.append(str(w_msg))
+                tpl_report = render_result.get("template_render")
+                if (
+                    isinstance(tpl_report, dict)
+                    and tpl_report.get("downgraded")
+                    and (plan.template or resolved_template) not in (None, "classic")
+                ):
+                    req_tpl = str(tpl_report.get("requested_template") or plan.template or resolved_template)
+                    raw_reason = str(tpl_report.get("downgrade_reason") or tpl_report.get("failure_reason") or "unknown")
+                    if raw_reason in ("missing_runtime", "runtime", "playwright_unavailable"):
+                        warn_msg = (
+                            f"模板 {req_tpl} 已降级为 classic（原因: packaging_runtime_missing — "
+                            "请安装 Playwright/Chromium 包装组件后重试）"
+                        )
+                    else:
+                        warn_msg = f"模板 {req_tpl} 已降级为 classic（原因: {raw_reason}）"
+                    if warn_msg not in item_warnings:
+                        item_warnings.append(warn_msg)
+            for w_msg in item_warnings:
+                if w_msg not in top_warnings:
+                    top_warnings.append(w_msg)
+
             outputs.append(
                 {
                     "clip_id": clip_id,
@@ -661,6 +688,7 @@ def render_from_plan(
                     "cover_path": str(cover_path) if cover_path else None,
                     "kit_path": str(kit_path) if kit_path else None,
                     "post": post,
+                    "warnings": item_warnings,
                     "render": render_result,
                 }
             )
@@ -669,6 +697,7 @@ def render_from_plan(
         "ok": True,
         "project_id": project_id,
         "outputs": outputs,
+        "warnings": top_warnings,
         "clip_count": len(outputs),
         "llm_calls": 0,
     }
