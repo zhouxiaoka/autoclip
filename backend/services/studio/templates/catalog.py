@@ -120,6 +120,7 @@ class CatalogEntry(BaseModel):
     preview_webm_url: str | None = Field(default=None, max_length=2048)
     collection: str | None = Field(default=None, max_length=64)
     archetype: str | None = Field(default=None, max_length=64)
+    aspects: list[Literal['portrait', 'landscape', 'square']] = Field(default_factory=lambda: ['portrait'], max_length=4)
     match_profile: dict | None = None
 
     @field_validator('id')
@@ -863,6 +864,7 @@ def list_template_items(
             'preview_webm_url': f'{asset_prefix}/{spec.id}/assets/preview.webm' if has_webm else (remote.preview_webm_url if remote else None),
             'collection': (remote.collection if (remote and remote.collection is not None) else m.collection),
             'archetype': (remote.archetype if (remote and remote.archetype is not None) else m.archetype),
+            'aspects': list(spec.canvas.aspects or ('portrait',)),
             'match_profile': (remote.match_profile if (remote and remote.match_profile is not None) else m.match_profile),
         })
 
@@ -889,6 +891,7 @@ def list_template_items(
             'preview_webm_url': None,
             'collection': None,
             'archetype': None,
+            'aspects': ['portrait', 'landscape', 'square'],
             'match_profile': None,
         })
 
@@ -923,6 +926,7 @@ def list_template_items(
                 'preview_webm_url': entry.preview_webm_url,
                 'collection': entry.collection,
                 'archetype': entry.archetype,
+                'aspects': list(entry.aspects or ('portrait',)),
                 'match_profile': entry.match_profile,
             })
 

@@ -338,3 +338,22 @@ def is_valid_style(template_id: str | None, *, user_root: Path | None = None) ->
     if template_id == 'classic':
         return True
     return is_html_template(template_id, user_root=user_root)
+
+
+def template_supports_aspect(
+    template_id: str | None,
+    aspect: str,
+    *,
+    user_root: Path | None = None,
+) -> bool:
+    """Return True when ``template_id`` is an HTML template whose ``canvas.aspects`` covers ``aspect``."""
+    if not template_id or template_id == 'classic' or not is_html_template(template_id, user_root=user_root):
+        return False
+    try:
+        spec = get(template_id, user_root=user_root)
+    except TemplateRegistryError:
+        return False
+    aspects = tuple(spec.canvas.aspects or ('portrait',))
+    if aspect == 'original':
+        return True
+    return aspect in aspects

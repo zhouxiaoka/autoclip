@@ -311,11 +311,23 @@ def score_template_item(item: Mapping[str, Any], signals: Mapping[str, Any]) -> 
     return score, reason
 
 
+def _item_aspects(item: Mapping[str, Any]) -> tuple[str, ...]:
+    raw = item.get('aspects')
+    if not raw and isinstance(item.get('match_profile'), Mapping):
+        raw = item['match_profile'].get('aspects')
+    if isinstance(raw, (list, tuple)) and raw:
+        cleaned = tuple(str(a).strip().lower() for a in raw if str(a).strip())
+        if cleaned:
+            return cleaned
+    return ('portrait',)
+
+
 def match_templates_v2(
     signals: Mapping[str, Any],
     *,
     catalog_items: Sequence[Mapping[str, Any]] | None = None,
     locale: str | None = None,
+    aspect: str | None = None,
     top_k: int = 3,
 ) -> tuple[str, list[MatchedCandidate]]:
     """Rank catalog templates by ``match_profile`` in <5ms.
@@ -335,6 +347,9 @@ def match_templates_v2(
     effective_signals = dict(signals or {})
     if locale and not effective_signals.get('locale'):
         effective_signals['locale'] = locale
+    target_aspect = (aspect or str(effective_signals.get('aspect') or '')).strip().lower()
+    if target_aspect not in ('portrait', 'landscape', 'square'):
+        target_aspect = ''
 
     scored: list[tuple[float, bool, int, str, MatchedCandidate]] = []
     for item in items:
@@ -342,6 +357,8 @@ def match_templates_v2(
             continue
         tid = str(item.get('id') or '').strip()
         if not tid or tid == 'classic' or not is_valid_template_slug(tid):
+            continue
+        if target_aspect and target_aspect not in _item_aspects(item):
             continue
         if not isinstance(item.get('match_profile'), Mapping) or not item.get('match_profile'):
             continue

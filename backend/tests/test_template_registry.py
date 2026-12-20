@@ -12,10 +12,14 @@ ROOT = Path(__file__).resolve().parents[1] / 'assets' / 'templates'
 
 def test_shipping_templates_are_the_four_html_styles():
     loaded = load_shipping()
-    assert set(loaded) == set(HTML_TEMPLATE_IDS) == {'editorial', 'street', 'news', 'cinema'}
+    assert set(HTML_TEMPLATE_IDS) == {'editorial', 'street', 'news', 'cinema'}
+    assert set(HTML_TEMPLATE_IDS).issubset(set(loaded))
+    assert 'editorial_landscape' in loaded
     editorial, street = loaded['editorial'], loaded['street']
     assert editorial.name.zh == '杂志风' and street.name.zh == '街头快剪'
     assert loaded['news'].name.zh == '新闻' and loaded['cinema'].name.zh == '电影'
+    assert loaded['editorial_landscape'].canvas.aspects == ['landscape']
+    assert loaded['editorial_landscape'].canvas.overlay_px == (1920, 1080)
     assert editorial.canvas.overlay_px == (1080, 1920) and editorial.canvas.fps == 30
     assert street.canvas.overlay_px == (1080, 1920)
     assert editorial.overlay.slots['subtitle'].max_rows == 2
