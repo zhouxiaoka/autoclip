@@ -9,6 +9,56 @@
 
 _（本周尚无改动）_
 
+## [1.8.0] - 2026-12-20
+
+### 要点
+
+#### English
+- **Zero-Key 30s Own-Video Style Preview & Landscape Screening Room**: try any style on the first 30 seconds of your own local video before configuring an API key, with face-aware landscape framing and an optical screening room preview
+- **Framed Luxury Share Cards, Creator Wrapped & Style Deep-Links**: share framed monochrome summary cards with QR codes, explore your Creator Wrapped milestones, and open shared styles directly via `autoclip://style/...` deep-links
+- **300+ Weekly-Updated Style Library & Smart V2 Matching**: browse an architecture built to scale across 300+ continuously updated styles with smart beat-level matching (`narrative_beats`), discovery slots, full 64-char style recommendation routing, and progressive catalog loading
+- **99%+ Pipeline Reliability, Style Clone Resilience & Smooth Windows Previews**: recovers automatically from missing preset models, encoder timeouts, and unreadable inputs (`source_unreadable`), adds local visual fallback + one-click local CTA for Style Clone, and prioritizes MP4 previews on Windows WebView2
+- **Strict Opt-In Privacy, Local Fonts & Locale-Aware Defaults**: keeps both analytics and failure diagnostics strictly opt-in (off by default with zero outbound media or logs), removes external Google Fonts links in favor of bundled local fonts, hardens local auth/file boundaries, and adapts default publish targets by locale
+
+#### 中文
+- **免 Key 试出自己视频前 30 秒与横屏防裁切放映厅**：无需先配 API Key，即可用自己的本地视频前 30 秒真实试用任意风格效果，支持横屏防裁脸保留与 V4 光学放映厅沉浸预览
+- **静谧奢华装裱分享卡、创作年度总结与直达链接**：全新装裱感单色分享卡与扫码卡片、Creator Wrapped 创作统计总览，以及支持冷启动缓存的 `autoclip://style/...` 风格直达 Deep-Link
+- **300+ 持续周更风格库与 V2 智能选款引擎**：面向千级规模重构的云端风格目录与渐进加载体验，升级 V2 本地风格匹配、`narrative_beats` 叙事节拍协议、完整 64 字符动态选款与 12.5% 冷启动探索推荐位
+- **99%+ 出片稳定性、Style Clone 韧性与 Windows 流畅预览**：自动修复预设模型 404、补齐编码兜底超时与 2GB 磁盘保护、`source_unreadable` 坏源精准归因；Style Clone 新增本地视觉规则兜底与一键切换本地视频；Windows WebView2 优先加载 MP4 预览
+- **严格 Opt-In 诊断隐私、本地化字体与安全边界加固**：默认双关诊断与遥测（零外发日志或视频片段），彻底移除 Google Fonts 外链改用本地字体，加固文件/鉴权边界，并按界面语言智能适配海外默认发布平台
+
+### Fixes & Improvements
+
+- **Zero-Key Own-Video Trial & V4 Screening Room (PR #1294)**:
+  - Enabled zero-key <=30s local preview on user videos (`Scheme A`) with face-preserving landscape framing and an optical V4 screening room modal before entering full AI workflows (`#1294`).
+- **Quiet-Luxury Share Cards, Creator Wrapped & `autoclip://` Deep-Links (PR #1279, #1280, #1285)**:
+  - Added the V4 monochrome framed share UI, Creator Wrapped analytics summary, and SVG QR share cards (`#1279`, `#1280`).
+  - Added the `autoclip://style/...` deep-link router with Tauri cold-start URI buffering, 15s sidecar readiness retry, and `X-AutoClip-Token` auth headers (`#1279`, `#1280`, `#1285`).
+- **Scalable 300+ Weekly-Updated Style Library & V2 Matcher (PR #1284, #1286, #1287, #1291, #1292, #1298, #1305)**:
+  - Scaled the style catalog & registry with sharded COS fallback, gzipped manifest support, 60-card progressive `/styles` rendering, mtime caches, per-slug write locks, and Wrapped SQL projections (`#1284`, `#1287`).
+  - Added the `PackagingPlanResolver` render arbiter, V2 local template matcher aligned with `narrative_beats`, flywheel telemetry contracts, deterministic 12.5% cold-start exploration slots, and restored full dynamic-slug `recommended_template` / `picker_shown` / `preview_played` / `overridden` telemetry across the Home style stream, `/styles` tab, and import flow (`#1286`, `#1291`, `#1292`, `#1298`, `#1305`).
+- **99%+ Pipeline Reliability, Style Clone & Windows WebView2 Previews (PR #1288, #1289, #1290, #1297, #1300)**:
+  - Added automatic recovery for missing preset models, deferred `seq=1` auto-resume terminal checks, extended render watchdogs, text-only routing fast-tracks, `TimeoutExpired` handling in Tier-2 encoder fallback, 2GB disk guard, and 1x relaxed retry on `timeline_empty` (`#1288`, `#1289`).
+  - Added local visual rule fallback, frame calibration hardening, and one-click local video CTA on link failure in Style Clone Beta (`#1290`); prioritized MP4 template previews with one-shot WebM fallback for Windows WebView2 (`#1297`); classified unreadable media cleanly as `source_unreadable` and retried Windows atomic `.tmp` writes (`#1300`).
+- **Strict Opt-In Privacy, Local Fonts & Security Hardening (PR #1295, #1296)**:
+  - Enforced strict opt-in failure diagnostics & telemetry (both disabled by default, zero outbound logs/clips), removed external Google Fonts links in favor of bundled local fonts, hardened local API auth & file path boundaries, synced distribution manifests, and aligned locale default publish platforms (`#1295`, `#1296`).
+
+### 修复与改进
+
+- **免 Key 30 秒本地试剪与 V4 光学放映厅（PR #1294）**：
+  - 新增免 Key 本地视频前 30 秒试出片（方案 A），内置横屏防裁脸保护与 V4 光学放映厅预览体验（`#1294`）。
+- **静谧奢华分享卡、Creator Wrapped 与 `autoclip://` 直达链接（PR #1279、#1280、#1285）**：
+  - 上线 V4 装裱单色分享卡片、Creator Wrapped 创作总结与 SVG 二维码分享卡片（`#1279`、`#1280`）。
+  - 上线 `autoclip://style/...` Deep-Link 路由及 Tauri 冷启动缓存队列、15 秒 Sidecar 就绪重试与 `X-AutoClip-Token` 鉴权头传递（`#1279`、`#1280`、`#1285`）。
+- **300+ 持续周更风格架构与 V2 智能选款引擎（PR #1284、#1286、#1287、#1291、#1292、#1298、#1305）**：
+  - 落地千级规模模板目录架构与性能优化：分片 COS 回退、gzip 压缩清单、`/styles` 60 张渐进加载、mtime 缓存、slug 写锁与 Wrapped SQL 投影优化（`#1284`、`#1287`）。
+  - 落地 `PackagingPlanResolver` 渲染仲裁器、对齐 `narrative_beats` 协议的 V2 本地模板匹配引擎、飞轮契约、12.5% 确定性冷启动探索推荐位，并恢复首页风格流、`/styles` 风格库与导入流程的动态 64 字符 `recommended_template` 及 `picker_shown` / `preview_played` / `overridden` 全链路埋点（`#1286`、`#1291`、`#1292`、`#1298`、`#1305`）。
+- **99%+ 出片稳定性、Style Clone 与 Windows 预览体验（PR #1288、#1289、#1290、#1297、#1300）**：
+  - 自动自愈预设 `model_not_found`、延迟 `seq=1` 续跑终态判定、延长渲染看门狗并加速纯文本路由；补全 Tier-2 编码超时捕获、2GB 磁盘保护与 `timeline_empty` 1 次宽松重试（`#1288`、`#1289`）。
+  - Style Clone 补齐视觉失败本地规则兜底、抽帧/校准加固与链接失败一键转本地视频入口（`#1290`）；Windows WebView2 优先加载 MP4 预览并保留单次 WebM 回退（`#1297`）；坏源精准归因 `source_unreadable` 并加固 Windows `.tmp` 原子写重试（`#1300`）。
+- **严格 Opt-In 诊断隐私、本地字体与安全加固（PR #1295、#1296）**：
+  - 强制诊断上传与遥测默认双关（严格 Opt-in，零外发日志或视频片段），去除 Google Fonts 外链改用本地字体，加固文件与接口鉴权边界、同步分发清单并修复海外语言默认发布平台适配（`#1295`、`#1296`）。
+
 ## [1.7.9] - 2026-12-19
 
 ### 要点
@@ -1367,7 +1417,8 @@ _（本周尚无改动）_
 
 ### 链接
 
-- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.9...HEAD
+- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.0...HEAD
+- [1.8.0]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.9...v1.8.0
 - [1.7.9]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.8...v1.7.9
 - [1.7.8]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.7...v1.7.8
 - [1.7.7]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.6...v1.7.7
