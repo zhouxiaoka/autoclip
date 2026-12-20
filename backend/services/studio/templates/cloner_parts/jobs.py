@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import errno
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -412,6 +413,30 @@ def revert_clone_job(job_id: str, *, render_preview: bool = True) -> dict[str, A
     return cl.get_clone_job(job_id)
 
 
+_WIN_LOCK_RETRY_DELAYS = (0.1, 0.2, 0.4, 0.8, 1.6)
+_WIN_LOCK_ERRNOS = (5, 32, 33)
+
+
+def _is_win_lock_error(exc: OSError) -> bool:
+    if isinstance(exc, PermissionError):
+        return True
+    return getattr(exc, 'winerror', None) in _WIN_LOCK_ERRNOS
+
+
+def _rename_with_win_lock_retry(cl, src: Path, dst: Path) -> None:
+    """Retry directory publish on transient Windows Defender / indexer locks (WinError 5/32/33)."""
+    for attempt in range(len(_WIN_LOCK_RETRY_DELAYS) + 1):
+        try:
+            cl.os.rename(src, dst)
+            return
+        except OSError as exc:
+            if not _is_win_lock_error(exc):
+                raise
+            if attempt == len(_WIN_LOCK_RETRY_DELAYS):
+                raise UserFacingError('模板目录正被系统占用，请稍后再试', code='disk') from exc
+            time.sleep(_WIN_LOCK_RETRY_DELAYS[attempt])
+
+
 def save_clone_job(
     job_id: str,
     *,
@@ -454,7 +479,7 @@ def save_clone_job(
             (stage_dir / 'preview' / extra).unlink(missing_ok=True)
         if final_dir.exists():
             raise FileExistsError(final_dir)
-        cl.os.rename(stage_dir, final_dir)
+        _rename_with_win_lock_retry(cl, stage_dir, final_dir)
     except FileExistsError as exc:
         cl.shutil.rmtree(stage_dir, ignore_errors=True)
         raise UserFacingError('模板已存在，请重新创建副本') from exc
