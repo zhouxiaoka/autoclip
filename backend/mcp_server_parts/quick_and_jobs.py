@@ -474,7 +474,13 @@ def register_core_tools(server: Any) -> None:
     )(prepare_media_tool)
     server.tool(
         name="render_from_plan",
-        description="零 API Key 出片（不调用任何 LLM）：接收当前 Agent 生成的 clips 切片方案（每条含 title、start、end 或 scenes，以及可选 hook/cover_title/caption/tags），按 platforms 与 template 本地渲染成片、默认排版封面与 ZIP 发布包。portrait_layout（auto/crop/blur）：blur 保留完整画面，适合录屏、PPT、图表。",
+        description=(
+            "零 API Key 出片（不调用任何 LLM）：接收当前 Agent 生成的 clips 切片方案（每条含 title、start、end 或 scenes，"
+            "以及可选 hook/burn_hook/cover_title/caption/tags；hook 默认仅作封面/文案元数据，不烧进视频开头，需烧录时显式设 burn_hook=true "
+            "且会自动与前 4.5 秒字幕去重）。按 platforms 与 template 本地渲染成片、默认排版封面与 ZIP 发布包；"
+            "template 支持全部内置与 370+ 云端目录模板按需自动下载安装，省略时自动匹配推荐模板，传 classic 可显式关闭包装。"
+            "portrait_layout（auto/crop/blur）：crop 自动启用说话人追踪与双人全景防裁切，blur 保留完整画面适合录屏/PPT/图表。"
+        ),
     )(render_from_plan_tool)
     server.tool(
         name="list_recordings",

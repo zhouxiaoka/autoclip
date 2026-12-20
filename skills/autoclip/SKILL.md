@@ -60,7 +60,7 @@ autoclip outputs PROJECT_ID --export-kits
 
 ## 示例 2：选剪辑风格
 
-内置风格有五个：`editorial`（杂志风）、`street`（街头快剪）、`news`（新闻）、`cinema`（电影）、`classic`（经典）；除此之外，AutoClip 还支持云端热更新目录中的 **29+ 款动态模版**（含 `solo_magenta`、`cinema_letterbox`、`red_list_hook`、`impact_red`、`editorial_serif`、`garden_vlog`、`stats_kpi`、`editorial_pairing`、`sticker_steps`、`red_white_kinetic`、`dynamic_word_shout`、`yellow_sans_hook`、`verdict_meter`、`split_headline_pop`、`magazine_issue` 等纯代码模版，以及 5 款本地 3 层 ONNX 景深模版 `depth_billboard`、`depth_zen`、`depth_chapter_num`、`depth_neon_glow`、`depth_card_peek`）。竖版版式 `portrait_style`（`auto` / `interview` / `podcast`）只改竖版布局，不代替剪辑风格。`template` / `--template` 只在 `mcp_v2_tools` 打开时接受。不支持或未安装的 id 返回 `invalid_input`。
+内置风格有五个：`editorial`（杂志风）、`street`（街头快剪）、`news`（新闻）、`cinema`（电影）、`classic`（经典）；除此之外，AutoClip 还支持云端热更新目录中的 **370+ 款动态模版**（含纯代码动效模版与本地 3 层 ONNX 景深模版 `depth_billboard`、`depth_zen`、`depth_chapter_num`、`depth_neon_glow`、`depth_card_peek` 等），在 CLI/MCP `render_from_plan` 与桌面导入中均支持**按需自动下载安装**（离线时优雅降级，不报错）；省略 `template` 时竖屏自动走 V2 智能选款，传 `classic` 可显式关闭 HTML 包装。竖版版式 `portrait_style`（`auto` / `interview` / `podcast`）只改竖版布局，不代替剪辑风格；竖屏 `crop` 自动调用说话人追踪与双人全景 `fit` 防裁切。不存在的伪造模板 id 返回 `invalid_input`。
 
 1. 如果工具列表里有 `list_styles`，先调用它获取本机已安装及可用的全部风格 id 和名称给用户选。没有 list_styles 就不要传 template。
 2. 用户选定后，MCP 在 `start_quick_output` 上传 `template`。命令行用 `--template`。开关关闭时不要传；不传则按经典制作。注意：桌面导入页默认是杂志风，但 CLI / MCP 不传时默认经典；用户想要和桌面一样的效果，就显式传 `editorial` 或具体已安装的目录模版 id（如 `solo_magenta`、`depth_billboard`）。
@@ -95,7 +95,7 @@ autoclip produce talk.mp4 --template solo_magenta --platform youtube_shorts --js
 
 1. 调用 `prepare_media(source=...)`（或命令行 `autoclip ingest <source>`）——零 LLM 调用，本地完成下载与转写，返回 `project_id`、`srt_path` 与 `transcript_preview`。
 2. 由你（当前宿主 Agent）直接阅读字幕，规划好每条切片的 `start`、`end`、`title`、`hook`、`cover_title`、`caption`、`tags`。
-3. 调用 `render_from_plan(project_id=..., clips=[...], platforms=[...], template=...)`（或 `autoclip render <project_id> --plan plan.json`）——零 LLM 调用，使用 AutoClip 全套本地模板/3D 景深引擎、字幕烧录与本地封面排版直接输出成片和 ZIP 发布包。
+3. 调用 `render_from_plan(project_id=..., clips=[...], platforms=[...], template=...)`（或 `autoclip render <project_id> --plan plan.json`）——零 LLM 调用，自动继承平台排版策略、支持 370+ 云端模板按需下载安装与竖屏说话人追踪；每条 clip 的 `hook` 默认仅作封面/文案元数据（`burn_hook: false`），显式设置 `burn_hook: true` 时会自动与前 4.5 秒字幕去重并按安全字号/顶部安全带排版，直接输出成片、本地封面和 ZIP 发布包。
 
 ## 示例 5：OBS 游戏录屏高光切片（一句话开箱即用）
 

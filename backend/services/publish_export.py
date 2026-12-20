@@ -321,8 +321,8 @@ def _build_filter(req: ExportRequest, spec: Dict[str, Any], srt_path: Optional[P
         nxt = "out"
         parts.append(
             f"[{last}]drawtext=fontfile={_escape_filter_path(font)}:textfile={_escape_filter_path(title_path)}"
-            f":reload=0:x=(w-text_w)/2:y=h*0.08:fontsize=42:fontcolor=white:borderw=3:bordercolor=black"
-            f":box=1:boxcolor=black@0.45:boxborderw=18:enable='lt(t\\,4)'[{nxt}]"
+            f":reload=0:x=(w-text_w)/2:y=h*0.05:fontsize=42:fontcolor=white:borderw=2:bordercolor=black"
+            f":box=1:boxcolor=black@0.42:boxborderw=12:enable='lt(t\\,4)'[{nxt}]"
         )
         last = nxt
     if not parts:
