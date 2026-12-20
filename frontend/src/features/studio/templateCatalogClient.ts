@@ -77,9 +77,22 @@ let loadedOnce = false
 let loadedLocale: string | null = null
 let catalogSettled = false
 let silentSyncedOnce = false
+let coldStartRetryScheduled = false
 let inflight: Promise<TemplateCatalogItem[]> | null = null
 let inflightLocale: string | null = null
 const listeners = new Set<() => void>()
+
+export const DEFAULT_CATALOG_API_WAIT_MS = 15_000
+const COLD_START_RETRY_DELAY_MS = 1_200
+
+/** Hide the misleading "5" built-in count in the top nav while cold-starting/syncing (or offline with only built-ins). */
+export function shouldShowStylesNavCount(
+  items: readonly TemplateCatalogItem[],
+  loaded: boolean,
+): boolean {
+  if (items.length > BUILTIN_DEFAULTS.length) return true
+  return loaded && items.length > 0 && items.some(item => item.source !== 'builtin')
+}
 
 function emit() {
   for (const listener of listeners) listener()
@@ -92,9 +105,29 @@ function desktopShell(): boolean {
   )
 }
 
-async function ensureApi(timeoutMs = 1500): Promise<void> {
+async function ensureApi(timeoutMs = DEFAULT_CATALOG_API_WAIT_MS): Promise<void> {
   if (desktopShell() && !isApiReady()) {
     await waitForApiReady(timeoutMs)
+  }
+}
+
+function scheduleColdStartRetry(): void {
+  if (coldStartRetryScheduled) return
+  coldStartRetryScheduled = true
+  const retry = () => {
+    void fetchTemplateCatalog(true)
+  }
+  if (desktopShell() && !isApiReady()) {
+    void waitForApiReady(DEFAULT_CATALOG_API_WAIT_MS)
+      .then(retry)
+      .catch(() => {
+        catalogSettled = true
+        emit()
+      })
+    return
+  }
+  if (typeof setTimeout === 'function') {
+    setTimeout(retry, COLD_START_RETRY_DELAY_MS)
   }
 }
 
@@ -147,7 +180,15 @@ export async function fetchTemplateCatalog(force = false): Promise<TemplateCatal
       await ensureApi()
       const locale = encodeURIComponent(activeLocale)
       const res = await authedFetch(`/studio/templates?locale=${locale}`)
-      if (!res.ok) return currentItems
+      if (!res.ok) {
+        if (!coldStartRetryScheduled) {
+          scheduleColdStartRetry()
+        } else {
+          catalogSettled = true
+          emit()
+        }
+        return currentItems
+      }
       const data = await res.json() as TemplateCatalogResponse
       const applied = applyResponse(data, activeLocale)
       // Silently fetch remote template catalog once on startup if only built-ins are cached.
@@ -165,8 +206,12 @@ export async function fetchTemplateCatalog(force = false): Promise<TemplateCatal
       }
       return applied
     } catch {
-      catalogSettled = true
-      emit()
+      if (!coldStartRetryScheduled) {
+        scheduleColdStartRetry()
+      } else {
+        catalogSettled = true
+        emit()
+      }
       return currentItems
     } finally {
       if (inflight === run) {
@@ -464,6 +509,7 @@ export function resetTemplateCatalogForTests(): void {
   loadedLocale = null
   catalogSettled = false
   silentSyncedOnce = false
+  coldStartRetryScheduled = false
   inflight = null
   inflightLocale = null
   emit()
