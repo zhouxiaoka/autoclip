@@ -359,6 +359,17 @@ def _encode_draft(
                     template_motion_policy=getattr(overlay_spec, 'motion_policy', None) if overlay_spec else None,
                 )
 
+            effective_hook = (
+                ''
+                if (
+                    hook
+                    and draft.subtitles
+                    and entries
+                    and draft.scenes
+                    and r.should_skip_duplicate_hook(hook, entries, draft.scenes[0].start)
+                )
+                else hook
+            )
             packaging_plan = _resolve_plan()
             while True:
                 packaging_plan = _resolve_plan()
@@ -375,9 +386,8 @@ def _encode_draft(
                         if body:
                             srt.write_text(body, encoding='utf-8')
                         title = folder / 'title.txt'
-                        if hook and i == 0:
-                            import textwrap
-                            title.write_text('\n'.join(textwrap.wrap(hook, width=14)), encoding='utf-8')
+                        if effective_hook and i == 0:
+                            title.write_text(r.format_plain_hook(effective_hook, w, h), encoding='utf-8')
                         spec = {'layout': draft.layout, 'w': w, 'h': h}
                         req = r.ExportRequest(project_id, draft.id, layout=draft.layout)
                         scene_overlay = overlay_path
@@ -485,7 +495,7 @@ def _encode_draft(
                             built = r._build_filter(
                                 req, spec,
                                 srt if (body and packaging_plan.burn_classic_subtitles) else None,
-                                title if hook and i == 0 and draft.title_style == 'plain' else None,
+                                title if effective_hook and i == 0 and draft.title_style == 'plain' else None,
                                 font, draft.subtitle_style,
                             )
                         clip_path = folder / f'{i}.mkv'
@@ -493,13 +503,13 @@ def _encode_draft(
                         backdrop = None
                         if scene_overlay:
                             pass
-                        elif hook and i == 0 and draft.title_style in r.title_art.STYLES:
+                        elif effective_hook and i == 0 and draft.title_style in r.title_art.STYLES:
                             artwork = folder / 'title-art.png'
-                            artwork.write_bytes(r.title_art.png_bytes(hook, draft.title_style, w, h, **r.title_art.options_for(draft)))
+                            artwork.write_bytes(r.title_art.png_bytes(effective_hook, draft.title_style, w, h, **r.title_art.options_for(draft)))
                             if draft.title_style == 'frosted':
                                 from backend.services.studio.title_materials import backdrop_png
                                 backdrop = folder / 'backdrop.png'
-                                backdrop.write_bytes(backdrop_png(hook, draft.title_style, w, h, **r.title_art.options_for(draft)))
+                                backdrop.write_bytes(backdrop_png(effective_hook, draft.title_style, w, h, **r.title_art.options_for(draft)))
                         cmd = [r.get_ffmpeg_path(), '-v', 'error', *r.render_limits.input_args(), '-ss', str(scene.start), '-i', str(video)]
                         if scene_overlay:
                             # Overlay is a sparse-VFR ffv1 movie. -noaccurate_seek keeps the hold
@@ -538,7 +548,11 @@ def _encode_draft(
                         graph = None
                         if built:
                             graph, last = built
-                            graph = graph.replace(':reload=0', ':expansion=none:reload=0').replace(':fontsize=42:', f':fontsize={max(18, round(w * .06))}:').replace(f'[fg]scale={w}:-2[fg2]', f'[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[fg2]')
+                            graph = (
+                                graph.replace(':reload=0', ':expansion=none:reload=0')
+                                .replace(':fontsize=42:', f':fontsize={r.plain_hook_fontsize(w, h)}:')
+                                .replace(f'[fg]scale={w}:-2[fg2]', f'[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[fg2]')
+                            )
                             if draft.layout == 'crop':
                                 from backend.services.studio.framing import layout_filter
                                 graph = graph.replace(f'[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}[base]', layout_filter(scene, draft.crop_x, w, h))
@@ -553,8 +567,8 @@ def _encode_draft(
                                 x, y = r.title_art.overlay_motion(draft.title_style, draft.title_motion, h)
                                 graph += f";[1:v]format=rgba[titleart];[{last}][titleart]overlay=x='{x}':y='{y}':enable='lt(t,4)':shortest=1[styled]"
                                 last = 'styled'
-                            elif hook and i == 0 and not scene_overlay and draft.title_style != 'plain':
-                                titles, last = r.template_filters(hook, draft.title_style, w, h, folder, font, last, scene.end - scene.start)
+                            elif effective_hook and i == 0 and not scene_overlay and draft.title_style != 'plain':
+                                titles, last = r.template_filters(effective_hook, draft.title_style, w, h, folder, font, last, scene.end - scene.start)
                                 graph += ';' + ';'.join(titles)
                             cmd += ['-map', f'[{last}]']
                         else:
@@ -851,6 +865,17 @@ def _encode_draft(
                 body_seconds = r._decoded_video_seconds(partial, body_fps, sum(durations))
                 if body_seconds < sum(durations) - r._tolerance(body_fps):
                     raise UserFacingError('渲染输出无效，请重新导出', code='frame_extract_failed')
+            effective_hook = (
+                ''
+                if (
+                    hook
+                    and draft.subtitles
+                    and entries
+                    and draft.scenes
+                    and r.should_skip_duplicate_hook(hook, entries, draft.scenes[0].start)
+                )
+                else hook
+            )
             packaging_plan = _resolve_plan()
             if packaging_plan.allow_motion_v3:
                 from backend.services.studio import motion_pipeline

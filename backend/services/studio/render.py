@@ -30,6 +30,11 @@ from backend.services.studio import audio, title_art
 from backend.services.studio.intelligence import text_json, validate_scenes
 from backend.services.studio.models import Draft, Scene
 from backend.services.studio.render_parts.encoder import _encode_draft
+from backend.services.studio.render_parts.hook_safety import (
+    format_plain_hook,
+    plain_hook_fontsize,
+    should_skip_duplicate_hook,
+)
 from backend.services.studio.render_parts.packaging_prep import (
     _apply_cue_translation,
     _cue_number,

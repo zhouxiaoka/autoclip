@@ -50,6 +50,7 @@ class ExternalClipSpec(BaseModel):
     end: Optional[float] = Field(default=None, gt=0)
     scenes: Optional[list[ExternalSceneSpec]] = Field(default=None, max_length=30)
     hook: str = Field(default="", max_length=120)
+    burn_hook: bool = False
     cover_title: str = Field(default="", max_length=120)
     caption: str = Field(default="", max_length=2000)
     tags: list[str] = Field(default_factory=list, max_length=20)
@@ -384,6 +385,149 @@ def _resolve_project_video(project_id: str) -> Path:
     raise FileNotFoundError(f"找不到项目 {project_id} 的源视频，请先调用 prepare_media")
 
 
+def _resolve_zero_key_template(
+    requested: str | None,
+    *,
+    aspect: str,
+    audience_language: str,
+) -> str | None:
+    """Resolve an HTML template for zero-key CLI/MCP rendering.
+
+    - ``classic`` explicitly opts out of HTML packaging.
+    - Installed styles pass straight through.
+    - Known remote catalog entries are auto-installed on demand (gracefully degrading on offline/error).
+    - Unknown/forged slugs raise ``ValueError``.
+    - Omitted ``template`` invokes ``template_matcher_v2`` for matching aspect ratios.
+    """
+    from backend.services.studio import template_matcher_v2
+    from backend.services.studio.templates import catalog, registry as template_registry
+    from backend.services.studio.templates.spec import is_valid_template_slug
+
+    if requested == "classic":
+        return "classic"
+
+    fallback = "editorial" if aspect == "portrait" else None
+
+    if requested:
+        if template_registry.is_valid_style(requested):
+            return requested
+        if is_valid_template_slug(requested) and catalog.get_remote_entry(requested) is not None:
+            try:
+                catalog.install_remote_template(requested)
+                if template_registry.is_valid_style(requested):
+                    return requested
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "Zero-key on-demand install of remote template %s failed (%s); falling back to %s",
+                    requested,
+                    type(exc).__name__,
+                    fallback or "classic",
+                )
+                return fallback
+            return fallback
+        raise ValueError(f"不支持或未安装的剪辑模板: {requested}")
+
+    # Omitted template: run V2 matcher for portrait outputs (landscape HTML templates arrive in PR 2).
+    if aspect != "portrait":
+        return None
+    signals = {
+        "scene": "seated_interview",
+        "people": "solo",
+        "pace": "calm",
+        "captions": "zh" if audience_language == "zh" else "en",
+        "duration_bucket": "medium",
+    }
+    try:
+        _ver, candidates = template_matcher_v2.match_templates_v2(
+            signals,
+            locale=audience_language,
+            top_k=3,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Zero-key V2 template matcher skipped: %s", type(exc).__name__)
+        candidates = []
+
+    for cand in candidates:
+        tid = getattr(cand, "id", None)
+        if not tid:
+            continue
+        if template_registry.is_valid_style(tid):
+            return tid
+        if is_valid_template_slug(tid) and catalog.get_remote_entry(tid) is not None:
+            try:
+                catalog.install_remote_template(tid)
+                if template_registry.is_valid_style(tid):
+                    return tid
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "Zero-key V2 matched template %s unavailable (%s); trying next",
+                    tid,
+                    type(exc).__name__,
+                )
+    return "editorial"
+
+
+def _apply_zero_key_portrait_framing(
+    video_path: Path,
+    draft,
+    info: dict[str, Any],
+    srt_file: Path | None,
+):
+    """Apply YuNet speaker tracking + 2-shot auto-fit for portrait crop layouts when available."""
+    if draft.aspect != "portrait" or draft.layout != "crop":
+        return draft
+    src_w = int(info.get("width") or 0)
+    src_h = int(info.get("height") or 0)
+    if src_w <= 0 or src_h <= 0:
+        return draft
+    try:
+        from backend.services.studio import framing
+
+        if not framing.is_installed():
+            return draft
+        scans = framing.scan_speakers(video_path, draft.scenes)
+        cues = None
+        if srt_file is not None and srt_file.is_file():
+            try:
+                from backend.services.publish_export import _load_srt_entries
+                cues = framing.cues_from_entries(_load_srt_entries(srt_file))
+            except Exception:  # noqa: BLE001
+                cues = None
+        result = framing.auto_frame(
+            video_path,
+            draft,
+            src_w,
+            src_h,
+            window=(1080, 1920),
+            scans=scans,
+            cues=cues,
+        )
+        framed_scenes = result.get("scenes") if isinstance(result, dict) else None
+        if not framed_scenes or not any(sc.get("faces") for sc in framed_scenes):
+            return draft
+        by_id = {sc["id"]: sc for sc in framed_scenes if isinstance(sc, dict) and "id" in sc}
+        updated_scenes = []
+        for scene in draft.scenes:
+            track = by_id.get(scene.id)
+            if track:
+                updated_scenes.append(
+                    scene.model_copy(
+                        update={
+                            "crop_x": track.get("crop_x", scene.crop_x),
+                            "crop_track": track.get("crop_track", scene.crop_track),
+                            "framing_source": "auto",
+                            "framing_adjusted": False,
+                        }
+                    )
+                )
+            else:
+                updated_scenes.append(scene)
+        return draft.model_copy(update={"scenes": updated_scenes})
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Zero-key portrait framing skipped (%s); keeping default crop", type(exc).__name__)
+        return draft
+
+
 def render_from_plan(
     project_id: str,
     plan_data: dict[str, Any],
@@ -393,16 +537,18 @@ def render_from_plan(
     """Step 2 (Zero LLM calls): Render clips, local covers, and publish kits from an external plan."""
     from backend.services.studio import publish_kit, render as studio_render, store
     from backend.services.studio.models import Draft, Scene
-    from backend.services.studio.templates import registry as template_registry
+    from backend.services.studio.templates import catalog, registry as template_registry
+    from backend.services.studio.templates.spec import is_valid_template_slug
 
     plan = ExternalRenderPlan.model_validate(plan_data)
     video_path = _resolve_project_video(project_id)
     info = studio_render._probe(video_path)
     duration = float(info.get("duration") or 0.0)
 
-    html_template = plan.template
-    if html_template and not template_registry.is_valid_style(html_template):
-        raise ValueError(f"不支持或未安装的剪辑模板: {html_template}")
+    # Fail fast on forged/unknown explicit templates before any render work starts.
+    if plan.template and plan.template != "classic" and not template_registry.is_valid_style(plan.template):
+        if not (is_valid_template_slug(plan.template) and catalog.get_remote_entry(plan.template) is not None):
+            raise ValueError(f"不支持或未安装的剪辑模板: {plan.template}")
 
     # Check the whole request before any clip can write an output.
     render_duration = studio_render._source_duration_for_render(video_path, info)
@@ -424,6 +570,7 @@ def render_from_plan(
         prepared_clips.append((clip_id, clip, scenes))
 
     strategies = [platform_strategy(platform.strip().lower()) for platform in plan.platforms]
+    srt_file = store.directory(project_id) / "raw" / "input.srt"
     out_dir = store.directory(project_id) / "output" / "studio"
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -433,17 +580,37 @@ def render_from_plan(
         for strategy in strategies:
             platform_id = strategy.id
             aspect = "portrait" if strategy.aspect == "portrait" else ("landscape" if strategy.aspect == "landscape" else "original")
+            resolved_template = _resolve_zero_key_template(
+                plan.template,
+                aspect=aspect,
+                audience_language=strategy.audience_language,
+            )
             job_id = f"zk_{clip_id}_{platform_id}_{uuid.uuid4().hex[:8]}"
+            layout = ("blur" if plan.portrait_layout == "blur" else "crop") if aspect == "portrait" else "fit"
+            title_template_version: Literal[1, 2, 3, 4, 5, 6] = (
+                2 if strategy.title_style == "editorial"
+                else (6 if strategy.title_style in ("pixel", "frosted", "comic") else 1)
+            )
             draft = Draft(
                 id=f"draft_{clip_id}_{platform_id}",
                 title=clip.title,
-                hook=clip.hook,
+                hook=clip.hook if clip.burn_hook else "",
                 scenes=scenes,
                 language="source",  # Never invoke LLM translation inside render_draft.
                 aspect=aspect,
-                layout=("blur" if plan.portrait_layout == "blur" else "crop") if aspect == "portrait" else "fit",
+                layout=layout,
                 subtitles=plan.subtitles,
-                html_template=html_template,
+                subtitle_style=strategy.subtitle_style,
+                title_style=strategy.title_style,
+                title_template_version=title_template_version,
+                title_motion=strategy.title_motion,
+                html_template=resolved_template,
+            )
+            draft = _apply_zero_key_portrait_framing(
+                video_path,
+                draft,
+                info,
+                srt_file if srt_file.is_file() else None,
             )
             render_result = studio_render.render_draft(
                 project_id,
@@ -452,9 +619,9 @@ def render_from_plan(
                 job_id,
                 lambda _pct, _msg="": None,
                 brand_outro=plan.brand_outro,
-                html_template=html_template,
+                html_template=resolved_template,
                 safe_area=platform_id,
-                requested_template=html_template,
+                requested_template=plan.template or resolved_template,
             )
             rendered_video = out_dir / f"{job_id}.mp4"
             cover_path = _render_local_cover(
