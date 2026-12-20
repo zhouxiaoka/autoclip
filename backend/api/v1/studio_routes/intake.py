@@ -3,6 +3,7 @@
 import asyncio
 import errno
 import json
+import logging
 import threading
 import uuid
 from pathlib import Path
@@ -31,8 +32,40 @@ from backend.services.studio.import_receipts import idempotent_import
 from backend.services.studio.models import ImportOptions, Language
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 _ALLOWED_URL_DOMAINS = ("youtube.com", "youtu.be", "bilibili.com", "b23.tv")
+
+
+def _resolve_or_install_import_template(html_template: str) -> str:
+    """Resolve an import html_template: allow installed styles, auto-install known remote catalog styles,
+    gracefully degrade to 'editorial' when offline/download fails, and reject forged/unknown slugs with 422."""
+    from backend.services.studio.templates import catalog, registry as template_registry
+    from backend.services.studio.templates.spec import is_valid_template_slug
+
+    if template_registry.is_valid_style(html_template):
+        return html_template
+    if not is_valid_template_slug(html_template):
+        raise HTTPException(422, f"不支持的剪辑风格: {html_template}")
+    remote_entry = catalog.get_remote_entry(html_template)
+    if remote_entry is None:
+        raise HTTPException(422, f"不支持的剪辑风格: {html_template}")
+    try:
+        catalog.install_remote_template(html_template)
+        if template_registry.is_valid_style(html_template):
+            return html_template
+    except Exception as exc:
+        logger.warning(
+            "On-demand install of remote template %s failed during import (%s); falling back to editorial",
+            html_template,
+            type(exc).__name__,
+        )
+        return "editorial"
+    logger.warning(
+        "Remote template %s remained unavailable after install; falling back to editorial",
+        html_template,
+    )
+    return "editorial"
 
 
 def _studio():
@@ -423,10 +456,15 @@ async def import_visual(
     if not twitch_video_id and not obs_capture_id and bool(url) == bool(video):
         raise HTTPException(422, "请提供一个视频链接或文件")
     from backend.services.studio.templates import registry as template_registry
+    from backend.services.studio.templates.spec import is_valid_template_slug
 
     if html_template is not None and not template_registry.is_valid_style(html_template):
-        raise HTTPException(422, f"不支持的剪辑风格: {html_template}")
-    if recommended_template is not None and not template_registry.is_valid_style(recommended_template):
+        html_template = await asyncio.to_thread(_resolve_or_install_import_template, html_template)
+    if (
+        recommended_template is not None
+        and recommended_template != "classic"
+        and not is_valid_template_slug(recommended_template)
+    ):
         raise HTTPException(422, f"不支持的推荐风格: {recommended_template}")
     from backend.services.studio import readiness
 
