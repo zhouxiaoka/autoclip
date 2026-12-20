@@ -96,6 +96,9 @@ test('templateCatalogClient waits 15s for desktop cold start, retries and syncs 
   assert.equal(exports.DEFAULT_CATALOG_API_WAIT_MS, 15000)
   assert.equal(exports.shouldShowStylesNavCount(fiveBuiltins, false), false)
   assert.equal(exports.shouldShowStylesNavCount(fiveBuiltins, true), false)
+  const sixBuiltins = [...fiveBuiltins, { id: 'editorial_landscape', source: 'builtin', installed: true }]
+  assert.equal(exports.shouldShowStylesNavCount(sixBuiltins, false), false)
+  assert.equal(exports.shouldShowStylesNavCount(sixBuiltins, true), false)
   assert.equal(exports.shouldShowStylesNavCount(synced377, false), true)
   assert.equal(exports.shouldShowStylesNavCount(synced377, true), true)
 

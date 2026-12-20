@@ -49,7 +49,7 @@ MAX_POSTER_BYTES = 4 * 1024 * 1024
 
 ALLOWED_POSTER_NAMES = frozenset({'poster.webp', 'poster.png', 'poster.jpg'})
 ALLOWED_PACK_FILES = frozenset({STYLE_PACK_MANIFEST_NAME, SOURCE_FILE, *ALLOWED_POSTER_NAMES})
-BUILTIN_TEMPLATE_IDS = frozenset({'editorial', 'street', 'news', 'cinema', 'classic'})
+BUILTIN_TEMPLATE_IDS = frozenset({'editorial', 'street', 'news', 'cinema', 'editorial_landscape', 'classic'})
 
 _SAFE_FONT_FAMILY_RE = re.compile(r'^[A-Za-z0-9 _\-.\u4e00-\u9fff]{1,80}$')
 _UNSAFE_STRING_RE = re.compile(

@@ -1,0 +1,57 @@
+id: editorial_landscape
+version: 1
+name: {zh: 横屏杂志访谈, en: Editorial 16:9}
+fit:
+  formats: {sit_down_interview: 1.0, podcast_studio: 0.9, keynote_stage: 0.85, street_interview: 0.4}
+  needs_face: false
+canvas: {aspects: [landscape], overlay_px: [1920, 1080], fps: 30}
+base:
+  framing: full_face
+  face_y: 0.42
+  head_zone: [140, 620]
+  zoom:
+    mode: creep
+    creep: 0.0
+  transitions: {broll: zoomblur, max: 0}
+  grade: "eq=saturation=1.0:contrast=1.02"
+  scrim: {enabled: true, height: 340, color: "0x0B0A08", mid_stop: 0.45, mid_alpha: 0.28, bottom_alpha: 0.74}
+  progress_bar: {enabled: true, height: 2, inset_x: 96, y_from_bottom: 24, color: "0xE8DFC8@0.55"}
+overlay:
+  entry: index.html
+  slots:
+    hook: {top: 760, alt_top: 760}
+    subtitle: {top: 900, max_rows: 2}
+  safe_area: youtube_long
+  limits: {effect_text_max: 6, emphasis_gap_s: 3.0}
+fields:
+  required: [title_lines, cues]
+  optional: [kicker, emphasis, numbers, gloss, speakers]
+audio: {bgm: none}
+cover: {layout: editorial_3x4, from_overlay: false}
+caption_layout:
+  font_px: 44
+  inset_px: 160
+  source_limit: 72
+  paging_mode: grouped_screen
+  screen_chars: 30
+  screen_sec: 3.6
+  hold_slack: 2
+  bilingual_align: synced
+  strip_speaker_prefix: false
+  en_key_propagates: false
+  burn_cover_title: true
+meta:
+  desc: {zh: 16:9 纪录片级克制排版：左下微金眉标 + 电影感底部字幕，零压脸, en: Quiet-luxury 16:9 documentary lower-third and cinema subtitles with zero face obstruction}
+  tags: [interview, podcast, landscape, documentary, x, bilibili]
+  category: interview
+  order: 15
+  package_version: "1.0.0"
+  collection: editorial_cinema
+  archetype: landscape_interview_lower_third
+  match_profile:
+    aspects: [landscape]
+    scene: [seated_interview, speech]
+    pace: [calm, fast]
+    captions: [en, zh, bilingual]
+    people: [solo, duo]
+qa: {}

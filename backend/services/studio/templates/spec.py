@@ -254,6 +254,7 @@ class OverlaySpec(BaseModel):
     safe_area: Literal[
         'douyin', 'xiaohongshu', 'wechat_channels', 'kuaishou',
         'tiktok', 'instagram_reels', 'youtube_shorts', 'threads', 'bluesky',
+        'x', 'bilibili', 'youtube_long',
     ]
     limits: dict[str, float | int]
 

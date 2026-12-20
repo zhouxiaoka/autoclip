@@ -85,13 +85,13 @@ const listeners = new Set<() => void>()
 export const DEFAULT_CATALOG_API_WAIT_MS = 15_000
 const COLD_START_RETRY_DELAY_MS = 1_200
 
-/** Hide the misleading "5" built-in count in the top nav while cold-starting/syncing (or offline with only built-ins). */
+/** Hide the misleading built-in count in the top nav while cold-starting/syncing (or offline with only built-ins). */
 export function shouldShowStylesNavCount(
   items: readonly TemplateCatalogItem[],
-  loaded: boolean,
+  _loaded?: boolean,
 ): boolean {
-  if (items.length > BUILTIN_DEFAULTS.length) return true
-  return loaded && items.length > 0 && items.some(item => item.source !== 'builtin')
+  void _loaded
+  return items.some(item => item.source !== 'builtin')
 }
 
 function emit() {

@@ -431,7 +431,7 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
             if explicit_aspect not in ('portrait', 'landscape', 'original'):
                 explicit_aspect = None
             effective_aspect = explicit_aspect or strategy.aspect
-            use_html = bool(chosen) and effective_aspect == 'portrait'
+            use_html = bool(chosen) and template_registry.template_supports_aspect(chosen, effective_aspect)
             framed = None  # on-demand versions are framed and packaged when the user asks (produce_variant)
             if now and effective_aspect == 'portrait':
                 with llm_usage.timed('framing'):
@@ -662,7 +662,8 @@ def _produce_on_demand(project_id, variant_id):
         plan_aspect = ((state.get('plan') or {}).get('overrides') or {}).get('aspect')
         explicit_aspect = saved_aspect or (plan_aspect if plan_aspect in ('portrait', 'landscape', 'original') else None)
         effective_aspect = explicit_aspect or platform_strategy(strategy_id).aspect
-        portrait_crop = template_registry.is_html_template(chosen) and effective_aspect == 'portrait'
+        use_html = template_registry.template_supports_aspect(chosen, effective_aspect)
+        portrait_crop = use_html and effective_aspect == 'portrait'
         if effective_aspect == 'portrait':
             value, framed = _j._apply_framing(project_id, raw, strategy_id, video, burned, {}, portrait_crop)
         else:
@@ -677,7 +678,7 @@ def _produce_on_demand(project_id, variant_id):
             value, strategy_id, posts.get((_j._content_key(value), strategy_id)),
             source_lang=src_lang, burned_language=burned_lang,
         )
-        if portrait_crop:
+        if use_html:
             value = {**value, 'html_template': chosen}
         elif explicit_aspect in ('landscape', 'original'):
             value = {**value, 'html_template': None}
