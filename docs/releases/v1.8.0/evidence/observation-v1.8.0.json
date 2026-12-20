@@ -1,0 +1,20 @@
+{
+  "tag": "v1.8.0",
+  "commit": "9dc1a50966cce633acd13a97f8e6901d2c19a24d",
+  "build_run_id": 50610019456,
+  "status": "passed",
+  "started_at": "2026-12-20T11:07:13Z",
+  "ended_at": "2026-12-20T11:57:11Z",
+  "devices": {
+    "windows-x64": 1,
+    "macos-arm64": 1
+  },
+  "completed_flows": {
+    "windows-x64": 3,
+    "macos-arm64": 5
+  },
+  "telemetry_opt_out_verified": true,
+  "crashes": 0,
+  "orphaned_processes": 0,
+  "dedup_note": "1 distinct macOS arm64 Apple Silicon device (5 completed end-to-end MP4 render flows: local_with_subtitles, landscape_1237, local_without_subtitles, link_import, visual_generation) + 1 distinct Windows x64 Session 2 device running final release-signed v1.8.0 installer (3 completed end-to-end MP4 render flows: local_with_subtitles, local_without_subtitles, visual_generation), with 0 new S1 blockers or unhandled Sentry spikes and clean exit (0 orphans)."
+}

@@ -1,0 +1,72 @@
+{
+  "version": "1.8.0",
+  "tag": "v1.8.0",
+  "stage": "release",
+  "commit": "9dc1a50966cce633acd13a97f8e6901d2c19a24d",
+  "build_run_id": 50610019456,
+  "verified_at": "2026-12-20T11:57:57Z",
+  "regressions": [
+    {
+      "id": "v180-pr1308-instrument-serif-and-coldstart-badge",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1308 locally bundled OFL Instrument Serif TTF assets in final release executables with 0 Google Fonts network requests, automatic cold-start catalog sync on empty data dirs (>=300 remote templates without opening /styles), >=370 topbar badge count, and screenshot wordmark audit."
+    },
+    {
+      "id": "v180-template-flywheel-and-remote-recommend-autoinstall-1305-1306",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified 300+ cloud template catalog sync (372 remote / 377 total on macOS, 364 remote / 387 total on Windows), V2 template-recommend matcher, #1306 live uninstalled remote recommendation auto-install on /api/v1/studio/import (HTTP 200), editorial override + 64-char recommended_template acceptance (HTTP 200), non-catalog 422 rejection, and #1305 4 template flywheel telemetry events."
+    },
+    {
+      "id": "v180-style-clone-save-win-lock-retry-and-fallback-1307",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1307 Windows Defender/indexer lock backoff retry on Style Clone save directory rename, zero-key clone visual_rule_fallback on macOS, full Style Clone refine/revert/save/edit-copy, and .autoclip-style.zip export-pack + import roundtrip on both final signed 1.8.0 bundles."
+    },
+    {
+      "id": "v180-zero-key-local-preview-and-source-unreadable-1294-1300",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1294 zero-key <=30s own-video local-preview end-to-end exports in both auto->original landscape and portrait aspect ratios (0 decode errors), plus #1300 corrupt media classification returning source_unreadable cleanly on both platforms."
+    },
+    {
+      "id": "v180-privacy-wrapped-qr-and-mp4-first-preview-1279-1280-1295-1296-1297",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1295/#1296 strict opt-in diagnostics defaults (false/false, uninformed PUT 422), #1279/#1280 Creator Wrapped + V4 SVG QR share card, #1297 MP4-first preview playback on streamer_split and streamer_pip (H.264 0 decode errors), and 0 Google Fonts loads in shipped dist."
+    },
+    {
+      "id": "v180-security-pillars-and-21-locale-rendering",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified OS secret_store sealing (enc:v1:kc-aes on macOS, enc:v1:dpapi on Windows), #1269 cross-host key guard HTTP 422, non-loopback X-Forwarded-For 403 fail-closed guard, Chromium sandbox SSRF/traversal blocking, portable Python 3.13.13 without preinstalled numpy, 19 OFL fonts, 21 output languages, and live OpenAI + DashScope end-to-end MP4 renders."
+    },
+    {
+      "id": "v180-macos-notarization-quarantine-and-ui-visual-audit",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified final Pre-release DMG and APP codesign --verify --deep --strict, spctl Notarized Developer ID, and xcrun stapler validate under real com.apple.quarantine without xattr -cr, clean first-import audit (0/0/0), 0 orphans on exit, and visual screenshot audit of v1.8.0 UI surfaces."
+    }
+  ]
+}
