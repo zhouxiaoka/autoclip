@@ -115,3 +115,16 @@ def test_cjk_cross_cut_trims_cleanly_without_orphan_punctuation():
     assert len(rows) == 1
     assert not rows[0]["text"].startswith(("，", "。", "、", ","))
     assert "我们必须认真对待" in rows[0]["text"]
+
+
+def test_short_two_word_cue_preserved_without_word_timestamps():
+    entry = {
+        "start_time": "00:00:00,000",
+        "end_time": "00:00:01,000",
+        "text": "Manual caption",
+    }
+    srt = slice_srt([entry], start=0.0, end=0.4)
+    rows = draft_lines([entry], [{"start": 0.0, "end": 0.4}])
+    assert "Manual caption" in srt
+    assert len(rows) == 1
+    assert rows[0]["text"] == "Manual caption"

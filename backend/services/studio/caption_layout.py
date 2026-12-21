@@ -533,7 +533,9 @@ def trim_caption_to_window(
         return normalized
 
     tokens = _tokenize_for_trim(normalized)
-    if len(tokens) <= 1:
+    # Without word-level timestamps, proportional trimming on tiny 1–3 token cues
+    # (e.g. "Manual caption", "Thank you") is unreliable due to intra-cue silence.
+    if len(tokens) < 4:
         return normalized
 
     cum = [0.0]
