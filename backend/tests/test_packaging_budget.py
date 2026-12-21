@@ -19,7 +19,13 @@ def packaging_run(monkeypatch):
     monkeypatch.setattr(jobs, '_project_strategy', lambda *args: strategy)
     items = [('douyin', {'title': 'Useful clip', 'scenes': [{'start': 0, 'end': 5}]}),
              ('douyin', {'title': 'Another clip', 'scenes': [{'start': 5, 'end': 10}]})]
-    cache = {'entries': [{'start_time': '00:00:00,000', 'end_time': '00:00:10,000', 'text': 'Useful source words'}], 'names': ''}
+    cache = {
+        'entries': [
+            {'start_time': '00:00:00,000', 'end_time': '00:00:05,000', 'text': 'Useful source words'},
+            {'start_time': '00:00:05,000', 'end_time': '00:00:10,000', 'text': 'Useful source words'},
+        ],
+        'names': '',
+    }
     return now, items, cache, strategy
 
 
