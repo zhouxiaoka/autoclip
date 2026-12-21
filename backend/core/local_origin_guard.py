@@ -5,18 +5,21 @@
 浏览器里打开的普通网页也能向 127.0.0.1 发请求，所以要在服务端拦：
 
 1. CORS 只对 AutoClip 自己的前端放行，其他网页读不到响应。
-2. 带 Origin 的写请求（POST/PUT/PATCH/DELETE）必须来自允许的来源，或与请求 Host 同源。
-   表单 / multipart 这类“简单请求”不会触发预检，只靠 CORS 拦不住。
-3. 桌面模式只接受 Host 为 127.0.0.1 / localhost 的请求，挡住 DNS 重绑定。
+2. 所有模式（desktop / web / docker）默认开启 Host 白名单校验，挡住 DNS Rebinding：
+   - 桌面模式严格仅允许本地回环 Host（127.0.0.1 / localhost / ::1 / [::1] / testclient）；
+   - Web / Docker 模式默认允许本地回环 Host，自动继承 AUTOCLIP_ALLOWED_ORIGINS 中的主机名，
+     并支持通过 AUTOCLIP_ALLOWED_HOSTS（逗号分隔）显式追加局域网 IP 或反代域名。
+3. 带 Origin 的写请求（POST/PUT/PATCH/DELETE）与 WebSocket 必须来自允许的来源，
+   或与已通过白名单校验的 Host / 受信任代理 X-Forwarded-Host 同源。
 
 CLI、curl、Tauri 的 reqwest 不带 Origin，照常放行。
-Docker 通过局域网 IP 或自定义域名访问时，用 AUTOCLIP_ALLOWED_ORIGINS 追加来源（逗号分隔）。
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import os
+import re
 from collections.abc import Iterable
 from urllib.parse import urlsplit
 
@@ -34,11 +37,14 @@ DEFAULT_ALLOWED_ORIGINS = (
     "http://127.0.0.1:3000",
 )
 
-LOCAL_HOSTNAMES = {"127.0.0.1", "localhost", "::1", "[::1]"}
+LOCAL_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "::1", "[::1]", "testclient"})
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # 拒绝前最多读掉多少请求体、等多久（W157-F5）
 DRAIN_LIMIT_BYTES = 1024 * 1024
 DRAIN_TIMEOUT_SEC = 5.0
+
+_IPV6_HOST_RE = re.compile(r"^\[([0-9a-fA-F:]+)\](?::(\d{1,5}))?$")
+_HOST_CHARS_RE = re.compile(r"^[a-z0-9.-]+$")
 
 
 def allowed_origins() -> list[str]:
@@ -46,18 +52,87 @@ def allowed_origins() -> list[str]:
     return list(dict.fromkeys([*DEFAULT_ALLOWED_ORIGINS, *extra]))
 
 
+def _headers(scope: Scope, name: bytes) -> list[str]:
+    return [value.decode("latin-1") for key, value in (scope.get("headers") or ()) if key == name]
+
+
 def _header(scope: Scope, name: bytes) -> str:
-    for key, value in scope.get("headers") or ():
-        if key == name:
-            return value.decode("latin-1")
-    return ""
+    vals = _headers(scope, name)
+    return vals[0] if vals else ""
+
+
+def _parse_hostname(raw_host: str) -> str | None:
+    """Strictly parse an HTTP Host / X-Forwarded-Host header into a normalized lowercase hostname.
+
+    Returns ``None`` on malformed inputs (whitespace, userinfo ``@``, paths ``/``, invalid ports,
+    wildcards, or trailing junk after IPv6 brackets) so they fail closed.
+    """
+    if not raw_host:
+        return None
+    host = raw_host.strip().lower()
+    if not host or any(ch.isspace() or ch in "@,/\\;*" for ch in host):
+        return None
+    if host.startswith("["):
+        m = _IPV6_HOST_RE.fullmatch(host)
+        if not m:
+            return None
+        port_s = m.group(2)
+        if port_s is not None and not (1 <= int(port_s) <= 65535):
+            return None
+        return f"[{m.group(1)}]"
+    if host.count(":") > 1:
+        # Bare IPv6 literal without brackets (e.g., "::1" from env config)
+        if re.fullmatch(r"[0-9a-f:]+", host):
+            return f"[{host}]"
+        return None
+    if ":" in host:
+        host_part, port_part = host.rsplit(":", 1)
+        if not port_part.isdigit() or not (1 <= int(port_part) <= 65535):
+            return None
+        host = host_part
+    if not host or host.startswith(".") or host.endswith(".") or ".." in host:
+        return None
+    if not _HOST_CHARS_RE.fullmatch(host):
+        return None
+    return host
 
 
 def _hostname(host: str) -> str:
-    host = host.strip().lower()
-    if host.startswith("["):
-        return host.split("]")[0] + "]"
-    return host.rsplit(":", 1)[0] if ":" in host else host
+    return _parse_hostname(host) or ""
+
+
+def _origin_hostname(origin: str) -> str | None:
+    if not origin:
+        return None
+    parsed = urlsplit(origin.strip())
+    if not parsed.netloc:
+        return None
+    return _parse_hostname(parsed.netloc)
+
+
+def allowed_hosts(origins: Iterable[str] = (), *, enforce_local_host: bool = False) -> frozenset[str]:
+    """Build the effective Host allowlist.
+
+    Desktop mode (``enforce_local_host=True``) strictly allows loopback hosts only.
+    Web/Docker mode allows loopback hosts plus hostnames inherited from ``AUTOCLIP_ALLOWED_ORIGINS``
+    and explicitly listed in ``AUTOCLIP_ALLOWED_HOSTS``.
+    """
+    if enforce_local_host:
+        return LOCAL_HOSTNAMES
+    hosts: set[str] = set(LOCAL_HOSTNAMES)
+    for origin in origins:
+        h = _origin_hostname(origin)
+        if h:
+            hosts.add(h)
+    for origin in os.getenv("AUTOCLIP_ALLOWED_ORIGINS", "").split(","):
+        h = _origin_hostname(origin)
+        if h:
+            hosts.add(h)
+    for raw in os.getenv("AUTOCLIP_ALLOWED_HOSTS", "").split(","):
+        h = _parse_hostname(raw)
+        if h:
+            hosts.add(h)
+    return frozenset(hosts)
 
 
 def is_same_origin(origin: str, host: str) -> bool:
@@ -79,10 +154,22 @@ class LocalOriginGuard:
             await self.app(scope, receive, send)
             return
 
-        host = _header(scope, b"host")
-        if self.enforce_local_host and host and _hostname(host) not in LOCAL_HOSTNAMES:
+        host_headers = _headers(scope, b"host")
+        if len(host_headers) > 1:
             await self._reject(scope, receive, send, "host_not_allowed")
             return
+        host = host_headers[0] if host_headers else ""
+        effective_hosts = allowed_hosts(self.origins, enforce_local_host=self.enforce_local_host)
+        client = scope.get("client")
+        is_in_process_testclient = bool(client and len(client) >= 1 and client[0] == "testclient")
+        if host:
+            parsed_host = _parse_hostname(host)
+            if not parsed_host or (
+                parsed_host not in effective_hosts
+                and not (is_in_process_testclient and parsed_host == "testserver")
+            ):
+                await self._reject(scope, receive, send, "host_not_allowed")
+                return
 
         origin = _header(scope, b"origin").rstrip("/").lower()
         method = scope.get("method", "GET").upper()
@@ -91,11 +178,17 @@ class LocalOriginGuard:
             from backend.core.api_auth import is_loopback_client
 
             trust_proxy = is_loopback_client(scope) or (os.getenv("AUTOCLIP_TRUST_PROXY") or "").strip() == "1"
-            forwarded_host = _header(scope, b"x-forwarded-host") if trust_proxy else ""
+            raw_forwarded = _header(scope, b"x-forwarded-host") if trust_proxy else ""
+            forwarded_host = raw_forwarded.split(",", 1)[0].strip() if raw_forwarded else ""
+            forwarded_allowed = bool(
+                forwarded_host
+                and (_parse_hostname(forwarded_host) in effective_hosts)
+                and is_same_origin(origin, forwarded_host)
+            )
             trusted = (
                 origin in self.origins
                 or is_same_origin(origin, host)
-                or (bool(forwarded_host) and is_same_origin(origin, forwarded_host))
+                or forwarded_allowed
             )
             if not trusted:
                 await self._reject(scope, receive, send, "origin_not_allowed")
