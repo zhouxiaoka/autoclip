@@ -39,7 +39,7 @@ def test_distribution_is_autoclip_mcp_and_keeps_runtime_pins():
     assert project['scripts']['autoclip-mcp'] == 'backend.mcp_server:main'
     dependencies = project['dependencies']
     assert dependencies == runtime_requirements((ROOT / 'requirements.txt').read_text(encoding='utf-8'))
-    assert 'mcp==2.1.1' in dependencies
+    assert 'mcp==2.2.0' in dependencies
     assert not any(item.split('==', 1)[0].split('[', 1)[0] in DEV_PACKAGES for item in dependencies)
 
     from scripts.build_python_release import expected_wheel_name

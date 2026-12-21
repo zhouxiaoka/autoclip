@@ -27,10 +27,9 @@ pydantic-settings==2.15.0
 
 # --- http clients ---
 requests==2.34.2
-aiohttp==3.14.3
+aiohttp==3.14.4
 
 # --- auth / crypto ---
-PyJWT[crypto]==2.13.0
 cryptography==50.0.1
 
 # --- media / utilities ---
