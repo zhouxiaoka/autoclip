@@ -388,10 +388,10 @@ def uninstall_template(template_id: str):
 
 @router.get("/templates/{template_id}/assets/{filename}")
 def template_preview_asset(template_id: str, filename: str):
-    """Serve local preview poster/video for a built-in or user-installed template."""
+    """Serve local or cached remote preview poster/video with proper media_type and byte-range support."""
     from backend.services.studio.templates import catalog
 
-    asset = catalog.resolve_preview_asset(template_id, filename)
+    asset = catalog.resolve_or_fetch_preview_asset(template_id, filename)
     if asset is None:
         raise HTTPException(404, "模板预览资源不存在")
     media_type = {

@@ -117,6 +117,7 @@ POSTHOG_ONLY_STUDIO_ERROR_CODES = frozenset({
     "connection",
     "network",
     "source_unsupported",
+    "source_unreadable",
 })
 EXPECTED_PROVIDER_HTTP = frozenset({400, 401, 402, 403, 404, 408, 409, 429, 502, 503, 504})
 EXPECTED_PROVIDER_UPSTREAM = frozenset({
