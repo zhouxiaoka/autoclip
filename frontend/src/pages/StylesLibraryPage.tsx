@@ -86,20 +86,32 @@ export default function StylesLibraryPage() {
   const reportedPlayRef = useRef<Set<string>>(new Set())
   const reportedFailRef = useRef<Set<string>>(new Set())
 
+  const realRecommendation = () => {
+    const snap = typeof readStyle === 'function' ? readStyle() : null
+    if (!snap || snap.status !== 'ready' || !snap.result) return null
+    if (!snap.key || (!snap.key.startsWith('file:') && !snap.key.startsWith('url:'))) return null
+    if (snap.result.reason_code === 'timeout') return null
+    return snap
+  }
+
   useEffect(() => {
     if (shownTrackedRef.current || items.length === 0) return
     shownTrackedRef.current = true
-    const snap = typeof readStyle === 'function' ? readStyle() : null
+    const snap = realRecommendation()
     const rec = snap?.result
+    const recommendedId = rec?.template || selectedId || 'editorial'
+    const recItem = items.find(entry => entry.id === recommendedId)
     trackTemplatePickerShown({
-      recommended: rec?.template || selectedId || 'editorial',
-      reason_code: rec?.reason_code || 'default',
-      matcher_version: rec?.matcher_version || 'v2',
+      recommended: recommendedId,
+      reason_code: rec ? rec.reason_code : 'default',
+      ...(rec?.matcher_version ? { matcher_version: rec.matcher_version } : {}),
+      ...(recItem?.source ? { template_source: recItem.source } : {}),
+      exploration_slot: explorationIdsRef.current.has(recommendedId),
       flag_variant: 'styles_tab',
-      source_kind: 'none',
-      latency_ms: snap?.latencyMs ?? 0,
+      source_kind: snap ? (snap.key.startsWith('file:') ? 'file' : 'link') : 'none',
+      latency_ms: snap ? snap.latencyMs : 0,
     })
-  }, [items.length, selectedId])
+  }, [items, selectedId])
 
   const reducedMotion = useMemo(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
@@ -111,8 +123,21 @@ export default function StylesLibraryPage() {
     const item = items.find(entry => entry.id === hoveredId)
     if (!item) return
     let cancelled = false
-    const snap = typeof readStyle === 'function' ? readStyle() : null
-    const matcherVersion = snap?.result?.matcher_version || 'v2'
+    const snap = realRecommendation()
+    const matcherVersion = snap?.result?.matcher_version
+    const emitFail = (errorKind: string) => {
+      if (cancelled || reportedFailRef.current.has(item.id)) return
+      reportedFailRef.current.add(item.id)
+      const rankIdx = orderedItemsRef.current.findIndex(entry => entry.id === item.id)
+      trackTemplatePreviewFailed({
+        template: item.id,
+        error_kind: errorKind,
+        template_source: item.source,
+        ...(matcherVersion ? { matcher_version: matcherVersion } : {}),
+        exploration_slot: explorationIdsRef.current.has(item.id),
+        ...(rankIdx >= 0 ? { slot_index: rankIdx } : {}),
+      })
+    }
     void loadStylePreview(item.id, item).then(urls => {
       if (cancelled) return
       const node = videosRef.current[hoveredId]
@@ -131,11 +156,12 @@ export default function StylesLibraryPage() {
           template: item.id,
           trigger: 'hover',
           first_frame_ms: begun ? Math.max(0, Math.round(performance.now() - begun)) : 0,
-          ...(rankIdx >= 0 ? { candidate_rank: rankIdx + 1 } : {}),
+          ...(rankIdx >= 0 ? { candidate_rank: rankIdx + 1, slot_index: rankIdx } : {}),
+          template_source: item.source,
           ...(item.collection ? { collection: item.collection } : {}),
           ...(item.archetype ? { archetype: item.archetype } : {}),
           exploration_slot: explorationIdsRef.current.has(item.id),
-          matcher_version: matcherVersion,
+          ...(matcherVersion ? { matcher_version: matcherVersion } : {}),
           is_recommended: item.id === snap?.result?.template,
         })
       }
@@ -148,22 +174,16 @@ export default function StylesLibraryPage() {
             const fbName = fallbackErr instanceof Error ? fallbackErr.name : ''
             if (cancelled || fbName === 'AbortError' || fbName === 'NotAllowedError') return
             const kind = classifyPreviewError(node.error?.code)
-            if (!kind || reportedFailRef.current.has(item.id)) return
-            reportedFailRef.current.add(item.id)
-            trackTemplatePreviewFailed({ template: item.id, error_kind: kind })
+            if (kind) emitFail(kind)
           })
           return
         }
         const kind = classifyPreviewError(node.error?.code)
-        if (!kind || reportedFailRef.current.has(item.id)) return
-        reportedFailRef.current.add(item.id)
-        trackTemplatePreviewFailed({ template: item.id, error_kind: kind })
+        if (kind) emitFail(kind)
       }
       node.play().then(emitPlay).catch(handlePlayError)
     }).catch(() => {
-      if (cancelled || reportedFailRef.current.has(item.id)) return
-      reportedFailRef.current.add(item.id)
-      trackTemplatePreviewFailed({ template: item.id, error_kind: 'unknown' })
+      emitFail('unknown')
     })
     return () => {
       cancelled = true
@@ -178,17 +198,18 @@ export default function StylesLibraryPage() {
   const selectTemplate = (id: string, rank?: number, isExploration?: boolean, item?: TemplateCatalogItem) => {
     selectionSeqRef.current += 1
     if (id !== selectedId) {
-      const snap = typeof readStyle === 'function' ? readStyle() : null
+      const snap = realRecommendation()
       trackTemplateOverride({
         from_template: selectedId,
         to_template: id,
         template: id,
         stage: 'pre_import',
-        ...(typeof rank === 'number' && rank >= 1 ? { candidate_rank: rank } : {}),
+        ...(item?.source ? { template_source: item.source } : {}),
+        ...(typeof rank === 'number' && rank >= 1 ? { candidate_rank: rank, slot_index: rank - 1 } : {}),
         ...(item?.collection ? { collection: item.collection } : {}),
         ...(item?.archetype ? { archetype: item.archetype } : {}),
         ...(typeof isExploration === 'boolean' ? { exploration_slot: isExploration } : {}),
-        matcher_version: snap?.result?.matcher_version || 'v2',
+        ...(snap?.result?.matcher_version ? { matcher_version: snap.result.matcher_version } : {}),
         ...(snap?.result?.template ? { recommended: snap.result.template, recommended_template: snap.result.template } : {}),
       })
     }
@@ -204,17 +225,18 @@ export default function StylesLibraryPage() {
       await installRemoteTemplate(item.id)
       if (selectionSeqRef.current === ownerSeq) {
         if (item.id !== selectedId) {
-          const snap = typeof readStyle === 'function' ? readStyle() : null
+          const snap = realRecommendation()
           trackTemplateOverride({
             from_template: selectedId,
             to_template: item.id,
             template: item.id,
             stage: 'pre_import',
-            ...(typeof rank === 'number' && rank >= 1 ? { candidate_rank: rank } : {}),
+            template_source: item.source,
+            ...(typeof rank === 'number' && rank >= 1 ? { candidate_rank: rank, slot_index: rank - 1 } : {}),
             ...(item.collection ? { collection: item.collection } : {}),
             ...(item.archetype ? { archetype: item.archetype } : {}),
             ...(typeof isExploration === 'boolean' ? { exploration_slot: isExploration } : {}),
-            matcher_version: snap?.result?.matcher_version || 'v2',
+            ...(snap?.result?.matcher_version ? { matcher_version: snap.result.matcher_version } : {}),
             ...(snap?.result?.template ? { recommended: snap.result.template, recommended_template: snap.result.template } : {}),
           })
         }
