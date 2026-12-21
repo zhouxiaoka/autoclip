@@ -20,7 +20,7 @@ jobs:
     if: github.event_name == 'issues'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b  # v7
         with:
           script: |
             const labels = (context.payload.issue.labels || []).map((label) => label.name || label)
@@ -45,7 +45,7 @@ jobs:
     if: github.event_name != 'issues'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/stale@v9
+      - uses: actions/stale@5bef64f19d7facfb25b37b414482c7164d639639  # v9
         with:
           only-labels: needs-info
           days-before-issue-stale: 14
@@ -62,7 +62,7 @@ jobs:
     if: github.event_name != 'issues'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/stale@v9
+      - uses: actions/stale@5bef64f19d7facfb25b37b414482c7164d639639  # v9
         with:
           exempt-issue-labels: pinned,feature,needs-info
           exempt-all-milestones: true

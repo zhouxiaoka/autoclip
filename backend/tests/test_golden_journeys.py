@@ -69,7 +69,7 @@ def test_golden_journey_1_settings_mask_clear_key_and_delete_last_connection(tmp
         assert r1.status_code == 200, r1.text
         saved = r1.json()
         assert saved['connections'][0]['has_key'] is True
-        assert saved['connections'][0]['api_key_masked'] == 'sk-…234'
+        assert saved['connections'][0]['api_key_masked'] == '••••••••'
         assert 'api_key' not in saved['connections'][0]
 
         # Clear saved API key explicitly with empty string

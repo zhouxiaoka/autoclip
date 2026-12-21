@@ -187,13 +187,15 @@ def _effective_llm_settings() -> Dict[str, Any]:
         return {}
 
 
+MASKED_API_KEY_PLACEHOLDER = "••••••••"
+
+
 def _mask_api_key(key: str) -> str:
+    """Return a fixed opaque mask for any configured key (never leak prefix/suffix chars)."""
     raw = (key or "").strip()
     if not raw:
         return ""
-    if len(raw) <= 8:
-        return "*" * len(raw)
-    return f"{raw[:4]}…{raw[-4:]}"
+    return MASKED_API_KEY_PLACEHOLDER
 
 
 def _is_masked_api_key(value: str, existing: str = "") -> bool:

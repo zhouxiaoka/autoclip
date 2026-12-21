@@ -186,8 +186,8 @@ def test_settings_json_transparent_migration_masking_and_llm_loader(monkeypatch,
     body = resp.json()
     assert legacy_dashscope not in json.dumps(body)
     assert legacy_openai not in json.dumps(body)
-    assert body["api"]["api_keys"]["dashscope"].startswith("sk-d")
-    assert "…" in body["api"]["api_keys"]["dashscope"]
+    assert body["api"]["api_keys"]["dashscope"] == "••••••••"
+    assert "sk-d" not in body["api"]["api_keys"]["dashscope"]
 
     # 2. Startup migration seals legacy plaintext settings.json on disk (and is idempotent)
     migrated = secret_store.migrate_plaintext_secrets_on_startup(tmp_path)
@@ -291,7 +291,7 @@ def test_ai_model_settings_readonly_load_startup_migration_and_save_sealing(monk
     )
     pub = ai.save(updated)
     assert pub["connections"][0]["has_key"] is True
-    assert pub["connections"][0]["api_key_masked"] == "sk-…321"
+    assert pub["connections"][0]["api_key_masked"] == "••••••••"
     assert rotated_key not in target.read_text(encoding="utf-8")
 
     reloaded = ai.load()

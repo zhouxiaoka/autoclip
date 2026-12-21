@@ -730,7 +730,7 @@ def public(settings: ModelSettings) -> dict:
             c['api_key_masked'] = str(status.get('account_label') or '')
         else:
             c['has_key'] = bool(key)
-            c['api_key_masked'] = (key[:3] + '…' + key[-3:]) if len(key) > 8 else ('••••' if key else '')
+            c['api_key_masked'] = '••••••••' if key else ''
     try:
         from backend.core.model_router import build_routing_summary
         value['routing_summary'] = build_routing_summary(settings)
@@ -801,12 +801,13 @@ def resolve_secret(connection: Connection, previous: ModelSettings | None = None
             or (old.provider, old.base_url, old.image_base_url) != (connection.provider, connection.base_url, connection.image_base_url)
         )
     )
-    if connection.api_key is None and old and old.api_key and changed:
+    incoming_key = None if (connection.api_key is not None and connection.api_key.strip() in {'••••••••', '••••'}) else connection.api_key
+    if incoming_key is None and old and old.api_key and changed:
         raise ValueError('服务地址已改变，请重新填写 API Key')
     if connection.http_headers is None and old and old.http_headers and changed:
         raise ValueError('服务地址已改变，请重新填写 HTTP Headers')
     return connection.model_copy(update={
-        'api_key': connection.api_key if connection.api_key is not None else old.api_key if old else '',
+        'api_key': incoming_key if incoming_key is not None else old.api_key if old else '',
         'http_headers': connection.http_headers if connection.http_headers is not None else old.http_headers if old else {},
     })
 

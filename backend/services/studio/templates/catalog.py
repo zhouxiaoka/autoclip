@@ -14,6 +14,7 @@ Only after all checks pass is the template atomically moved into
 from __future__ import annotations
 
 import hashlib
+import hmac
 import io
 import json
 import logging
@@ -451,6 +452,9 @@ def trigger_background_sync(*, user_root: Path | None = None) -> bool:
     return True
 
 
+_SHA256_HEX_RE = re.compile(r'^[0-9a-fA-F]{64}$')
+
+
 def _is_symlink(info: zipfile.ZipInfo) -> bool:
     return ((info.external_attr >> 16) & 0o170000) == 0o120000
 
@@ -464,14 +468,18 @@ def _safe_extract_zip(archive_bytes: bytes, staging_dir: Path) -> Path:
     except zipfile.BadZipFile as error:
         raise TemplateCatalogError('模板包不是有效的 ZIP 文件') from error
 
+    staging_root = staging_dir.resolve()
     with zf:
         total_uncompressed = 0
         members: list[tuple[zipfile.ZipInfo, Path]] = []
         for info in zf.infolist():
             if _is_symlink(info):
                 raise TemplateCatalogError('模板包不允许包含符号链接')
-            rel = Path(info.filename)
-            if rel.is_absolute() or '..' in rel.parts:
+            raw_name = info.filename or ''
+            if '\x00' in raw_name or '\\' in raw_name:
+                raise TemplateCatalogError('模板包包含非法路径')
+            rel = Path(raw_name)
+            if rel.is_absolute() or '..' in rel.parts or (rel.parts and ':' in rel.parts[0]):
                 raise TemplateCatalogError('模板包包含非法路径')
             if any(part.startswith('__MACOSX') for part in rel.parts):
                 continue
@@ -480,17 +488,36 @@ def _safe_extract_zip(archive_bytes: bytes, staging_dir: Path) -> Path:
                 raise TemplateCatalogError('模板包解压后超过 30MB 上限')
             members.append((info, rel))
 
+        actual_written = 0
+
+        class _BoundedReader:
+            def __init__(self, stream):
+                self._stream = stream
+
+            def read(self, size: int = -1) -> bytes:
+                nonlocal actual_written
+                chunk = self._stream.read(size)
+                if chunk:
+                    actual_written += len(chunk)
+                    if actual_written > MAX_EXTRACTED_BYTES:
+                        raise TemplateCatalogError('模板包解压后超过 30MB 上限')
+                return chunk
+
         for info, rel in members:
-            dest = (staging_dir / rel).resolve()
-            if not str(dest).startswith(str(staging_dir.resolve())):
+            dest = (staging_root / rel).resolve()
+            if not dest.is_relative_to(staging_root) or (not info.is_dir() and dest == staging_root):
                 raise TemplateCatalogError('模板包路径越界')
+            if dest.is_symlink() or any(parent.is_symlink() for parent in dest.parents if parent != staging_root and parent.is_relative_to(staging_root)):
+                raise TemplateCatalogError('模板包不允许包含符号链接')
             try:
                 if info.is_dir():
                     dest.mkdir(parents=True, exist_ok=True)
                 else:
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     with zf.open(info, 'r') as src, dest.open('wb') as dst:
-                        shutil.copyfileobj(src, dst)
+                        shutil.copyfileobj(_BoundedReader(src), dst)
+            except TemplateCatalogError:
+                raise
             except OSError as exc:
                 import errno as _errno
                 winerr = getattr(exc, 'winerror', None)
@@ -510,14 +537,19 @@ def install_from_archive(
     archive_bytes: bytes,
     *,
     expected_sha256: str | None = None,
+    require_sha256: bool = False,
     expected_id: str | None = None,
     source_url: str = '',
     user_root: Path | None = None,
 ) -> registry.LoadedTemplate:
     """Verify, validate, and atomically install a template zip archive."""
-    digest = hashlib.sha256(archive_bytes).hexdigest()
-    if expected_sha256 and digest.lower() != expected_sha256.strip().lower():
-        raise TemplateCatalogError('模板包 SHA-256 校验失败，已中止安装')
+    digest = hashlib.sha256(archive_bytes).hexdigest().lower()
+    if require_sha256 or expected_sha256 is not None:
+        normalized_expected = (expected_sha256 or '').strip().lower()
+        if not _SHA256_HEX_RE.fullmatch(normalized_expected):
+            raise TemplateCatalogError('模板包缺少有效的 SHA-256 校验值，已中止安装')
+        if not hmac.compare_digest(digest, normalized_expected):
+            raise TemplateCatalogError('模板包 SHA-256 校验失败，已中止安装')
 
     base = user_root if user_root is not None else user_templates_root()
     base.mkdir(parents=True, exist_ok=True)
@@ -698,6 +730,7 @@ def install_remote_template(
         return install_from_archive(
             archive_bytes,
             expected_sha256=entry.sha256,
+            require_sha256=True,
             expected_id=entry.id,
             source_url=used_url,
             user_root=user_root,

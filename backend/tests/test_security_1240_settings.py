@@ -73,9 +73,10 @@ def test_get_settings_never_returns_plaintext_keys_from_file_or_env(tmp_path, mo
     for secret in (env_secret, ds_secret, gm_secret):
         assert secret not in body_env
     keys = res_env.json()["api"]["api_keys"]
-    assert keys["openai"] == "sk-e…3210"
-    assert keys["dashscope"] == "sk-d…cdef"
-    assert keys["gemini"] == "AIza…7766"
+    assert keys["openai"] == "••••••••"
+    assert keys["dashscope"] == "••••••••"
+    assert keys["gemini"] == "••••••••"
+    assert "sk-e" not in keys["openai"] and "3210" not in keys["openai"]
 
     # 2. From saved settings.json on disk
     saved = settings_api._load_raw_settings().model_dump()
@@ -85,7 +86,7 @@ def test_get_settings_never_returns_plaintext_keys_from_file_or_env(tmp_path, mo
     res_file = client.get("/api/v1/settings/")
     assert res_file.status_code == 200
     assert "sk-deepseek-saved-secret-abcdef12" not in res_file.text
-    assert res_file.json()["api"]["api_keys"]["deepseek"] == "sk-d…ef12"
+    assert res_file.json()["api"]["api_keys"]["deepseek"] == "••••••••"
 
 
 def test_put_settings_preserves_existing_keys_on_masked_roundtrip_and_updates_on_new_plaintext(tmp_path, monkeypatch):
@@ -103,7 +104,7 @@ def test_put_settings_preserves_existing_keys_on_masked_roundtrip_and_updates_on
     client = _client()
     # Round-trip masked payload from GET, changing only log_level, rotating dashscope, clearing gemini
     payload = client.get("/api/v1/settings/").json()
-    assert payload["api"]["api_keys"]["openai"] == "sk-o…4455"
+    assert payload["api"]["api_keys"]["openai"] == "••••••••"
     payload["logs"]["log_level"] = "WARNING"
     payload["api"]["api_keys"]["dashscope"] = "sk-new-dashscope-key-99887766"
     payload["api"]["api_keys"]["gemini"] = ""

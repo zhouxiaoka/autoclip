@@ -69,10 +69,10 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.11"
       - name: Reject manual builds of already public version numbers
@@ -134,8 +134,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.11"
       - name: Run CI guards before packaging
@@ -148,7 +148,7 @@ jobs:
     timeout-minutes: 150
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
 
       - name: Read pinned desktop toolchain
         id: pins
@@ -164,7 +164,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
         with:
           node-version: ${{ steps.pins.outputs.node }}
           cache: npm
@@ -183,7 +183,7 @@ jobs:
         run: node scripts/check_sentry_build.mjs
 
       - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2
         with:
           workspaces: src-tauri
           cache-on-failure: false
@@ -194,7 +194,7 @@ jobs:
         run: rm -rf src-tauri/target/release/bundle
 
       - name: Cache portable Python + ffmpeg downloads
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with:
           path: |
             build/pbs-cache
@@ -202,7 +202,7 @@ jobs:
           key: desktop-download-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lib/desktop_download_pins.env', 'scripts/ffmpeg-macos-arm64.env') }}
 
       - name: Cache pinned Tauri CLI
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with:
           path: build/tool-cache/tauri-cli
           key: desktop-tool-tauri-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.pins.outputs.tauri_cli }}
@@ -332,7 +332,7 @@ jobs:
             --output platform-qa-ready.json
 
       - name: Preserve installed macOS ASR evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()
         with:
           name: macos-installed-sensevoice
@@ -340,7 +340,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload DMG artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: autoclip-desktop-macos-arm64
           path: |
@@ -350,7 +350,7 @@ jobs:
           retention-days: 30
 
       - name: Upload macOS platform QA marker
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: platform-qa-ready-macos-arm64
           path: platform-qa-ready.json
@@ -387,7 +387,7 @@ jobs:
           git config --global core.eol lf
 
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
 
       - name: Read pinned desktop toolchain
         id: pins
@@ -403,7 +403,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
         with:
           node-version: ${{ steps.pins.outputs.node }}
           cache: npm
@@ -422,7 +422,7 @@ jobs:
         run: node scripts/check_sentry_build.mjs
 
       - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2
         with:
           workspaces: src-tauri
           cache-on-failure: false
@@ -433,7 +433,7 @@ jobs:
         run: rm -rf src-tauri/target/release/bundle
 
       - name: Cache portable Python + ffmpeg downloads
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with:
           path: |
             build/pbs-cache
@@ -441,7 +441,7 @@ jobs:
           key: desktop-download-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lib/desktop_download_pins.env', 'scripts/ffmpeg-win64.env') }}
 
       - name: Cache pinned Tauri CLI
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with:
           path: build/tool-cache/tauri-cli
           key: desktop-tool-tauri-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.pins.outputs.tauri_cli }}
@@ -518,7 +518,7 @@ jobs:
       - name: Upload unsigned Windows app binary for SignPath
         id: upload_unsigned_app
         if: steps.signpath_policy.outputs.enabled == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: unsigned-windows-app-exe-${{ github.run_id }}-${{ github.run_attempt }}
           path: src-tauri/target/release/autoclip-desktop.exe
@@ -527,7 +527,7 @@ jobs:
 
       - name: Sign Windows app binary via SignPath
         if: steps.signpath_policy.outputs.enabled == 'true'
-        uses: signpath/github-action-submit-signing-request@v3
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb  # v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: '65a43232-a570-414e-a1c4-3995cd3754e9'
@@ -576,7 +576,7 @@ jobs:
       - name: Upload unsigned Windows installer for SignPath
         id: upload_unsigned_installer
         if: steps.signpath_policy.outputs.enabled == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: unsigned-windows-installer-exe-${{ github.run_id }}-${{ github.run_attempt }}
           path: src-tauri/target/release/bundle/nsis/*-setup.exe
@@ -585,7 +585,7 @@ jobs:
 
       - name: Sign Windows installer via SignPath
         if: steps.signpath_policy.outputs.enabled == 'true'
-        uses: signpath/github-action-submit-signing-request@v3
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb  # v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: '65a43232-a570-414e-a1c4-3995cd3754e9'
@@ -679,7 +679,7 @@ jobs:
           [IO.File]::WriteAllText((Join-Path (Get-Location) 'windows-exe-provenance.json'), ($json -replace "`n", "`r`n"), [Text.UTF8Encoding]::new($false))
 
       - name: Upload Windows installer provenance
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: internal-desktop-provenance-windows-x64
           path: windows-exe-provenance.json
@@ -700,7 +700,7 @@ jobs:
             --output platform-qa-ready.json
 
       - name: Upload installer artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: autoclip-desktop-windows-x64
           path: |
@@ -709,7 +709,7 @@ jobs:
           retention-days: 30
 
       - name: Upload Windows platform QA marker
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: platform-qa-ready-windows-x64
           path: platform-qa-ready.json
@@ -736,10 +736,10 @@ jobs:
       VITE_PUBLIC_POSTHOG_KEY: ${{ secrets.VITE_PUBLIC_POSTHOG_KEY }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
 
       - name: Download new installer
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
         with:
           name: autoclip-desktop-windows-x64
           path: new
@@ -751,7 +751,7 @@ jobs:
 
       - name: Upload smoke report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: windows-smoke-report
           path: |
@@ -766,8 +766,8 @@ jobs:
     needs: [candidate-gate, ci-guards, source-quality, sensevoice-runtime, whisper-runtime, provider-e2e, build-macos-arm64, build-windows-x64, smoke-windows-x64]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
         with:
           pattern: autoclip-desktop-*
           path: internal-assets
@@ -778,7 +778,7 @@ jobs:
           VERSION=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
           python3 scripts/internal_acceptance.py provenance --version "$VERSION" --commit "$GITHUB_SHA" \
             --build-run-id "$GITHUB_RUN_ID" --assets internal-assets
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: internal-desktop-provenance
           path: internal-assets/internal-build-provenance.json
@@ -792,10 +792,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
 
       - name: Download build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
         with:
           pattern: autoclip-desktop-*
           path: dist
@@ -805,7 +805,7 @@ jobs:
         run: ls -la dist
 
       - name: Set up Python for CLI and MCP release
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: '3.11'
 
@@ -849,7 +849,7 @@ jobs:
             --commit "$GITHUB_SHA" --build-run-id "$GITHUB_RUN_ID" --assets dist
 
       - name: Create / update GitHub Release (pre-release)
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65  # v2
         with:
           name: "AutoClip Desktop ${{ github.ref_name }}"
           files: dist/*

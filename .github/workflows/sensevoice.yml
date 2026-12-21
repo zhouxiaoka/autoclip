@@ -28,8 +28,8 @@ jobs:
       PYTHONIOENCODING: utf-8
       HF_HUB_DISABLE_PROGRESS_BARS: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: '3.13.13'
           cache: pip
@@ -45,7 +45,7 @@ jobs:
       - run: python -m pytest backend/tests/test_sensevoice.py -q
       - name: Install optional runtime, download models, transcribe real speech offline
         run: python scripts/verify_sensevoice.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()
         with:
           name: sensevoice-${{ matrix.os }}
