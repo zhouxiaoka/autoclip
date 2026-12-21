@@ -28,8 +28,7 @@ def _replace_with_win_retry(src: Path, dst: Path) -> None:
             os.replace(src, dst)
             return
         except OSError as error:
-            is_lock = isinstance(error, PermissionError) or getattr(error, "winerror", None) in _WIN_LOCK_ERRORS
-            if not is_lock or attempt == len(_WIN_LOCK_DELAYS):
+            if getattr(error, "winerror", None) not in _WIN_LOCK_ERRORS or attempt == len(_WIN_LOCK_DELAYS):
                 raise
             time.sleep(_WIN_LOCK_DELAYS[attempt])
 

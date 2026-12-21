@@ -18,7 +18,7 @@ _WIN_LOCK_DELAYS = (.05, .2, .5, 1.0)
 
 
 def _is_win_transient_lock(error: OSError) -> bool:
-    return isinstance(error, PermissionError) or getattr(error, 'winerror', None) in _WIN_LOCK_ERRORS
+    return getattr(error, 'winerror', None) in _WIN_LOCK_ERRORS
 
 
 def _replace_state(temporary, destination):
