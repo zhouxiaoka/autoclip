@@ -897,6 +897,11 @@ def save(settings: ModelSettings, *, edited_fields: set[str] | None = None) -> d
             )
         except Exception:  # noqa: BLE001 - persistence remains authoritative if gate is unavailable
             pass
+        try:
+            from backend.core.provider_failover import clear_bad_endpoint_cache
+            clear_bad_endpoint_cache()
+        except Exception:  # noqa: BLE001
+            pass
         return public(resolved)
 
 

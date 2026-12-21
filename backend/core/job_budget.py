@@ -33,6 +33,9 @@ CLOUD_MAX_HARD_BUDGET_SEC = 60 * 60
 LOCAL_MAX_HARD_BUDGET_SEC = 180 * 60
 CLOUD_HEARTBEAT_WINDOW_SEC = 15 * 60
 LOCAL_HEARTBEAT_WINDOW_SEC = 40 * 60
+# Per-stage consecutive systemic failure ceiling & per-job total LLM call hard cap (v1.8.1).
+STAGE_CIRCUIT_BREAKER_THRESHOLD = 4
+JOB_LLM_CALL_HARD_CAP = 180
 
 
 class JobDurationExceeded(Exception):
@@ -40,6 +43,15 @@ class JobDurationExceeded(Exception):
 
     def __init__(self) -> None:
         super().__init__(sentence("job_budget"))
+
+
+class LLMCircuitOpenError(RuntimeError):
+    """Raised when a stage hits consecutive systemic LLM failures or the job call cap is reached."""
+
+    def __init__(self, message: str, *, stage: str = "", cause: Optional[BaseException] = None) -> None:
+        super().__init__(message)
+        self.stage = stage
+        self.cause = cause
 
 
 class _Budget:
@@ -53,6 +65,9 @@ class _Budget:
         extendable: bool = False,
         is_local: bool = False,
         preferred_models: Optional[dict[tuple[str, str], str]] = None,
+        stage_consecutive_failures: Optional[dict[str, int]] = None,
+        stage_circuit_errors: Optional[dict[str, BaseException]] = None,
+        llm_call_count: Optional[list[int]] = None,
         lock: Optional[threading.Lock] = None,
     ) -> None:
         self.seconds = seconds
@@ -64,6 +79,13 @@ class _Budget:
         self.paused_at: Optional[float] = None
         self.pause_depth = 0
         self.preferred_models: dict[tuple[str, str], str] = preferred_models if preferred_models is not None else {}
+        self.stage_consecutive_failures: dict[str, int] = (
+            stage_consecutive_failures if stage_consecutive_failures is not None else {}
+        )
+        self.stage_circuit_errors: dict[str, BaseException] = (
+            stage_circuit_errors if stage_circuit_errors is not None else {}
+        )
+        self.llm_call_count: list[int] = llm_call_count if llm_call_count is not None else [0]
         self._lock = lock if lock is not None else threading.Lock()
 
     def elapsed(self) -> float:
@@ -196,6 +218,61 @@ def set_job_preferred_model(purpose: str, provider: str, model: str) -> None:
         budget.preferred_models[key] = chosen
 
 
+def ensure_llm_circuit_closed(stage: str) -> None:
+    """Raise LLMCircuitOpenError if this stage has already tripped its consecutive-failure breaker."""
+    budget = _current.get()
+    if budget is None:
+        return
+    key = (stage or "other").strip().lower() or "other"
+    with budget._lock:
+        failures = budget.stage_consecutive_failures.get(key, 0)
+        if failures >= STAGE_CIRCUIT_BREAKER_THRESHOLD:
+            cause = budget.stage_circuit_errors.get(key)
+            raise LLMCircuitOpenError(
+                f"LLM circuit breaker open for stage '{key}' after {failures} consecutive failures",
+                stage=key,
+                cause=cause,
+            )
+
+
+def consume_job_llm_call() -> None:
+    """Enforce the per-job hard ceiling on total outbound LLM calls."""
+    budget = _current.get()
+    if budget is None:
+        return
+    with budget._lock:
+        if budget.llm_call_count[0] >= JOB_LLM_CALL_HARD_CAP:
+            raise LLMCircuitOpenError(
+                f"LLM job call hard cap ({JOB_LLM_CALL_HARD_CAP}) reached",
+                stage="job",
+            )
+        budget.llm_call_count[0] += 1
+
+
+def record_stage_llm_success(stage: str) -> None:
+    """Reset the consecutive-failure counter for `stage` after any successful call."""
+    budget = _current.get()
+    if budget is None:
+        return
+    key = (stage or "other").strip().lower() or "other"
+    with budget._lock:
+        budget.stage_consecutive_failures[key] = 0
+        budget.stage_circuit_errors.pop(key, None)
+
+
+def record_stage_llm_failure(stage: str, error: BaseException) -> bool:
+    """Increment the consecutive systemic failure count for `stage`; return True when breaker trips."""
+    budget = _current.get()
+    if budget is None:
+        return False
+    key = (stage or "other").strip().lower() or "other"
+    with budget._lock:
+        count = budget.stage_consecutive_failures.get(key, 0) + 1
+        budget.stage_consecutive_failures[key] = count
+        budget.stage_circuit_errors[key] = error
+        return count >= STAGE_CIRCUIT_BREAKER_THRESHOLD
+
+
 def clip_job_active() -> bool:
     return _current.get() is not None
 
@@ -279,6 +356,9 @@ def clip_step_budget(seconds: float, *, reserve_seconds: float = 0) -> Iterator[
             limit,
             time.monotonic(),
             preferred_models=parent.preferred_models if parent is not None else None,
+            stage_consecutive_failures=parent.stage_consecutive_failures if parent is not None else None,
+            stage_circuit_errors=parent.stage_circuit_errors if parent is not None else None,
+            llm_call_count=parent.llm_call_count if parent is not None else None,
             lock=parent._lock if parent is not None else None,
         )
     )

@@ -30,8 +30,16 @@ def call_with_retry(
     **kwargs: Any,
 ) -> str:
     """Retry on the original connection, then use verified backups when allowed."""
-    from backend.core import llm_telemetry
-    from backend.core.job_budget import set_job_preferred_model
+    from backend.core import llm_telemetry, llm_usage
+    from backend.core.job_budget import (
+        JobDurationExceeded,
+        LLMCircuitOpenError,
+        consume_job_llm_call,
+        ensure_llm_circuit_closed,
+        record_stage_llm_failure,
+        record_stage_llm_success,
+        set_job_preferred_model,
+    )
     from backend.core.llm_degrade import (
         call_note_same_provider_degrade,
         candidates_for_call,
@@ -57,8 +65,11 @@ def call_with_retry(
     from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
     from backend.core.provider_failover import (
         backup_analysis_connections,
+        clear_bad_endpoint_bypass,
         create_provider_for_backup,
         emit_provider_failover,
+        get_bad_endpoint_bypass,
+        record_bad_endpoint_failover,
         should_failover_across_providers,
     )
     from backend.core.result_retry import classify_for_retry as classify_result
@@ -101,15 +112,175 @@ def call_with_retry(
 
     last_error: Exception | None = None
     attempt = 0
+    stage_name = llm_usage.current_stage()
+    ensure_llm_circuit_closed(stage_name)
+    primary_model = str(candidates[0] if candidates else settings.get("model_name") or "")
+    primary_base_url = str(settings.get("base_url") or "")
+    _CIRCUIT_BREAKER_ERROR_TYPES = frozenset({
+        UpstreamErrorType.UPSTREAM_UNAVAILABLE,
+        UpstreamErrorType.TIMEOUT,
+        UpstreamErrorType.CONNECTION,
+        UpstreamErrorType.BAD_ENDPOINT,
+        UpstreamErrorType.UNKNOWN,
+        UpstreamErrorType.INVALID_KEY,
+        UpstreamErrorType.PERMISSION_DENIED,
+        UpstreamErrorType.INSUFFICIENT_QUOTA,
+        UpstreamErrorType.RATE_LIMITED,
+    })
+
+    def _invoke_backup(backup: Any) -> str:
+        from backend.core.llm_concurrency import llm_slot, note_rate_limited
+        from backend.core.job_budget import (
+            JobDurationExceeded,
+            ensure_clip_job_budget,
+            promote_if_budget_spent,
+        )
+        from backend.core.project_cancellation import checkpoint
+        from backend.services.studio.failure_identity import connection_identity
+
+        from .invocation import normalize_provider_base_url
+
+        checkpoint()
+        ensure_clip_job_budget()
+        consume_job_llm_call()
+        backup_provider = None
+        try:
+            backup_provider = create_provider_for_backup(backup)
+            backup_base_url = str(
+                getattr(backup_provider, "base_url", "")
+                or getattr(backup.connection, "base_url", "")
+                or ""
+            )
+            backup_base_url = normalize_provider_base_url(
+                backup.provider_slug,
+                backup_base_url,
+            )
+            backup_key = backup_credential(backup)
+            try:
+                backup_identity = connection_identity(backup.connection, backup.model)
+            except Exception:  # noqa: BLE001
+                backup_identity = {}
+            with llm_telemetry.bind_context(
+                provider=backup.provider_slug,
+                model=backup.model,
+                base_url=backup_base_url,
+                kind="text",
+                identity=backup_identity,
+            ):
+                with llm_slot(
+                    provider=backup.provider_slug,
+                    model=backup.model,
+                    base_url=backup_base_url,
+                    credential=backup_key,
+                ) as backup_lease:
+                    try:
+                        backup_response = backup_provider.call(
+                            prompt,
+                            input_data,
+                            **kwargs,
+                        )
+                    except Exception as backup_error:
+                        if (
+                            classify_exception(backup_error).error_type
+                            is UpstreamErrorType.RATE_LIMITED
+                        ):
+                            setattr(
+                                backup_error,
+                                "_llm_wave_epoch",
+                                backup_lease.epoch,
+                            )
+                            note_rate_limited(
+                                backup.provider_slug,
+                                backup.model,
+                                backup_base_url,
+                                credential=backup_key,
+                                wave_epoch=backup_lease.epoch,
+                            )
+                            setattr(
+                                backup_error,
+                                "_llm_rate_limit_recorded",
+                                True,
+                            )
+                        raise
+            content = (
+                backup_response.content
+                if hasattr(backup_response, "content")
+                else str(backup_response)
+            )
+            build_input = getattr(backup_provider, "_build_full_input", None)
+            if callable(build_input):
+                prompt_chars = len(build_input(prompt, input_data))
+            else:
+                prompt_chars = len(str(prompt or "")) + (
+                    len(str(input_data)) if input_data is not None else 0
+                )
+            llm_usage.set_last_finish_reason(getattr(backup_response, "finish_reason", None))
+            llm_usage.record(
+                getattr(backup_response, "model", None) or backup.model,
+                getattr(backup_response, "usage", None),
+                prompt_chars=prompt_chars,
+                completion_chars=len(content or ""),
+            )
+            if callable(response_validator):
+                response_validator(content)
+            return content
+        except (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted, LLMCircuitOpenError):
+            raise
+        except Exception as exc:
+            promote_if_budget_spent(exc)
+            raise
+        finally:
+            if backup_provider is not None:
+                close_fn = getattr(backup_provider, "close", None)
+                if callable(close_fn):
+                    try:
+                        close_fn()
+                    except Exception:  # noqa: BLE001
+                        pass
+                else:
+                    sdk_client = getattr(backup_provider, "client", None)
+                    sdk_close = getattr(sdk_client, "close", None) if sdk_client is not None else None
+                    if callable(sdk_close):
+                        try:
+                            sdk_close()
+                        except Exception:  # noqa: BLE001
+                            pass
+
     begin_logical_call()  # E2: all attempts of this call share one retry peak
+    bypass = (
+        get_bad_endpoint_bypass(from_slug, primary_base_url, primary_model)
+        if allow_backup_connections
+        else None
+    )
+    if bypass is not None:
+        preferred_backup_id, _ = bypass
+        backups = list(_failover_backups())
+        backups.sort(key=lambda b: 0 if str(getattr(b.connection, "id", "")) == preferred_backup_id else 1)
+        for backup in backups:
+            try:
+                content = _invoke_backup(backup)
+                record_stage_llm_success(stage_name)
+                return content
+            except (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted, LLMCircuitOpenError):
+                raise
+            except Exception as bypass_err:  # noqa: BLE001
+                logger.warning(
+                    "Blacklisted-404 bypass to %s failed (%s); falling back to normal routing",
+                    backup.provider_slug,
+                    llm_telemetry.sanitize_exception_text(bypass_err),
+                )
+        clear_bad_endpoint_bypass(from_slug, primary_base_url, primary_model)
+
     with chunk_call_budget():
         for index, model in enumerate(candidates):
             while True:
                 from backend.core.job_budget import ensure_clip_job_budget
 
                 ensure_clip_job_budget()
+                ensure_llm_circuit_closed(stage_name)
                 if not consume_chunk_call():
                     raise last_error or chunk_last_error() or RuntimeError("llm chunk call budget exhausted")
+                consume_job_llm_call()
                 token = llm_telemetry.set_retry_count(attempt)
                 try:
                     raw_response = mgr.call(
@@ -124,11 +295,12 @@ def call_with_retry(
                         response_validator(raw_response)
                     if index > 0 and model and provider_slug:
                         set_job_preferred_model("analysis", provider_slug, str(model))
+                    record_stage_llm_success(stage_name)
                     return raw_response
                 except Exception as error:
                     from backend.core.job_budget import JobDurationExceeded, promote_if_budget_spent
 
-                    if isinstance(error, (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted)):
+                    if isinstance(error, (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted, LLMCircuitOpenError)):
                         raise
                     promote_if_budget_spent(error)
                     last_error = error
@@ -246,111 +418,34 @@ def call_with_retry(
 
         if last_error is not None:
             if should_failover_across_providers(last_error):
-                from backend.core import llm_usage
-                from backend.core.llm_concurrency import llm_slot, note_rate_limited
                 from backend.core.job_budget import (
                     JobDurationExceeded,
-                    ensure_clip_job_budget,
                     promote_if_budget_spent,
                 )
-                from backend.core.project_cancellation import checkpoint
-                from backend.services.studio.failure_identity import connection_identity
-
-                from .invocation import normalize_provider_base_url
 
                 for backup in _failover_backups():
-                    checkpoint()
-                    ensure_clip_job_budget()
                     if not consume_chunk_call():
                         break
-                    backup_provider = None
                     try:
-                        backup_provider = create_provider_for_backup(backup)
-                        backup_base_url = str(
-                            getattr(backup_provider, "base_url", "")
-                            or getattr(backup.connection, "base_url", "")
-                            or ""
-                        )
-                        backup_base_url = normalize_provider_base_url(
-                            backup.provider_slug,
-                            backup_base_url,
-                        )
-                        backup_key = backup_credential(backup)
-                        try:
-                            backup_identity = connection_identity(backup.connection, backup.model)
-                        except Exception:  # noqa: BLE001
-                            backup_identity = {}
-                        with llm_telemetry.bind_context(
-                            provider=backup.provider_slug,
-                            model=backup.model,
-                            base_url=backup_base_url,
-                            kind="text",
-                            identity=backup_identity,
-                        ):
-                            with llm_slot(
-                                provider=backup.provider_slug,
-                                model=backup.model,
-                                base_url=backup_base_url,
-                                credential=backup_key,
-                            ) as backup_lease:
-                                try:
-                                    backup_response = backup_provider.call(
-                                        prompt,
-                                        input_data,
-                                        **kwargs,
-                                    )
-                                except Exception as backup_error:
-                                    if (
-                                        classify_exception(backup_error).error_type
-                                        is UpstreamErrorType.RATE_LIMITED
-                                    ):
-                                        setattr(
-                                            backup_error,
-                                            "_llm_wave_epoch",
-                                            backup_lease.epoch,
-                                        )
-                                        note_rate_limited(
-                                            backup.provider_slug,
-                                            backup.model,
-                                            backup_base_url,
-                                            credential=backup_key,
-                                            wave_epoch=backup_lease.epoch,
-                                        )
-                                        setattr(
-                                            backup_error,
-                                            "_llm_rate_limit_recorded",
-                                            True,
-                                        )
-                                    raise
-                        content = (
-                            backup_response.content
-                            if hasattr(backup_response, "content")
-                            else str(backup_response)
-                        )
-                        build_input = getattr(backup_provider, "_build_full_input", None)
-                        if callable(build_input):
-                            prompt_chars = len(build_input(prompt, input_data))
-                        else:
-                            prompt_chars = len(str(prompt or "")) + (
-                                len(str(input_data)) if input_data is not None else 0
-                            )
-                        llm_usage.set_last_finish_reason(getattr(backup_response, "finish_reason", None))
-                        llm_usage.record(
-                            getattr(backup_response, "model", None) or backup.model,
-                            getattr(backup_response, "usage", None),
-                            prompt_chars=prompt_chars,
-                            completion_chars=len(content or ""),
-                        )
-                        if callable(response_validator):
-                            response_validator(content)
+                        content = _invoke_backup(backup)
                         call_note_same_provider_degrade(mgr)
+                        reason_type = classify_http(last_error)[0].error_type
                         emit_provider_failover(
                             from_slug,
                             backup.provider_slug,
-                            reason=classify_http(last_error)[0].error_type.value,
+                            reason=reason_type.value,
                         )
+                        if reason_type is UpstreamErrorType.BAD_ENDPOINT:
+                            record_bad_endpoint_failover(
+                                from_slug,
+                                primary_base_url,
+                                primary_model,
+                                str(getattr(backup.connection, "id", "") or ""),
+                                backup.model,
+                            )
+                        record_stage_llm_success(stage_name)
                         return content
-                    except (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted):
+                    except (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted, LLMCircuitOpenError):
                         raise
                     except Exception as backup_err:  # noqa: BLE001
                         promote_if_budget_spent(backup_err)
@@ -360,21 +455,14 @@ def call_with_retry(
                             llm_telemetry.sanitize_exception_text(backup_err),
                         )
                         continue
-                    finally:
-                        if backup_provider is not None:
-                            close_fn = getattr(backup_provider, "close", None)
-                            if callable(close_fn):
-                                try:
-                                    close_fn()
-                                except Exception:  # noqa: BLE001
-                                    pass
-                            else:
-                                sdk_client = getattr(backup_provider, "client", None)
-                                sdk_close = getattr(sdk_client, "close", None) if sdk_client is not None else None
-                                if callable(sdk_close):
-                                    try:
-                                        sdk_close()
-                                    except Exception:  # noqa: BLE001
-                                        pass
+            err_type = classify_http(last_error)[0].error_type
+            if err_type in _CIRCUIT_BREAKER_ERROR_TYPES:
+                tripped = record_stage_llm_failure(stage_name, last_error)
+                if tripped:
+                    logger.error(
+                        "LLM stage circuit breaker tripped for '%s' after consecutive %s failures",
+                        stage_name,
+                        err_type.value,
+                    )
             raise last_error
         raise RuntimeError("LLM candidate loop exhausted")
