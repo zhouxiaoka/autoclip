@@ -8,9 +8,9 @@ import time
 from typing import Any, Optional
 from urllib.parse import urlencode, urlsplit
 
+import jwt
 import requests
-from jose import JOSEError
-from jose import jwt as jose_jwt
+from jwt.exceptions import PyJWTError
 
 from backend.core.failure_logging import failure_logger
 
@@ -162,8 +162,8 @@ def verify_id_token(
     jwks = _fetch_jwks(jwks_uri)
 
     try:
-        header = jose_jwt.get_unverified_header(id_token)
-    except JOSEError:
+        header = jwt.get_unverified_header(id_token)
+    except PyJWTError:
         raise s.SIWCError("invalid_id_token", "ChatGPT identity token is malformed.") from None
 
     kid = header.get("kid")
@@ -179,15 +179,15 @@ def verify_id_token(
         )
 
     try:
-        payload = jose_jwt.decode(
+        public_key = jwt.algorithms.RSAAlgorithm.from_jwk(key)
+        payload = jwt.decode(
             id_token,
-            key,
+            public_key,
             algorithms=["RS256"],
             audience=client_id,
             issuer=doc["issuer"],
-            options={"verify_at_hash": False},
         )
-    except JOSEError:
+    except (PyJWTError, ValueError, TypeError):
         raise s.SIWCError("invalid_id_token", "ChatGPT identity could not be verified. Please sign in again.") from None
 
     sub = payload.get("sub")

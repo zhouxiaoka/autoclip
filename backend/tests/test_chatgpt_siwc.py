@@ -12,10 +12,10 @@ import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+import jwt
 import pytest
 import requests
 from cryptography.hazmat.primitives.asymmetric import rsa
-from jose import jwt as jose_jwt
 
 from backend.core.log_redaction import redact_text
 from backend.core.openai_responses_transport import (
@@ -101,7 +101,7 @@ def siwc_env(tmp_path, monkeypatch):
         }
         if nonce:
             claims["nonce"] = nonce
-        return jose_jwt.encode(claims, priv_key, algorithm="RS256", headers={"kid": pub_jwk["kid"]})
+        return jwt.encode(claims, priv_key, algorithm="RS256", headers={"kid": pub_jwk["kid"]})
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
