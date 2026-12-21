@@ -254,7 +254,7 @@ def test_intent_router_is_mounted_in_the_app(monkeypatch):
     from backend.core import launch_token
     monkeypatch.setattr(launch_token, '_token', '')
     monkeypatch.setenv('AUTOCLIP_SHUTDOWN_TOKEN', TOKEN)
-    client = TestClient(create_app(mode='web'), client=LOOPBACK)
+    client = TestClient(create_app(mode='web'), base_url='http://127.0.0.1:8000', client=LOOPBACK)
     assert client.post('/internal/shutdown-intent', json={'kind': 'user_quit'}).status_code == 403
     response = client.post('/internal/shutdown-intent', json={'kind': 'update'}, headers={'X-AutoClip-Local-Token': TOKEN})
     assert response.status_code == 200

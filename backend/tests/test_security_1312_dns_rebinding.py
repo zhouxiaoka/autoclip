@@ -239,3 +239,28 @@ def test_1312_forwarded_host_must_also_match_allowed_hosts_when_trust_proxy(monk
         ],
     )
     assert status == 200
+
+
+def test_1312_testserver_host_rejected_for_real_tcp_peers_allowed_only_for_in_process_testclient(monkeypatch):
+    monkeypatch.delenv("AUTOCLIP_ALLOWED_HOSTS", raising=False)
+    monkeypatch.delenv("AUTOCLIP_ALLOWED_ORIGINS", raising=False)
+    app = LocalOriginGuard(_ok_app(), origins=("http://localhost:3000",), enforce_local_host=False)
+
+    # Real TCP loopback peer sending Host: testserver MUST be rejected (never widen real network allowlist)
+    status, body = _asgi_call(app, headers=[("Host", "testserver")], client=("127.0.0.1", 5555))
+    assert status == 403
+    assert json.loads(body)["error_code"] == "host_not_allowed"
+
+    # Real external TCP peer sending Host: testserver MUST be rejected
+    status, body = _asgi_call(app, headers=[("Host", "testserver")], client=("203.0.113.10", 4444))
+    assert status == 403
+    assert json.loads(body)["error_code"] == "host_not_allowed"
+
+    # In-process Starlette TestClient (client=("testclient", 50000)) sending default Host: testserver is allowed
+    status, _ = _asgi_call(app, headers=[("Host", "testserver")], client=("testclient", 50000))
+    assert status == 200
+
+    # In-process TestClient sending an unallowlisted attacker Host is still strictly rejected
+    status, body = _asgi_call(app, headers=[("Host", "attacker.example:8000")], client=("testclient", 50000))
+    assert status == 403
+    assert json.loads(body)["error_code"] == "host_not_allowed"
