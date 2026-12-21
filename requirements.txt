@@ -31,7 +31,6 @@ aiohttp==3.14.3
 
 # --- auth / crypto ---
 python-jose[cryptography]==3.5.0
-passlib[bcrypt]==1.7.4
 cryptography==50.0.1
 
 # --- media / utilities ---
