@@ -56,6 +56,10 @@ MAX_CATALOG_BYTES = 16 * 1024 * 1024
 MAX_ARCHIVE_BYTES = 15 * 1024 * 1024
 MAX_EXTRACTED_BYTES = 30 * 1024 * 1024
 PREVIEW_ASSET_NAMES = ('poster.webp', 'preview.mp4', 'preview.webm')
+PREVIEW_CACHE_MAX_FILE_BYTES = 15 * 1024 * 1024
+PREVIEW_CACHE_MAX_TOTAL_BYTES = 120 * 1024 * 1024
+PREVIEW_PRIMARY_TIMEOUT_SEC = 8.0
+PREVIEW_TIMEOUT_SEC = 20.0
 
 
 class TemplateCatalogError(UserFacingError):
@@ -766,6 +770,173 @@ def resolve_preview_asset(template_id: str, filename: str, *, user_root: Path | 
     return _local_preview_path(folder, filename)
 
 
+_preview_locks_guard = threading.Lock()
+_preview_locks: dict[str, threading.Lock] = {}
+
+
+def _preview_fetch_lock(key: str) -> threading.Lock:
+    with _preview_locks_guard:
+        lock = _preview_locks.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _preview_locks[key] = lock
+        return lock
+
+
+def preview_cache_root(*, user_root: Path | None = None) -> Path:
+    base = user_root.parent if user_root is not None else user_templates_root().parent
+    return base / 'template_preview_cache'
+
+
+def _has_valid_preview_magic(filename: str, data: bytes) -> bool:
+    """Validate container magic bytes so HTML error pages are never cached or served as media."""
+    if not data:
+        return False
+    if filename == 'preview.mp4':
+        return len(data) >= 12 and b'ftyp' in data[4:12]
+    if filename == 'preview.webm':
+        return len(data) >= 4 and data[:4] == b'\x1a\x45\xdf\xa3'
+    if filename == 'poster.webp':
+        return len(data) >= 12 and data[:4] == b'RIFF' and data[8:12] == b'WEBP'
+    return False
+
+
+def _evict_preview_cache_lru(
+    cache_dir: Path,
+    *,
+    max_total_bytes: int = PREVIEW_CACHE_MAX_TOTAL_BYTES,
+    keep: Path | None = None,
+) -> None:
+    """Evict least-recently-used cached preview assets once directory exceeds max_total_bytes."""
+    try:
+        entries: list[tuple[int, int, Path]] = []
+        total = 0
+        keep_resolved = keep.resolve() if keep is not None else None
+        for item in cache_dir.iterdir():
+            if not item.is_file() or item.name.endswith('.tmp'):
+                continue
+            try:
+                st = item.stat()
+            except OSError:
+                continue
+            total += st.st_size
+            entries.append((st.st_mtime_ns, st.st_size, item))
+        if total <= max_total_bytes:
+            return
+        entries.sort(key=lambda row: row[0])
+        for _mtime, size, path in entries:
+            if total <= max_total_bytes:
+                break
+            if keep_resolved is not None:
+                try:
+                    if path.resolve() == keep_resolved:
+                        continue
+                except OSError:
+                    pass
+            try:
+                path.unlink(missing_ok=True)
+                total -= size
+            except OSError:
+                continue
+    except OSError:
+        pass
+
+
+def _remote_preview_url_for(entry: CatalogEntry, filename: str) -> str | None:
+    mapping = {
+        'preview.mp4': entry.preview_mp4_url,
+        'preview.webm': entry.preview_webm_url,
+        'poster.webp': entry.poster_url,
+    }
+    url = mapping.get(filename)
+    return url if (url and _allowed_url(url)) else None
+
+
+def resolve_or_fetch_preview_asset(
+    template_id: str,
+    filename: str,
+    *,
+    user_root: Path | None = None,
+    fetcher: Fetcher | None = None,
+    max_cache_bytes: int = PREVIEW_CACHE_MAX_TOTAL_BYTES,
+) -> Path | None:
+    """Resolve local preview asset, or securely proxy & cache remote catalog preview media."""
+    if filename not in PREVIEW_ASSET_NAMES or not is_valid_template_slug(template_id):
+        return None
+    local = resolve_preview_asset(template_id, filename, user_root=user_root)
+    if local is not None:
+        return local
+
+    entry = get_remote_entry(template_id, user_root=user_root)
+    if entry is None:
+        return None
+    remote_url = _remote_preview_url_for(entry, filename)
+    if not remote_url:
+        return None
+
+    cache_dir = preview_cache_root(user_root=user_root)
+    safe_ver = re.sub(r'[^A-Za-z0-9._-]+', '_', (entry.version or '0').strip()) or '0'
+    cache_name = f'{entry.id}-{safe_ver}.{filename}'
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    target = (cache_dir / cache_name).resolve()
+    if not target.is_relative_to(cache_dir.resolve()):
+        return None
+
+    def _valid_cached(path: Path) -> bool:
+        try:
+            if not path.is_file() or path.stat().st_size <= 0:
+                return False
+            with path.open('rb') as fh:
+                head = fh.read(16)
+            return _has_valid_preview_magic(filename, head)
+        except OSError:
+            return False
+
+    if _valid_cached(target):
+        try:
+            os.utime(target, None)
+        except OSError:
+            pass
+        return target
+
+    lock = _preview_fetch_lock(str(target))
+    with lock:
+        if _valid_cached(target):
+            try:
+                os.utime(target, None)
+            except OSError:
+                pass
+            return target
+
+        do_fetch = fetcher or _http_get
+        candidates = [u for u in _archive_download_urls(remote_url) if _allowed_url(u)]
+        blob = b''
+        for idx, candidate_url in enumerate(candidates):
+            timeout = PREVIEW_PRIMARY_TIMEOUT_SEC if idx < len(candidates) - 1 else PREVIEW_TIMEOUT_SEC
+            try:
+                status, body, _ = do_fetch(candidate_url, timeout=timeout, max_bytes=PREVIEW_CACHE_MAX_FILE_BYTES)
+            except TemplateCatalogError as error:
+                logger.debug('Template preview mirror failed (%s): %s', candidate_url, error)
+                continue
+            if status == 200 and body and _has_valid_preview_magic(filename, body):
+                blob = body
+                break
+            if status == 200 and body:
+                logger.warning('Rejected invalid preview media payload (magic mismatch) for %s/%s', template_id, filename)
+        if not blob:
+            return None
+
+        tmp = cache_dir / f'.{cache_name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex[:8]}.tmp'
+        try:
+            tmp.write_bytes(blob)
+            _retry_file_op(lambda: os.replace(tmp, target))
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            return None
+        _evict_preview_cache_lru(cache_dir, max_total_bytes=max_cache_bytes, keep=target)
+        return target
+
+
 def _version_gt(candidate: str, current: str) -> bool:
     return registry._version_tuple(candidate) > registry._version_tuple(current)
 
@@ -892,9 +1063,9 @@ def list_template_items(
             'badge': eff_badge,
             'variables': [v.model_dump(mode='json') for v in spec.variables],
             'user_vars': resolved_vars(spec, user_root=user_root) if spec.variables else {},
-            'poster_url': f'{asset_prefix}/{spec.id}/assets/poster.webp' if has_poster else (remote.poster_url if remote else None),
-            'preview_mp4_url': f'{asset_prefix}/{spec.id}/assets/preview.mp4' if has_mp4 else (remote.preview_mp4_url if remote else None),
-            'preview_webm_url': f'{asset_prefix}/{spec.id}/assets/preview.webm' if has_webm else (remote.preview_webm_url if remote else None),
+            'poster_url': f'{asset_prefix}/{spec.id}/assets/poster.webp' if (has_poster or (remote and remote.poster_url)) else None,
+            'preview_mp4_url': f'{asset_prefix}/{spec.id}/assets/preview.mp4' if (has_mp4 or (remote and remote.preview_mp4_url)) else None,
+            'preview_webm_url': f'{asset_prefix}/{spec.id}/assets/preview.webm' if (has_webm or (remote and remote.preview_webm_url)) else None,
             'collection': (remote.collection if (remote and remote.collection is not None) else m.collection),
             'archetype': (remote.archetype if (remote and remote.archetype is not None) else m.archetype),
             'aspects': list(spec.canvas.aspects or ('portrait',)),
@@ -954,9 +1125,9 @@ def list_template_items(
                 'latest_version': entry.version,
                 'badge': eff_badge,
                 'size_bytes': entry.size_bytes,
-                'poster_url': entry.poster_url,
-                'preview_mp4_url': entry.preview_mp4_url,
-                'preview_webm_url': entry.preview_webm_url,
+                'poster_url': f'{asset_prefix}/{entry.id}/assets/poster.webp' if entry.poster_url else None,
+                'preview_mp4_url': f'{asset_prefix}/{entry.id}/assets/preview.mp4' if entry.preview_mp4_url else None,
+                'preview_webm_url': f'{asset_prefix}/{entry.id}/assets/preview.webm' if entry.preview_webm_url else None,
                 'collection': entry.collection,
                 'archetype': entry.archetype,
                 'aspects': list(entry.aspects or ('portrait',)),

@@ -18,8 +18,10 @@ import functools
 import hmac
 import ipaddress
 import os
+import re
 import socket
 import struct
+from urllib.parse import parse_qs
 
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -30,6 +32,10 @@ _PUBLIC_API_PATHS = frozenset({
     "/api/v1/health/",
     "/api/v1/system/health",
 })
+# Read-only public template preview media (<video src> / <img src> cannot attach custom headers).
+_TEMPLATE_PREVIEW_ASSET_RE = re.compile(
+    r"^/api/v1/studio/templates/[a-z0-9][a-z0-9_-]{0,63}/assets/(?:preview\.mp4|preview\.webm|poster\.webp)$"
+)
 
 
 def _header(scope: Scope, name: bytes) -> str:
@@ -122,11 +128,29 @@ def _is_docker_host_loopback(scope: Scope) -> bool:
     return peer == gateway_ip
 
 
-def _extract_presented_token(scope: Scope) -> str:
+def _extract_presented_token(scope: Scope, *, allow_query: bool = False) -> str:
     auth = _header(scope, b"authorization")
     if auth.lower().startswith("bearer "):
         return auth[7:].strip()
-    return _header(scope, b"x-autoclip-token")
+    hdr = _header(scope, b"x-autoclip-token")
+    if hdr or not allow_query:
+        return hdr
+    qs = scope.get("query_string") or b""
+    if not qs:
+        return ""
+    try:
+        vals = parse_qs(qs.decode("latin-1"), keep_blank_values=False).get("token")
+        return (vals[0] or "").strip() if vals else ""
+    except Exception:
+        return ""
+
+
+def _is_template_preview_asset_read(scope: Scope, path: str) -> bool:
+    return (
+        scope["type"] == "http"
+        and str(scope.get("method") or "GET").upper() in ("GET", "HEAD")
+        and bool(_TEMPLATE_PREVIEW_ASSET_RE.fullmatch(path))
+    )
 
 
 class ApiTokenAuthMiddleware:
@@ -149,12 +173,21 @@ class ApiTokenAuthMiddleware:
             await self.app(scope, receive, send)
             return
 
+        is_loopback = (
+            (is_loopback_client(scope) or _is_docker_host_loopback(scope))
+            and not _has_non_loopback_forwarded_client(scope)
+        )
+        is_preview_media = _is_template_preview_asset_read(scope, path)
+        if is_preview_media and is_loopback:
+            await self.app(scope, receive, send)
+            return
+
         configured_token = (os.getenv("AUTOCLIP_API_TOKEN") or "").strip()
         require_token = (os.getenv("AUTOCLIP_REQUIRE_API_TOKEN") or "").strip().lower() in {
             "1", "true", "yes", "on",
         }
         if configured_token or require_token:
-            presented = _extract_presented_token(scope)
+            presented = _extract_presented_token(scope, allow_query=is_preview_media)
             if not configured_token or not presented or not hmac.compare_digest(presented, configured_token):
                 await self._reject(
                     scope,
@@ -168,7 +201,7 @@ class ApiTokenAuthMiddleware:
             await self.app(scope, receive, send)
             return
 
-        if (is_loopback_client(scope) or _is_docker_host_loopback(scope)) and not _has_non_loopback_forwarded_client(scope):
+        if is_loopback:
             await self.app(scope, receive, send)
             return
 

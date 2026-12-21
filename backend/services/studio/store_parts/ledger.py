@@ -13,19 +13,26 @@ def _store():
     return store
 
 
+_WIN_LOCK_ERRORS = (5, 32, 33)
+_WIN_LOCK_DELAYS = (.05, .2, .5, 1.0)
+
+
+def _is_win_transient_lock(error: OSError) -> bool:
+    return getattr(error, 'winerror', None) in _WIN_LOCK_ERRORS
+
+
 def _replace_state(temporary, destination):
     # Windows readers (including external observers/virus scanners) can briefly
     # deny atomic replacement. Retry the same complete snapshot, never mutate twice.
     s = _store()
-    delays = (.05, .2, .5, 1.0)
-    for attempt in range(len(delays) + 1):
+    for attempt in range(len(_WIN_LOCK_DELAYS) + 1):
         try:
             s.os.replace(temporary, destination)
             return
-        except PermissionError as error:
-            if getattr(error, 'winerror', None) not in (5, 32, 33) or attempt == len(delays):
+        except OSError as error:
+            if not _is_win_transient_lock(error) or attempt == len(_WIN_LOCK_DELAYS):
                 raise
-            s.sleep(delays[attempt])
+            s.sleep(_WIN_LOCK_DELAYS[attempt])
 
 
 def _instances_referenced(data):
@@ -58,12 +65,20 @@ def _refs_path(project_id):
 def _fsync_file(path):
     """the bytes of a file we are about to publish are on disk. Windows fsync
     (_commit) needs a writable descriptor, so open it read-write."""
-    os_mod = _store().os
-    fd = os_mod.open(path, os_mod.O_RDWR | getattr(os_mod, 'O_BINARY', 0))
-    try:
-        os_mod.fsync(fd)
-    finally:
-        os_mod.close(fd)
+    s = _store()
+    os_mod = s.os
+    for attempt in range(len(_WIN_LOCK_DELAYS) + 1):
+        try:
+            fd = os_mod.open(path, os_mod.O_RDWR | getattr(os_mod, 'O_BINARY', 0))
+            try:
+                os_mod.fsync(fd)
+            finally:
+                os_mod.close(fd)
+            return
+        except OSError as error:
+            if not _is_win_transient_lock(error) or attempt == len(_WIN_LOCK_DELAYS):
+                raise
+            s.sleep(_WIN_LOCK_DELAYS[attempt])
 
 
 def _fsync_dir(directory):

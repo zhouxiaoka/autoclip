@@ -6,6 +6,7 @@ import os
 import json
 import logging
 import tempfile
+import time
 from pathlib import Path
 from typing import Dict, Any, Optional
 from dataclasses import dataclass, field
@@ -15,6 +16,21 @@ from enum import Enum
 from . import path_utils
 
 logger = logging.getLogger(__name__)
+
+_WIN_LOCK_ERRORS = (5, 32, 33)
+_WIN_LOCK_DELAYS = (0.05, 0.2, 0.5, 1.0)
+
+
+def _replace_with_win_retry(src: Path, dst: Path) -> None:
+    """Atomic os.replace with exponential backoff for transient Windows antivirus/indexer locks."""
+    for attempt in range(len(_WIN_LOCK_DELAYS) + 1):
+        try:
+            os.replace(src, dst)
+            return
+        except OSError as error:
+            if getattr(error, "winerror", None) not in _WIN_LOCK_ERRORS or attempt == len(_WIN_LOCK_DELAYS):
+                raise
+            time.sleep(_WIN_LOCK_DELAYS[attempt])
 
 # 视频分类枚举
 class VideoCategory(str, Enum):
@@ -343,7 +359,7 @@ class ConfigManager:
                 json.dump(self.settings.dict(), f, ensure_ascii=False, indent=2)
                 f.flush()
                 os.fsync(f.fileno())
-            os.replace(tmp_path, config_file)
+            _replace_with_win_retry(tmp_path, config_file)
             tmp_path = None
         except Exception:
             logger.exception("保存配置文件失败: %s", config_file)
