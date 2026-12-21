@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Callable, Optional
 
@@ -88,6 +89,38 @@ Plan = list[tuple[str, Optional[str]]]
 Progress = Callable[[int, str], None]
 
 
+TRUSTED_PIP_INDEX_HOSTS = frozenset({
+    "pypi.org",
+    "files.pythonhosted.org",
+    "pypi.tuna.tsinghua.edu.cn",
+    "mirrors.tuna.tsinghua.edu.cn",
+    "mirrors.aliyun.com",
+    "pypi.mirrors.ustc.edu.cn",
+    "mirrors.cloud.tencent.com",
+    "repo.huaweicloud.com",
+    "mirror.sjtu.edu.cn",
+    "mirrors.bfsu.edu.cn",
+})
+
+
+def validate_index_url(url: str, *, allowed_hosts: frozenset[str] | None = None) -> str:
+    """Validate that a pip index URL uses HTTPS and (when requested) belongs to an allowlisted host."""
+    cleaned = (url or "").strip()
+    if not cleaned:
+        raise ValueError("pip 索引地址不能为空")
+    parsed = urllib.parse.urlparse(cleaned)
+    if parsed.scheme.lower() != "https" or not parsed.netloc:
+        raise ValueError(f"仅允许 HTTPS pip 索引源: {cleaned}")
+    if parsed.username or parsed.password:
+        raise ValueError("pip 索引源不允许携带凭据")
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        raise ValueError(f"无效的 pip 索引主机名: {cleaned}")
+    if allowed_hosts is not None and host not in allowed_hosts:
+        raise ValueError(f"pip 索引源不在可信白名单内: {host}")
+    return cleaned
+
+
 def index_plan(index_url: Optional[str] = None) -> Plan:
     from backend.services.packaging_runtime import pip_index_plan
     return list(pip_index_plan(index_url))
@@ -96,7 +129,7 @@ def index_plan(index_url: Optional[str] = None) -> Plan:
 def command(packages: list[str], target: str, index_url: Optional[str]) -> list[str]:
     cmd = [sys.executable, "-m", "pip", "install", "--upgrade", *PIP_FLAGS, "--target", target, *packages]
     if index_url:
-        cmd += ["--index-url", index_url]
+        cmd += ["--index-url", validate_index_url(index_url)]
     return cmd
 
 

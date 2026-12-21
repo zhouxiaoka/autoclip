@@ -28,10 +28,10 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       VITE_PUBLIC_POSTHOG_KEY: ${{ secrets.VITE_PUBLIC_POSTHOG_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
 
       - name: Download installer from build run
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
         with:
           name: autoclip-desktop-windows-x64
           path: new
@@ -45,7 +45,7 @@ jobs:
 
       - name: Upload smoke report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: windows-smoke-report
           path: windows-smoke.json
@@ -68,7 +68,7 @@ jobs:
 
       - name: Upload installed wheel portrait report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: installed-wheel-portrait-report
           path: installed-wheel-portrait.json
@@ -84,7 +84,7 @@ jobs:
 
       - name: Upload installed Whisper report
         if: always() && inputs.verify_whisper
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: installed-whisper-report
           path: installed-whisper-report.json

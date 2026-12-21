@@ -33,6 +33,7 @@ from backend.services import pip_install
 logger = logging.getLogger(__name__)
 
 YTDLP_PACKAGES = ["--no-deps", "yt-dlp"]
+TRUSTED_YTDLP_INDEX_HOSTS = pip_install.TRUSTED_PIP_INDEX_HOSTS
 _VERSION_RE = re.compile(r"__version__\s*=\s*['\"]([^'\"]+)['\"]")
 _PROBE_TIMEOUT_SECONDS = 15.0
 AUTO_UPDATE_COOLDOWN_SECONDS = 24 * 3600
@@ -346,12 +347,52 @@ def get_status() -> Dict[str, Any]:
     return st
 
 
+def validate_index_url(index_url: str) -> str:
+    """Enforce HTTPS + trusted official/CN-mirror allowlist for yt-dlp hot-updates."""
+    return pip_install.validate_index_url(index_url, allowed_hosts=TRUSTED_YTDLP_INDEX_HOSTS)
+
+
+def _validate_staged_tree(staging_dir: Path) -> bool:
+    """Verify staged yt-dlp directory has no symlinks or escaping paths before probing/activating."""
+    root = staging_dir.resolve()
+    if not (root / "yt_dlp" / "__init__.py").is_file() or not (root / "yt_dlp" / "version.py").is_file():
+        logger.warning("yt-dlp 热更新目录缺少必要模块文件")
+        return False
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        current = Path(dirpath)
+        for name in (*dirnames, *filenames):
+            entry = current / name
+            if entry.is_symlink():
+                logger.warning("yt-dlp 热更新目录包含非法符号链接: %s", entry)
+                return False
+            try:
+                resolved = entry.resolve()
+            except OSError:
+                return False
+            if not resolved.is_relative_to(root):
+                logger.warning("yt-dlp 热更新目录路径越界: %s", entry)
+                return False
+    return True
+
+
 def pip_command(target: str, index_url: Optional[str]) -> list[str]:
-    return pip_install.command(YTDLP_PACKAGES, target, index_url)
+    validated = validate_index_url(index_url) if index_url else None
+    cmd = pip_install.command(YTDLP_PACKAGES, target, validated)
+    if "--only-binary=:all:" not in cmd:
+        raise ValueError("yt-dlp hot-update must enforce --only-binary=:all:")
+    return cmd
 
 
 def index_plan(index_url: Optional[str]) -> list[tuple[str, Optional[str]]]:
-    return pip_install.index_plan(index_url)
+    raw_plan = pip_install.index_plan(index_url)
+    validated: list[tuple[str, Optional[str]]] = []
+    for label, url in raw_plan:
+        if not url:
+            continue
+        validated.append((label, validate_index_url(url)))
+    if not validated:
+        raise ValueError("没有可用的可信 yt-dlp pip 索引源")
+    return validated
 
 
 def _stream(cmd: list[str], timeout: float, stall_timeout: float, label: str = "") -> tuple[int, list[str]]:
@@ -411,6 +452,11 @@ def _do_update(index_url: Optional[str]) -> None:
             return
 
         _set_state(progress=92, message="正在校验新版本下载器…")
+        if not _validate_staged_tree(staging_dir):
+            message = "下载完成，但新版本 yt-dlp 安全校验失败，已保留原版本。"
+            _set_state(status="error", progress=0, message=message, error_code="validation")
+            _write_install_error(message)
+            return
         staged_ver = _probe_staged_version(staging_dir)
         if not staged_ver:
             message = "下载完成，但新版本 yt-dlp 校验失败，已保留原版本。"

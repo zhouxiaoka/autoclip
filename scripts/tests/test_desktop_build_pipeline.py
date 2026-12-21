@@ -177,7 +177,7 @@ class DesktopBuildWorkflowTests(unittest.TestCase):
             self.assertIn('path: build/tool-cache/tauri-cli', body)
             self.assertIn('build/pbs-cache', body)
             self.assertIn('build/ffmpeg-cache', body)
-            cache_blocks = body.split('uses: actions/cache@v4')[1:]
+            cache_blocks = body.split('uses: actions/cache@')[1:]
             for block in cache_blocks:
                 head = block.split('- name:', 1)[0]
                 self.assertNotIn('src-tauri/target/release/bundle', head)
@@ -224,7 +224,7 @@ class DesktopBuildWorkflowTests(unittest.TestCase):
         )
         positions = [win.index(step) for step in ordered_steps]
         self.assertEqual(positions, sorted(positions))
-        self.assertEqual(win.count('signpath/github-action-submit-signing-request@v3'), 2)
+        self.assertEqual(win.count('signpath/github-action-submit-signing-request@'), 2)
         self.assertIn("organization-id: '65a43232-a570-414e-a1c4-3995cd3754e9'", win)
         self.assertIn("project-slug: 'autoclip'", win)
         self.assertIn("artifact-configuration-slug: 'initial'", win)
