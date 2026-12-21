@@ -618,12 +618,15 @@ def _fit_platform_limit(project_id, value, strategy):
     if not limit or sum(s['end'] - s['start'] for s in scenes) <= limit:
         return value, None
     try:
-        from backend.services.publish_export import _load_srt_entries, to_seconds
-        ends = sorted(to_seconds(e['end_time']) for e in _load_srt_entries(project_id) if e.get('end_time'))
+        from backend.services.publish_export import _load_srt_entries
+        entries = _load_srt_entries(project_id) or []
     except Exception as exc:  # noqa: BLE001 - no subtitles: fall back to an exact cut
         logger.debug('subtitle end-time load skipped (%s)', type(exc).__name__)
-        ends = []
+        entries = []
+    from backend.services.studio.boundary_contract import recheck_trimmed_boundary
+
     remaining, kept = float(limit), []
+    trimmed_evidence = value.get('boundary_evidence')
     for scene in scenes:
         length = scene['end'] - scene['start']
         if length <= remaining:
@@ -633,7 +636,11 @@ def _fit_platform_limit(project_id, value, strategy):
                 break
             continue
         target = scene['start'] + remaining
-        boundary = [end for end in ends if scene['start'] + 1 < end <= target]
-        kept.append({**scene, 'end': max(boundary) if boundary else target})
+        rechecked = recheck_trimmed_boundary(scene['start'], target, entries, min_duration=1.0)
+        trimmed_evidence = rechecked.evidence
+        kept.append({**scene, 'end': rechecked.end})
         break
-    return {**value, 'scenes': kept}, limit
+    updated = {**value, 'scenes': kept}
+    if trimmed_evidence is not None:
+        updated['boundary_evidence'] = trimmed_evidence
+    return updated, limit

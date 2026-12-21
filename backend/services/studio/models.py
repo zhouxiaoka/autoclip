@@ -314,6 +314,10 @@ class Draft(BaseModel):
     updated_at: str = ''
     origin: str = 'manual'
     fallback_origin: Literal['local_quick_cut'] | None = None
+    boundary_evidence: Literal['word_timestamps', 'srt_sentence', 'audio_silence', 'verified_editorial', 'unverified'] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
     parent_draft_id: str | None = Field(default=None, pattern=r'^[a-zA-Z0-9_-]+$', max_length=100)
     parent_revision: int | None = Field(default=None, ge=1)
     # Frozen import choice for standalone drafts. Platform versions own their render settings.

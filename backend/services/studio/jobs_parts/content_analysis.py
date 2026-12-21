@@ -376,6 +376,14 @@ def _drafts_from_content_clips(
                 win_start = win_end = None
         except (TypeError, ValueError):
             win_start = win_end = None
+    srt_entries: list = []
+    try:
+        from backend.services.publish_export import _load_srt_entries
+        srt_entries = _load_srt_entries(project_id) or []
+    except Exception:  # noqa: BLE001
+        srt_entries = []
+    from backend.services.studio.boundary_contract import verify_and_repair_boundary
+
     drafts = []
     for clip, start, end in _j._distinct_ranges(picked, bounds):
         # Transcript timestamps can run past the final video frame. Keep valid content
@@ -390,6 +398,17 @@ def _drafts_from_content_clips(
             end = min(end, win_end)
             if end <= start:
                 continue
+        is_v2_verified = isinstance(clip.get('editorial_v2'), dict) and clip['editorial_v2'].get('verified') is True
+        contract_res = verify_and_repair_boundary(
+            start,
+            end,
+            srt_entries,
+            source_duration=source_duration,
+            source_window=(win_start, win_end) if (win_start is not None and win_end is not None) else None,
+            editorial_verified=is_v2_verified,
+            allow_repair=bool(srt_entries),
+        )
+        start, end = contract_res.start, contract_res.end
         try:
             scene = Scene(
                 id=uuid.uuid4().hex,
@@ -410,6 +429,7 @@ def _drafts_from_content_clips(
         row = Draft(
             id=uuid.uuid4().hex, title=scene.label, scenes=[scene], origin=origin,
             fallback_origin=fallback_origin,
+            boundary_evidence=contract_res.evidence,
             language=prefs.language, aspect=prefs.aspect, layout='crop' if prefs.aspect == 'portrait' else 'fit',
             subtitles=True,
             subtitle_mode=prefs.subtitle_mode,
