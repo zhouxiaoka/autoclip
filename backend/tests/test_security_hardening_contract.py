@@ -437,6 +437,7 @@ class TestStyleCloneSsrfDefense:
 class TestLocalOriginGuardForwardedHost:
     def test_rejects_spoofed_forwarded_host_from_non_loopback_peer(self, monkeypatch):
         monkeypatch.delenv("AUTOCLIP_TRUST_PROXY", raising=False)
+        monkeypatch.setenv("AUTOCLIP_ALLOWED_HOSTS", "autoclip.internal")
         app = LocalOriginGuard(_make_ok_asgi_app(), origins=("http://localhost:3000",), enforce_local_host=False)
 
         status, _, body = _asgi_request(
@@ -455,6 +456,7 @@ class TestLocalOriginGuardForwardedHost:
 
     def test_allows_forwarded_host_from_loopback_proxy(self, monkeypatch):
         monkeypatch.delenv("AUTOCLIP_TRUST_PROXY", raising=False)
+        monkeypatch.setenv("AUTOCLIP_ALLOWED_HOSTS", "clip.example.com")
         app = LocalOriginGuard(_make_ok_asgi_app(), origins=("http://localhost:3000",), enforce_local_host=False)
 
         status, _, _ = _asgi_request(
@@ -472,6 +474,7 @@ class TestLocalOriginGuardForwardedHost:
 
     def test_allows_forwarded_host_when_trust_proxy_enabled(self, monkeypatch):
         monkeypatch.setenv("AUTOCLIP_TRUST_PROXY", "1")
+        monkeypatch.setenv("AUTOCLIP_ALLOWED_HOSTS", "autoclip,clip.example.com")
         app = LocalOriginGuard(_make_ok_asgi_app(), origins=("http://localhost:3000",), enforce_local_host=False)
 
         status, _, _ = _asgi_request(

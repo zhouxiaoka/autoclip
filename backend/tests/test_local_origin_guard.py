@@ -62,11 +62,16 @@ def test_desktop_rejects_dns_rebinding_host():
 
 
 def test_web_mode_same_origin_and_extra_origins(monkeypatch):
-    # Docker 从局域网 IP 直接访问 :8000 → 同源放行
+    # 未加入 Host 白名单的局域网 IP 默认拒绝（防 DNS Rebinding）
+    c = make_client(False, base_url="http://192.168.1.20:8000")
+    assert c.post("/import", headers={"Origin": "http://192.168.1.20:8000"}).status_code == 403
+    # 加入 AUTOCLIP_ALLOWED_HOSTS 后，同源 :8000 放行，跨端口 :3000 仍需显式加入 Origins
+    monkeypatch.setenv("AUTOCLIP_ALLOWED_HOSTS", "192.168.1.20")
     c = make_client(False, base_url="http://192.168.1.20:8000")
     assert c.post("/import", headers={"Origin": "http://192.168.1.20:8000"}).status_code == 200
-    # 前端在 :3000、后端在 :8000 的局域网部署 → 需要显式加入
     assert c.post("/import", headers={"Origin": "http://192.168.1.20:3000"}).status_code == 403
+    # 加入 AUTOCLIP_ALLOWED_ORIGINS 后同时自动放行该主机名与前端源
+    monkeypatch.delenv("AUTOCLIP_ALLOWED_HOSTS", raising=False)
     monkeypatch.setenv("AUTOCLIP_ALLOWED_ORIGINS", "http://192.168.1.20:3000")
     c = make_client(False, base_url="http://192.168.1.20:8000")
     assert c.post("/import", headers={"Origin": "http://192.168.1.20:3000"}).status_code == 200
