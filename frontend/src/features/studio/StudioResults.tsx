@@ -513,10 +513,10 @@ export default function StudioResults({ project, onReload }: { project: Project;
         onEdit={()=>navigate(`/project/${project.id}/studio/${d.id}`)} allowExport={!hideLegacy} onExport={()=>{ noteLegacy('export_confirm'); setExporting(d) }} onHistory={()=>setHistory(true)} />)}</div>
       {project.status!=='processing'&&!project.clipsIncomplete&&!loading&&!error&&!taskFailed&&workspace.generation?.status!=='rendering'&&!variants.length&&!workspace.drafts.length&&!project.clips?.length&&!project.collections?.length&&workspace.analysis?.status!=='running'&&!sourceUnusable&&!cookieRecovery&&<div className="ac-empty"><b>{t("暂时没有可用成片")}</b>{managed?t("可以重试，或修改制作方案。"):t("可调整最低评分后重试内容处理。")}</div>}
     </Section>}
-    {showMorePlatform && genDone && <div className="studio-more-platform" role="status" data-testid="t1-more-platform">
+    {showMorePlatform && genDone && <div className="studio-more-platform studio-more-platform--hint" role="status" data-testid="t1-more-platform">
       <p className="studio-muted">{morePlatformId === 'xiaohongshu' ? t('也可以再做一个小红书版本') : morePlatformId === 'youtube_shorts' ? t('也可以再做一个 Shorts 版本') : t('也可以再做一个{{platform}}版本', { platform: morePlatformLabel })}</p>
       <div className="studio-actions">
-        <Btn size="sm" variant="cta" onClick={() => openRemake([morePlatformId])}>{t('重做')}</Btn>
+        <Btn size="sm" onClick={() => openRemake([morePlatformId])}>{t('studio.more_platform.create')}</Btn>
         <Btn size="sm" variant="text" onClick={() => { dismissMorePlatformBanner(); setBannerDismissed(true) }}>{t('知道了')}</Btn>
       </div>
     </div>}

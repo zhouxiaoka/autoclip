@@ -306,6 +306,8 @@
 .ac-import-setup-side{display:flex;align-items:center;gap:14px;flex-wrap:wrap;min-width:0}
 .ac-import-setup-side .studio-link{font-size:12.5px}
 .studio-more-platform{margin:0 0 16px;padding:14px 16px;border:1px solid var(--ac-line);border-radius:12px;background:var(--ac-card);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.studio-more-platform--hint{margin:20px 0 16px;padding:10px 14px;max-width:560px;background:rgba(20,20,19,.025);border:1px solid var(--ac-line);border-radius:10px;box-shadow:none}
+[data-theme="dark"] .studio-more-platform--hint{background:rgba(250,249,246,.03)}
 .studio-more-platform .studio-muted{margin:0}
 
 .studio-url-preview{margin:16px 0;padding:14px;border:1px solid var(--ac-line);border-radius:12px;background:var(--ac-card)}

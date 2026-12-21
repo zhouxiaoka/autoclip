@@ -149,5 +149,28 @@ test('all 21 locale files define every share.v4.* key used in frontend/src', () 
         `Missing or empty key "${key}" in ${file}`,
       )
     }
+    assert.ok(
+      typeof dict['studio.more_platform.create'] === 'string' && dict['studio.more_platform.create'].length > 0,
+      `Missing studio.more_platform.create in ${file}`,
+    )
+    const raw = JSON.stringify(dict)
+    assert.doesNotMatch(
+      raw,
+      /光学放映|光学装裱|8mm|石墨微码|Optical Mounted|Mount share card|Optical screening/i,
+      `Internal design jargon leaked into ${file}`,
+    )
   }
+
+  const zh = JSON.parse(fs.readFileSync(path.join(localesDir, 'zh.json'), 'utf-8'))
+  const en = JSON.parse(fs.readFileSync(path.join(localesDir, 'en.json'), 'utf-8'))
+  assert.equal(zh['share.v4.open_screening_room'], '分享')
+  assert.equal(en['share.v4.open_screening_room'], 'Share')
+  assert.equal(zh['share.v4.card_modal_title'], '成片分享卡')
+  assert.equal(en['share.v4.card_modal_title'], 'Share Card')
+
+  const studioCss = fs.readFileSync(path.join(srcRoot, 'features', 'studio', 'studio.css'), 'utf-8')
+  const resultsSrc = fs.readFileSync(path.join(srcRoot, 'features', 'studio', 'StudioResults.tsx'), 'utf-8')
+  assert.match(studioCss, /\.studio-more-platform--hint\{[^}]*margin:20px 0 16px[^}]*max-width:560px/)
+  assert.match(resultsSrc, /studio-more-platform studio-more-platform--hint/)
+  assert.match(resultsSrc, /studio\.more_platform\.create/)
 })
