@@ -14,6 +14,7 @@ from backend.services.studio.framing_parts.detection import (
     split_shots,
 )
 from backend.services.studio.framing_parts.geometry import merge_points, window_fraction
+from backend.services.studio.framing_parts.shot_state import ShotFramingState, classify_shot_state
 from backend.services.studio.framing_parts.speaker_tracking import (
     _dominant_talker,
     bind_speakers,
@@ -313,30 +314,99 @@ def auto_frame(video: Path, draft: Draft, source_w: int, source_h: int, *, windo
         scans = f.scan_speakers(video, draft.scenes)
     out_w, out_h = window or {"portrait": (1080, 1920), "landscape": (1920, 1080)}.get(draft.aspect, (source_w, source_h))
     fraction = window_fraction(source_w, source_h, out_w, out_h)
-    observed = [sample for scan in scans for _start, _end, samples in scan["shots"] for sample in samples if isinstance(sample, dict)]
-    binding = bind_speakers(observed, cues or [])
+    cue_rows = cues or []
     scenes = []
     for scene, scan in zip(draft.scenes, scans):
+        # Hard constraint: user manual framing is authoritative and must never be overwritten.
+        is_manual = (
+            getattr(scene, "framing_source", None) == "manual"
+            or (bool(getattr(scene, "framing_adjusted", False)) and (scene.crop_x is not None or bool(scene.crop_track)))
+        )
+        if is_manual:
+            manual_track = []
+            for pt in (scene.crop_track or []):
+                raw = pt.model_dump(exclude_none=True) if hasattr(pt, "model_dump") else dict(pt)
+                if raw.get("ease") == 0:
+                    raw.pop("ease", None)
+                manual_track.append(raw)
+            manual_x = scene.crop_x if scene.crop_x is not None else (manual_track[0]["crop_x"] if manual_track else 0.5)
+            scenes.append({
+                "id": scene.id,
+                "crop_x": manual_x,
+                "crop_track": manual_track or [{"start": 0.0, "crop_x": manual_x, "mode": "crop"}],
+                "faces": scan["faces"],
+                "samples": scan["samples"],
+                "shots": len(scan["shots"]),
+                "fit_shots": sum(p.get("mode") == "fit" for p in manual_track),
+                "switches": max(0, len(manual_track) - 1),
+                "framing_source": "manual",
+                "shot_states": [],
+            })
+            continue
+
         points: list[dict[str, Any]] = []
-        # A labelled transcript already pins each speaker. An unlabelled one (the usual
-        # interview export) locks the window to whoever is actually talking in this scene,
-        # so a later close-up of a silent guest is not punched in under the same name card.
-        scene_samples = [sample for _start, _end, samples in scan["shots"] for sample in samples if isinstance(sample, dict)]
-        dominant = None if binding else _dominant_talker(scene_samples, fraction)
+        shot_states: list[dict[str, Any]] = []
+        last_talker_x: float | None = None
         for shot_start, shot_end, samples in scan["shots"]:
             if samples and isinstance(samples[0], dict):
-                points += frame_observed(
-                    samples, shot_start, shot_end - shot_start, fraction, cues or [], binding, dominant,
+                # Re-bind speaker screen positions and dominant talker strictly per continuous shot
+                # so camera-angle cuts never carry stale left/right coordinates across shots.
+                shot_binding = bind_speakers(samples, cue_rows)
+                shot_dominant = None if shot_binding else _dominant_talker(samples, fraction)
+                state = classify_shot_state(
+                    samples,
+                    shot_start,
+                    shot_end,
+                    fraction,
+                    cues=cue_rows,
+                    binding=shot_binding,
+                    dominant=shot_dominant,
                 )
+                shot_states.append(state.to_dict())
+                # When this shot has active talking evidence, its own shot-local talker wins and
+                # updates last_talker_x. Only a zero-motion shot (reaction cutaway or still profile)
+                # may consult last_talker_x to distinguish a silent listener (fit) from the same speaker.
+                effective_dominant = shot_dominant
+                if shot_dominant is not None:
+                    last_talker_x = shot_dominant
+                elif not shot_binding and state.narrative_role == "reaction" and state.speaker_confidence in ("low", "unknown"):
+                    effective_dominant = last_talker_x
+
+                if (
+                    (state.narrative_role == "reaction" and state.active_speaker is not None and state.speaker_confidence in ("low", "unknown"))
+                    or (state.narrative_role == "demo" and state.primary_subject in ("text", "chart"))
+                ):
+                    points.append({"start": round(shot_start, 2), "crop_x": 0.5, "mode": "fit"})
+                else:
+                    points += frame_observed(
+                        samples,
+                        shot_start,
+                        shot_end - shot_start,
+                        fraction,
+                        cue_rows,
+                        shot_binding,
+                        effective_dominant,
+                    )
             else:
                 points += frame_shot(samples, shot_start, shot_end - shot_start, fraction)
         track = merge_points(points)
         if out_w < out_h and source_w > source_h:
             _face_bands(track, scan["shots"], fraction)
-        scenes.append({"id": scene.id, "crop_x": track[0]["crop_x"], "crop_track": track, "faces": scan["faces"], "samples": scan["samples"],
-                       "shots": len(scan["shots"]), "fit_shots": sum(p["mode"] == "fit" for p in track), "switches": len(track) - 1})
+        scenes.append({
+            "id": scene.id,
+            "crop_x": track[0]["crop_x"],
+            "crop_track": track,
+            "faces": scan["faces"],
+            "samples": scan["samples"],
+            "shots": len(scan["shots"]),
+            "fit_shots": sum(p["mode"] == "fit" for p in track),
+            "switches": len(track) - 1,
+            "shot_states": shot_states,
+        })
     if not any(s["faces"] for s in scenes):
         for s in scenes:
+            if s.get("framing_source") == "manual":
+                continue
             s.update(crop_x=None, crop_track=None, fit_shots=0, switches=0)
     result: dict[str, Any] = {"scenes": scenes, "window_fraction": round(fraction, 3)}
     if track_out_path is not None:

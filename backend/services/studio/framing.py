@@ -113,6 +113,10 @@ from backend.services.studio.framing_parts.runtime import (  # noqa: F401
     start_install,
     unavailable_reason,
 )
+from backend.services.studio.framing_parts.shot_state import (  # noqa: F401
+    ShotFramingState,
+    classify_shot_state,
+)
 from backend.services.studio.framing_parts.speaker_tracking import (  # noqa: F401
     _EXPLICIT_SPEAKER,
     _NAME,
