@@ -9,6 +9,50 @@
 
 _（本周尚无改动）_
 
+## [1.8.1] - 2026-12-21
+
+### 要点
+
+#### English
+- **Live Remote Style Previews & Reliable Smart Recommendations**: proxies and caches remote style preview videos locally for smooth playback without opening `/styles`, suppresses cold-start empty-source recommendation timeouts, and restores unified `v2` template recommendations & 4 flywheel telemetry attributes
+- **16:9 Landscape HTML Rendering & 9/9 Typography / Framing Fixes**: unlocks the 16:9 HTML template engine (`editorial_landscape`), keeps plain-hook text crisp without face overlap or opening-subtitle duplication, auto-fits extreme close-ups, trims cross-cut boundary words, and tightens English/landscape caption paging
+- **Security Hardening & Dependency CVE Cleanup**: blocks DNS rebinding via strict Host allowlist across all modes, enforces opaque API key masking (`••••••••`), adds catalog SHA-256 & zip-slip guards, locks yt-dlp index allowlists, pins Actions SHAs, and clears High/Critical production CVEs
+- **Resilient LLM Failover, Windows Stability & Multi-Platform UX Polish**: adds per-stage LLM circuit breakers, job call caps, and 404 endpoint failovers; retries transient Windows file locks (`WinError` 5/32/33); filters noise in Sentry; and polishes multi-platform hint bars & copy across 21 locales
+
+#### 中文
+- **远程风格预览直出与稳定智能选款**：本地代理并缓存远程模板预览视频，无需安装或进入 `/styles` 即可流畅悬停播放；消除首页空源冷启动 `/studio/template-recommend` 超时，并打通 `subscribeStyle` 选款联动与 4 项飞轮埋点
+- **16:9 横屏 HTML 模板引擎与 9/9 排版/构图/字幕修复**：解锁横屏 HTML 渲染链路与 `editorial_landscape` 基准模板，修复大标题遮脸、片头重复字幕、特写过近裁切、切口前孤词越界与英文/横屏长字幕换行分页，并与零 Key CLI 主引擎对齐降级告警
+- **安全边界加固与高危依赖清零**：全模式强制严格 `Host` 白名单拦截 DNS 重绑定攻击，设置页密钥读回强制不透明掩码（`"••••••••"`），补齐模板目录 SHA-256 / Zip-Slip 防护、yt-dlp 更新源白名单与 Actions SHA 锁定，清理生产依赖 High/Critical CVE 并启用阻断式审计
+- **LLM 熔断容错、Windows 锁重试与多端体验打磨**：新增阶段级熔断器、单任务调用上限与 404 坏端点快速故障切换；加固 Windows 瞬态文件锁（`WinError` 5/32/33）重试与 `source_unreadable` 降噪过滤；优化详情页多平台提示条排版并清理 21 种语言中的内部术语
+
+### Fixes & Improvements
+
+- **Remote Preview Proxy, V2 Recommendation & Flywheel Fixes (PR #1323, #1324)**:
+  - Proxied and cached remote `preview.mp4` style assets via `GET /api/v1/studio/templates/{slug}/assets/preview.mp4`, retried transient Windows file locks (`WinError` 5/32/33), and filtered `source_unreadable` noise in Sentry (`#1323`).
+  - Stopped empty-source cold-start `v2` recommendation requests/timeouts on Home, applied `v2` recommendations cleanly via `subscribeStyle`, and synced 4 flywheel telemetry attributes (`#1324`).
+- **16:9 Landscape Templates, Typography, Framing & Subtitles (PR #1309, #1310, #1311, #1314, #1321)**:
+  - Unlocked the 16:9 landscape HTML template engine (`editorial_landscape`), aligned zero-key CLI render parity with the main engine, fixed plain-hook typography & opening-subtitle duplication, and surfaced `template_downgrade` / `framing_runtime_missing` warnings (`#1309`, `#1310`, `#1311`, `#1321`).
+  - Auto-fit extreme close-up framing (`#1321`), trimmed cross-cut boundary words in `slice_srt` and `draft_lines` while preserving tiny fallback cues (`#1314`), and fixed English/landscape caption line-width paging (`#1311`).
+- **Security Hardening, Dependency Audit & LLM Resilience (PR #1313, #1318, #1319, #1320)**:
+  - Enforced strict Host allowlist across all modes to block DNS rebinding (`403 host_not_allowed`) (`#1313`); enforced opaque API key masking (`"••••••••"`), catalog SHA-256 / zip-slip validation, yt-dlp index allowlists, and Actions SHA pins (`#1318`).
+  - Cleared production High/Critical CVEs (upgrading `mcp`/`aiohttp`, migrating JWT to PyJWT/native `cryptography`), dropped unused deps, and made prod dependency audits blocking (`#1319`); added per-stage LLM circuit breakers, job call caps, and 404 bad-endpoint failover (`#1320`).
+- **UI & 21-Locale Polish (PR #1315)**:
+  - Refined multi-platform hint bar spacing/width on project detail views and removed internal terminology across all 21 UI locales (`#1315`).
+
+### 修复与改进
+
+- **远程预览代理、V2 智能选款与 Windows 重试（PR #1323、#1324）**：
+  - 为未安装远程风格提供 `GET /api/v1/studio/templates/{slug}/assets/preview.mp4` 本地代理与缓存，补充 Windows 瞬态文件锁（`WinError` 5/32/33）重试及 Sentry `source_unreadable` 过滤（`#1323`）。
+  - 修复冷启动空源触发 `/studio/template-recommend` 超时问题，通过 `subscribeStyle` 落地 V2 选款应用并同步 4 项飞轮埋点属性（`#1324`）。
+- **16:9 横屏 HTML 模板、字幕与构图修复（PR #1309、#1310、#1311、#1314、#1321）**：
+  - 解锁 16:9 横屏 HTML 模板引擎与 `editorial_landscape` 基准模板（`#1310`）；对齐零 Key 与主引擎渲染，修复纯字幕钩子排版、片头重复字幕并透出模板降级与构图运行时告警（`#1309`、`#1311`、`#1321`）。
+  - 修复极端特写自动适配防遮挡（`#1321`）、`slice_srt`/`draft_lines` 切口边缘孤词越界（`#1314`）及英文/横屏长字幕折行分页问题（`#1311`）。
+- **安全加固、生产依赖清零与 LLM 熔断容错（PR #1313、#1318、#1319、#1320）**：
+  - 全模式强制严格 `Host` 白名单防 DNS 重绑定（`403 host_not_allowed`）（`#1313`）；配置读取强制不透明掩码（`"••••••••"`）、目录包 SHA-256 / Zip-Slip 防护、yt-dlp 更新源白名单与 Actions SHA 固定（`#1318`）。
+  - 清理生产环境 High/Critical 依赖漏洞并启用阻断式审计 CI（`#1319`）；新增阶段级 LLM 熔断、单任务调用上限与 404 坏端点快速故障切换（`#1320`）。
+- **多平台提示条与 21 语种文案打磨（PR #1315）**：
+  - 优化项目详情页多平台提示条间距与宽度，并清理全部 21 种语言中的内部预览术语（`#1315`）。
+
 ## [1.8.0] - 2026-12-20
 
 ### 要点
@@ -1417,7 +1461,8 @@ _（本周尚无改动）_
 
 ### 链接
 
-- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.0...HEAD
+- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.1...HEAD
+- [1.8.1]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.0...v1.8.1
 - [1.8.0]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.9...v1.8.0
 - [1.7.9]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.8...v1.7.9
 - [1.7.8]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.7...v1.7.8
