@@ -489,6 +489,20 @@ def _safe_extract_zip(archive_bytes: bytes, staging_dir: Path) -> Path:
             members.append((info, rel))
 
         actual_written = 0
+
+        class _BoundedReader:
+            def __init__(self, stream):
+                self._stream = stream
+
+            def read(self, size: int = -1) -> bytes:
+                nonlocal actual_written
+                chunk = self._stream.read(size)
+                if chunk:
+                    actual_written += len(chunk)
+                    if actual_written > MAX_EXTRACTED_BYTES:
+                        raise TemplateCatalogError('模板包解压后超过 30MB 上限')
+                return chunk
+
         for info, rel in members:
             dest = (staging_root / rel).resolve()
             if not dest.is_relative_to(staging_root) or (not info.is_dir() and dest == staging_root):
@@ -501,14 +515,7 @@ def _safe_extract_zip(archive_bytes: bytes, staging_dir: Path) -> Path:
                 else:
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     with zf.open(info, 'r') as src, dest.open('wb') as dst:
-                        while True:
-                            chunk = src.read(65536)
-                            if not chunk:
-                                break
-                            actual_written += len(chunk)
-                            if actual_written > MAX_EXTRACTED_BYTES:
-                                raise TemplateCatalogError('模板包解压后超过 30MB 上限')
-                            dst.write(chunk)
+                        shutil.copyfileobj(_BoundedReader(src), dst)
             except TemplateCatalogError:
                 raise
             except OSError as exc:
