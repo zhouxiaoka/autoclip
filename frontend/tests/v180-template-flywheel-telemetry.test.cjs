@@ -79,6 +79,60 @@ test('HomeStyleCurtainWall, StylesLibraryPage, and CreativeImport wire all 4 fly
   }
 
   assert.match(creativeImport, /beginStyleRecommendation/)
+  assert.match(creativeImport, /subscribeStyle/)
   assert.match(creativeImport, /studioApi\.recommendTemplate/)
   assert.match(creativeImport, /templateImportFields\(templatesOn, options\.html_template, recommendation\)/)
+})
+
+test('v1.8.1 P1: empty source never calls home:default recommend, dirty timeout never leaks as v2, remote selection highlights, and 4 telemetry props sync with event_catalog', () => {
+  const creativeImport = fs.readFileSync(path.join(__dirname, '../src/features/studio/CreativeImport.tsx'), 'utf8')
+  const homeWall = fs.readFileSync(path.join(__dirname, '../src/features/home/HomeStyleCurtainWall.tsx'), 'utf8')
+  const stylesPage = fs.readFileSync(path.join(__dirname, '../src/pages/StylesLibraryPage.tsx'), 'utf8')
+  const docsCatalogRaw = fs.readFileSync(path.join(__dirname, '../../docs/analytics/event_catalog.json'), 'utf8')
+  const backendCatalogRaw = fs.readFileSync(path.join(__dirname, '../../backend/core/event_catalog.json'), 'utf8')
+
+  // 1. No empty-source home:default recommendation call
+  assert.doesNotMatch(creativeImport, /'home:default'/)
+  assert.match(creativeImport, /if \(!key\) return/)
+  // 2. Fixed cross-file ternary bug (must return undefined when snap key mismatches)
+  assert.doesNotMatch(creativeImport, /styleSnap\.result\?\.template\s*:\s*styleSnap\.result\?\.template/)
+  assert.match(creativeImport, /validSnap \? styleSnap\.result\?\.template : undefined/)
+  // 3. Auto-applies V2 recommendation via subscribeStyle while respecting explicit user choice
+  assert.match(creativeImport, /hasExplicitTemplateChoiceRef/)
+  assert.match(creativeImport, /subscribeStyle\(applyIfRecommended\)/)
+
+  // 4. HomeStyleCurtainWall & StylesLibraryPage never fabricate 'v2' or leak timeout snapshots
+  for (const [label, src] of [['HomeStyleCurtainWall', homeWall], ['StylesLibraryPage', stylesPage]]) {
+    assert.doesNotMatch(src, /matcher_version\s*\|\|\s*'v2'/, `${label} must never fabricate v2`)
+    assert.match(src, /reason_code === 'timeout'/, `${label} must filter timed-out snapshots`)
+    assert.match(src, /template_source/, `${label} must emit template_source`)
+    assert.match(src, /slot_index/, `${label} must emit slot_index`)
+  }
+  // 5. HomeStyleCurtainWall highlights V2-recommended remote templates as selected
+  assert.match(homeWall, /const isSelected = !isDuplicate && isPrimaryOccurrence && item\.id === selected/)
+
+  // 6. safeStudioProperties preserves template_source & slot_index
+  const safe = workflow.safeStudioProperties({
+    template: 'depth_zen',
+    template_source: 'remote',
+    matcher_version: 'v2',
+    exploration_slot: true,
+    slot_index: 3,
+  })
+  assert.equal(safe.template_source, 'remote')
+  assert.equal(safe.matcher_version, 'v2')
+  assert.equal(safe.exploration_slot, true)
+  assert.equal(safe.slot_index, 3)
+
+  // 7. Dual event_catalog.json files stay byte-identical and declare all 4 optional properties
+  assert.equal(docsCatalogRaw, backendCatalogRaw, 'docs and backend event_catalog.json must stay byte-identical')
+  const catalog = JSON.parse(docsCatalogRaw)
+  assert.deepEqual(catalog.enums.template_source, ['builtin', 'installed', 'remote'])
+  for (const ev of ['studio_import_requested', 'studio_template_picker_shown', 'studio_template_preview_failed']) {
+    const opt = catalog.events[ev].optional_properties
+    assert.ok(opt.template_source, `${ev} missing template_source`)
+    assert.ok(opt.matcher_version, `${ev} missing matcher_version`)
+    assert.ok(opt.exploration_slot, `${ev} missing exploration_slot`)
+    assert.ok(opt.slot_index, `${ev} missing slot_index`)
+  }
 })

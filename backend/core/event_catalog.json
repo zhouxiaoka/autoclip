@@ -36,6 +36,11 @@
     ]
   },
   "enums": {
+    "template_source": [
+      "builtin",
+      "installed",
+      "remote"
+    ],
     "failure_stage": [
       "screening",
       "dispatch",
@@ -1002,7 +1007,28 @@
       "required": [
         "source_type",
         "material_origin"
-      ]
+      ],
+      "optional_properties": {
+        "template_source": {
+          "type": "string",
+          "enum": "template_source"
+        },
+        "matcher_version": {
+          "type": "string",
+          "enum": "matcher_version"
+        },
+        "exploration_slot": {
+          "type": "boolean"
+        },
+        "slot_index": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "enums": {
+        "template_source": "template_source",
+        "matcher_version": "matcher_version"
+      }
     },
     "studio_import_accepted": {
       "status": "core",
@@ -1560,6 +1586,10 @@
       "status": "keep",
       "domain": "studio",
       "optional_properties": {
+        "template_source": {
+          "type": "string",
+          "enum": "template_source"
+        },
         "matcher_version": {
           "type": "string",
           "enum": "matcher_version"
@@ -1567,6 +1597,13 @@
         "candidate_rank": {
           "type": "integer",
           "minimum": 1
+        },
+        "slot_index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "exploration_slot": {
+          "type": "boolean"
         },
         "collection": {
           "type": "string"
@@ -1585,6 +1622,7 @@
         }
       },
       "enums": {
+        "template_source": "template_source",
         "matcher_version": "matcher_version"
       }
     },
@@ -1625,7 +1663,28 @@
     },
     "studio_template_preview_failed": {
       "status": "keep",
-      "domain": "studio"
+      "domain": "studio",
+      "optional_properties": {
+        "template_source": {
+          "type": "string",
+          "enum": "template_source"
+        },
+        "matcher_version": {
+          "type": "string",
+          "enum": "matcher_version"
+        },
+        "exploration_slot": {
+          "type": "boolean"
+        },
+        "slot_index": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "enums": {
+        "template_source": "template_source",
+        "matcher_version": "matcher_version"
+      }
     },
     "studio_template_restore_recommended": {
       "status": "keep",
