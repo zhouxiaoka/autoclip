@@ -27,11 +27,9 @@ pydantic-settings==2.15.0
 
 # --- http clients ---
 requests==2.34.2
-aiohttp==3.14.3
+aiohttp==3.14.4
 
 # --- auth / crypto ---
-python-jose[cryptography]==3.5.0
-passlib[bcrypt]==1.7.4
 cryptography==50.0.1
 
 # --- media / utilities ---
@@ -63,7 +61,7 @@ pytest-cov==7.1.0
 pytest-mock==3.15.1
 
 # MCP server（backend/mcp_server.py，`autoclip mcp`）
-mcp==2.1.1
+mcp==2.2.0
 
 # 崩溃上报（DSN 未配置时 no-op）
 sentry-sdk==2.69.2

@@ -3,14 +3,16 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import secrets
 import time
 from typing import Any, Optional
 from urllib.parse import urlencode, urlsplit
 
 import requests
-from jose import JOSEError
-from jose import jwt as jose_jwt
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from backend.core.failure_logging import failure_logger
 
@@ -147,6 +149,68 @@ def _select_jwk(jwks: dict[str, Any], kid: Optional[str]) -> Optional[dict[str, 
     return None
 
 
+def _b64url_decode(segment: str) -> bytes:
+    pad = "=" * (-len(segment) % 4)
+    return base64.urlsafe_b64decode(segment + pad)
+
+
+def _decode_jwt_header(token: str) -> dict[str, Any]:
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise ValueError("malformed_jwt")
+    header = json.loads(_b64url_decode(parts[0]).decode("utf-8"))
+    if not isinstance(header, dict):
+        raise ValueError("malformed_jwt_header")
+    return header
+
+
+def _verify_rs256_jwt(
+    token: str,
+    jwk: dict[str, Any],
+    *,
+    audience: str,
+    issuer: str,
+) -> dict[str, Any]:
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise ValueError("malformed_jwt")
+    h_b64, p_b64, s_b64 = parts
+    header = json.loads(_b64url_decode(h_b64).decode("utf-8"))
+    if not isinstance(header, dict) or header.get("alg") != "RS256":
+        raise ValueError("unsupported_alg")
+    if jwk.get("kty") != "RSA" or not isinstance(jwk.get("n"), str) or not isinstance(jwk.get("e"), str):
+        raise ValueError("invalid_jwk")
+    n = int.from_bytes(_b64url_decode(jwk["n"]), "big")
+    e = int.from_bytes(_b64url_decode(jwk["e"]), "big")
+    public_key = rsa.RSAPublicNumbers(e, n).public_key()
+    signing_input = f"{h_b64}.{p_b64}".encode("ascii")
+    signature = _b64url_decode(s_b64)
+    public_key.verify(signature, signing_input, padding.PKCS1v15(), hashes.SHA256())
+
+    payload = json.loads(_b64url_decode(p_b64).decode("utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError("invalid_payload")
+    now = time.time()
+    exp = payload.get("exp")
+    if not isinstance(exp, (int, float)) or now >= float(exp):
+        raise ValueError("token_expired")
+    nbf = payload.get("nbf")
+    if nbf is not None and (not isinstance(nbf, (int, float)) or now < float(nbf)):
+        raise ValueError("token_not_yet_valid")
+    if payload.get("iss") != issuer:
+        raise ValueError("issuer_mismatch")
+    aud = payload.get("aud")
+    if isinstance(aud, str):
+        if aud != audience:
+            raise ValueError("audience_mismatch")
+    elif isinstance(aud, list):
+        if audience not in aud:
+            raise ValueError("audience_mismatch")
+    else:
+        raise ValueError("audience_missing")
+    return payload
+
+
 def verify_id_token(
     id_token: str,
     client_id: str,
@@ -162,8 +226,8 @@ def verify_id_token(
     jwks = _fetch_jwks(jwks_uri)
 
     try:
-        header = jose_jwt.get_unverified_header(id_token)
-    except JOSEError:
+        header = _decode_jwt_header(id_token)
+    except (ValueError, TypeError, UnicodeDecodeError, json.JSONDecodeError):
         raise s.SIWCError("invalid_id_token", "ChatGPT identity token is malformed.") from None
 
     kid = header.get("kid")
@@ -179,15 +243,13 @@ def verify_id_token(
         )
 
     try:
-        payload = jose_jwt.decode(
+        payload = _verify_rs256_jwt(
             id_token,
             key,
-            algorithms=["RS256"],
             audience=client_id,
             issuer=doc["issuer"],
-            options={"verify_at_hash": False},
         )
-    except JOSEError:
+    except (InvalidSignature, ValueError, TypeError, UnicodeDecodeError, json.JSONDecodeError):
         raise s.SIWCError("invalid_id_token", "ChatGPT identity could not be verified. Please sign in again.") from None
 
     sub = payload.get("sub")

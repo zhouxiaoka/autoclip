@@ -14,8 +14,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
 import requests
-from cryptography.hazmat.primitives.asymmetric import rsa
-from jose import jwt as jose_jwt
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from backend.core.log_redaction import redact_text
 from backend.core.openai_responses_transport import (
@@ -101,7 +101,11 @@ def siwc_env(tmp_path, monkeypatch):
         }
         if nonce:
             claims["nonce"] = nonce
-        return jose_jwt.encode(claims, priv_key, algorithm="RS256", headers={"kid": pub_jwk["kid"]})
+        h_b64 = base64.urlsafe_b64encode(json.dumps({"alg": "RS256", "typ": "JWT", "kid": pub_jwk["kid"]}).encode("utf-8")).rstrip(b"=").decode("ascii")
+        p_b64 = base64.urlsafe_b64encode(json.dumps(claims).encode("utf-8")).rstrip(b"=").decode("ascii")
+        sig = priv_key.sign(f"{h_b64}.{p_b64}".encode("ascii"), padding.PKCS1v15(), hashes.SHA256())
+        s_b64 = base64.urlsafe_b64encode(sig).rstrip(b"=").decode("ascii")
+        return f"{h_b64}.{p_b64}.{s_b64}"
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
