@@ -472,6 +472,8 @@ def _apply_zero_key_portrait_framing(
     draft,
     info: dict[str, Any],
     srt_file: Path | None,
+    *,
+    warnings_out: list[str] | None = None,
 ):
     """Apply YuNet speaker tracking + 2-shot auto-fit for portrait crop layouts when available."""
     if draft.aspect != "portrait" or draft.layout != "crop":
@@ -484,6 +486,13 @@ def _apply_zero_key_portrait_framing(
         from backend.services.studio import framing
 
         if not framing.is_installed():
+            warn_msg = (
+                "竖屏智能取景已回退居中裁切（原因: framing_runtime_missing — "
+                "请安装人物识别组件 framing-runtime 后重试）"
+            )
+            logger.warning("Zero-key portrait framing skipped (framing_runtime_missing); falling back to center crop")
+            if warnings_out is not None and warn_msg not in warnings_out:
+                warnings_out.append(warn_msg)
             return draft
         scans = framing.scan_speakers(video_path, draft.scenes)
         cues = None
@@ -607,11 +616,13 @@ def render_from_plan(
                 title_motion=strategy.title_motion,
                 html_template=resolved_template,
             )
+            framing_warnings: list[str] = []
             draft = _apply_zero_key_portrait_framing(
                 video_path,
                 draft,
                 info,
                 srt_file if srt_file.is_file() else None,
+                warnings_out=framing_warnings,
             )
             render_result = studio_render.render_draft(
                 project_id,
@@ -652,7 +663,7 @@ def render_from_plan(
                 )
                 kit_path = kit_dst
 
-            item_warnings: list[str] = []
+            item_warnings: list[str] = list(framing_warnings)
             if isinstance(render_result, dict):
                 for w_msg in render_result.get("warnings") or []:
                     if w_msg and str(w_msg) not in item_warnings:

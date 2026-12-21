@@ -13,6 +13,12 @@ PAN_EASE = 0.45
 REVERSAL_GAP = 0.8
 CLUSTER_RADIUS = 0.18
 MIN_SEGMENT = 1.2
+# Extreme close-up (ECU) auto-fit safety thresholds: when a single face fills >72% of the
+# portrait crop window width (or touches the top edge while spanning >=45% of frame height),
+# cropping would slice cheeks/ears/top-of-head even if perfectly centered, so vote `fit`.
+ECU_WIDTH_RATIO = 0.72
+ECU_TOP_EDGE = 0.03
+ECU_HEIGHT_MIN = 0.45
 
 _EXPLICIT_SPEAKER = re.compile(
     r"^\s*(?:>>\s*)?(?:\[(?P<bracket>[^\[\]\n]{1,40})\]|(?P<label>[A-Za-z][A-Za-z0-9_-]{0,31})\s*[:：])"
@@ -488,6 +494,23 @@ def _dominant_talker(samples: list[dict[str, Any]], fraction: float) -> float | 
     return best_x
 
 
+def _is_extreme_closeup(face: dict[str, float], fraction: float) -> bool:
+    """True when a single face is too close/wide for the portrait crop window."""
+    if fraction >= 1.0:
+        return False
+    face_w = float(face.get("w") or 0.0)
+    if face_w > fraction * ECU_WIDTH_RATIO:
+        return True
+    top = face.get("top")
+    bottom = face.get("bottom")
+    if top is not None and bottom is not None:
+        face_top = float(top)
+        face_h = float(bottom) - face_top
+        if face_top < ECU_TOP_EDGE and face_h >= ECU_HEIGHT_MIN:
+            return True
+    return False
+
+
 def _track_face(sample: dict[str, Any], binding: dict[str, float], cues, fraction: float,
                 dominant: float | None) -> dict[str, float] | None:
     """Face box to crop, or None to show the whole frame.
@@ -505,19 +528,24 @@ def _track_face(sample: dict[str, Any], binding: dict[str, float], cues, fractio
     # A profile close-up often has no frontal box and little mouth motion. `_center_for`
     # then has nothing to return, but the face is still the person the scene is following.
     # A group or a two-shot that already voted fit is left alone: one face only.
+    chosen: dict[str, float] | None
     if center is None:
-        if len(faces) == 1 and near:
-            return near[0]
+        chosen = near[0] if (len(faces) == 1 and near) else None
+    else:
+        subject = _subject_for_center(faces, center)
+        if dominant is None or abs(center - dominant) <= CLUSTER_RADIUS:
+            chosen = subject
+        else:
+            people = faces + list(sample.get("wide") or [])
+            if near and len(people) <= 2:
+                chosen = min(near, key=lambda face: abs(float(face["x"]) - dominant))
+            elif float(subject.get("motion", 0)) < MOTION_THRESHOLD:
+                chosen = None
+            else:
+                chosen = subject
+    if chosen is not None and _is_extreme_closeup(chosen, fraction):
         return None
-    subject = _subject_for_center(faces, center)
-    if dominant is None or abs(center - dominant) <= CLUSTER_RADIUS:
-        return subject
-    people = faces + list(sample.get("wide") or [])
-    if near and len(people) <= 2:
-        return min(near, key=lambda face: abs(float(face["x"]) - dominant))
-    if float(subject.get("motion", 0)) < MOTION_THRESHOLD:
-        return None
-    return subject
+    return chosen
 
 
 def _shot_has_subject(samples: list[dict[str, Any]], dominant: float | None) -> bool:
