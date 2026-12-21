@@ -385,6 +385,187 @@ def line_count(text: str) -> int:
     return text.count('\\N') + 1 if text else 0
 
 
+_TRIM_TOKEN_RE = re.compile(
+    r'\s+|[\u3000-\u30ff\u31f0-\u31ff\u3400-\u9fff\uff00-\uffef]|[^\s\u3000-\u30ff\u31f0-\u31ff\u3400-\u9fff\uff00-\uffef]+'
+)
+_CLAUSE_END_PUNCT = frozenset('，。！？；、,:;!?،؛؟۔')
+_LEADING_ORPHAN_PUNCT_RE = re.compile(r'^[，。！？、；：,.!?;:،؛؟۔—\-–\s」』）)\]\}〉》】»]+')
+_TRAILING_OPENER_RE = re.compile(r'[「『（(\[〈《【«¿¡\s]+$')
+
+
+def _parse_word_seconds(value: object) -> float | None:
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str) and value.strip():
+        try:
+            return float(value)
+        except ValueError:
+            from backend.pipeline.quality import to_seconds
+            try:
+                return float(to_seconds(value))
+            except ValueError:
+                return None
+    return None
+
+
+def _clean_trimmed_edges(text: str) -> str:
+    cleaned = _LEADING_ORPHAN_PUNCT_RE.sub('', text or '')
+    cleaned = _TRAILING_OPENER_RE.sub('', cleaned)
+    return re.sub(r'[ \t]{2,}', ' ', cleaned).strip()
+
+
+def _tokenize_for_trim(text: str) -> list[tuple[str, bool]]:
+    """Split text into indivisible word/CJK units while remembering leading whitespace."""
+    raw = _TRIM_TOKEN_RE.findall(text)
+    tokens: list[tuple[str, bool]] = []
+    pending_space = False
+    pending_opener = ''
+    for piece in raw:
+        if piece.isspace():
+            pending_space = True
+            continue
+        if len(piece) == 1 and piece in NO_LINE_END:
+            pending_opener += piece
+            continue
+        if pending_opener:
+            piece = pending_opener + piece
+            pending_opener = ''
+        if (
+            tokens
+            and not pending_space
+            and all(ch in NO_LINE_START or ch in _KANA_NO_LINE_START for ch in piece)
+        ):
+            prev_tok, prev_sp = tokens[-1]
+            tokens[-1] = (prev_tok + piece, prev_sp)
+        else:
+            tokens.append((piece, pending_space))
+        pending_space = False
+    if pending_opener:
+        if tokens:
+            prev_tok, prev_sp = tokens[-1]
+            tokens[-1] = (prev_tok + pending_opener, prev_sp)
+        else:
+            tokens.append((pending_opener, False))
+    return tokens
+
+
+def _join_trim_tokens(tokens: list[tuple[str, bool]]) -> str:
+    if not tokens:
+        return ''
+    parts = [tokens[0][0]]
+    for tok, had_space in tokens[1:]:
+        parts.append((' ' if had_space else '') + tok)
+    return ''.join(parts)
+
+
+def trim_caption_to_window(
+    text: str,
+    cue_start: float,
+    cue_end: float,
+    win_start: float,
+    win_end: float,
+    *,
+    words: list[dict] | tuple[dict, ...] | None = None,
+    head_min_cut: float = 0.25,
+    head_min_ratio: float = 0.15,
+    tail_min_cut: float = 0.35,
+    tail_min_ratio: float = 0.20,
+) -> str:
+    """Trim cross-cut subtitle words that fall outside [win_start, win_end].
+
+    Uses word-level timestamps when available; otherwise trims proportionally by
+    displayed width at full word/clause boundaries whenever the cut exceeds the
+    head/tail thresholds. Never splits mid-word or leaves orphan punctuation.
+    """
+    normalized = (text or '').replace('\\N', ' ').replace('\n', ' ')
+    normalized = re.sub(r'[ \t]+', ' ', normalized).strip()
+    if not normalized or cue_end <= cue_start:
+        return normalized
+    if win_start <= cue_start and win_end >= cue_end:
+        return normalized
+
+    # Path 1: exact word-level timestamp filtering when provided
+    if words:
+        kept_words: list[str] = []
+        any_valid = False
+        for item in words:
+            if not isinstance(item, dict):
+                continue
+            ws = _parse_word_seconds(item.get('start') if 'start' in item else item.get('start_time'))
+            we = _parse_word_seconds(item.get('end') if 'end' in item else item.get('end_time'))
+            wtext = str(item.get('word') if 'word' in item else item.get('text') or '')
+            if ws is None or we is None or not wtext.strip():
+                continue
+            any_valid = True
+            mid = 0.5 * (ws + we)
+            if we > win_start and ws < win_end and win_start <= mid <= win_end:
+                kept_words.append(wtext)
+        if any_valid:
+            if not kept_words:
+                return ''
+            if any(w[:1].isspace() for w in kept_words):
+                joined = ''.join(kept_words)
+            else:
+                parts = [kept_words[0].strip()]
+                for w in kept_words[1:]:
+                    w_clean = w.strip()
+                    if not w_clean:
+                        continue
+                    prev = parts[-1]
+                    if prev and CJK.match(prev[-1]) and CJK.match(w_clean[0]):
+                        parts.append(w_clean)
+                    elif w_clean[0] in NO_LINE_START:
+                        parts.append(w_clean)
+                    else:
+                        parts.append(' ' + w_clean)
+                joined = ''.join(parts)
+            return _clean_trimmed_edges(joined)
+
+    # Path 2: sentence-level proportional fallback by display width
+    duration = cue_end - cue_start
+    head_cut = max(0.0, win_start - cue_start)
+    tail_cut = max(0.0, cue_end - win_end)
+    head_ratio = head_cut / duration
+    tail_ratio = tail_cut / duration
+    do_head = head_cut >= head_min_cut and head_ratio >= head_min_ratio
+    do_tail = tail_cut >= tail_min_cut and tail_ratio >= tail_min_ratio
+    if not do_head and not do_tail:
+        return normalized
+
+    tokens = _tokenize_for_trim(normalized)
+    # Without word-level timestamps, proportional trimming on tiny 1–3 token cues
+    # (e.g. "Manual caption", "Thank you") is unreliable due to intra-cue silence.
+    if len(tokens) < 4:
+        return normalized
+
+    cum = [0.0]
+    for idx, (tok, had_space) in enumerate(tokens):
+        step = width((' ' if idx > 0 and had_space else '') + tok)
+        cum.append(cum[-1] + step)
+    total_w = cum[-1]
+    if total_w <= 0:
+        return normalized
+
+    def _pick_boundary(target_w: float, lo: int, hi: int) -> int:
+        best = min(range(lo, hi + 1), key=lambda i: abs(cum[i] - target_w))
+        # Prefer a nearby clause punctuation boundary when within 12% of total width.
+        snap_tol = total_w * 0.12
+        clause_candidates = [
+            i for i in range(lo, hi + 1)
+            if i > 0 and tokens[i - 1][0] and tokens[i - 1][0][-1] in _CLAUSE_END_PUNCT
+            and abs(cum[i] - target_w) <= snap_tol
+        ]
+        if clause_candidates:
+            best = min(clause_candidates, key=lambda i: abs(cum[i] - target_w))
+        return best
+
+    start_idx = _pick_boundary(total_w * head_ratio, 1, len(tokens) - 1) if do_head else 0
+    end_idx = _pick_boundary(total_w * (1.0 - tail_ratio), start_idx + 1, len(tokens)) if do_tail else len(tokens)
+
+    trimmed = _clean_trimmed_edges(_join_trim_tokens(tokens[start_idx:end_idx]))
+    return trimmed
+
+
 def source_caption_pages(rows, line_limit):
     """Page original subtitles using the same source clock in preview and export."""
     occurrences = defaultdict(int)
