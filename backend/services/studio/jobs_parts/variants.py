@@ -189,9 +189,25 @@ def _score(clip):
         return 0.0
 
 
-def _render_limit(features):
-    """Automatic cap for one import. The default stays at AUTO_RENDER_LIMIT."""
+def _explicit_max_clips(generation) -> int | None:
+    if not isinstance(generation, dict):
+        return None
+    raw = generation.get('max_clips')
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if value >= 1 else None
+
+
+def _render_limit(features, generation=None):
+    """Automatic cap for one import. Explicit generation['max_clips'] wins; else legacy default."""
     _j = jobs_facade()
+    explicit = _explicit_max_clips(generation)
+    if explicit is not None:
+        return explicit
     return 3 if flag_enabled(features, 'render_top_first') else _j.AUTO_RENDER_LIMIT
 
 
@@ -210,20 +226,104 @@ def _queue_best_first(variants):
     return variants
 
 
-def _automatic_drafts(base_drafts, limit=None):
+def _automatic_drafts(base_drafts, limit=None, *, explicit_cap: bool = False):
     """Ids of the drafts rendered without asking: the highest-scored `limit`.
 
-    A two-hour talk yields 30+ clips; rendering all of them up front cost most of the run, while
-    people publish a handful. Drafts without a score (visual highlights, at most a few) all render.
-    The default cap stays AUTO_RENDER_LIMIT so older callers keep the top ten.
+    When `explicit_cap=True` (caller explicitly set `max_clips`), enforce a strict hard cap
+    across both scored and unscored drafts (scored desc first, then unscored in original order).
+    When `explicit_cap=False` (legacy default), unscored visual highlights continue to render.
     """
     _j = jobs_facade()
-    cap = _j.AUTO_RENDER_LIMIT if limit is None else limit
+    cap = _j.AUTO_RENDER_LIMIT if limit is None else max(0, int(limit))
+    if explicit_cap:
+        scored = sorted(
+            [draft for draft in base_drafts if _j.SCORE_KEY in draft],
+            key=lambda draft: draft[_j.SCORE_KEY],
+            reverse=True,
+        )
+        unscored = [draft for draft in base_drafts if _j.SCORE_KEY not in draft]
+        return {draft['id'] for draft in [*scored, *unscored][:cap]}
     scored = [draft for draft in base_drafts if _j.SCORE_KEY in draft]
     if len(scored) <= cap:
         return {draft['id'] for draft in base_drafts}
     top = sorted(scored, key=lambda draft: draft[_j.SCORE_KEY], reverse=True)[:cap]
     return {draft['id'] for draft in top} | {draft['id'] for draft in base_drafts if _j.SCORE_KEY not in draft}
+
+
+def _select_automatic_by_platform(base_drafts, platforms, *, limit, explicit_cap: bool = False):
+    """Select automatic draft IDs per platform AFTER platform eligibility filtering.
+
+    Preserves multi-platform eligibility (e.g. a rare long clip for `youtube_long` is never
+    starved by abundant short clips). Under an explicit `max_clips` budget, selects at most
+    `limit` independent clips overall while maximizing coverage across requested platforms.
+    """
+    _j = jobs_facade()
+    from backend.services.platform_strategy import platform_strategy
+
+    eligible_by_platform = {
+        strategy_id: [base for base in base_drafts if _j._draft_usable(base, platform_strategy(strategy_id))]
+        for strategy_id in platforms
+    }
+    if not explicit_cap:
+        return {
+            strategy_id: _j._automatic_drafts(eligible_by_platform[strategy_id], limit)
+            for strategy_id in platforms
+        }
+
+    cap = max(0, int(limit))
+    if cap == 0 or not platforms:
+        return {strategy_id: set() for strategy_id in platforms}
+
+    eligible_ids_by_platform = {
+        pid: {d['id'] for d in drafts}
+        for pid, drafts in eligible_by_platform.items()
+    }
+    candidate_order = {d['id']: idx for idx, d in enumerate(base_drafts)}
+    by_id = {d['id']: d for d in base_drafts}
+    all_eligible_ids = [
+        d['id'] for d in base_drafts
+        if any(d['id'] in eligible_ids_by_platform[pid] for pid in platforms)
+    ]
+
+    def _rank_key(draft_id: str):
+        d = by_id[draft_id]
+        has_score = _j.SCORE_KEY in d
+        score = float(d[_j.SCORE_KEY]) if has_score else 0.0
+        return (0 if has_score else 1, -score, candidate_order[draft_id])
+
+    selected: list[str] = []
+    selected_set: set[str] = set()
+    uncovered = {pid for pid in platforms if eligible_ids_by_platform[pid]}
+
+    # Pass 1: maximize platform coverage (rarest platform first so long-form is never starved)
+    while uncovered and len(selected) < cap:
+        rarest = min(uncovered, key=lambda pid: (len(eligible_ids_by_platform[pid]), platforms.index(pid)))
+        pool = [cid for cid in all_eligible_ids if cid not in selected_set and cid in eligible_ids_by_platform[rarest]]
+        if not pool:
+            uncovered.discard(rarest)
+            continue
+        best = min(
+            pool,
+            key=lambda cid: (
+                -sum(1 for pid in uncovered if cid in eligible_ids_by_platform[pid]),
+                *_rank_key(cid),
+            ),
+        )
+        selected.append(best)
+        selected_set.add(best)
+        uncovered -= {pid for pid in list(uncovered) if best in eligible_ids_by_platform[pid]}
+
+    # Pass 2: fill remaining budget with highest-ranked remaining eligible clips
+    if len(selected) < cap:
+        remaining = sorted((cid for cid in all_eligible_ids if cid not in selected_set), key=_rank_key)
+        for cid in remaining[: cap - len(selected)]:
+            selected.append(cid)
+            selected_set.add(cid)
+
+    return {
+        pid: {cid for cid in eligible_ids_by_platform[pid] if cid in selected_set}
+        for pid in platforms
+    }
 
 
 def _build_budget_rescue_outputs(project_id, plan, video, generation, platforms, branding):
@@ -240,7 +340,7 @@ def _build_budget_rescue_outputs(project_id, plan, video, generation, platforms,
     target_platforms = list(platforms or ['douyin'])
     derived_drafts = []
     variants = []
-    limit = _j._render_limit(generation.get('features'))
+    limit = _j._render_limit(generation.get('features'), generation)
     explicit_aspect = ((plan or {}).get('overrides') or {}).get('aspect')
     if explicit_aspect not in ('portrait', 'landscape', 'original'):
         explicit_aspect = None
@@ -404,13 +504,15 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
     packaging_cache = {}
     # Platform eligibility must precede the score limit: otherwise ten short clips
     # can exclude the only valid YouTube long clip and leave nothing to render.
-    limit = _j._render_limit(generation.get('features'))
+    limit = _j._render_limit(generation.get('features'), generation)
+    explicit_cap = _explicit_max_clips(generation) is not None
     scores = {draft['id']: draft[_j.SCORE_KEY] for draft in base_drafts if _j.SCORE_KEY in draft}
-    automatic = {
-        strategy_id: _j._automatic_drafts([base for base in base_drafts
-            if _j._draft_usable(base, platform_strategy(strategy_id))], limit)
-        for strategy_id in platforms
-    }
+    automatic = _select_automatic_by_platform(
+        base_drafts,
+        platforms,
+        limit=limit,
+        explicit_cap=explicit_cap,
+    )
     _j._record_long_skips(platforms, base_drafts, skipped)
     from backend.services.studio.template_choice import selected_template
     chosen = selected_template(generation)
