@@ -16,7 +16,7 @@ import TemplatePicker, { templateImportFields, type HtmlTemplateChoice } from '.
 import { OutputCaptionsSwitch } from '../settings/OutputCaptionsSetting'
 import { OutputBrandingSwitch } from '../settings/OutputBrandingSetting'
 import StyleProbeLine from './StyleProbeLine'
-import { beginStyleRecommendation, readStyle } from './editingStyleSession'
+import { beginStyleRecommendation, readStyle, subscribeStyle } from './editingStyleSession'
 import { defaultImportOptions, FIRST_WINDOW_END_SEC, ImportOptions } from './types'
 import ImportPreferences from './ImportPreferences'
 import { detectBilingualSrtText } from './bilingualSrt'
@@ -262,13 +262,22 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   })
   const templatesOn = useFlag('pkg_templates_v1') === true
   const visualOn = useFlag('pkg_template_picker_visual') === true
+  const hasExplicitTemplateChoiceRef = useRef<boolean>(Boolean(initialTemplate.current || externalTemplate))
+  const autoRecommendedRef = useRef<string | null>(null)
+  const activeStyleKeyRef = useRef<string | null>(null)
+  const onTemplateChangeRef = useRef(onTemplateChange)
+  onTemplateChangeRef.current = onTemplateChange
   const changeTemplate = (html_template: HtmlTemplateChoice) => {
+    hasExplicitTemplateChoiceRef.current = true
     setOptions(prev => ({ ...prev, html_template }))
     if (remembered && typeof writeRememberedTemplate === 'function') writeRememberedTemplate(html_template)
     onTemplateChange?.(html_template)
   }
   useEffect(() => {
     if (!externalTemplate) return
+    if (externalTemplate !== autoRecommendedRef.current) {
+      hasExplicitTemplateChoiceRef.current = true
+    }
     setOptions(prev => prev.html_template === externalTemplate ? prev : { ...prev, html_template: externalTemplate })
     if (remembered && typeof writeRememberedTemplate === 'function') writeRememberedTemplate(externalTemplate)
   }, [externalTemplate, remembered])
@@ -293,20 +302,28 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const autoEditFlag = useFlag('studio_auto_edit_v1') === true
   const oneClickLauncher = useFlag('studio_one_click_launcher_v1') === true
 
-  // Keep V2 template recommendation warm whenever templates are enabled, even when the legacy
-  // EditingStylePicker dialog is not mounted (Home liquid-glass curtain wall + /styles flow).
+  // Fetch V2 template recommendation only when a real source (file or non-empty URL) is present.
+  // Never call recommendTemplate on an empty home screen (avoids cold-start 2000ms timeout & 422).
   useEffect(() => {
-    if (!templatesOn) return
+    if (!templatesOn) {
+      activeStyleKeyRef.current = null
+      return
+    }
     const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
     const portrait = !explicitNonPortrait && (
       options.aspect === 'portrait'
       || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform))
     )
-    if (!portrait) return
+    if (!portrait) {
+      activeStyleKeyRef.current = null
+      return
+    }
     const trimmedUrl = url.trim()
     const key = effectiveSource === 'file'
-      ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : 'home:default')
-      : (trimmedUrl ? `url:${trimmedUrl}` : 'home:default')
+      ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : null)
+      : (trimmedUrl ? `url:${trimmedUrl}` : null)
+    activeStyleKeyRef.current = key
+    if (!key) return
     const delay = key.startsWith('url:') ? 400 : 0
     const handle = window.setTimeout(() => {
       if (typeof beginStyleRecommendation !== 'function' || typeof studioApi?.recommendTemplate !== 'function') return
@@ -320,6 +337,24 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     }, delay)
     return () => window.clearTimeout(handle)
   }, [templatesOn, options.aspect, platforms, effectiveSource, file, url])
+
+  // Subscribe to style recommendations and auto-apply when the user has not manually chosen a style.
+  useEffect(() => {
+    if (typeof subscribeStyle !== 'function') return
+    const applyIfRecommended = () => {
+      const key = activeStyleKeyRef.current
+      if (!key || hasExplicitTemplateChoiceRef.current) return
+      const snap = readStyle()
+      if (snap.key !== key || snap.status !== 'ready' || !snap.result?.template) return
+      if (snap.result.reason_code === 'timeout') return
+      const nextTemplate = snap.result.template
+      autoRecommendedRef.current = nextTemplate
+      setOptions(prev => prev.html_template === nextTemplate ? prev : { ...prev, html_template: nextTemplate })
+      onTemplateChangeRef.current?.(nextTemplate)
+    }
+    applyIfRecommended()
+    return subscribeStyle(applyIfRecommended)
+  }, [])
   const [workflowMode, setWorkflowMode] = useState<'clip' | 'auto_edit'>(restored?.workflowMode || 'clip')
   const [motionSkin, setMotionSkin] = useState<'kinetic_frameless' | 'warm_paper_collage' | 'swiss_editorial'>(restored?.motionSkin || 'kinetic_frameless')
   const [preferences, setPreferences] = useState(false)
@@ -769,12 +804,16 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       body.append('portrait_style', options.portrait_style || 'auto')
       const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
       const portraitChosen = !explicitNonPortrait && (options.aspect === 'portrait' || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)))
-      const styleKey = templatesOn && portraitChosen ? (effectiveSource === 'file' ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : 'home:default') : (url.trim() ? `url:${url.trim()}` : 'home:default')) : null
+      const styleKey = templatesOn && portraitChosen
+        ? (effectiveSource === 'file' ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : null) : (url.trim() ? `url:${url.trim()}` : null))
+        : null
       const styleSnap = readStyle()
-      const recommendation = styleKey && styleSnap.key === styleKey ? styleSnap.result?.template : styleSnap.result?.template
+      const validSnap = Boolean(styleKey && styleSnap.key === styleKey && styleSnap.status === 'ready' && styleSnap.result && styleSnap.result.reason_code !== 'timeout')
+      const recommendation = validSnap ? styleSnap.result?.template : undefined
       const templateFields = portraitChosen ? templateImportFields(templatesOn, options.html_template, recommendation) : {}
       if (templateFields.html_template) body.append('html_template', templateFields.html_template)
       if (templateFields.recommended_template) body.append('recommended_template', templateFields.recommended_template)
+      if (validSnap && styleSnap.result?.matcher_version) body.append('matcher_version', styleSnap.result.matcher_version)
       if (autoEditFlag) {
         body.append('workflow_mode', workflowMode)
         body.append('motion_skin', motionSkin)

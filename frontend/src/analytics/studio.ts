@@ -223,7 +223,16 @@ export function studioImportProperties(body: FormData): Record<string, unknown> 
   const template = typeof chosen === 'string' && (chosen === 'classic' || TEMPLATE_SLUG_RE.test(chosen)) ? chosen : undefined
   const recommendedRaw = body.get?.('recommended_template')
   const recommended_template = typeof recommendedRaw === 'string' && (recommendedRaw === 'classic' || TEMPLATE_SLUG_RE.test(recommendedRaw)) ? recommendedRaw : undefined
-  return { material_origin, flow_id, source_type, replay_source, has_subtitle: !!body.get?.('subtitle'), goal: body.get?.('goal'), aspect: body.get?.('aspect') || 'auto', portrait_style: body.get?.('portrait_style') || 'auto', template, recommended_template, accepted_recommendation: template && recommended_template ? template === recommended_template : undefined, platform_count: Array.from(body.entries?.() || []).filter(([key]) => key === 'platforms').length,
+  const matcherRaw = body.get?.('matcher_version')
+  const matcher_version = matcherRaw === 'v1' || matcherRaw === 'v2' ? matcherRaw : undefined
+  const sourceRaw = body.get?.('template_source')
+  const template_source = sourceRaw === 'builtin' || sourceRaw === 'installed' || sourceRaw === 'remote' ? sourceRaw : undefined
+  const explorationRaw = body.get?.('exploration_slot')
+  const exploration_slot = explorationRaw === 'true' ? true : explorationRaw === 'false' ? false : undefined
+  const slotRaw = body.get?.('slot_index')
+  const slotNum = typeof slotRaw === 'string' && slotRaw !== '' ? Number(slotRaw) : Number.NaN
+  const slot_index = Number.isInteger(slotNum) && slotNum >= 0 ? slotNum : undefined
+  return { material_origin, flow_id, source_type, replay_source, has_subtitle: !!body.get?.('subtitle'), goal: body.get?.('goal'), aspect: body.get?.('aspect') || 'auto', portrait_style: body.get?.('portrait_style') || 'auto', template, recommended_template, matcher_version, template_source, exploration_slot, slot_index, accepted_recommendation: template && recommended_template ? template === recommended_template : undefined, platform_count: Array.from(body.entries?.() || []).filter(([key]) => key === 'platforms').length,
     // Omitted means the backend's saved preference: do not claim it is enabled.
     brand_outro_enabled: body.get?.('brand_outro_enabled') === 'true' ? true : body.get?.('brand_outro_enabled') === 'false' ? false : undefined }
 }

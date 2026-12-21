@@ -121,20 +121,32 @@ export default function HomeStyleCurtainWall({
   const reportedPlayRef = useRef<Set<string>>(new Set())
   const reportedFailRef = useRef<Set<string>>(new Set())
 
+  const realRecommendation = () => {
+    const snap = typeof readStyle === 'function' ? readStyle() : null
+    if (!snap || snap.status !== 'ready' || !snap.result) return null
+    if (!snap.key || (!snap.key.startsWith('file:') && !snap.key.startsWith('url:'))) return null
+    if (snap.result.reason_code === 'timeout') return null
+    return snap
+  }
+
   useEffect(() => {
     if (shownTrackedRef.current || items.length === 0) return
     shownTrackedRef.current = true
-    const snap = typeof readStyle === 'function' ? readStyle() : null
+    const snap = realRecommendation()
     const rec = snap?.result
+    const recommendedId = rec?.template || initialAnchorIdRef.current || 'editorial'
+    const recItem = items.find(entry => entry.id === recommendedId)
     trackTemplatePickerShown({
-      recommended: rec?.template || initialAnchorIdRef.current || 'editorial',
-      reason_code: rec?.reason_code || 'default',
-      matcher_version: rec?.matcher_version || 'v2',
+      recommended: recommendedId,
+      reason_code: rec ? rec.reason_code : 'default',
+      ...(rec?.matcher_version ? { matcher_version: rec.matcher_version } : {}),
+      ...(recItem?.source ? { template_source: recItem.source } : {}),
+      exploration_slot: false,
       flag_variant: 'home_strip',
-      source_kind: 'none',
-      latency_ms: snap?.latencyMs ?? 0,
+      source_kind: snap ? (snap.key.startsWith('file:') ? 'file' : 'link') : 'none',
+      latency_ms: snap ? snap.latencyMs : 0,
     })
-  }, [items.length])
+  }, [items])
 
   useEffect(() => {
     if (lastSelectedRef.current !== selected) {
@@ -180,9 +192,22 @@ export default function HomeStyleCurtainWall({
     const item = items.find(entry => entry.id === itemId)
     if (!item) return
     let cancelled = false
-    const snap = typeof readStyle === 'function' ? readStyle() : null
-    const matcherVersion = snap?.result?.matcher_version || 'v2'
+    const snap = realRecommendation()
+    const matcherVersion = snap?.result?.matcher_version
     const rank = rankById.get(item.id)
+    const slotIndex = typeof rank === 'number' && rank >= 1 ? rank - 1 : undefined
+    const emitFail = (errorKind: string) => {
+      if (cancelled || reportedFailRef.current.has(item.id)) return
+      reportedFailRef.current.add(item.id)
+      trackTemplatePreviewFailed({
+        template: item.id,
+        error_kind: errorKind,
+        template_source: item.source,
+        ...(matcherVersion ? { matcher_version: matcherVersion } : {}),
+        exploration_slot: false,
+        ...(slotIndex !== undefined ? { slot_index: slotIndex } : {}),
+      })
+    }
     void loadStylePreview(item.id, item).then(urls => {
       if (cancelled) return
       const node = videosRef.current[hoveredKey]
@@ -201,10 +226,12 @@ export default function HomeStyleCurtainWall({
           trigger: 'hover',
           first_frame_ms: begun ? Math.max(0, Math.round(performance.now() - begun)) : 0,
           ...(rank ? { candidate_rank: rank } : {}),
+          ...(slotIndex !== undefined ? { slot_index: slotIndex } : {}),
+          template_source: item.source,
           ...(item.collection ? { collection: item.collection } : {}),
           ...(item.archetype ? { archetype: item.archetype } : {}),
           exploration_slot: false,
-          matcher_version: matcherVersion,
+          ...(matcherVersion ? { matcher_version: matcherVersion } : {}),
           is_recommended: item.id === snap?.result?.template,
         })
       }
@@ -217,22 +244,16 @@ export default function HomeStyleCurtainWall({
             const fbName = fallbackErr instanceof Error ? fallbackErr.name : ''
             if (cancelled || fbName === 'AbortError' || fbName === 'NotAllowedError') return
             const kind = classifyPreviewError(node.error?.code)
-            if (!kind || reportedFailRef.current.has(item.id)) return
-            reportedFailRef.current.add(item.id)
-            trackTemplatePreviewFailed({ template: item.id, error_kind: kind })
+            if (kind) emitFail(kind)
           })
           return
         }
         const kind = classifyPreviewError(node.error?.code)
-        if (!kind || reportedFailRef.current.has(item.id)) return
-        reportedFailRef.current.add(item.id)
-        trackTemplatePreviewFailed({ template: item.id, error_kind: kind })
+        if (kind) emitFail(kind)
       }
       node.play().then(emitPlay).catch(handlePlayError)
     }).catch(() => {
-      if (cancelled || reportedFailRef.current.has(item.id)) return
-      reportedFailRef.current.add(item.id)
-      trackTemplatePreviewFailed({ template: item.id, error_kind: 'unknown' })
+      emitFail('unknown')
     })
     return () => {
       cancelled = true
@@ -250,18 +271,19 @@ export default function HomeStyleCurtainWall({
 
   const emitOverrideIfChanged = (item: TemplateCatalogItem) => {
     if (item.id === selected) return
-    const snap = typeof readStyle === 'function' ? readStyle() : null
+    const snap = realRecommendation()
     const rank = rankById.get(item.id)
     trackTemplateOverride({
       from_template: selected,
       to_template: item.id,
       template: item.id,
       stage: 'pre_import',
-      ...(rank ? { candidate_rank: rank } : {}),
+      template_source: item.source,
+      ...(rank ? { candidate_rank: rank, slot_index: rank - 1 } : {}),
       ...(item.collection ? { collection: item.collection } : {}),
       ...(item.archetype ? { archetype: item.archetype } : {}),
       exploration_slot: false,
-      matcher_version: snap?.result?.matcher_version || 'v2',
+      ...(snap?.result?.matcher_version ? { matcher_version: snap.result.matcher_version } : {}),
       ...(snap?.result?.template ? { recommended: snap.result.template, recommended_template: snap.result.template } : {}),
       ...(flowIdRef.current ? { flow_id: flowIdRef.current } : {}),
     })
@@ -297,7 +319,7 @@ export default function HomeStyleCurtainWall({
   const renderTile = (entry: RowTileEntry, isDuplicate: boolean) => {
     const { item, stableKey, isPrimaryOccurrence } = entry
     const key = isDuplicate ? `${stableKey}::dup` : stableKey
-    const isSelected = !isDuplicate && isPrimaryOccurrence && item.installed && item.id === selected
+    const isSelected = !isDuplicate && isPrimaryOccurrence && item.id === selected
     const isInstalling = installingId === item.id
     const poster = posterForTemplate(item.id, item)
     const name = displayName(item)
@@ -312,9 +334,9 @@ export default function HomeStyleCurtainWall({
           aria-selected="true"
           data-style-id={item.id}
           data-selected="true"
-          data-installed="true"
+          data-installed={item.installed ? 'true' : 'false'}
           className="ac-glass-tile-wrap is-selected"
-          onClick={() => handleSelectInstalled(item)}
+          onClick={() => (item.installed ? handleSelectInstalled(item) : void handleExplicitDownload(item))}
           onMouseEnter={() => setHoveredKey(key)}
           onMouseLeave={() => setHoveredKey(prev => prev === key ? null : prev)}
           onFocus={() => setHoveredKey(key)}
