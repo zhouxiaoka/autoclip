@@ -56,9 +56,27 @@ function renderStyleLayers(ctx) {
     else anchorY = Math.max(below, Math.min(anchorY, 0.91 - band / H));
   }
   var occupied = [[H * anchorY - band, H * anchorY + band]];
+  var layerRects = [{
+    slot: 'caption',
+    kind: 'caption',
+    x: Math.round(W * 0.06),
+    y: Math.round(Math.max(0, H * anchorY - band)),
+    w: Math.round(W * 0.88),
+    h: Math.round(Math.min(H, band * 2)),
+  }];
   if (protectedY) occupied.push(protectedY, [0, H * safeTop], [H * safeBottom, H]);
   var headerBand = [0, Math.max(218, H * 0.18)];
-  if (!hasTitle && CFG.headerStyle !== 'none' && topText) occupied.push(headerBand);
+  if (!hasTitle && CFG.headerStyle !== 'none' && topText) {
+    occupied.push(headerBand);
+    layerRects.push({
+      slot: 'header',
+      kind: 'title',
+      x: Math.round(W * 0.06),
+      y: Math.round(headerBand[0]),
+      w: Math.round(W * 0.88),
+      h: Math.round(headerBand[1] - headerBand[0]),
+    });
+  }
   // Keep upper corners clear for existing landscape nameplates and channel marks.
   layers.forEach(function (l) {
     var margin = isLandscape && l.y <= 0.25 ? 0.20 : 0.06;
@@ -120,11 +138,23 @@ function renderStyleLayers(ctx) {
     var align = l.align === 'center' ? 'middle' : l.align === 'left' ? 'start' : 'end';
     rows.forEach(function (content, i) {
       var baseline = y + (i - (rows.length - 1) / 2) * leading;
+      var tw = (mctx.measureText(content).width * size / l.size +
+        Array.from(content).length * l.track_em * size) * l.width_scale;
+      var px = l.plate ? Math.min(W * 0.04, size * 0.24) : 0;
+      var left = x - (align === 'middle' ? tw / 2 : align === 'end' ? tw : 0);
+      var rectX = Math.max(0, Math.round(left - px));
+      var rectY = Math.max(0, Math.round(baseline - size * 0.59));
+      var rectW = Math.max(1, Math.round(Math.min(W - rectX, tw + 2 * px)));
+      var rectH = Math.max(1, Math.round(Math.min(H - rectY, size * 1.18)));
+      layerRects.push({
+        slot: l.role || 'title',
+        kind: l.role === 'kicker' ? 'badge' : 'title',
+        x: rectX,
+        y: rectY,
+        w: rectW,
+        h: rectH,
+      });
       if (l.plate) {
-        var tw = (mctx.measureText(content).width * size / l.size +
-          Array.from(content).length * l.track_em * size) * l.width_scale;
-        var px = Math.min(W * 0.04, size * 0.24);
-        var left = x - (align === 'middle' ? tw / 2 : align === 'end' ? tw : 0);
         parts.push('<rect data-plate="' + l.role + '" x="' + (left - px) + '" y="' + (baseline - size * 0.59) +
           '" width="' + (tw + 2 * px) + '" height="' + (size * 1.18) + '" fill="' + l.plate + '"/>');
       }
@@ -146,6 +176,7 @@ function renderStyleLayers(ctx) {
     safeTop: safeTop,
     safeBottom: safeBottom,
     occupied: occupied,
+    layerRects: layerRects,
     headerBand: headerBand,
     topText: topText,
   };

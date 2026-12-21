@@ -285,7 +285,8 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
 
 {CAPTION_JS}
 
-  window.setData = function (fill) {{ state = fill || {{}}; }};
+  var lastRects = [];
+  window.setData = function (fill) {{ state = fill || {{}}; lastRects = []; }};
 
   window.renderFrame = function (tSeconds) {{
     var t = Number(tSeconds) || 0;
@@ -373,7 +374,7 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
       parts.push('</g>');
     }}
 
-    return renderStyleCaption({{
+    var ret = renderStyleCaption({{
       CFG: CFG,
       state: state,
       root: root,
@@ -392,9 +393,11 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
       hold: hold,
       occupied: occupied,
     }});
+    lastRects = Array.isArray(layerLayout && layerLayout.layerRects) ? layerLayout.layerRects.slice() : [];
+    return ret;
   }};
 
-  window.occupiedRects = function () {{ return []; }};
+  window.occupiedRects = function () {{ return lastRects.slice(); }};
 }})();
 '''
     (dest_dir / 'template.js').write_text(template_js, encoding='utf-8')
@@ -413,12 +416,14 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
   var esc = window.ACTemplate.esc;
   var M = window.ACMotion;
 
-  window.setData = function (fill) {{ state = fill || {{}}; }};
+  var lastBackRects = [];
+  window.setData = function (fill) {{ state = fill || {{}}; lastBackRects = []; }};
   window.renderFrame = function (tSeconds) {{
     var t = Number(tSeconds) || 0;
     var W = (state.canvas && state.canvas.width) || (state.aspect === 'landscape' ? 1920 : 1080);
     var H = (state.canvas && state.canvas.height) || (state.aspect === 'landscape' ? 1080 : 1920);
     if (!M.getVar(state, 'depth_enabled', true)) {{
+      lastBackRects = [];
       root.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '"></svg>';
       return 'BACK_OFF_' + W + 'x' + H;
     }}
@@ -431,6 +436,8 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
     var p = M.easeOutQuint(Math.max(0, t - mStart) / 0.36);
     var y = Math.round(H * 0.27) + (1 - p) * 28;
     var fz = word.length <= 4 ? 196 : (word.length <= 7 ? 156 : 124);
+    var estW = Math.min(W, Math.round(word.length * fz * 0.62));
+    lastBackRects = [{{ slot: 'back_word', kind: 'decoration', x: Math.max(0, Math.round((W - estW) / 2)), y: Math.max(0, Math.round(y - fz)), w: estW, h: Math.round(fz * 1.15) }}];
     root.innerHTML =
       '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' +
       '<g opacity="' + (0.25 + 0.72 * p).toFixed(3) + '">' +
@@ -438,7 +445,7 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
       '</g></svg>';
     return 'BACK_' + W + 'x' + H + '_' + word + '_' + accent + '_' + Math.round(p * 10);
   }};
-  window.occupiedRects = function () {{ return []; }};
+  window.occupiedRects = function () {{ return lastBackRects.slice(); }};
 }})();
 '''
         (dest_dir / 'back.js').write_text(back_js, encoding='utf-8')

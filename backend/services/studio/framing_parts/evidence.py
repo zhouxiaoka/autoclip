@@ -68,3 +68,44 @@ def protected_edges(point, observations, fraction):
     bottom = sorted(b for _, b in seen)[limit - 1]
     if top or bottom < 1:
         point["clear_y"] = [round(top, 4), round(bottom, 4)]
+
+
+def classify_protected_regions(regions, *, source: str = "framing_evidence"):
+    """Convert raw `[x1, y1, x2, y2]` edge/text detections into typed `ProtectedRegion` objects.
+
+    Distinguishes:
+      - `burned_caption`: centered wide lower band (`y1 >= 0.72`, `w >= 0.28`, near horizontal center)
+      - `nameplate_lower_third`: side/corner lower-third or upper corner channel/title nameplate
+      - `slide_or_demo`: large content/chart graphic block (`w >= 0.35`, `h >= 0.16`)
+      - `subject`: compact foreground prop/product silhouette
+    """
+    from backend.services.studio.composition_protocol import ProtectedRegion
+
+    out: list[ProtectedRegion] = []
+    for raw in regions or ():
+        try:
+            x1, y1, x2, y2 = (float(raw[0]), float(raw[1]), float(raw[2]), float(raw[3]))
+        except (IndexError, TypeError, ValueError):
+            continue
+        x1 = max(0.0, min(1.0, x1))
+        y1 = max(0.0, min(1.0, y1))
+        x2 = max(x1, min(1.0, x2))
+        y2 = max(y1, min(1.0, y2))
+        w, h = x2 - x1, y2 - y1
+        if w <= 1e-4 or h <= 1e-4:
+            continue
+        cx = x1 + w * 0.5
+        if w >= 0.35 and h >= 0.16:
+            kind = "slide_or_demo"
+            conf = 0.75
+        elif y1 >= 0.72 and w >= 0.28 and h <= 0.14 and abs(cx - 0.5) <= 0.18:
+            kind = "burned_caption"
+            conf = 0.85
+        elif (y1 >= 0.66 and h <= 0.16) or y2 <= 0.22:
+            kind = "nameplate_lower_third"
+            conf = 0.80
+        else:
+            kind = "subject"
+            conf = 0.65
+        out.append(ProtectedRegion(x=x1, y=y1, w=w, h=h, kind=kind, confidence=conf, source=source))
+    return out
