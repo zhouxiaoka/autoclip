@@ -14,16 +14,22 @@ and emits sanitized `llm_provider_failover` telemetry (`failover_from_provider` 
 from __future__ import annotations
 
 import logging
+import threading
+import time
 from dataclasses import dataclass
 from typing import Any
 
-from backend.core.job_budget import JobDurationExceeded
+from backend.core.job_budget import JobDurationExceeded, LLMCircuitOpenError
 from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
 from backend.core.upstream_errors import UpstreamErrorType, classify_exception, is_local_oom_error
 
 logger = logging.getLogger(__name__)
 
 MAX_CROSS_PROVIDER_HOPS = 2
+BAD_ENDPOINT_TTL_SECONDS = 600.0
+_bad_endpoint_lock = threading.Lock()
+# (provider_slug, normalized_base_url, model) -> (expires_at_monotonic, backup_conn_id, backup_model)
+_bad_endpoint_cache: dict[tuple[str, str, str], tuple[float, str, str]] = {}
 _CERTIFIED_PROVIDERS = frozenset({'deepseek', 'dashscope', 'seed', 'apimart'})
 _LOCAL_PROVIDERS = frozenset({'ollama', 'lmstudio'})
 _FAILOVER_ERROR_TYPES = frozenset({
@@ -48,12 +54,68 @@ class BackupCandidate:
 
 def should_failover_across_providers(error: BaseException) -> bool:
     """True when primary provider is down / unauthorized / out of quota / rate-limited / local OOM."""
-    if isinstance(error, (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded)):
+    if isinstance(error, (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded, LLMCircuitOpenError)):
         return False
     if is_local_oom_error(error):
         return True
     info = classify_exception(error)
     return info.error_type in _FAILOVER_ERROR_TYPES
+
+
+def _bad_endpoint_key(provider: str, base_url: str, model: str) -> tuple[str, str, str]:
+    return (
+        (provider or '').strip().lower(),
+        (base_url or '').strip().rstrip('/').lower(),
+        (model or '').strip().lower(),
+    )
+
+
+def record_bad_endpoint_failover(
+    provider: str,
+    base_url: str,
+    model: str,
+    backup_connection_id: str,
+    backup_model: str,
+    *,
+    ttl: float = BAD_ENDPOINT_TTL_SECONDS,
+) -> None:
+    """Remember that a primary (provider, base_url, model) returned 404/bad_endpoint and failed over."""
+    key = _bad_endpoint_key(provider, base_url, model)
+    if not key[0] and not key[1]:
+        return
+    with _bad_endpoint_lock:
+        _bad_endpoint_cache[key] = (
+            time.monotonic() + max(1.0, float(ttl)),
+            (backup_connection_id or '').strip(),
+            (backup_model or '').strip(),
+        )
+
+
+def get_bad_endpoint_bypass(provider: str, base_url: str, model: str) -> tuple[str, str] | None:
+    """Return (backup_connection_id, backup_model) if this primary endpoint is blacklisted within TTL."""
+    key = _bad_endpoint_key(provider, base_url, model)
+    now = time.monotonic()
+    with _bad_endpoint_lock:
+        entry = _bad_endpoint_cache.get(key)
+        if entry is None:
+            return None
+        expires_at, backup_id, backup_model = entry
+        if now >= expires_at:
+            _bad_endpoint_cache.pop(key, None)
+            return None
+        return (backup_id, backup_model)
+
+
+def clear_bad_endpoint_bypass(provider: str, base_url: str, model: str) -> None:
+    key = _bad_endpoint_key(provider, base_url, model)
+    with _bad_endpoint_lock:
+        _bad_endpoint_cache.pop(key, None)
+
+
+def clear_bad_endpoint_cache() -> None:
+    """Clear all bad-endpoint bypass entries (called on settings save and in tests)."""
+    with _bad_endpoint_lock:
+        _bad_endpoint_cache.clear()
 
 
 def _pick_backup_model(connection: Any, settings: Any) -> str:
