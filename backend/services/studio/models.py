@@ -106,7 +106,7 @@ class Scene(BaseModel):
     # Speaker-following framing: piecewise-constant crop_x over the scene. Empty/None = static crop_x.
     crop_track: list[CropPoint] | None = Field(default=None, max_length=400)
     # Shared per-shot framing state metadata emitted by ShotFramingSolver (v1.8.2).
-    shot_states: list[dict[str, Any]] | None = Field(default=None, exclude_if=lambda value: not value)
+    shot_states: list[dict[str, Any]] | None = Field(default=None, max_length=400)
 
     @model_validator(mode='before')
     @classmethod
