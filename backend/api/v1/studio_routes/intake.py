@@ -415,6 +415,7 @@ async def import_visual(
     source_window_end: float | None = Form(None, gt=0),
     start_sec: float | None = Form(None, ge=0),
     end_sec: float | None = Form(None, gt=0),
+    max_clips: int | None = Form(None, ge=1, le=20),
     features: str = Form(""),
     import_operation_id: str | None = Form(None, max_length=128, pattern=r"^[A-Za-z0-9_-]+$"),
     db: Session = Depends(get_db),
@@ -483,6 +484,7 @@ async def import_visual(
         prefs = _build_import_options(
             source_window_start=eff_window_start,
             source_window_end=eff_window_end,
+            max_clips=max_clips,
             goal=goal,
             replay_source="obs",
             language=language,
@@ -583,6 +585,7 @@ async def import_visual(
         prefs = _build_import_options(
             source_window_start=eff_window_start,
             source_window_end=eff_window_end,
+            max_clips=max_clips,
             goal=goal,
             replay_source="twitch_archive" if twitch_video_id else replay_source,
             language=language,
