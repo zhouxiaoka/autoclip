@@ -64,20 +64,28 @@ window.AtlasSpatial = (() => {
     layout(location=2) in vec4 material;
     uniform vec3 eye, front, rightAxis, upAxis;
     uniform vec4 lens;
+    uniform mat3 basis;
+    uniform vec3 offset;
+    uniform float strideMax;
+    out float along;
     out vec3 world, N;
     out vec4 finish;
     void main(){
-      vec3 d=position-eye;
+      world=basis*position+offset;
+      vec3 d=world-eye;
+      along=float(gl_VertexID)/strideMax;
       float z=-dot(d,front);
       vec2 xy=vec2(dot(d,rightAxis),dot(d,upAxis))*lens.zw + lens.xy*z;
       gl_Position=vec4(xy,z-.2,z);
-      N=normal; world=position; finish=material;
+      N=basis*normal; finish=material;
     }`;
   const fragment=`#version 300 es
     precision highp float;
     in vec3 world, N;
     in vec4 finish;
     uniform vec3 eye, sun;
+    in float along;
+    uniform vec3 pulse;
     out vec4 pixel;
     void main(){
       vec3 v=normalize(eye-world);
@@ -94,6 +102,11 @@ window.AtlasSpatial = (() => {
       vec3 color=mix(finish.rgb*light,reflected,gloss*.46+.4*f);
       color+=gloss*vec3(1.,.84,.61)*(1.8*pow(highlight,105.)+.36*pow(highlight,9.));
       color+=vec3(.64,.85,1.)*gloss*.37*exp(-abs(r.y+.25)*42.);
+      if(pulse.z>0.) color=finish.rgb*(.78+.22*abs(dot(v,n)));
+      if(pulse.x>0.) {
+        float phase=fract(along*pulse.x-pulse.y);
+        color=color*.43 + finish.rgb*pow(phase,3.) + vec3(.98)*pow(phase,14.);
+      }
       pixel=vec4(color,1.);
     }`;
   function studio(width,height) {
@@ -113,6 +126,8 @@ window.AtlasSpatial = (() => {
     gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
     const loc=k=>gl.getUniformLocation(program,k);
     gl.uniform3fv(loc("sun"),unit([-.65,.62,-.44]));
+    const identity=[1,0,0,0,1,0,0,0,1], zero=[0,0,0];
+    const basis=loc("basis"), offset=loc("offset"), pulse=loc("pulse"), stride=loc("strideMax");
     return {
       upload(mesh) {
         const vao=gl.createVertexArray();
@@ -128,6 +143,9 @@ window.AtlasSpatial = (() => {
         return {vao,count:mesh.indices.length};
       },
       draw(ctx,model,cam) {
+        this.drawSet(ctx,[{model}],cam);
+      },
+      drawSet(ctx,instances,cam) {
         if(gl.isContextLost())throw Error("Atlas lost WebGL context");
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
         gl.uniform3fv(loc("eye"),cam.eye);
@@ -135,8 +153,14 @@ window.AtlasSpatial = (() => {
         gl.uniform3fv(loc("rightAxis"),cam.right);
         gl.uniform3fv(loc("upAxis"),cam.up);
         gl.uniform4f(loc("lens"),2*cam.cx/width-1,1-2*cam.cy/height,2*cam.focal/width,2*cam.focal/height);
-        gl.bindVertexArray(model.vao);
-        gl.drawElements(gl.TRIANGLES,model.count,gl.UNSIGNED_INT,0);
+        for(const item of instances) {
+          gl.uniformMatrix3fv(basis,false,item.basis||identity);
+          gl.uniform3fv(offset,item.offset||zero);
+          gl.uniform3fv(pulse,item.pulse||zero);
+          gl.uniform1f(stride,item.stride||1);
+          gl.bindVertexArray(item.model.vao);
+          gl.drawElements(gl.TRIANGLES,item.model.count,gl.UNSIGNED_INT,0);
+        }
         ctx.drawImage(surface,0,0);
       }
     };

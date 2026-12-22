@@ -424,3 +424,176 @@ def test_replayed_camera_cannot_invent_a_previous_subject(host):
     score["passages"][0]["beats"][0]["stage"]["recall"] = "surface"
     with pytest.raises(ValueError, match="ungrounded_recall"):
         direction.validate_score(ctx, score, ["seismic"])
+
+
+def _assembly(host):
+    ref = atlas.ATLAS_CANVAS["assembly"]
+    host["approved_refs"] = {ref}
+    host["kit"] = pilot.bind_atlas_assets(
+        host["kit"], installed_digest=host["kit"]["digest"], approved_refs={ref}
+    )
+    design = {
+        "parts": [
+            {
+                "id": "casing",
+                "kind": "lathe",
+                "profile": [[-1, 0.7], [1, 0.4]],
+                "color": "#ab75df",
+                "finish": "metal",
+            },
+            {
+                "id": "wire",
+                "kind": "tube",
+                "path": [[0, 0, 0], [1, 0, 0], [1, 1, 0]],
+                "radius": 0.06,
+                "color": "#34efdc",
+                "finish": "light",
+                "flow": 2,
+            },
+        ],
+        "shots": [
+            {
+                "window": "a-b",
+                "show": ["casing", "wire"],
+                "intent": "inspect section",
+                "camera": [[30, 3, 0, 0.9], [0, 45, 4, 1]],
+                "motion": [{"id": "wire", "from": [0, 1, 0], "spin": [0, 160, 0]}],
+            },
+            {
+                "window": "d-d",
+                "show": ["wire"],
+                "intent": "follow a path",
+                "camera": [[0, 5, 1, 0.9], [30, 45, 4, 0.8]],
+            },
+        ],
+    }
+    host.update(canvas=True, assembly=True, director=lambda _: design)
+    return design
+
+
+def test_assembly_keeps_the_director_graph_and_clocks(monkeypatch, host):
+    raw = _assembly(host)
+    pages = []
+    monkeypatch.setattr(
+        atlas,
+        "render_insert",
+        lambda insert, destination: pages.append(atlas.atlas_html(insert)),
+    )
+    result = pilot.prepare_atlas(**host)
+    assert result.reason == "prepared"
+    assert [(i.start_frame, i.end_frame) for i in result.intervals] == [
+        (20, 164),
+        (280, 405),
+    ]
+    assert len(pages) == 2 and all(
+        "window.createAtlasSubject =" in page for page in pages
+    )
+    assert result.score.passages[0].design.shots[0].camera == raw["shots"][0]["camera"]
+    assert [p.id for p in result.score.passages[1].design.parts] == ["wire"]
+    assert '"from": [0.0, 1.0, 0.0]' in pages[0]
+    assert "casing" not in pages[1]
+    assert (
+        type(result.score).model_validate_json(result.score.model_dump_json())
+        == result.score
+    )
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        lambda d: d["parts"][0].update(source="remote"),
+        lambda d: d["parts"][1].update(id="casing"),
+        lambda d: d["parts"][1].update(copies=24, flow=16),
+        lambda d: d["parts"][0].update(profile=[[1, 2], [0, -1]]),
+        lambda d: d["shots"][0].update(show=["absent"]),
+        lambda d: d["shots"][1].update(window="b-b"),
+        lambda d: d["shots"][1].update(motion=[{"id": "casing"}]),
+        lambda d: d["shots"][1].update(camera=[[0, 0, 0, 1], [0, 0, 0, float("inf")]]),
+        lambda d: d["shots"][1].update(window="d-unknown"),
+    ],
+)
+def test_assembly_invalid_input_never_renders(host, mutation):
+    raw = _assembly(host)
+    mutation(raw)
+    host["measure"] = lambda _: pytest.fail("unvalidated scene reached measurement")
+    result = pilot.prepare_atlas(**host)
+    assert not result.intervals and result.reason in {
+        "preflight_failed",
+        "invalid_direction",
+    }
+
+
+def test_assembly_opt_in_and_live_choices(host):
+    _assembly(host)
+    host["director"] = lambda _: pytest.fail("no eligible windows")
+    assert (
+        pilot.prepare_atlas(**{**host, "assembly": False}).reason
+        == "no_registered_master"
+    )
+    assert (
+        pilot.prepare_atlas(**{**host, "approved_refs": set()}).reason
+        == "no_registered_master"
+    )
+    assert (
+        pilot.prepare_atlas(
+            **{**host, "director": lambda _: {"shots": [], "parts": []}}
+        ).reason
+        == "director_preserved"
+    )
+    host["context"]["shots"][0]["manual"] = True
+    assert not pilot.prepare_atlas(**host).intervals
+
+
+def test_assembly_overlong_takes_only_contract_at_tail(host):
+    from backend.services.studio.automotion.atlas_assembly import compile_assembly
+
+    raw = _assembly(host)
+    ctx = Context.model_validate(host["context"])
+    ctx.cues[2].end = 295
+    ctx.cues[1].end = 225
+    ctx.cues[2].start = 225
+    ctx.cues[3].start = 295
+    raw["shots"] = raw["shots"][:1]
+    raw["shots"][0]["window"] = "a-c"
+    scene = compile_assembly(ctx, raw).passages[0]
+    assert (scene.start, scene.end, scene.resolved_window) == (20, 225, "a-b")
+    assert scene.design.shots[0].window == "a-c"
+    ctx.cues[1].end = 130
+    with pytest.raises(ValueError, match="invalid_window"):
+        compile_assembly(ctx, raw)
+
+
+def test_assembly_browser_replays_geometry(host, monkeypatch):
+    import os
+
+    if os.environ.get("AUTOCLIP_TEST_SPATIAL") != "1":
+        pytest.skip("requires Studio Chromium with WebGL 2")
+    from playwright.sync_api import sync_playwright
+
+    from backend.services.studio.automotion.v11.html_overlay import (
+        _chromium_launch_kwargs,
+    )
+    from backend.services.studio.chromium_sandbox import install_sync_sandbox
+
+    _assembly(host)
+    pages = []
+
+    def capture(insert, destination):
+        page = destination.with_suffix(".html")
+        page.write_text(atlas.atlas_html(insert), encoding="utf-8")
+        pages.append(page)
+
+    monkeypatch.setattr(atlas, "render_insert", capture)
+    assert pilot.prepare_atlas(**host).reason == "prepared"
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(**_chromium_launch_kwargs())
+        pg = browser.new_page()
+        install_sync_sandbox(pg, [host["destination"].parent])
+        for page in pages:
+            pg.goto(page.as_uri())
+            assert pg.evaluate("""()=>{
+                const grab=t=>{seekTo(t);return document.querySelector('canvas').toDataURL()};
+                const end=grab(2), start=grab(0);
+                return atlasRenderer==="webgl2" && end!==start && end===grab(2);
+            }""")
+        browser.close()

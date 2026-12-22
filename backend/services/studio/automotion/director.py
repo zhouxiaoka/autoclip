@@ -297,6 +297,7 @@ def replaceable(shot: Shot) -> bool:
 # Closed registry of host-rendered, opaque replacements. Only these assets
 # remove the speaker pixels. A kit or a model cannot declare its own opacity.
 ATLAS_CANVAS = {
+    "assembly": "autoclip_atlas_assembly_v1",
     "seismic": "autoclip_atlas_seismic_v3",
     "flow": "autoclip_atlas_flow_v4",
     "orbit": "autoclip_atlas_orbit_v3",

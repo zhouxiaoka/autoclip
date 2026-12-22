@@ -10,11 +10,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from .atlas_assembly import Scene
 from .atlas_direction import VIEWS, Passage
 from .director import ATLAS_CANVAS
 from .v11.html_overlay import _render_movie, _script_json
 
-Topic = Literal["flow", "optics", "seismic", "orbit"]
+Topic = Literal["flow", "optics", "seismic", "orbit", "assembly"]
 DIRECTED = {topic: f"autoclip_atlas_{topic}_v2" for topic in VIEWS}
 ASSETS: dict[Topic, str] = {
     "flow": "autoclip_atlas_airfoil_v1",
@@ -40,7 +41,17 @@ class AtlasInsert:
 
     def __post_init__(self):
         if (
-            self.topic not in (DIRECTED if self.passage else ASSETS)
+            (
+                self.topic not in (DIRECTED if self.passage else ASSETS)
+                and self.topic != "assembly"
+            )
+            or (self.topic == "assembly") != isinstance(self.passage, Scene)
+            or (
+                isinstance(self.passage, Scene)
+                and (
+                    self.passage.side != "canvas" or len(self.passage.design.shots) != 1
+                )
+            )
             or type(self.start) is not int
             or type(self.end) is not int
         ):
@@ -135,7 +146,7 @@ def effect_bounds(*, directed: bool = False, canvas: bool = False) -> list[dict]
 
 
 # Only installed subjects can supply code. The director controls poses, never paths.
-_SPATIAL_SUBJECTS = {"flow": "atlas_flight.js"}
+_SPATIAL_SUBJECTS = {"flow": "atlas_flight.js", "assembly": "atlas_assembly.js"}
 
 
 def atlas_html(insert: AtlasInsert) -> str:
@@ -146,6 +157,8 @@ def atlas_html(insert: AtlasInsert) -> str:
         "boxes": [{"x": x, "y": y, "w": w, "h": h} for x, y, w, h in _BOXES],
     }
     if insert.passage:
+        if isinstance(insert.passage, Scene):
+            scene["design"] = insert.passage.design.model_dump(by_alias=True)
         scene["origin"] = insert.start
         scene["side"] = insert.passage.side
         if insert.passage.side == "canvas":

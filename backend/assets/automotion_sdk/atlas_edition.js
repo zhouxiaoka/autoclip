@@ -2,7 +2,8 @@
 (() => {
   "use strict";
   const canvas = document.querySelector("canvas");
-  const spatial=window.createAtlasSubject?.(window.AtlasSpatial,canvas);
+  const spatial=window.createAtlasSubject?.(window.AtlasSpatial,canvas,scene.design);
+  if(scene.design&&!spatial)throw Error("Assembly needs WebGL 2");
   window.atlasRenderer=spatial?"webgl2":"canvas2d";
   const c = canvas.getContext("2d", {alpha:false});
   const {floor, min, max, PI, sin, cos, pow, sqrt, abs, exp, atan2} = Math;
@@ -110,6 +111,10 @@
       const halo=(specular*31+flare*54)*ease(u*2.3)*(.4+.6*glint);
       red+=halo*1.23;green+=halo*.89;blue+=halo*.57;
     }
+    if(scene.design){
+      const studioLight=exp(-((u-.56)**2*4+(y-.41)**2*7));
+      red=5+studioLight*18;green=9+studioLight*23;blue=16+studioLight*29;
+    }
     const vignette=ease((1-y)*3)*(.46+.54*ease(u*1.55));
     const grain=(rand()-.5)*7;
     data[i]=red*vignette+grain;data[i+1]=green*vignette+grain;
@@ -125,7 +130,7 @@
         const length=40+i%13*17;
         line(x,y,x+length,y-length*.04,gradient(x,y,x+length,y,"#abe7ec00","#c8f3ff42","#abe7ec00"),1);
       }
-    }else{
+    }else if(!scene.design){
       for(const [x,y,f] of stars){
         disk(x-time*3*f,y,1.4*f,"rgba(230,248,255,"+(.08+f*.49)+")");
       }

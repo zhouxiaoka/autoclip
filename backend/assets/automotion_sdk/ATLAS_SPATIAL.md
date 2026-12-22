@@ -16,3 +16,36 @@ Use this path when a change of viewpoint explains a spatial relationship. Preser
 - Run `AUTOCLIP_TEST_SPATIAL=1 python -m pytest -q backend/tests/test_atlas_spatial.py` with Node and Studio Chromium. Exercise out-of-order seeks, paired views, extreme stage positions and missing WebGL.
 - Render a complete public clip through the layered hook with the previous score, identical audio, caption track and live plate. Verify actual rendering path, each edit boundary, output frame count, audio digest and caption ownership.
 - Judge explanatory clarity separately from visual preference. Test reuse on a held-out clip and a second subject before extending coverage. Keep review media outside the repository.
+
+## Model-authored assemblies
+
+For a subject without an installed specimen the host can explicitly bind
+`ATLAS_CANVAS["assembly"]` and call `prepare_atlas` with `enabled=True`,
+`canvas=True`, `assembly=True` and an approved director. The default canvas path
+never requests a generated assembly. Keep template permission, source-frame
+consent, host measurement, receipt validation and the native fallback unchanged.
+An empty preparation means the host keeps the native template.
+
+The director sees six source frames and cue-bound windows from eligible shots.
+It defines reusable parts once for the film. A lathe uses a custom axial profile,
+a tube uses a curved path with optional pulse travel, and solids can be rounded
+rectangular sections or ellipsoids. Each take selects parts by ID, rotates or
+translates them and supplies two or three lens poses. A host-controlled shader
+and shared depth buffer draw the assembly. No provider code, URLs, executable
+expressions, fonts, textures or extra caption text enter the renderer.
+
+- Keep the returned design with the plate, kit and clock revision. Recompile on
+  timeline changes. Each compiled scene preserves the requested window in
+  `design.shots[0].window` and the effective cut in `resolved_window`.
+- Only overlong same-shot requests can contract to an earlier cue end. Keep
+  the entrance and at least 70% of the interval. Other invalid, overlapping or
+  over-budget proposals are rejected. Limits include 22 definitions, 80
+  instances, 192 pulse repetitions, three takes and 65% of clip time.
+- An assembly needs WebGL 2. Capture failure leaves no approved inserts.
+  The installed flight renderer retains its own planar alternative.
+- Compare the native template and layered result on the same footage, captions
+  and source audio. Inspect the first visible change, the longest unillustrated
+  interval, whether revisiting an object teaches something new, and the accuracy
+  of causal direction. Schema checks cannot establish scientific accuracy.
+- Run the tests in both `backend/tests/test_atlas_direction.py` and
+  `backend/tests/test_atlas_spatial.py` with `AUTOCLIP_TEST_SPATIAL=1`.
