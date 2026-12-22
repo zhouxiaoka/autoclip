@@ -12,12 +12,14 @@ import '../components/ProjectCardProgress.css'
 import CreativeImport from '../features/studio/CreativeImport'
 import { needsImportConfirmation } from '../features/studio/importRouting'
 import FirstRunSetup from '../features/settings/FirstRunSetup'
+import { readCachedSetupNeeded, writeCachedSetupNeeded } from '../features/settings/setupStatusCache'
+import { SETTINGS_SAVED_EVENT } from '../features/studio/settingsReturn'
 
 
 import { projectApi } from '../services/api'
 import { openExample as startExampleProject } from '../features/studio/openExample'
 import { modelSettingsApi, type ModelSettings } from '../features/settings/modelSettingsApi'
-import { forSave } from '../features/settings/modelSettingsLogic'
+import { forSave, needsSetup } from '../features/settings/modelSettingsLogic'
 import { syncFollowingCover } from '../features/settings/modelDefaults'
 import { recommendTimelineReplacement } from '../features/settings/timelineReplacement'
 import { analysisProviderId, listSwitchModelOptions, usableConnectionCount } from '../features/studio/switchModelOptions'
@@ -66,8 +68,34 @@ export default function HomePage() {
   const navigate = useNavigate()
   const { projects, setProjects, deleteProject, loading, setLoading } = useProjectStore()
   const [statusFilter, setStatusFilter] = useState<string>('all')
-  // null until the model document has loaded; true blocks import until the first AI service is saved.
-  const [setupNeeded, setSetupNeeded] = useState<boolean | null>(null)
+  // Initialized from module cache so route switches (/ -> /styles -> /) never reset to null.
+  // First cold boot stays null until model settings load, avoiding half-baked workbench flash.
+  const [setupNeeded, setSetupNeeded] = useState<boolean | null>(() => readCachedSetupNeeded())
+  const handleSetupStatus = (needed: boolean) => {
+    writeCachedSetupNeeded(needed)
+    setSetupNeeded(needed)
+  }
+
+  useEffect(() => {
+    let live = true
+    const syncSetupStatus = () => {
+      void modelSettingsApi.get().then(doc => {
+        if (!live || !doc) return
+        const needed = needsSetup(doc)
+        writeCachedSetupNeeded(needed)
+        setSetupNeeded(needed)
+      }).catch(() => undefined)
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener(SETTINGS_SAVED_EVENT, syncSetupStatus)
+    }
+    return () => {
+      live = false
+      if (typeof window !== 'undefined') {
+        window.removeEventListener(SETTINGS_SAVED_EVENT, syncSetupStatus)
+      }
+    }
+  }, [])
   const [setupRequest, setSetupRequest] = useState(0)
   const [cloneOpen, setCloneOpen] = useState(false)
   const [wrappedOpen, setWrappedOpen] = useState(false)
@@ -403,7 +431,7 @@ export default function HomePage() {
         >
           {liveFailure && <FailureHint active project={liveFailure} />}
           <FirstRunSetup
-            onStatus={setSetupNeeded}
+            onStatus={handleSetupStatus}
             openRequest={setupRequest}
             onTryLocalPreview={() => localPreview.pickAndRun('setup_modal')}
           />
@@ -422,16 +450,22 @@ export default function HomePage() {
               onDismiss={dismissWhatsNew}
             />
           )}
-          <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} selectedStyleMeta={selectedStyleMeta} onLocalPreviewFile={f => localPreview.runWithFile(f, 'import_blocked_card')} localPreviewBusy={localPreview.busy} /></div>
+          {setupNeeded === null ? (
+            <div className="ac-home-boot-placeholder" data-testid="home-setup-loading" aria-busy="true" />
+          ) : (
+            <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} selectedStyleMeta={selectedStyleMeta} onLocalPreviewFile={f => localPreview.runWithFile(f, 'import_blocked_card')} localPreviewBusy={localPreview.busy} /></div>
+          )}
           {localPreview.renderHost()}
-          {setupNeeded === false && templatesOn && (
-            <HomeStyleCurtainWall
-              selectedId={selectedTemplate ?? undefined}
-              onSelect={selectHomeTemplate}
-              onOpenClone={() => setCloneOpen(true)}
-              onOpenAllStyles={() => navigate('/styles')}
-              clonerEnabled={clonerEnabled}
-            />
+          {setupNeeded !== null && templatesOn && (
+            <div className={setupNeeded ? 'ac-home-curtain--welcome' : undefined}>
+              <HomeStyleCurtainWall
+                selectedId={selectedTemplate ?? undefined}
+                onSelect={selectHomeTemplate}
+                onOpenClone={() => (setupNeeded ? setSetupRequest(n => n + 1) : setCloneOpen(true))}
+                onOpenAllStyles={() => navigate('/styles')}
+                clonerEnabled={clonerEnabled}
+              />
+            </div>
           )}
           <TemplateCloneModal
             open={cloneOpen}
@@ -455,7 +489,7 @@ export default function HomePage() {
           {pendingImports.length>0&&<div className="studio-import-resume"><b>{t('未完成的导入')}</b>{pendingImports.map(p=><button key={p.id} className="studio-link" onClick={()=>navigate(`/import/${p.id}`)}>{p.name} · {t('继续导入确认')}</button>)}</div>}
           {interruptedProjects.length>0&&<div className="studio-import-resume" role="status" data-testid="interrupted-projects-resume"><b>{t('上次重启中断的制作')}</b>{interruptedProjects.slice(0, 3).map(p=><button key={p.id} type="button" className="studio-link" disabled={!!resumingId} onClick={()=>void resumeInterrupted(p)}>{p.name} · {resumingId === p.id ? t('正在恢复…') : t('继续制作')}</button>)}</div>}
 
-          {!(setupNeeded && !projects.length) && <>
+          {setupNeeded !== null && !(setupNeeded && !projects.length) && <>
           {/* 项目管理区域 */}
           <div style={{
             background: 'transparent',

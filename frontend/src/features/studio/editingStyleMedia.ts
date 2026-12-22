@@ -3,6 +3,30 @@ import streetPoster from '../../assets/editing-style/street.poster.webp'
 import newsPoster from '../../assets/editing-style/news.poster.webp'
 import cinemaPoster from '../../assets/editing-style/cinema.poster.webp'
 import classicPoster from '../../assets/editing-style/classic.poster.webp'
+import postmarkedPoster from '../../assets/editing-style/showcase/postmarked.poster.webp'
+import sumiPoster from '../../assets/editing-style/showcase/sumi.poster.webp'
+import magazineIssuePoster from '../../assets/editing-style/showcase/magazine_issue.poster.webp'
+import editorialSerifPoster from '../../assets/editing-style/showcase/editorial_serif.poster.webp'
+import afterHoursPoster from '../../assets/editing-style/showcase/after_hours.poster.webp'
+import driftPoster from '../../assets/editing-style/showcase/drift.poster.webp'
+import depthZenPoster from '../../assets/editing-style/showcase/depth_zen.poster.webp'
+import cobaltGatePoster from '../../assets/editing-style/showcase/cobalt_gate.poster.webp'
+import sunChaserPoster from '../../assets/editing-style/showcase/sun_chaser.poster.webp'
+import seaLevelPoster from '../../assets/editing-style/showcase/sea_level.poster.webp'
+import depthNeonGlowPoster from '../../assets/editing-style/showcase/depth_neon_glow.poster.webp'
+import soundClashPoster from '../../assets/editing-style/showcase/sound_clash.poster.webp'
+import cityBlocksPoster from '../../assets/editing-style/showcase/city_blocks.poster.webp'
+import silverFramePoster from '../../assets/editing-style/showcase/silver_frame.poster.webp'
+import highlightNotePoster from '../../assets/editing-style/showcase/highlight_note.poster.webp'
+import bilingualFocusPoster from '../../assets/editing-style/showcase/bilingual_focus.poster.webp'
+import pixelRelayPoster from '../../assets/editing-style/showcase/pixel_relay.poster.webp'
+import vinylRoomPoster from '../../assets/editing-style/showcase/vinyl_room.poster.webp'
+import cutAndPastePoster from '../../assets/editing-style/showcase/cut_and_paste.poster.webp'
+import depthBillboardPoster from '../../assets/editing-style/showcase/depth_billboard.poster.webp'
+import blueprintDemoPoster from '../../assets/editing-style/showcase/blueprint_demo.poster.webp'
+import buttercreamPoster from '../../assets/editing-style/showcase/buttercream.poster.webp'
+import popPanelPoster from '../../assets/editing-style/showcase/pop_panel.poster.webp'
+import kineticSlamProPoster from '../../assets/editing-style/showcase/kinetic_slam_pro.poster.webp'
 import type { BuiltinTemplateChoice, EditingStyle } from './editingStyle'
 import { resolveTemplateAssetUrl, type TemplateCatalogItem } from './templateCatalogClient'
 
@@ -13,6 +37,62 @@ export const STYLE_POSTERS: Record<BuiltinTemplateChoice, string> = {
   cinema: cinemaPoster,
   classic: classicPoster,
 }
+
+/** 24 curated real template posters spanning all 15 catalog collections for 0ms local load & offline fallback. */
+export const SHOWCASE_POSTERS: Record<string, string> = {
+  postmarked: postmarkedPoster,
+  sumi: sumiPoster,
+  magazine_issue: magazineIssuePoster,
+  editorial_serif: editorialSerifPoster,
+  after_hours: afterHoursPoster,
+  drift: driftPoster,
+  depth_zen: depthZenPoster,
+  cobalt_gate: cobaltGatePoster,
+  sun_chaser: sunChaserPoster,
+  sea_level: seaLevelPoster,
+  depth_neon_glow: depthNeonGlowPoster,
+  sound_clash: soundClashPoster,
+  city_blocks: cityBlocksPoster,
+  silver_frame: silverFramePoster,
+  highlight_note: highlightNotePoster,
+  bilingual_focus: bilingualFocusPoster,
+  pixel_relay: pixelRelayPoster,
+  vinyl_room: vinylRoomPoster,
+  cut_and_paste: cutAndPastePoster,
+  depth_billboard: depthBillboardPoster,
+  blueprint_demo: blueprintDemoPoster,
+  buttercream: buttercreamPoster,
+  pop_panel: popPanelPoster,
+  kinetic_slam_pro: kineticSlamProPoster,
+}
+
+/** Cross-collection interleaved order so sequential picks vary palette, framing, and mood. */
+export const SHOWCASE_POSTER_POOL: readonly string[] = [
+  postmarkedPoster,
+  cobaltGatePoster,
+  sunChaserPoster,
+  vinylRoomPoster,
+  editorialSerifPoster,
+  cityBlocksPoster,
+  popPanelPoster,
+  silverFramePoster,
+  seaLevelPoster,
+  soundClashPoster,
+  blueprintDemoPoster,
+  buttercreamPoster,
+  sumiPoster,
+  pixelRelayPoster,
+  afterHoursPoster,
+  cutAndPastePoster,
+  highlightNotePoster,
+  kineticSlamProPoster,
+  driftPoster,
+  depthBillboardPoster,
+  magazineIssuePoster,
+  bilingualFocusPoster,
+  depthNeonGlowPoster,
+  depthZenPoster,
+]
 
 type PreviewUrls = { webm: string; mp4: string }
 
@@ -41,10 +121,50 @@ const loaders: Record<BuiltinTemplateChoice, () => Promise<PreviewUrls>> = {
 
 const cache = new Map<string, Promise<PreviewUrls>>()
 
+function stablePosterIndex(seed: string, length: number): number {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return (hash >>> 0) % length
+}
+
+/** Deterministic local fallback poster: exact match in 24 showcase or 5 built-ins, else hashed into the 24-poster showcase pool. */
+export function fallbackPosterForTemplate(id: EditingStyle, item?: TemplateCatalogItem): string {
+  if (Object.prototype.hasOwnProperty.call(SHOWCASE_POSTERS, id)) {
+    return SHOWCASE_POSTERS[id]
+  }
+  if (Object.prototype.hasOwnProperty.call(STYLE_POSTERS, id)) {
+    return STYLE_POSTERS[id as BuiltinTemplateChoice]
+  }
+  const seed = String(id || item?.id || item?.category || 'classic')
+  return SHOWCASE_POSTER_POOL[stablePosterIndex(seed, SHOWCASE_POSTER_POOL.length)]
+}
+
 export function posterForTemplate(id: EditingStyle, item?: TemplateCatalogItem): string {
+  // Curated 24 showcase templates always use their bundled real cover for 0ms instant paint.
+  if (Object.prototype.hasOwnProperty.call(SHOWCASE_POSTERS, id)) {
+    return SHOWCASE_POSTERS[id]
+  }
   const remoteOrLocal = resolveTemplateAssetUrl(item?.poster_url)
   if (remoteOrLocal) return remoteOrLocal
-  return STYLE_POSTERS[id as BuiltinTemplateChoice] || classicPoster
+  return fallbackPosterForTemplate(id, item)
+}
+
+/** Gracefully swap a failed remote poster <img> to its deterministic local fallback (at most once). */
+export function applyPosterFallback(
+  img: HTMLImageElement,
+  id: EditingStyle,
+  item?: TemplateCatalogItem,
+  fallbackOverride?: string,
+): void {
+  if (img.dataset.posterFallbackApplied === '1') return
+  const fallback = fallbackOverride || fallbackPosterForTemplate(id, item)
+  img.dataset.posterFallbackApplied = '1'
+  if (fallback && img.getAttribute('src') !== fallback) {
+    img.src = fallback
+  }
 }
 
 /** Fetch one style's silent preview. Supports built-in bundled assets and dynamic template URLs. */
