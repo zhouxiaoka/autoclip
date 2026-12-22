@@ -260,12 +260,13 @@ def rebalance_latin_pieces(pieces: list[str], limit: float) -> list[str]:
 
     Merges adjacent tiny pieces when they fit within ``limit``, or borrows words from a
     longer neighbour so no screen flashes 1-2 words unless the entire cue is that short.
+    Strictly respects tight explicit line limits (``limit < 10``).
     """
     items = [p.strip() for p in pieces if p and p.strip()]
     if len(items) <= 1:
         return items
 
-    # Pass 1: merge consecutive pieces that fit within the budget.
+    # Pass 1: merge consecutive pieces that strictly fit within the budget.
     merged: list[str] = [items[0]]
     for piece in items[1:]:
         combined = _join_latin(merged[-1], piece)
@@ -273,6 +274,9 @@ def rebalance_latin_pieces(pieces: list[str], limit: float) -> list[str]:
             merged[-1] = combined
         else:
             merged.append(piece)
+
+    if limit < 10.0:
+        return merged
 
     # Pass 2: if a tiny fragment (<= 2 words) remains, merge if slightly within slack
     # or steal 1-2 words from a longer neighbour (>= 6 words) so both screens read naturally.
