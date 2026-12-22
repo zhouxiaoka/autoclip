@@ -197,16 +197,26 @@ def test_zero_key_remote_template_auto_installs_and_omitted_uses_v2_matcher(tmp_
 
 
 def test_zero_key_portrait_crop_invokes_framing_and_attaches_crop_track(tmp_path, monkeypatch):
-    pid, captured = _stub_zero_key_env(tmp_path, monkeypatch)
+    """P0 Case 13 regression: crop_track must contain validated CropPoint objects, never raw dicts."""
+    import warnings as py_warnings
     from backend.services.studio import framing
+    from backend.services.studio.framing_parts import geometry as framing_geometry
+    from backend.services.studio.models import CropPoint
+
+    pid, captured = _stub_zero_key_env(tmp_path, monkeypatch)
 
     framing_called = {'scan': 0, 'auto': 0}
     monkeypatch.setattr(framing, 'is_installed', lambda: True)
     monkeypatch.setattr(
         framing,
         'scan_speakers',
-        lambda _v, _scenes: (framing_called.__setitem__('scan', framing_called['scan'] + 1) or {'ok': True}),
+        lambda _v, _scenes: (framing_called.__setitem__('scan', framing_called['scan'] + 1) or [{'shots': [], 'faces': 2, 'samples': 2}]),
     )
+
+    real_auto_frame_track = [
+        {'start': 0.0, 'crop_x': 0.78, 'mode': 'crop', 'face_band': [0.18, 0.46]},
+        {'start': 10.0, 'crop_x': 0.5, 'mode': 'fit'},
+    ]
 
     def fake_auto_frame(_v, draft, _w, _h, **_kw):
         framing_called['auto'] += 1
@@ -215,13 +225,19 @@ def test_zero_key_portrait_crop_invokes_framing_and_attaches_crop_track(tmp_path
                 {
                     'id': draft.scenes[0].id,
                     'faces': 2,
-                    'crop_x': 0.42,
-                    'crop_track': [{'t': 0.0, 'x': 0.42, 'mode': 'fit'}],
+                    'crop_x': 0.78,
+                    'crop_track': real_auto_frame_track,
                 }
             ]
         }
 
     monkeypatch.setattr(framing, 'auto_frame', fake_auto_frame)
+
+    # Confirm raw dicts (the pre-fix bug) would crash crop_expression with AttributeError
+    from backend.services.studio.models import Scene
+    buggy_scene = Scene(id='s_bug', start=0.0, end=20.0).model_copy(update={'crop_track': real_auto_frame_track})
+    with pytest.raises(AttributeError, match="'dict' object has no attribute 'crop_x'"):
+        framing_geometry.crop_expression(buggy_scene, 0.5)
 
     plan = {
         'clips': [{'id': 'c_crop', 'title': 'Interview', 'start': 0.0, 'end': 20.0}],
@@ -232,6 +248,143 @@ def test_zero_key_portrait_crop_invokes_framing_and_attaches_crop_track(tmp_path
     zero_key_pipeline.render_from_plan(pid, plan, export_kits=False)
     assert framing_called['scan'] == 1
     assert framing_called['auto'] == 1
-    scene = captured[0]['draft'].scenes[0]
-    assert scene.crop_x == pytest.approx(0.42)
-    assert scene.crop_track == [{'t': 0.0, 'x': 0.42, 'mode': 'fit'}]
+
+    draft = captured[0]['draft']
+    scene = draft.scenes[0]
+    assert scene.crop_x == pytest.approx(0.78)
+    assert scene.crop_track is not None and len(scene.crop_track) == 2
+    assert all(isinstance(pt, CropPoint) for pt in scene.crop_track)
+    assert scene.crop_track[0].crop_x == pytest.approx(0.78)
+    assert scene.crop_track[0].face_band == (0.18, 0.46)
+    assert scene.crop_track[1].mode == 'fit'
+
+    # Serialization emits zero PydanticSerializationUnexpectedValue UserWarnings
+    with py_warnings.catch_warnings(record=True) as caught:
+        py_warnings.simplefilter('always')
+        dumped = draft.model_dump()
+    assert dumped['scenes'][0]['crop_track'][0]['crop_x'] == pytest.approx(0.78)
+    assert not [w for w in caught if issubclass(w.category, UserWarning)]
+
+    # Real downstream boundary consumers (crop_expression + layout_filter + packaging_render) succeed
+    expr = framing_geometry.crop_expression(scene, 0.5)
+    assert isinstance(expr, str) and '0.78' in expr
+    lfilter = framing_geometry.layout_filter(scene, 0.5, 1080, 1920)
+    assert isinstance(lfilter, str) and 'crop=' in lfilter
+
+
+def test_case_10_explicit_portrait_template_on_landscape_emits_aspect_mismatch_warning(tmp_path, monkeypatch):
+    """Case 10: explicit --template cinema on landscape platform must surface aspect_mismatch in warnings[]."""
+    pid, _captured = _stub_zero_key_env(tmp_path, monkeypatch)
+    from backend.services.studio import render as studio_render, store
+    from backend.services.studio.templates import registry as template_registry
+
+    monkeypatch.setattr(template_registry, 'is_valid_style', lambda name: name == 'cinema')
+
+    def fake_render_aspect_mismatch(project_id, video_path, draft, job_id, progress, **kwargs):
+        out_dir = store.directory(project_id) / 'output' / 'studio'
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out = out_dir / f'{job_id}.mp4'
+        out.write_bytes(b'fake-mp4')
+        return {
+            'output_path': str(out),
+            'warnings': [],
+            'template_render': {
+                'requested_template': 'cinema',
+                'actual_template': 'classic',
+                'downgraded': False,
+                'outcome': 'skipped',
+                'downgrade_reason': 'aspect_mismatch',
+            },
+        }
+
+    monkeypatch.setattr(studio_render, 'render_draft', fake_render_aspect_mismatch)
+    plan = {
+        'clips': [{'id': 'c10', 'title': 'Landscape Clip', 'start': 0.0, 'end': 20.0}],
+        'platforms': ['x'],
+        'template': 'cinema',
+    }
+    res = zero_key_pipeline.render_from_plan(pid, plan, export_kits=False)
+    assert res['warnings']
+    assert any('aspect_mismatch' in w and 'cinema' in w for w in res['warnings'])
+    assert any('aspect_mismatch' in w for w in res['outputs'][0]['warnings'])
+
+
+def test_case_11_portrait_local_cover_passes_right_biased_crop_centre(tmp_path, monkeypatch):
+    """Case 11: _render_local_cover passes right-biased crop_centre from draft track or face detector."""
+    from backend.services.studio import cover_design
+    from backend.services.studio.models import CropPoint, Draft, Scene
+
+    seen_centres: list[float | None] = []
+    monkeypatch.setattr(zero_key_pipeline, '_grab_frame_jpeg', lambda _v, _t: b'fake-jpeg')
+    monkeypatch.setattr(cover_design, 'size_for', lambda _s: (1080, 1440))
+    monkeypatch.setattr(cover_design, 'headline_lines', lambda s: [s])
+    monkeypatch.setattr(cover_design, 'clean_cover_headline', lambda s: s)
+
+    def fake_design(_frame, *, width, height, title_lines, crop_centre=None, **_kw):
+        seen_centres.append(crop_centre)
+        return b'cover-jpeg'
+
+    monkeypatch.setattr(cover_design, 'design', fake_design)
+
+    # 1. From draft crop_track (right-side speaker at crop_x=0.88)
+    draft_with_track = Draft(
+        id='d1',
+        title='Right Speaker',
+        aspect='portrait',
+        layout='crop',
+        scenes=[
+            Scene(
+                id='s1',
+                start=0.0,
+                end=20.0,
+                crop_x=0.88,
+                crop_track=[CropPoint(start=0.0, crop_x=0.88, mode='crop')],
+            )
+        ],
+    )
+    out1 = zero_key_pipeline._render_local_cover(
+        tmp_path / 'v.mp4', 10.0, 'Right Speaker', 'douyin', tmp_path / 'c1.jpg',
+        draft=draft_with_track, src_w=1920, src_h=1080,
+    )
+    assert out1 is not None and out1.is_file()
+    assert seen_centres[0] is not None and seen_centres[0] > 0.65
+
+    # 2. From single-frame face detector when draft has no crop track (e.g. blur layout)
+    monkeypatch.setattr(zero_key_pipeline, '_detect_single_frame_face_centre', lambda _jpg: 0.79)
+    draft_blur = Draft(
+        id='d2',
+        title='Blur Mode',
+        aspect='portrait',
+        layout='blur',
+        scenes=[Scene(id='s1', start=0.0, end=20.0)],
+    )
+    out2 = zero_key_pipeline._render_local_cover(
+        tmp_path / 'v.mp4', 10.0, 'Blur Mode', 'douyin', tmp_path / 'c2.jpg',
+        draft=draft_blur, src_w=1920, src_h=1080,
+    )
+    assert out2 is not None and out2.is_file()
+    assert seen_centres[1] == pytest.approx(0.79)
+
+
+def test_case_12_framing_runtime_missing_warning_is_accurate_and_actionable(tmp_path, monkeypatch):
+    """Case 12: framing_runtime_missing warning gives accurate desktop/blur guidance without fake CLI commands."""
+    from backend.services.studio import framing
+    from backend.services.studio.models import Draft, Scene
+
+    monkeypatch.setattr(framing, 'is_installed', lambda: False)
+    draft = Draft(
+        id='d12',
+        title='Missing Runtime',
+        aspect='portrait',
+        layout='crop',
+        scenes=[Scene(id='s1', start=0.0, end=10.0)],
+    )
+    warnings_out: list[str] = []
+    zero_key_pipeline._apply_zero_key_portrait_framing(
+        tmp_path / 'v.mp4', draft, {'width': 1920, 'height': 1080}, None, warnings_out=warnings_out
+    )
+    assert len(warnings_out) == 1
+    msg = warnings_out[0]
+    assert 'framing_runtime_missing' in msg
+    assert 'framing-runtime' in msg
+    assert '--portrait-layout blur' in msg
