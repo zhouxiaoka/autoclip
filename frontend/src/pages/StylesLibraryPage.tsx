@@ -21,7 +21,7 @@ import {
   resolveTemplateDisplayName,
   tryFallbackPreview,
 } from '../features/studio/editingStyleCatalogUtils'
-import { loadStylePreview, posterForTemplate } from '../features/studio/editingStyleMedia'
+import { applyPosterFallback, loadStylePreview, posterForTemplate } from '../features/studio/editingStyleMedia'
 import { readStyle } from '../features/studio/editingStyleSession'
 import {
   importTemplateArchive,
@@ -543,6 +543,7 @@ export default function StylesLibraryPage() {
                       loading="lazy"
                       decoding="async"
                       draggable={false}
+                      onError={event => applyPosterFallback?.(event.currentTarget, item.id, item)}
                     />
                     <video
                       ref={node => { videosRef.current[item.id] = node }}

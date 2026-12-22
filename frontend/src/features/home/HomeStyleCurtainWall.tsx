@@ -18,7 +18,12 @@ import {
   resolveTemplateDisplayName,
   tryFallbackPreview,
 } from '../studio/editingStyleCatalogUtils'
-import { loadStylePreview, posterForTemplate } from '../studio/editingStyleMedia'
+import {
+  applyPosterFallback,
+  fallbackPosterForTemplate,
+  loadStylePreview,
+  posterForTemplate,
+} from '../studio/editingStyleMedia'
 import { readStyle } from '../studio/editingStyleSession'
 import {
   installRemoteTemplate,
@@ -35,13 +40,80 @@ type RowTileEntry = {
 
 const MAX_STREAM_TILES = 30
 
+function fallbackPosterKey(item: TemplateCatalogItem): string {
+  if (typeof fallbackPosterForTemplate === 'function') {
+    return fallbackPosterForTemplate(item.id, item)
+  }
+  return posterForTemplate(item.id, item)
+}
+
+function staggerAdjacentPosters(
+  list: TemplateCatalogItem[],
+  lockedIndex = -1,
+): TemplateCatalogItem[] {
+  if (list.length < 3) return list
+  const out = [...list]
+  const posterOf = (item: TemplateCatalogItem) => fallbackPosterKey(item)
+
+  const swapNonColliding = (targetIdx: number, forbiddenA: string, forbiddenB: string | null) => {
+    let swapIdx = -1
+    for (let j = 0; j < out.length; j += 1) {
+      if (j === targetIdx || j === lockedIndex) continue
+      const candPoster = posterOf(out[j])
+      if (candPoster === forbiddenA || candPoster === forbiddenB) continue
+      const targetPoster = posterOf(out[targetIdx])
+      const jLeft = j > 0 ? posterOf(out[j - 1]) : null
+      const jRight = j + 1 < out.length ? posterOf(out[j + 1]) : null
+      if (targetPoster !== jLeft && targetPoster !== jRight) {
+        swapIdx = j
+        break
+      }
+    }
+    if (swapIdx === -1) {
+      for (let j = targetIdx + 1; j < out.length; j += 1) {
+        if (j === lockedIndex) continue
+        const candPoster = posterOf(out[j])
+        if (candPoster !== forbiddenA && candPoster !== forbiddenB) {
+          swapIdx = j
+          break
+        }
+      }
+    }
+    if (swapIdx !== -1) {
+      const tmp = out[targetIdx]
+      out[targetIdx] = out[swapIdx]
+      out[swapIdx] = tmp
+    }
+  }
+
+  for (let i = 1; i < out.length; i += 1) {
+    const prevPoster = posterOf(out[i - 1])
+    if (posterOf(out[i]) !== prevPoster) continue
+    if (i === lockedIndex) {
+      const leftOfPrev = i - 2 >= 0 ? posterOf(out[i - 2]) : null
+      swapNonColliding(i - 1, posterOf(out[i]), leftOfPrev)
+      continue
+    }
+    const nextPoster = i + 1 < out.length ? posterOf(out[i + 1]) : null
+    swapNonColliding(i, prevPoster, nextPoster)
+  }
+
+  // Avoid duplicate poster across the seamless marquee loop boundary (last tile -> first tile).
+  const lastIdx = out.length - 1
+  if (out.length > 2 && lastIdx !== lockedIndex && posterOf(out[lastIdx]) === posterOf(out[0])) {
+    swapNonColliding(lastIdx, posterOf(out[0]), posterOf(out[lastIdx - 1]))
+  }
+
+  return out
+}
+
 /**
  * Split up to MAX_STREAM_TILES representative templates into 2 balanced rows
  * (preserving 60fps even when the catalog scales to 100-500+ styles) while
  * guaranteeing the initial anchor template sits prominently near the center of
  * Row 1 (index 3) and attaching stable occurrence-based keys.
  */
-function buildDualRows(
+export function buildDualRows(
   allItems: TemplateCatalogItem[],
   selectedId: string,
 ): { row1: RowTileEntry[]; row2: RowTileEntry[] } {
@@ -63,13 +135,30 @@ function buildDualRows(
   row1Raw.splice(insertAt, 0, selectedItem)
 
   // Ensure each row has enough tiles for a rich continuous dual-row stream (even when offline with 5 built-ins).
+  const posterOf = (item: TemplateCatalogItem) => fallbackPosterKey(item)
   const padRow = (src: TemplateCatalogItem[], minCount: number) => {
     if (!src.length) return []
     const out = [...src]
     let cursor = 0
     while (out.length < minCount) {
-      out.push(allItems[cursor % allItems.length])
-      cursor += 1
+      const prevPoster = posterOf(out[out.length - 1])
+      const firstPoster = posterOf(out[0])
+      const isFinalSlot = out.length === minCount - 1
+      let picked: TemplateCatalogItem | null = null
+      for (let offset = 0; offset < allItems.length; offset += 1) {
+        const cand = allItems[(cursor + offset) % allItems.length]
+        const candPoster = posterOf(cand)
+        if (candPoster !== prevPoster && (!isFinalSlot || candPoster !== firstPoster)) {
+          picked = cand
+          cursor = (cursor + offset + 1) % allItems.length
+          break
+        }
+      }
+      if (!picked) {
+        picked = allItems[cursor % allItems.length]
+        cursor = (cursor + 1) % allItems.length
+      }
+      out.push(picked)
     }
     return out
   }
@@ -85,9 +174,12 @@ function buildDualRows(
     }
   })
 
+  const row1Padded = staggerAdjacentPosters(padRow(row1Raw, 10), insertAt)
+  const row2Padded = staggerAdjacentPosters(padRow(row2Raw.length ? row2Raw : rest, 10))
+
   return {
-    row1: tagEntries(padRow(row1Raw, 10)),
-    row2: tagEntries(padRow(row2Raw.length ? row2Raw : rest, 10)),
+    row1: tagEntries(row1Padded),
+    row2: tagEntries(row2Padded),
   }
 }
 
@@ -343,7 +435,14 @@ export default function HomeStyleCurtainWall({
           onBlur={() => setHoveredKey(prev => prev === key ? null : prev)}
         >
           <span className="ac-glass-tile-inner">
-            <img className="ac-glass-tile__poster" src={poster} alt={name} loading="eager" draggable={false} />
+            <img
+              className="ac-glass-tile__poster"
+              src={poster}
+              alt={name}
+              loading="eager"
+              draggable={false}
+              onError={event => applyPosterFallback?.(event.currentTarget, item.id, item)}
+            />
             <video
               ref={node => { videosRef.current[key] = node }}
               className="ac-glass-tile__video"
@@ -383,7 +482,15 @@ export default function HomeStyleCurtainWall({
           onFocus={() => setHoveredKey(key)}
           onBlur={() => setHoveredKey(prev => prev === key ? null : prev)}
         >
-          <img className="ac-glass-tile__poster" src={poster} alt={name} loading="lazy" decoding="async" draggable={false} />
+          <img
+            className="ac-glass-tile__poster"
+            src={poster}
+            alt={name}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            onError={event => applyPosterFallback?.(event.currentTarget, item.id, item)}
+          />
           <video
             ref={node => { videosRef.current[key] = node }}
             className="ac-glass-tile__video"
@@ -441,7 +548,15 @@ export default function HomeStyleCurtainWall({
         onFocus={() => setHoveredKey(key)}
         onBlur={() => setHoveredKey(prev => prev === key ? null : prev)}
       >
-        <img className="ac-glass-tile__poster" src={poster} alt={name} loading="lazy" decoding="async" draggable={false} />
+        <img
+          className="ac-glass-tile__poster"
+          src={poster}
+          alt={name}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={event => applyPosterFallback?.(event.currentTarget, item.id, item)}
+        />
         <video
           ref={node => { videosRef.current[key] = node }}
           className="ac-glass-tile__video"

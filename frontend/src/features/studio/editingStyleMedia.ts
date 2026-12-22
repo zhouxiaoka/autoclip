@@ -41,10 +41,50 @@ const loaders: Record<BuiltinTemplateChoice, () => Promise<PreviewUrls>> = {
 
 const cache = new Map<string, Promise<PreviewUrls>>()
 
+const BUILTIN_POSTER_ORDER: readonly BuiltinTemplateChoice[] = [
+  'editorial',
+  'street',
+  'news',
+  'cinema',
+  'classic',
+]
+
+function stablePosterIndex(seed: string): number {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return (hash >>> 0) % BUILTIN_POSTER_ORDER.length
+}
+
+/** Deterministic built-in fallback poster distributed across all 5 bundled posters. */
+export function fallbackPosterForTemplate(id: EditingStyle, item?: TemplateCatalogItem): string {
+  if (Object.prototype.hasOwnProperty.call(STYLE_POSTERS, id)) {
+    return STYLE_POSTERS[id as BuiltinTemplateChoice]
+  }
+  const seed = String(id || item?.id || item?.category || 'classic')
+  return STYLE_POSTERS[BUILTIN_POSTER_ORDER[stablePosterIndex(seed)]]
+}
+
 export function posterForTemplate(id: EditingStyle, item?: TemplateCatalogItem): string {
   const remoteOrLocal = resolveTemplateAssetUrl(item?.poster_url)
   if (remoteOrLocal) return remoteOrLocal
-  return STYLE_POSTERS[id as BuiltinTemplateChoice] || classicPoster
+  return fallbackPosterForTemplate(id, item)
+}
+
+/** Gracefully swap a failed remote poster <img> to its deterministic built-in fallback (at most once). */
+export function applyPosterFallback(
+  img: HTMLImageElement,
+  id: EditingStyle,
+  item?: TemplateCatalogItem,
+): void {
+  if (img.dataset.posterFallbackApplied === '1') return
+  const fallback = fallbackPosterForTemplate(id, item)
+  img.dataset.posterFallbackApplied = '1'
+  if (fallback && img.getAttribute('src') !== fallback) {
+    img.src = fallback
+  }
 }
 
 /** Fetch one style's silent preview. Supports built-in bundled assets and dynamic template URLs. */
