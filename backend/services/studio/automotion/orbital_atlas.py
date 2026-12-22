@@ -10,9 +10,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from .atlas_direction import VIEWS, Passage
 from .v11.html_overlay import _render_movie, _script_json
 
-Topic = Literal["flow", "optics", "seismic"]
+Topic = Literal["flow", "optics", "seismic", "orbit"]
+DIRECTED = {topic: f"autoclip_atlas_{topic}_v2" for topic in VIEWS}
 ASSETS: dict[Topic, str] = {
     "flow": "autoclip_atlas_airfoil_v1",
     "optics": "autoclip_atlas_interferometer_v1",
@@ -33,20 +35,24 @@ class AtlasInsert:
     start: int
     end: int
     cue: str
+    passage: Passage | None = None
 
     def __post_init__(self):
         if (
-            self.topic not in ASSETS
+            self.topic not in (DIRECTED if self.passage else ASSETS)
             or type(self.start) is not int
             or type(self.end) is not int
         ):
             raise ValueError("invalid atlas insert")
-        if self.start < 0 or not 90 <= self.end - self.start <= 270:
+        if (
+            self.start < 0
+            or not (45 if self.passage else 90) <= self.end - self.start <= 270
+        ):
             raise ValueError("invalid atlas duration")
 
     @property
     def ref(self) -> str:
-        return ASSETS[self.topic]
+        return (DIRECTED if self.passage else ASSETS)[self.topic]
 
     def action(self, shot_id: str, asset_id: str) -> dict:
         return {
@@ -62,19 +68,21 @@ class AtlasInsert:
         }
 
 
-def assets() -> list[dict]:
+def assets(*, directed: bool = False) -> list[dict]:
     """Return sidecar entries for the host to register before freezing the kit revision."""
-    x, y, w, h = _BOXES[1]
+    # V2 is a full-screen composition. The director places the specimen on
+    # either side, so its registration anchor is the center of the canvas.
+    x, y, w, h = (0, 0, _WIDTH, _HEIGHT) if directed else _BOXES[1]
     return [
         {
-            "id": "atlas_" + topic,
+            "id": ("directed_" if directed else "atlas_") + topic,
             "ref": ref,
             "modes": ["cutaway"],
             "anchor_x": (x + w / 2) / _WIDTH,
             "anchor_y": (y + h / 2) / _HEIGHT,
             "params": {},
         }
-        for topic, ref in ASSETS.items()
+        for topic, ref in (DIRECTED if directed else ASSETS).items()
     ]
 
 
@@ -107,10 +115,14 @@ def propose(cues: Sequence[dict], *, start: int, end: int) -> AtlasInsert | None
 _BOXES = ((70, 156, 478, 626), (1290, 94, 590, 752))
 
 
-def effect_bounds() -> list[dict]:
+# Full-bleed atmosphere, with both foreground groups clipped in canvas space.
+_DIRECTED_BOXES = ((0, 48, 548, 810), (1290, 48, 630, 810))
+
+
+def effect_bounds(*, directed: bool = False) -> list[dict]:
     return [
         {"x": x / _WIDTH, "y": y / _HEIGHT, "w": w / _WIDTH, "h": h / _HEIGHT}
-        for x, y, w, h in _BOXES
+        for x, y, w, h in (_DIRECTED_BOXES if directed else _BOXES)
     ]
 
 
@@ -121,11 +133,20 @@ def atlas_html(insert: AtlasInsert) -> str:
         "fps": _FPS,
         "boxes": [{"x": x, "y": y, "w": w, "h": h} for x, y, w, h in _BOXES],
     }
+    if insert.passage:
+        scene["side"] = insert.passage.side
+        scene["beats"] = [
+            {**b.model_dump(exclude={"cue"}), "frame": b.frame - insert.start}
+            for b in insert.passage.beats
+        ]
+        scene["boxes"] = [
+            dict(zip(("x", "y", "w", "h"), box, strict=True)) for box in _DIRECTED_BOXES
+        ]
     sdk = (
         Path(__file__).resolve().parents[3]
         / "assets"
         / "automotion_sdk"
-        / "orbital_atlas.js"
+        / ("atlas_edition.js" if insert.passage else "orbital_atlas.js")
     )
     return (
         '<!doctype html><meta charset="utf-8"><style>body{margin:0;overflow:hidden}</style>'
@@ -137,7 +158,9 @@ def atlas_html(insert: AtlasInsert) -> str:
     )
 
 
-def resolve_insert(action: dict, *, registered_ref: str, clock: dict) -> AtlasInsert:
+def resolve_insert(
+    action: dict, *, registered_ref: str, clock: dict, passage: Passage | None = None
+) -> AtlasInsert:
     """Bind one host-approved cut to its installed renderer. No external code or paths.
 
     Call only after checking the whole direction against the current revision,
@@ -153,6 +176,18 @@ def resolve_insert(action: dict, *, registered_ref: str, clock: dict) -> AtlasIn
         or action["params"] != {}
     ):
         raise ValueError("invalid atlas action")
+    if passage:
+        for topic, ref in DIRECTED.items():
+            if (
+                registered_ref == ref
+                and action["asset"] == "directed_" + topic
+                and (passage.shot, passage.start, passage.end, passage.beats[0].cue)
+                == (action["shot"], action["start"], action["end"], action["cue"])
+            ):
+                return AtlasInsert(
+                    topic, action["start"], action["end"], action["cue"], passage
+                )
+        raise ValueError("atlas direction mismatch")
     for topic, ref in ASSETS.items():
         if registered_ref == ref and action["asset"] == "atlas_" + topic:
             return AtlasInsert(topic, action["start"], action["end"], action["cue"])
@@ -180,4 +215,6 @@ def render_insert(insert: AtlasInsert, destination: Path) -> None:
             opaque_canvas=True,
         ):
             raise RuntimeError("atlas_capture_failed")
-        os.replace(out, destination)
+        # The job may have finished elsewhere during capture. Publish within
+        # the same volume only if the target is still free.
+        os.link(out, destination)

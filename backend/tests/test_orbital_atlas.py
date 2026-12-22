@@ -76,3 +76,18 @@ def test_missing_renderer_cannot_overwrite_existing_video(monkeypatch, tmp_path)
     with pytest.raises(FileExistsError):
         atlas.render_insert(insert, path)
     assert path.read_bytes() == b"live"
+
+
+def test_completed_capture_does_not_clobber_concurrent_export(monkeypatch, tmp_path):
+    insert = atlas.AtlasInsert("flow", 90, 240, "q1")
+    destination = tmp_path / "cut.mp4"
+
+    def race(_page, temp, *_args, **_kwargs):
+        temp.write_bytes(b"atlas")
+        destination.write_bytes(b"other")
+        return temp
+
+    monkeypatch.setattr(atlas, "_render_movie", race)
+    with pytest.raises(FileExistsError):
+        atlas.render_insert(insert, destination)
+    assert destination.read_bytes() == b"other"

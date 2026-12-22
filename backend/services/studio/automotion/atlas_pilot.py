@@ -14,6 +14,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from . import atlas_direction as directing
 from . import orbital_atlas as atlas
 from .director import Context, Direction, Exchange, Kit, prepare_beta, replaceable
 from .studio_bridge import CutawayInterval
@@ -24,6 +25,7 @@ class Preparation:
     reason: str
     intervals: tuple[CutawayInterval, ...] = ()
     exchange: Exchange | None = None
+    score: directing.Score | None = None
 
 
 def bind_atlas_assets(
@@ -42,7 +44,7 @@ def bind_atlas_assets(
     result = kit.model_dump()
     if kit.motion_policy != "allow_automotion" or "landscape" not in kit.aspects:
         return result
-    for item in atlas.assets():
+    for item in [*atlas.assets(), *atlas.assets(directed=True)]:
         if item["ref"] not in approved_refs:
             continue
         existing = [
@@ -103,6 +105,32 @@ def _plan(ctx: Context, kit: Kit, refs: AbstractSet[str]) -> dict | None:
     }
 
 
+def _story_plan(ctx: Context, kit: Kit, score: directing.Score) -> dict:
+    actions = []
+    for shot in ctx.shots:
+        cursor = shot.start
+        for passage in score.passages:
+            if passage.shot != shot.id:
+                continue
+            if cursor < passage.start:
+                actions.append(_live(shot.id, cursor, passage.start))
+            item = atlas.AtlasInsert(
+                score.topic, passage.start, passage.end, passage.beats[0].cue, passage
+            )
+            action = item.action(shot.id, "directed_" + score.topic)
+            action["reason"] = passage.reason
+            actions.append(action)
+            cursor = passage.end
+        if cursor < shot.end:
+            actions.append(_live(shot.id, cursor, shot.end))
+    return {
+        "revision": ctx.revision,
+        "kit_digest": kit.digest,
+        "match": {"ranked": [kit.template], "reason": "host_template"},
+        "actions": actions,
+    }
+
+
 def prepare_atlas(
     *,
     context: dict,
@@ -111,9 +139,13 @@ def prepare_atlas(
     measure: Callable[[Direction], list[dict]],
     destination: Path,
     enabled: bool = False,
+    director: directing.Director | None = None,
 ) -> Preparation:
-    """Prepare at most one insert. Never render before checking measured occupancy.
+    """Prepare the whole clip atomically. Never render before checking measured occupancy.
 
+    Pass atlas_direction.vision_director(sheet) or an approved text director
+    for registered V2 assets. With no director the original V1 rules apply.
+    The caller owns the scratch directory for the duration of the splice.
     measure gets the proposed actions to disable decorations during cutaway.
     Return contiguous {start, end, occupied} rows in normalized canvas units.
     Revert to the native template on rejection or if the splice doesn't apply.
@@ -131,7 +163,42 @@ def prepare_atlas(
             or package.motion_policy != "allow_automotion"
         ):
             return Preparation("preserve_policy")
-        plan = _plan(ctx, package, approved_refs)
+        score = None
+        if director is None:
+            plan = _plan(ctx, package, approved_refs)
+        else:
+            if (
+                not isinstance(approved_refs, AbstractSet)
+                or (ctx.width, ctx.height) != (1920, 1080)
+                or ctx.fps_num != 30 * ctx.fps_den
+                or ctx.locked_template not in (None, package.template)
+                or ctx.aspect not in package.aspects
+                or not ctx.cues
+                or not any(replaceable(s) for s in ctx.shots)
+            ):
+                return Preparation("no_eligible_cutaway")
+            registered = {
+                a.id: a.ref
+                for a in package.assets
+                if "cutaway" in a.modes and not a.params
+            }
+            topics = [
+                t
+                for t, ref in atlas.DIRECTED.items()
+                if registered.get("directed_" + t) == ref and ref in approved_refs
+            ]
+            if not topics:
+                return Preparation("no_registered_master")
+            if not directing.eligible(ctx, topics):
+                return Preparation("no_eligible_cutaway")
+            try:
+                raw = director(directing.brief(ctx, topics))
+            except Exception:  # noqa: BLE001 - optional provider boundary
+                return Preparation("director_unavailable")
+            score = directing.compile_edit(ctx, raw, topics)
+            if not score.passages:
+                return Preparation("director_preserved", score=score)
+            plan = _story_plan(ctx, package, score)
         if plan is None:
             return Preparation("no_eligible_cutaway")
         direction = prepare_beta(
@@ -142,13 +209,18 @@ def prepare_atlas(
             approved_refs=approved_refs,
         )
         cuts = [a for a in direction.plan.actions if a.mode == "cutaway"]
-        if len(cuts) != 1:
+        if len(cuts) != (len(score.passages) if score else 1):
             return Preparation("preserve_policy")
-        cut = cuts[0]
-        ref = next(a.ref for a in direction.kit.assets if a.id == cut.asset)
-        insert = atlas.resolve_insert(
-            cut.model_dump(), registered_ref=ref, clock=context
-        )
+        registered_refs = {a.id: a.ref for a in direction.kit.assets}
+        inserts = [
+            atlas.resolve_insert(
+                cut.model_dump(),
+                registered_ref=registered_refs[cut.asset],
+                clock=context,
+                passage=score.passages[i] if score else None,
+            )
+            for i, cut in enumerate(cuts)
+        ]
         # Browser adapters can raise their own driver errors. Keep this guard
         # local to the optional callback, outside the main export pipeline.
         try:
@@ -157,7 +229,13 @@ def prepare_atlas(
             return Preparation("measurement_failed")
         exchange = Exchange(
             **direction.model_dump(),
-            checks=[{**row, "effect_bounds": atlas.effect_bounds()} for row in reports],
+            checks=[
+                {
+                    **row,
+                    "effect_bounds": atlas.effect_bounds(directed=score is not None),
+                }
+                for row in reports
+            ],
             receipt=None,
         )
     except ValidationError as exc:
@@ -173,9 +251,24 @@ def prepare_atlas(
     except (ValueError, TypeError, OSError, RuntimeError):
         return Preparation("preflight_failed")
 
+    intervals = []
     try:
-        atlas.render_insert(insert, destination)
+        for i, (insert, cut) in enumerate(zip(inserts, cuts, strict=True)):
+            path = (
+                destination
+                if not i
+                else destination.with_name(
+                    f"{destination.stem}-{i}{destination.suffix}"
+                )
+            )
+            atlas.render_insert(insert, path)
+            intervals.append(
+                CutawayInterval(
+                    insert.start, insert.end, path, cut.shot, insert.ref, f"cut_{i}"
+                )
+            )
     except (OSError, RuntimeError):
+        for iv in intervals:
+            iv.video_path.unlink(missing_ok=True)
         return Preparation("atlas_render_failed")
-    interval = CutawayInterval(insert.start, insert.end, destination, cut.shot, ref)
-    return Preparation("prepared", (interval,), exchange)
+    return Preparation("prepared", tuple(intervals), exchange, score)
