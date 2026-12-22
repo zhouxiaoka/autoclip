@@ -23,6 +23,7 @@ import {
   fallbackPosterForTemplate,
   loadStylePreview,
   posterForTemplate,
+  SHOWCASE_POSTER_POOL,
 } from '../studio/editingStyleMedia'
 import { readStyle } from '../studio/editingStyleSession'
 import {
@@ -36,9 +37,39 @@ type RowTileEntry = {
   item: TemplateCatalogItem
   stableKey: string
   isPrimaryOccurrence: boolean
+  posterSrc?: string
+  fallbackPoster?: string
 }
 
 const MAX_STREAM_TILES = 30
+
+/** Round-robin across collections so the dual-row curtain showcases all 15 series immediately. */
+function interleaveCollections(items: TemplateCatalogItem[], limit: number): TemplateCatalogItem[] {
+  if (items.length <= 1 || limit <= 0) return items.slice(0, Math.max(0, limit))
+  const buckets = new Map<string, TemplateCatalogItem[]>()
+  for (const item of items) {
+    const key = item.collection || item.category || 'general'
+    const list = buckets.get(key)
+    if (list) list.push(item)
+    else buckets.set(key, [item])
+  }
+  const queues = Array.from(buckets.values())
+  const out: TemplateCatalogItem[] = []
+  let idx = 0
+  while (out.length < limit) {
+    let progressed = false
+    for (const q of queues) {
+      if (idx < q.length) {
+        out.push(q[idx])
+        progressed = true
+        if (out.length >= limit) break
+      }
+    }
+    if (!progressed) break
+    idx += 1
+  }
+  return out
+}
 
 function fallbackPosterKey(item: TemplateCatalogItem): string {
   if (typeof fallbackPosterForTemplate === 'function') {
@@ -119,9 +150,10 @@ export function buildDualRows(
 ): { row1: RowTileEntry[]; row2: RowTileEntry[] } {
   if (!allItems.length) return { row1: [], row2: [] }
   const selectedItem = allItems.find(item => item.id === selectedId) || allItems[0]
-  const rest = allItems
-    .filter(item => item.id !== selectedItem.id)
-    .slice(0, Math.max(0, MAX_STREAM_TILES - 1))
+  const rest = interleaveCollections(
+    allItems.filter(item => item.id !== selectedItem.id),
+    Math.max(0, MAX_STREAM_TILES - 1),
+  )
 
   const row1Raw: TemplateCatalogItem[] = []
   const row2Raw: TemplateCatalogItem[] = []
@@ -163,19 +195,84 @@ export function buildDualRows(
     return out
   }
 
+  const row1Padded = staggerAdjacentPosters(padRow(row1Raw, 10), insertAt)
+  const row2Padded = staggerAdjacentPosters(padRow(row2Raw.length ? row2Raw : rest, 10))
+
+  // Assign distinct showcase fallback posters across all visible tiles so offline / weak-network
+  // renders 20+ unique art-directed covers across both rows with zero repeated faces.
+  const pool = Array.isArray(SHOWCASE_POSTER_POOL) ? SHOWCASE_POSTER_POOL : []
+  const usedPrimary = new Set<string>()
+  const usedFallback = new Set<string>()
+  const selectedPrimary = posterForTemplate(selectedItem.id, selectedItem)
+  const selectedFallback = fallbackPosterKey(selectedItem)
+  if (selectedPrimary) usedPrimary.add(selectedPrimary)
+  if (selectedFallback) usedFallback.add(selectedFallback)
+
+  let poolCursor = 0
+  const claimFromPool = (used: Set<string>): string | undefined => {
+    if (!pool.length) return undefined
+    for (let offset = 0; offset < pool.length; offset += 1) {
+      const cand = pool[(poolCursor + offset) % pool.length]
+      if (cand && !used.has(cand)) {
+        poolCursor = (poolCursor + offset + 1) % pool.length
+        used.add(cand)
+        return cand
+      }
+    }
+    const cand = pool[poolCursor % pool.length]
+    poolCursor = (poolCursor + 1) % pool.length
+    return cand
+  }
+
   const seen = new Map<string, number>()
   const tagEntries = (list: TemplateCatalogItem[]): RowTileEntry[] => list.map(item => {
     const occ = seen.get(item.id) ?? 0
     seen.set(item.id, occ + 1)
+    const isPrimaryOccurrence = occ === 0
+    if (isPrimaryOccurrence && item.id === selectedItem.id) {
+      return {
+        item,
+        stableKey: `${item.id}::occ-${occ}`,
+        isPrimaryOccurrence,
+        posterSrc: selectedPrimary,
+        fallbackPoster: selectedFallback,
+      }
+    }
+
+    const naturalPrimary = posterForTemplate(item.id, item)
+    const naturalFallback = fallbackPosterKey(item)
+    const hasDistinctRemote = isPrimaryOccurrence && Boolean(item.poster_url) && naturalPrimary !== naturalFallback
+
+    let fallbackPoster = naturalFallback
+    if (!fallbackPoster || usedFallback.has(fallbackPoster)) {
+      fallbackPoster = claimFromPool(usedFallback) || naturalFallback
+    } else {
+      usedFallback.add(fallbackPoster)
+    }
+
+    let posterSrc = naturalPrimary
+    if (hasDistinctRemote) {
+      usedPrimary.add(posterSrc)
+    } else if (!posterSrc || usedPrimary.has(posterSrc)) {
+      // Offline or padded occurrence: prefer a unique unused poster from the 24-poster showcase pool.
+      if (fallbackPoster && !usedPrimary.has(fallbackPoster)) {
+        posterSrc = fallbackPoster
+        usedPrimary.add(posterSrc)
+      } else {
+        posterSrc = claimFromPool(usedPrimary) || fallbackPoster || naturalPrimary
+      }
+    } else {
+      usedPrimary.add(posterSrc)
+    }
+
     return {
       item,
       stableKey: `${item.id}::occ-${occ}`,
-      isPrimaryOccurrence: occ === 0,
+      isPrimaryOccurrence,
+      posterSrc,
+      fallbackPoster,
     }
   })
-
-  const row1Padded = staggerAdjacentPosters(padRow(row1Raw, 10), insertAt)
-  const row2Padded = staggerAdjacentPosters(padRow(row2Raw.length ? row2Raw : rest, 10))
 
   return {
     row1: tagEntries(row1Padded),
@@ -413,7 +510,8 @@ export default function HomeStyleCurtainWall({
     const key = isDuplicate ? `${stableKey}::dup` : stableKey
     const isSelected = !isDuplicate && isPrimaryOccurrence && item.id === selected
     const isInstalling = installingId === item.id
-    const poster = posterForTemplate(item.id, item)
+    const poster = entry.posterSrc || posterForTemplate(item.id, item)
+    const fallbackPoster = entry.fallbackPoster
     const name = displayName(item)
 
     if (isSelected) {
@@ -441,7 +539,7 @@ export default function HomeStyleCurtainWall({
               alt={name}
               loading="eager"
               draggable={false}
-              onError={event => applyPosterFallback?.(event.currentTarget, item.id, item)}
+              onError={event => applyPosterFallback?.(event.currentTarget, item.id, item, fallbackPoster)}
             />
             <video
               ref={node => { videosRef.current[key] = node }}
@@ -489,7 +587,7 @@ export default function HomeStyleCurtainWall({
             loading="lazy"
             decoding="async"
             draggable={false}
-            onError={event => applyPosterFallback?.(event.currentTarget, item.id, item)}
+            onError={event => applyPosterFallback?.(event.currentTarget, item.id, item, fallbackPoster)}
           />
           <video
             ref={node => { videosRef.current[key] = node }}
@@ -555,7 +653,7 @@ export default function HomeStyleCurtainWall({
           loading="lazy"
           decoding="async"
           draggable={false}
-          onError={event => applyPosterFallback?.(event.currentTarget, item.id, item)}
+          onError={event => applyPosterFallback?.(event.currentTarget, item.id, item, fallbackPoster)}
         />
         <video
           ref={node => { videosRef.current[key] = node }}
