@@ -652,6 +652,8 @@ def _probe_media_stats(path: Path, *, ffprobe_bin: str | None) -> dict[str, Any]
                 str(path),
             ],
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=30.0,
         )
         v_data = json.loads(v_raw)
@@ -675,6 +677,8 @@ def _probe_media_stats(path: Path, *, ffprobe_bin: str | None) -> dict[str, Any]
                 str(path),
             ],
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=15.0,
         )
         a_data = json.loads(a_raw)
@@ -957,7 +961,14 @@ def apply_layered_cutaway_before_captions(
             "+faststart",
             str(tmp_out),
         ]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_sec)
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout_sec,
+        )
         if proc.returncode != 0 or not tmp_out.is_file() or tmp_out.stat().st_size == 0:
             logger.warning(
                 "Layered cutaway ffmpeg splice failed (rc=%s): %s; falling back to live plate",
