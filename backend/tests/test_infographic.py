@@ -225,7 +225,8 @@ require(process.argv[2]);
  for(const [kind,relation,n] of [['metric','focus',2],['metric','pair',2],
           ['contrast','pair',2],['process','sequence',3],['process','parts',2]]){
    for(const axis of ['horizontal','vertical']){
-    const draw=await window.inkFilm({width:1920,height:1080,
+    for(const preview of [false,true])for(const [width,height] of [[1920,1080],[1080,1920]]){
+    const draw=await window.inkFilm({width,height,thread:"test",preview,count:n,
       theme:{foil:'#dfceaa',paper:'#ffffff',ink:'#000000',display:'A',body:'B'},
       scene:{kind,relation,axis,emphasis:1,curvature:0.3,sweep:'inward',
         beats:Array.from({length:n},()=>({label:'30%',detail:'qualified'}))},
@@ -234,6 +235,7 @@ require(process.argv[2]);
       calls.length=0; draw(t);
       if(calls.flat().some(x=>typeof x==='number'&&!Number.isFinite(x)))throw Error(kind);
     }
+    }
    }
  }
 })().catch(e=>{console.error(e);process.exitCode=1});
@@ -241,3 +243,117 @@ require(process.argv[2]);
         encoding="utf-8",
     )
     subprocess.run(["node", str(probe), str(sdk)], check=True, timeout=30)
+
+
+def test_opening_binds_to_later_evidence(job):
+    ctx = job["context"]
+    ctx["frames"] = 620
+    ctx["shots"][0].update(end=620, source_end_us=30866667)
+    ctx["cues"][0].update(start=350, end=394)
+    ctx["cues"][1].update(start=394, end=490)
+    ctx["cues"].insert(
+        0, {"start": 0, "end": 82, "id": "intro", "text": "哪些地区的变化最明显？"}
+    )
+    raw = job["director"].return_value
+    raw["opening"] = {"window": "w0", "cue": "intro", "label": "地区"}
+    raw["scenes"][0]["window"] = "w1"
+    result = am.direct(**job)
+    assert result.status == "planned"
+    lead, payoff = result.cuts
+    assert lead.preview and not payoff.preview
+    assert lead.window.start == 0 and lead.window.end == 102
+    assert lead.thread == payoff.thread == "地区"
+    assert [b.label for b in lead.scene.beats] == ["地区"]
+    assert job["director"].call_args.args[1]["opening_windows"] == ["w0"]
+    raw["opening"]["label"] = "新增"
+    assert am.direct(**job).status == "invalid_design"
+    raw["opening"].update(window="w1", cue="a", label="部分")
+    assert am.direct(**job).status == "invalid_design"
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["That's how it works.", "make your own", "这是一句重复的原话", "这是同一句话"],
+)
+def test_reject_sentence_echo(job, text):
+    job["context"]["cues"][0]["text"] = text
+    job["director"].return_value["scenes"][0]["beats"][0]["label"] = text
+    assert am.direct(**job).status == "invalid_design"
+
+
+def test_portrait_safe_band_and_frozen_palette(job, monkeypatch, tmp_path):
+    import hashlib
+
+    def seal(tokens):
+        body = json.dumps(tokens, sort_keys=True, separators=(",", ":")).encode()
+        return {**tokens, "tokens_digest": hashlib.sha256(body).hexdigest()}
+
+    cfg = {
+        "template_id": "editorial",
+        "tokens_version": "1.0",
+        "palette": {
+            "bg_primary": "#0B1E1B",
+            "text_primary": "#F4F1EA",
+            "accent": "#E8A857",
+        },
+        "typography": {"body_font": "Inter Tight", "display_font": "Instrument Serif"},
+        "safe_margins": {"top": 0.08, "left": 0.07, "right": 0.07, "bottom": 0.24},
+    }
+    job["kit"].update(template="editorial", aspects=["portrait"])
+    job["context"].update(width=1080, height=1920, aspect="portrait")
+    row = {
+        "start": 20,
+        "end": 170,
+        "occupied": {
+            "status": "reported",
+            "has_rendered_layers": True,
+            "rects": [
+                {
+                    "slot": "subtitle",
+                    "kind": "caption",
+                    "x": 0.1,
+                    "y": 0.74,
+                    "w": 0.8,
+                    "h": 0.15,
+                }
+            ],
+        },
+    }
+    job.update(
+        design_tokens=seal(cfg),
+        caption_safe_rect={"x": 0.05, "y": 0.70, "w": 0.90, "h": 0.20},
+        folder=tmp_path,
+        measure=lambda _: [row],
+    )
+    render = Mock()
+    monkeypatch.setattr(ink, "render", render)
+    first = ink.prepare(**job)
+    assert first.status == "prepared"
+    assert first.exchange.checks[0].effect_bounds[0].h == 0.70
+    assert render.call_args.args[3]["foil"] == "#E8A857"
+    cfg["palette"]["accent"] = "#99DDEE"
+    assert ink.prepare(**job).status == "invalid_design_tokens"
+    job["director"].assert_called_once()
+    job["design_tokens"] = seal(cfg)
+    second = ink.prepare(**job)
+    assert second.exchange.context.revision != first.exchange.context.revision
+    row["occupied"]["rects"][0]["y"] = 0.69
+    assert ink.prepare(**job).status == "unsafe_composition"
+    assert render.call_count == 2
+    cfg["typography"]["display_font"] = "url(https://example.invalid)"
+    job["design_tokens"] = seal(cfg)
+    assert ink.prepare(**job).status == "invalid_design_tokens"
+
+
+@pytest.mark.parametrize(
+    "prefix,value", [("This is up to", "20%"), ("The forecast is not", "30%")]
+)
+def test_cross_cue_qualifier_cannot_be_dropped(job, prefix, value):
+    job["context"]["cues"][0]["text"] = prefix
+    job["context"]["cues"][1]["text"] = value
+    job["director"].return_value["scenes"][0].update(
+        window="w1", emphasis=0, beats=[{"cue": "b", "label": value}]
+    )
+    assert am.direct(**job).status == "invalid_design"
+    job["context"]["cues"][0]["text"] = "The actual number is"
+    assert am.direct(**job).status == "planned"

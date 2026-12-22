@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import json
 import os
+import re
 import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
-from .director import Direction, Exchange, require
+from .director import Direction, Exchange, Rect, require
 from .infographic import ASSET, Cut, Result, configured_director, direct
 
 ROOT = Path(__file__).resolve().parents[3] / "assets"
@@ -23,8 +26,92 @@ THEMES = {
         "foil": "#E6C987",
         "display": "Instrument Serif",
         "body": "Inter Tight",
-    }
+    },
+    "editorial": {
+        "paper": "#F4EFE6",
+        "ink": "#171316",
+        "foil": "#F2D98C",
+        "display": "Instrument Serif",
+        "body": "Inter Tight",
+    },
 }
+
+
+def _theme(template, portrait, tokens, safe):
+    """Consume the v0.2 sidecar without sending assets or styles to the LLM."""
+    theme = dict(THEMES.get(template, {}))
+    margins = {}
+    if tokens is not None:
+        raw = dict(tokens)
+        digest = raw.pop("tokens_digest")
+        encoded = json.dumps(
+            raw,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+        require(hashlib.sha256(encoded.encode()).hexdigest() == digest, "tokens_digest")
+        require(
+            raw["tokens_version"] == "1.0" and raw["template_id"] == template,
+            "wrong_template",
+        )
+        palette, fonts = raw["palette"], raw["typography"]
+        theme = {
+            "ink": palette["bg_primary"],
+            "paper": palette["text_primary"],
+            "foil": palette["accent"],
+            "display": fonts["display_font"],
+            "body": "Inter Tight"
+            if fonts["body_font"] == "Inter"
+            else fonts["body_font"],
+            "digest": digest,
+        }
+        require(
+            all(
+                re.fullmatch(r"#[0-9a-fA-F]{6}", theme[k])
+                for k in ("ink", "paper", "foil")
+            ),
+            "color",
+        )
+        require(
+            all(
+                theme[k] in ("Instrument Serif", "Inter Tight", "Anton")
+                for k in ("display", "body")
+            ),
+            "font",
+        )
+
+        # Tiny labels must remain visible even when a template supplies
+        # a very light secondary accent on a light background.
+        def luminance(color):
+            rgb = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+            linear = [
+                c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb
+            ]
+            return sum(c * w for c, w in zip(linear, (0.2126, 0.7152, 0.0722))) + 0.05
+
+        bg = luminance(theme["ink"])
+        for role in ("paper", "foil"):
+            ratio = luminance(theme[role]) / bg
+            require(max(ratio, 1 / ratio) >= 3, "low_contrast")
+        margins = raw["safe_margins"]
+        require(
+            isinstance(margins, dict)
+            and all(
+                type(margins[k]) in (int, float) and 0 <= margins[k] <= 0.35
+                for k in ("left", "right", "top", "bottom")
+            ),
+            "margin",
+        )
+    require(bool(theme), "no_theme")
+    limit = min(0.74 if portrait else 0.84, 1 - margins.get("bottom", 0))
+    if safe is not None:
+        limit = min(limit, Rect.model_validate(safe).y)
+    top = max(0.05, margins.get("top", 0))
+    side = max(0.065, margins.get("left", 0), margins.get("right", 0))
+    require(limit - top >= 0.49 and side <= 0.18, "insufficient_stage")
+    return dict(theme, limit=limit, top=top, side=side)
 
 
 @dataclass(frozen=True)
@@ -34,7 +121,7 @@ class Prepared:
     exchange: Exchange | None = None
 
 
-def render(cut: Cut, direction: Direction, path: Path):
+def render(cut: Cut, direction: Direction, path: Path, theme: dict):
     from playwright.sync_api import sync_playwright
 
     from backend.services.studio.chromium_sandbox import install_sync_sandbox
@@ -45,7 +132,6 @@ def render(cut: Cut, direction: Direction, path: Path):
     ctx = direction.context
     frames = cut.window.end - cut.window.start
     fps = f"{ctx.fps_num}/{ctx.fps_den}"
-    theme = THEMES[direction.kit.template]
     fonts = ROOT / "fonts"
     script = (ROOT / "automotion_sdk" / "ac_ink.js").read_text(encoding="utf8")
     with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
@@ -73,6 +159,9 @@ def render(cut: Cut, direction: Direction, path: Path):
                     "scene": cut.scene.model_dump(),
                     "onsets": list(cut.onsets),
                     "theme": theme,
+                    "thread": cut.thread,
+                    "preview": cut.preview,
+                    "count": cut.count,
                 },
             )
             for i in range(frames):
@@ -117,18 +206,38 @@ def prepare(
     director=configured_director,
     measure,
     folder: Path,
+    design_tokens=None,
+    caption_safe_rect=None,
     enabled=False,
 ):
     """measure returns contiguous frame spans of actual normalized template slots."""
     if enabled is not True:
         return Prepared("disabled")
-    if not isinstance(kit, dict) or kit.get("template") not in tuple(THEMES):
+    if (
+        not isinstance(kit, dict)
+        or not isinstance(kit.get("template"), str)
+        or (design_tokens is None and kit["template"] not in THEMES)
+    ):
         return Prepared("unsupported_template")
     if not isinstance(context, dict) or (
         context.get("width"),
         context.get("height"),
-    ) != (1920, 1080):
+    ) not in ((1920, 1080), (1080, 1920)):
         return Prepared("unsupported_canvas")
+    try:
+        theme = _theme(
+            kit["template"], context["width"] == 1080, design_tokens, caption_safe_rect
+        )
+        if design_tokens is not None or caption_safe_rect is not None:
+            material = json.dumps(
+                [context["revision"], theme, caption_safe_rect], sort_keys=True
+            )
+            context = {
+                **context,
+                "revision": hashlib.sha256(material.encode()).hexdigest(),
+            }
+    except (ValueError, TypeError, KeyError, OverflowError):
+        return Prepared("invalid_design_tokens")
     result: Result = direct(
         context=context,
         kit=kit,
@@ -144,7 +253,12 @@ def prepare(
         exchange = Exchange(
             **direction.model_dump(),
             checks=[
-                {**row, "effect_bounds": [{"x": 0.0, "y": 0.0, "w": 1.0, "h": 0.84}]}
+                {
+                    **row,
+                    "effect_bounds": [
+                        {"x": 0.0, "y": 0.0, "w": 1.0, "h": theme["limit"]}
+                    ],
+                }
                 for row in reports
             ],
             receipt=None,
@@ -158,7 +272,7 @@ def prepare(
         folder.mkdir(parents=True, exist_ok=True)
         for cut in result.cuts:
             target = folder / f"ink-{uuid4().hex}.mp4"
-            render(cut, direction, target)
+            render(cut, direction, target, theme)
             w = cut.window
             intervals.append(
                 CutawayInterval(w.start, w.end, target, w.shot, ASSET, cut.scene.window)
