@@ -384,6 +384,135 @@
       band(4+i*51,baseline+42,42,3,i<=ind?tone:"#f1f1e53d");
   }
 
+  // Camera moves in screen coordinates. The reference silhouette and annotation
+  // follow the same transform; the bottom of the frame belongs to Studio.
+  const extents = {
+    section:[302,302,290,230], headwind:[283,283,255,280],
+    tailwind:[283,283,255,280], split:[245,280,248,243],
+    mirror:[250,293,172,175], signal:[237,237,210,260],
+    scale:[262,262,247,245], body:[270,270,270,270],
+    surface:[270,270,270,270], arrival:[270,270,270,270],
+    names:[240,257,300,280], worlds:[240,257,300,280]
+  };
+  function nucleus(time,u) {
+    const points=[];
+    // Rotate the constituent spheres and sort back-to-front. Schematic only.
+    for(let i=0;i<32;i++){
+      const a=i*2.39996+time*.36, y=1-(2*i+1)/32;
+      const r=151*sqrt(1-y*y);
+      points.push({x:r*cos(a),y:y*151,z:r*sin(a),warm:i%2});
+    }
+    bloom(0,0,310,"#ee9553",.46);
+    for(const {x,y,z,warm} of points.sort((a,b)=>a.z-b.z)){
+      const f=710/(710-z), px=x*f, py=y*f, R=57*f;
+      const tint=warm?["#ffecd0","#f09350","#8d4526","#281213"]:
+        ["#e5fafd","#74bfce","#23526a","#091724"];
+      disk(px,py,R,stops(c.createRadialGradient(px-R*.38,py-R*.41,1,px,py,R),tint));
+      disk(px,py,R,"rgba(4,9,15,"+(.29*(1-z/151))+")");
+    }
+    const extent=230*ease(u*4);
+    for(const sign of [-1,1]){
+      line(sign*extent,-222,sign*extent,225,"#ffefc187",2);
+      line(sign*extent,240,0,240,gold,2);
+    }
+  }
+  captions.scale=["Atomic","nucleus","Mirror shift is much smaller"];
+  const compact={
+    body:"Body waves", surface:"Surface waves", arrival:"First arrival",
+    split:"Beam splitter", mirror:"Mirror shift", section:"Airspeed",
+    scale:"Atomic nucleus", names:"Planet names", worlds:"Inner planets",
+    headwind:"Headwind", tailwind:"Tailwind", signal:"Return signal"
+  };
+  function drawSubject(view,t,u,prior,blend) {
+    c.save();
+    if(view==="scale")nucleus(t,u);
+    else draws[scene.topic](view,t,u,prior,blend);
+    c.restore();
+  }
+  function marker(view,label,p,z,x,y,pair,side) {
+    if(label==="none"&&!pair)return;
+    const s=extents[view], tilt=1-ease(p/14);
+    c.save(); c.globalAlpha*=1-tilt;
+    const heading=label==="heading";
+    const detail=heading||view==="mirror"||view==="scale";
+    const caption=compact[view];
+    const size=pair?49:heading?77:48;
+    if(pair){
+      text(caption,x,100+tilt*10,size,white,"Georgia","center");
+      c.restore();return;
+    }
+
+    const edge=x+side*z*(side>0?s[1]:s[0]);
+    const available=side===1?1920-edge:edge;
+    const len=min(145,available*.26);
+    const base=edge+side*len;
+    const baseline=max(155,y-82);
+    const align=side>0?"left":"right";
+    const width=available-len-49;
+    if(width<155){c.restore();return;}
+    const reveal=ease(p/15);
+    line(edge,baseline+18,edge+side*len*reveal,baseline+18,mint,2);
+    disk(edge,baseline+18,5,mint);
+    text(caption,base,baseline+tilt*12,size,white,"Georgia",align,width);
+    if(detail)text(captions[view][2],base,baseline+62,25,white,"Arial",align,width);
+    c.restore();
+  }
+  function widescreen(b,next,i,frame,u,time,progress,since,prior) {
+    const a=b.stage, n=next.stage;
+    const paired=!!a.recall, continuous=b!==next&&n.recall===a.recall;
+    const f=continuous?ease(u):0;
+    let x=1920*mix(a.x,n.x,f), y=1080*mix(a.y,n.y,f);
+    const z=mix(b.zoom,next.zoom,f);
+    const drift=b===next?1-.085*(1-ease(u)):1;
+    const safe=scene.safeBottom;
+    // Match the background's parallax to the lens, independent of play order.
+    c.save();
+    c.translate(960,450); c.scale(1+.06*z,1+.06*z);
+    c.translate(-960+(x-960)*.067,-450+(y-450)*.08);
+    backdrop(time+scene.origin/30); c.restore();
+    masked({x:0,y:0,w:1920,h:safe},()=>{
+      const fit=(v,cx,cy,target)=>{
+        const [l,r,up,down]=extents[v];
+        return min(target,(cx-36)/l,(1884-cx)/r,(cy-(paired?130:27))/up,(safe-cy-24)/down);
+      };
+      if(paired){
+        x=a.x<.5?min(522,x):max(1398,x);
+        y=max(450,y);
+      }
+      const scale=fit(b.view,x,y,z*drift*(paired?1.15:1.32));
+      const blend=prior?ease(since/16):1;
+      const draw=(v,cx,cy,mag,old,alpha)=>{
+        c.save(); c.translate(cx,cy); c.scale(mag,mag); c.globalAlpha*=alpha;
+        drawSubject(v,time,progress,old,blend); c.restore();
+      };
+      if(paired){
+        const px=1920-x;
+        const size=min(scale,fit(a.recall,px,y,scale));
+        draw(a.recall,px,y,size,null,1);
+        marker(a.recall,"pin",since,size,px,y,true);
+        line(960,116,960,825,gradient(960,116,960,825,"#edffff00","#edffff70","#edffff00"),1.3);
+        draw(b.view,x,y,size,null,1);
+      }else if(scene.topic==="seismic"||prior==="split"&&b.view==="mirror"){
+        draw(b.view,x,y,scale,prior,1);
+      }else{
+        if(prior&&blend<1)draw(prior,x,y,fit(prior,x,y,scale),null,1-blend);
+        draw(b.view,x,y,scale,null,blend);
+      }
+      // Hold a pin to one side throughout a camera traverse, even when
+      // the subject passes the center. Fade off before the next unlabelled beat.
+      let first=i,last=i;
+      const moves=scene.beats;
+      while(first>0 && moves[first-1].view===b.view)first--;
+      while(last+1<moves.length && moves[last+1].view===b.view)last++;
+      const track=moves.slice(first,last+1).map(m=>m.stage.x);
+      const side=min(...track)+max(...track)>1?-1:1;
+      c.save();
+      if(continuous&&next.stage.label!==a.label)c.globalAlpha*=ease((next.frame-frame)/10);
+      marker(b.view,a.label,i&&moves[i-1].stage.label!==a.label?frame-b.frame:since,scale,x,y,paired,side);
+      c.restore();
+    });
+  }
+
   window.seekTo=seconds=>{
     const frame=min(scene.frames-1,max(0,Math.round(seconds*scene.fps)));
     let i=0,time=0;
@@ -407,6 +536,11 @@
     const zoom=min(desired,301/radius);
     const tx=mix(b.pan,next.pan,travel), ty=mix(b.tilt,next.tilt,travel);
     c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;
+    if(scene.side==="canvas"){
+      const prior=first?beats[first-1].view:null;
+      widescreen(b,next,i,frame,u,time,progress,since,prior);
+      return;
+    }
     backdrop(time);
     masked(type,()=>lettering(b.view,since,i));
     masked(hero,()=>{

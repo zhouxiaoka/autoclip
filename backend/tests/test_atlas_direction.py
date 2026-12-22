@@ -303,3 +303,124 @@ def test_carry_motion_only_while_the_same_explanation_continues(host):
     assert [(p.start, p.end) for p in score.passages] == [(20, 164), (280, 405)]
     ctx.cues[1].text = "One feels it. Now surface waves."
     assert direction.compile_edit(ctx, first, ["seismic"]).passages[0].end == 92
+
+
+def _story(host):
+    refs = set(atlas.ATLAS_CANVAS.values())
+    host["approved_refs"] = refs
+    host["kit"] = pilot.bind_atlas_assets(
+        host["kit"], installed_digest=host["kit"]["digest"], approved_refs=refs
+    )
+    host["canvas"] = True
+
+    def move(cue, view, x, compare=None):
+        return {
+            "cue": cue,
+            "view": view,
+            "x": x,
+            "y": 0.4,
+            "zoom": 1.1,
+            "speed": 1.2,
+            "label": "pin",
+            "compare": compare,
+        }
+
+    plan = {
+        "topic": "seismic",
+        "sequences": [
+            {
+                "through": "b",
+                "intent": "Trace",
+                "moves": [move("a", "body", 0.51), move("b", "surface", 0.4)],
+            },
+            {
+                "through": "d",
+                "intent": "Compare",
+                "moves": [move("d", "arrival", 0.75, "a")],
+            },
+        ],
+    }
+    host["director"] = lambda prompt: plan
+    return plan
+
+
+def test_canvas_replaces_only_the_hidden_speaker_pixels(host, monkeypatch):
+    from backend.services.studio.automotion.director import Exchange
+
+    _story(host)
+    shot = host["context"]["shots"][0]
+    shot["protected_regions"] = [
+        {
+            "kind": "face",
+            "x": 0.3,
+            "y": 0.2,
+            "w": 0.4,
+            "h": 0.5,
+            "confidence": 1.0,
+            "source": "framing_face",
+        }
+    ]
+    monkeypatch.setattr(atlas, "render_insert", lambda item, target: None)
+    result = pilot.prepare_atlas(**host)
+    assert result.reason == "prepared"
+    assert result.score.passages[1].beats[0].stage.recall == "body"
+    assert [(iv.start_frame, iv.end_frame) for iv in result.intervals] == [
+        (20, 164),
+        (280, 405),
+    ]
+    assert result.exchange.context.shots[0].protected_regions
+    # A remote asset with a similar name cannot declare that it hides faces.
+    raw = result.exchange.model_dump()
+    for item in raw["kit"]["assets"]:
+        if item["id"] == "canvas_seismic":
+            item["ref"] = "custom_asset"
+    with pytest.raises(ValueError, match="collision"):
+        Exchange.model_validate(raw)
+
+    def blocked(plan):
+        rows = measure(plan)
+        rows[-1]["occupied"]["rects"][0].update(x=0.48, w=0.05, y=0.25)
+        return rows
+
+    host["measure"] = blocked
+    assert pilot.prepare_atlas(**host).reason == "collision"
+    shot["protected_regions"][0]["source"] = "manual"
+    host["director"] = lambda _: pytest.fail("manual")
+    assert not pilot.prepare_atlas(**host).intervals
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"x": 1},
+        {"y": 0.85},
+        {"compare": "d"},
+        {"compare": "zz"},
+        {"view": "scale"},
+        {"label": "external"},
+    ],
+)
+def test_canvas_rejects_unsafe_or_invented_views(host, invalid):
+    plan = _story(host)
+    plan["sequences"][0]["moves"][0].update(invalid)
+    host["measure"] = lambda _: pytest.fail("should reject before render")
+    assert not pilot.prepare_atlas(**host).intervals
+
+
+def test_canvas_live_choice_is_respected(host):
+    _story(host)
+    host["director"] = lambda _: {"topic": "live", "sequences": []}
+    assert pilot.prepare_atlas(**host).reason == "director_preserved"
+    host["director"] = None
+    assert pilot.prepare_atlas(**host).reason == "director_unavailable"
+
+
+def test_replayed_camera_cannot_invent_a_previous_subject(host):
+    from backend.services.studio.automotion import atlas_story
+
+    story = _story(host)
+    ctx = Context.model_validate(host["context"])
+    score = atlas_story.compile_story(ctx, story, ["seismic"]).model_dump()
+    score["passages"][0]["beats"][0]["stage"]["recall"] = "surface"
+    with pytest.raises(ValueError, match="ungrounded_recall"):
+        direction.validate_score(ctx, score, ["seismic"])

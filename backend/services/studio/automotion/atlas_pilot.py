@@ -15,6 +15,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from . import atlas_direction as directing
+from . import atlas_story
 from . import orbital_atlas as atlas
 from .director import Context, Direction, Exchange, Kit, prepare_beta, replaceable
 from .studio_bridge import CutawayInterval
@@ -44,7 +45,11 @@ def bind_atlas_assets(
     result = kit.model_dump()
     if kit.motion_policy != "allow_automotion" or "landscape" not in kit.aspects:
         return result
-    for item in [*atlas.assets(), *atlas.assets(directed=True)]:
+    for item in [
+        *atlas.assets(),
+        *atlas.assets(directed=True),
+        *atlas.assets(canvas=True),
+    ]:
         if item["ref"] not in approved_refs:
             continue
         existing = [
@@ -117,7 +122,10 @@ def _story_plan(ctx: Context, kit: Kit, score: directing.Score) -> dict:
             item = atlas.AtlasInsert(
                 score.topic, passage.start, passage.end, passage.beats[0].cue, passage
             )
-            action = item.action(shot.id, "directed_" + score.topic)
+            action = item.action(
+                shot.id,
+                ("canvas_" if passage.side == "canvas" else "directed_") + score.topic,
+            )
             action["reason"] = passage.reason
             actions.append(action)
             cursor = passage.end
@@ -140,11 +148,13 @@ def prepare_atlas(
     destination: Path,
     enabled: bool = False,
     director: directing.Director | None = None,
+    canvas: bool = False,
 ) -> Preparation:
     """Prepare the whole clip atomically. Never render before checking measured occupancy.
 
     Pass atlas_direction.vision_director(sheet) or an approved text director
-    for registered V2 assets. With no director the original V1 rules apply.
+    for registered V2 assets. Set canvas=True for V3 full-frame direction
+    with atlas_story.brief and explicit ATLAS_CANVAS registration.
     The caller owns the scratch directory for the duration of the splice.
     measure gets the proposed actions to disable decorations during cutaway.
     Return contiguous {start, end, occupied} rows in normalized canvas units.
@@ -164,6 +174,8 @@ def prepare_atlas(
         ):
             return Preparation("preserve_policy")
         score = None
+        if canvas and director is None:
+            return Preparation("director_unavailable")
         if director is None:
             plan = _plan(ctx, package, approved_refs)
         else:
@@ -182,20 +194,26 @@ def prepare_atlas(
                 for a in package.assets
                 if "cutaway" in a.modes and not a.params
             }
+            pool = atlas.ATLAS_CANVAS if canvas else atlas.DIRECTED
+            prefix = "canvas_" if canvas else "directed_"
             topics = [
                 t
-                for t, ref in atlas.DIRECTED.items()
-                if registered.get("directed_" + t) == ref and ref in approved_refs
+                for t, ref in pool.items()
+                if registered.get(prefix + t) == ref and ref in approved_refs
             ]
             if not topics:
                 return Preparation("no_registered_master")
             if not directing.eligible(ctx, topics):
                 return Preparation("no_eligible_cutaway")
             try:
-                raw = director(directing.brief(ctx, topics))
+                brief = atlas_story.brief if canvas else directing.brief
+                raw = director(brief(ctx, topics))
             except Exception:  # noqa: BLE001 - optional provider boundary
                 return Preparation("director_unavailable")
-            score = directing.compile_edit(ctx, raw, topics)
+            compile_plan = (
+                atlas_story.compile_story if canvas else directing.compile_edit
+            )
+            score = compile_plan(ctx, raw, topics)
             if not score.passages:
                 return Preparation("director_preserved", score=score)
             plan = _story_plan(ctx, package, score)
@@ -232,7 +250,9 @@ def prepare_atlas(
             checks=[
                 {
                     **row,
-                    "effect_bounds": atlas.effect_bounds(directed=score is not None),
+                    "effect_bounds": atlas.effect_bounds(
+                        directed=score is not None, canvas=canvas
+                    ),
                 }
                 for row in reports
             ],

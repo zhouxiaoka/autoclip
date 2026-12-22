@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Literal
 
 from .atlas_direction import VIEWS, Passage
+from .director import ATLAS_CANVAS
 from .v11.html_overlay import _render_movie, _script_json
 
 Topic = Literal["flow", "optics", "seismic", "orbit"]
@@ -52,6 +53,8 @@ class AtlasInsert:
 
     @property
     def ref(self) -> str:
+        if self.passage and self.passage.side == "canvas":
+            return ATLAS_CANVAS[self.topic]
         return (DIRECTED if self.passage else ASSETS)[self.topic]
 
     def action(self, shot_id: str, asset_id: str) -> dict:
@@ -68,21 +71,24 @@ class AtlasInsert:
         }
 
 
-def assets(*, directed: bool = False) -> list[dict]:
+def assets(*, directed: bool = False, canvas: bool = False) -> list[dict]:
     """Return sidecar entries for the host to register before freezing the kit revision."""
     # V2 is a full-screen composition. The director places the specimen on
     # either side, so its registration anchor is the center of the canvas.
-    x, y, w, h = (0, 0, _WIDTH, _HEIGHT) if directed else _BOXES[1]
+    x, y, w, h = (0, 0, _WIDTH, _HEIGHT) if directed or canvas else _BOXES[1]
     return [
         {
-            "id": ("directed_" if directed else "atlas_") + topic,
+            "id": ("canvas_" if canvas else "directed_" if directed else "atlas_")
+            + topic,
             "ref": ref,
             "modes": ["cutaway"],
             "anchor_x": (x + w / 2) / _WIDTH,
             "anchor_y": (y + h / 2) / _HEIGHT,
             "params": {},
         }
-        for topic, ref in (DIRECTED if directed else ASSETS).items()
+        for topic, ref in (
+            ATLAS_CANVAS if canvas else DIRECTED if directed else ASSETS
+        ).items()
     ]
 
 
@@ -119,7 +125,9 @@ _BOXES = ((70, 156, 478, 626), (1290, 94, 590, 752))
 _DIRECTED_BOXES = ((0, 48, 548, 810), (1290, 48, 630, 810))
 
 
-def effect_bounds(*, directed: bool = False) -> list[dict]:
+def effect_bounds(*, directed: bool = False, canvas: bool = False) -> list[dict]:
+    if canvas:
+        return [{"x": 0, "y": 0, "w": 1, "h": 888 / _HEIGHT}]
     return [
         {"x": x / _WIDTH, "y": y / _HEIGHT, "w": w / _WIDTH, "h": h / _HEIGHT}
         for x, y, w, h in (_DIRECTED_BOXES if directed else _BOXES)
@@ -134,7 +142,10 @@ def atlas_html(insert: AtlasInsert) -> str:
         "boxes": [{"x": x, "y": y, "w": w, "h": h} for x, y, w, h in _BOXES],
     }
     if insert.passage:
+        scene["origin"] = insert.start
         scene["side"] = insert.passage.side
+        if insert.passage.side == "canvas":
+            scene["safeBottom"] = round(effect_bounds(canvas=True)[0]["h"] * _HEIGHT)
         scene["beats"] = [
             {**b.model_dump(exclude={"cue"}), "frame": b.frame - insert.start}
             for b in insert.passage.beats
@@ -177,10 +188,11 @@ def resolve_insert(
     ):
         raise ValueError("invalid atlas action")
     if passage:
-        for topic, ref in DIRECTED.items():
+        full = passage.side == "canvas"
+        for topic, ref in (ATLAS_CANVAS if full else DIRECTED).items():
             if (
                 registered_ref == ref
-                and action["asset"] == "directed_" + topic
+                and action["asset"] == ("canvas_" if full else "directed_") + topic
                 and (passage.shot, passage.start, passage.end, passage.beats[0].cue)
                 == (action["shot"], action["start"], action["end"], action["cue"])
             ):

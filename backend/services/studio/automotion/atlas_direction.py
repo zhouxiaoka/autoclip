@@ -37,13 +37,21 @@ class Pose(Record):
     speed: float = Field(ge=0.5, le=2)
 
 
+class Stage(Record):
+    x: float = Field(ge=0.18, le=0.82)
+    y: float = Field(ge=0.29, le=0.55)
+    label: Literal["pin", "none", "heading"]
+    recall: ID | None
+
+
 class Beat(Pose):
+    stage: Stage | None = None
     frame: int = Field(ge=0)
 
 
 class Passage(Span):
     shot: ID
-    side: Literal["left", "right"]
+    side: Literal["left", "right", "canvas"]
     reason: str = Field(min_length=1, max_length=180)
     beats: list[Beat] = Field(min_length=1, max_length=5)
 
@@ -69,6 +77,7 @@ _EVIDENCE = {
     "tailwind": r"tail ?wind|wind (?:behind|at (?:the|your) back)",
     "split": r"laser|interferometers?|right angles?|perpendicular|beam splitter",
     "mirror": r"mirrors?|displacement|shifts?|changes? in (?:the )?distance",
+    "scale": r"nucleus|atomic nucleus",
     "signal": r"signals?|phase|interference|return(?:ing)? (?:light|waves?|beams?)",
     "body": r"body waves?|through the (?:planet|earth)|inside (?:the )?earth",
     "surface": r"surface waves?|along (?:the )?surface|crust",
@@ -283,6 +292,7 @@ def validate_score(ctx: Context, raw: dict, topics: list[str]) -> Score:
     cues = {q.id: q for q in ctx.cues}
     total = 0
     prior = -30
+    introduced: set[str] = set()
     seen = set()
     for p in score.passages:
         shot = shots.get(p.shot)
@@ -307,11 +317,23 @@ def validate_score(ctx: Context, raw: dict, topics: list[str]) -> Score:
             if (
                 not cue
                 or not cue.start <= b.frame < cue.end
-                or b.view not in VIEWS[score.topic]
+                or (
+                    b.view not in VIEWS[score.topic]
+                    and not (score.topic == "optics" and b.view == "scale")
+                )
+                or (p.side == "canvas") != (b.stage is not None)
+                or (b.view == "scale" and not b.stage)
                 or not _supported(b.view, cue)
                 or stop - b.frame < 18
             ):
                 raise ValueError("invalid_beat")
+            if (
+                b.stage
+                and b.stage.recall is not None
+                and (b.stage.recall not in introduced or b.stage.recall == b.view)
+            ):
+                raise ValueError("ungrounded_recall")
+            introduced.add(b.view)
     if total > ctx.frames * 0.65:
         raise ValueError("excess_duration")
     return score

@@ -294,6 +294,27 @@ def replaceable(shot: Shot) -> bool:
     )
 
 
+# Closed registry of host-rendered, opaque replacements. Only these assets
+# remove the speaker pixels. A kit or a model cannot declare its own opacity.
+ATLAS_CANVAS = {
+    t: f"autoclip_atlas_{t}_v3" for t in ("seismic", "flow", "orbit", "optics")
+}
+
+
+def _opaque_insert(a: Action, assets: dict[str, Asset]) -> bool:
+    if a.mode != "cutaway" or not a.asset:
+        return False
+    item = assets[a.asset]
+    return (
+        item.modes == ["cutaway"]
+        and not item.params
+        and any(
+            a.asset == "canvas_" + key and item.ref == ref
+            for key, ref in ATLAS_CANVAS.items()
+        )
+    )
+
+
 class Exchange(Direction):
     # Only the compositor can supply measured checks and a final receipt.
     model_config = ConfigDict(
@@ -307,9 +328,14 @@ class Exchange(Direction):
     def validate_render(self):
         c, k, r = self.context, self.kit, self.receipt
         shots = unique(c.shots)
+        assets = unique(k.assets)
         intervals = [(a, shots[a.shot]) for a in self.plan.actions if a.mode != "live"]
         cursor = 0
         for a, s in intervals:
+            # Direction already rejects manual protection, slides, nameplates
+            # and unknown regions. All visible template slots still collide.
+            removed_face = _opaque_insert(a, assets) and replaceable(s)
+            visible = [] if removed_face else s.protected_regions
             start = a.start
             while start < a.end:
                 require(cursor < len(self.checks), "missing_checks")
@@ -324,7 +350,7 @@ class Exchange(Direction):
                     and bool(report.rects) == report.has_rendered_layers,
                     "unknown_occupancy",
                 )
-                obstacles = [*s.protected_regions, *report.rects]
+                obstacles = [*visible, *report.rects]
                 require(
                     not any(overlaps(b, t) for b in h.effect_bounds for t in obstacles),
                     "collision",
