@@ -621,9 +621,16 @@ def _fit_platform_limit(project_id, value, strategy):
         return value, None
     rows = []
     try:
-        from backend.services.publish_export import _load_srt_entries
+        from backend.services.publish_export import _load_srt_entries, to_seconds
         from backend.services.studio import boundaries
-        rows = boundaries.rows_from_entries(_load_srt_entries(project_id))
+        entries = _load_srt_entries(project_id)
+        rows = boundaries.rows_from_entries(entries)
+        if not rows and entries:
+            # Minimal or textless SRT entries still carry valid cue end timestamps.
+            rows = sorted(
+                (to_seconds(e.get('start_time') or '00:00:00,000'), to_seconds(e['end_time']), '')
+                for e in entries if e.get('end_time')
+            )
     except Exception as exc:  # noqa: BLE001 - no subtitles: fall back to an exact cut
         logger.debug('subtitle boundary load skipped (%s)', type(exc).__name__)
         rows = []
