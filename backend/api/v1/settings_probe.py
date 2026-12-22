@@ -202,13 +202,17 @@ async def test_api_connection(request: TestApiRequest):
                 return {
                     "success": False,
                     "error": "API Key为空或过短，请检查输入",
-                    "provider": request.provider,
+                    "error_type": "invalid_key",
+                    "error_code": "empty_key" if not (request.api_key or "").strip() else "invalid_key",
+                    "provider": requested_provider,
                 }
             if request.provider in ["dashscope", "openai"] and not request.api_key.startswith("sk-"):
                 return {
                     "success": False,
                     "error": f"{request.provider} API Key格式可能不正确，通常以'sk-'开头",
-                    "provider": request.provider,
+                    "error_type": "invalid_key",
+                    "error_code": "invalid_key",
+                    "provider": requested_provider,
                 }
 
         model_kwargs = {"model_name": request.model} if request.model else {}
@@ -242,26 +246,43 @@ async def test_api_connection(request: TestApiRequest):
                 "provider": requested_provider,
             }
         error_msg = "API连接测试失败"
+        error_type = "unknown"
+        error_code = "unknown"
         if request.provider == "dashscope":
             error_msg += "。请检查API Key是否正确，DashScope API Key通常以'sk-'开头"
+            error_type, error_code = "invalid_key", "invalid_key"
         elif request.provider == "openai" and custom_base_url:
             error_msg += f"。请检查接口地址 {custom_base_url} 是否可达、模型名是否存在，以及该服务是否需要 API Key"
+            error_type, error_code = "connection", "network"
         elif request.provider == "openai":
             error_msg += "。请检查API Key是否正确，OpenAI API Key通常以'sk-'开头"
+            error_type, error_code = "invalid_key", "invalid_key"
         elif request.provider in ("gemini", "siliconflow"):
             error_msg += "。请检查API Key是否正确"
+            error_type, error_code = "invalid_key", "invalid_key"
         return {
             "success": False,
             "error": error_msg,
-            "provider": request.provider,
+            "error_type": error_type,
+            "error_code": error_code,
+            "provider": requested_provider,
         }
 
     except Exception as e:
         logger.error("API连接测试异常: %s", sanitize_exception_text(type(e).__name__))
+        err_name = type(e).__name__.lower()
+        if "timeout" in err_name:
+            err_type, err_code = "timeout", "timeout"
+        elif "connect" in err_name or "network" in err_name:
+            err_type, err_code = "connection", "network"
+        else:
+            err_type, err_code = "unknown", "unknown"
         return {
             "success": False,
             "error": f"API连接测试失败: {e!s}",
-            "provider": request.provider,
+            "error_type": err_type,
+            "error_code": err_code,
+            "provider": requested_provider if "requested_provider" in locals() else request.provider,
         }
 
 

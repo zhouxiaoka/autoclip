@@ -4,6 +4,7 @@ import { acToast } from '../../ui/toast'
 import { t } from '../../i18n'
 import { errorText } from '../studio/api'
 import { beginDebouncedEditDiscovery, beginExperience, claimModelSettingsLoad, connectionSignature, shouldReportModelDiscovery, trackProviderValidation, type Placement } from '../../analytics/experience'
+import { codeFromRequestError } from '../../analytics/connectionTestCode'
 import { trackProviderConnectionSaved, type ProviderSavePlacement } from '../../analytics/events'
 import { telemetryProvider } from '../../analytics/successRateContract'
 import { findDynamicProvider, findDynamicProviderByHost, isTrustedSponsorId } from './sponsorPromoState'
@@ -200,7 +201,7 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
   const save = async (patch?: Partial<ModelSettings>, base?: ModelSettings, checked?: { connectionId: string; list: ModelList }, validateConnections = placement !== 'settings_model'): Promise<{ ok: boolean; issue?: SaveIssue; validationFailed?: boolean; returned?: boolean }> => {
     const source = base ?? settings
     if (!source) return { ok: false }
-    const merged = patch ? { ...source, ...patch } : source
+    const merged = logic.repairDanglingSecondarySlots(patch ? { ...source, ...patch } : source)
     const savedEditVersion = editVersion.current
     if (merged.connections.some(row => row._request_scope_conflict)) {
       setError(t('设置已在另一处修改，请重新载入后再保存。'))
@@ -219,7 +220,11 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
       finish('blocked', { error_code: 'validation' }); setError(text); acToast.error({ key: MODEL_SETTINGS_SAVE_TOAST_KEY, content: text })
       return { ok: false }
     }
-    const issue = logic.saveIssue(current, allowAccountOnly)
+    const rawIssue = logic.saveIssue(current, allowAccountOnly)
+    const issue: SaveIssue | null =
+      rawIssue?.role === 'analysis' && rawIssue.reason === 'provider' && current.connections.length > 0
+        ? { role: 'analysis', reason: current.connections.some(c => logic.connectionReady(c)) ? 'model' : 'key' }
+        : rawIssue
     if (issue) { finish('blocked', { reason: issue.reason, role: issue.role, error_code: 'validation' }); const text = issueText(issue); setError(text); acToast.error({ key: MODEL_SETTINGS_SAVE_TOAST_KEY, content: text }); return { ok: false, issue } }
     setSaving(true); setError('')
     try {
@@ -284,7 +289,15 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
       }
       const toast = saveToast(noticed)
       const previousConnections = savedRef.current?.connections || []
-      const value = await modelSettingsApi.save(logic.forSave(next), savedRef.current ? logic.forSave(savedRef.current) : undefined)
+      const baselineForSave = savedRef.current ? logic.forSave(savedRef.current) : undefined
+      const value = await modelSettingsApi.save(logic.forSave(next), baselineForSave).catch(async (saveErr) => {
+        const isConflict = (saveErr as { response?: { status?: number } })?.response?.status === 409
+        if (!isConflict) throw saveErr
+        // Single bounded 409 recovery: reload latest server revision, rebase user edits, retry once.
+        const fresh = await modelSettingsApi.get()
+        const rebased = logic.mergeSavedSettings(savedRef.current || next, next, fresh)
+        return modelSettingsApi.save(logic.forSave(rebased), logic.forSave(fresh))
+      })
       const savePlacement: ProviderSavePlacement =
         placement === 'home_setup' ? 'home_setup' : placement === 'import_card' ? 'import_card' : 'settings'
       for (const connection of next.connections) {
@@ -411,7 +424,8 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
       if ((e as { name?: string })?.name === 'CanceledError' || (e as { code?: string })?.code === 'ERR_CANCELED') {
         finish('failed', { reason: 'cancelled' })
       } else {
-        finish('failed', {}, e); acToast.error({ key: MODEL_SETTINGS_TEST_TOAST_KEY, content: errorText(e) })
+        const errorCode = codeFromRequestError(e, { emptyKey: !connection.api_key && !connection.has_key })
+        finish('failed', { error_code: errorCode }, e); acToast.error({ key: MODEL_SETTINGS_TEST_TOAST_KEY, content: errorText(e) })
       }
     } finally {
       if (trialAbortRef.current === controller) trialAbortRef.current = null

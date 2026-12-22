@@ -23,7 +23,8 @@ const CERTIFIED_MODELS_BY_PROVIDER: Record<string, readonly string[]> = {
   kimi: ['moonshot-v1-32k', 'kimi-k2-0711-preview', 'kimi-k2-turbo-preview'],
   glm: ['glm-4-plus', 'glm-4.5', 'glm-4v-plus'],
   ollama: ['qwen2.5:14b', 'qwen2.5:32b', 'qwen3:14b', 'qwen3:32b', 'llama3.1:8b'],
-  lmstudio: ['qwen2.5:14b', 'qwen2.5:32b', 'qwen3:14b', 'qwen3:32b', 'llama3.1:8b'],
+  // LM Studio serves user-loaded GGUF model IDs via /v1/models (not Ollama colon tags).
+  lmstudio: [],
 }
 
 const TINY_OR_UNSTABLE_MODEL_RE = /(?:^|[-_:/])(0\.5b|1b|1\.5b|2b|3b|4b|tiny|nano|exp|experimental|free)(?:$|[-_:/])/i

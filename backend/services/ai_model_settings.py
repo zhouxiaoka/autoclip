@@ -821,7 +821,7 @@ _EDITABLE_FIELDS = set(ModelSettings.model_fields) - {
 }
 
 
-def save(settings: ModelSettings, *, edited_fields: set[str] | None = None) -> dict:
+def save(settings: ModelSettings, *, edited_fields: set[str] | None = None, system_update: bool = False) -> dict:
     with _lock:
         previous = for_editing()
         incoming = settings.model_dump()
@@ -837,10 +837,19 @@ def save(settings: ModelSettings, *, edited_fields: set[str] | None = None) -> d
             c.id for c in settings.connections if c.api_key is None
         }
         disk_sealed = _raw_disk_sealed_keys(path())
+        prev_by_id = {c.id: c for c in previous.connections}
+        resolved_connections = prepare_connections_for_save(
+            [resolve_secret(c, previous) for c in settings.connections]
+        )
+        if not system_update:
+            # Clear stale quota_exhausted_at whenever the user explicitly supplies a new API key.
+            for conn in resolved_connections:
+                if conn.id not in incoming_key_omitted:
+                    prev_conn = prev_by_id.get(conn.id)
+                    if prev_conn is None or (conn.api_key or '') != (prev_conn.api_key or ''):
+                        conn.quota_exhausted_at = None
         resolved = settings.model_copy(update={
-            'connections': prepare_connections_for_save(
-                [resolve_secret(c, previous) for c in settings.connections]
-            ),
+            'connections': resolved_connections,
             'cover_choice_version': COVER_CHOICE_VERSION,
             'seen_notices': known_notices([*previous._migration_warnings, *settings.seen_notices, *previous.seen_notices]),
             'acked_catalog_version': max(settings.acked_catalog_version, previous.acked_catalog_version, current_catalog_version()),
@@ -877,9 +886,10 @@ def save(settings: ModelSettings, *, edited_fields: set[str] | None = None) -> d
                 stream.write(target.read_bytes())
         resolved.revision = previous.revision + 1
         resolved.field_revisions = dict(previous.field_revisions)
-        for field in _EDITABLE_FIELDS:
-            if getattr(previous, field) != getattr(resolved, field):
-                resolved.field_revisions[field] = resolved.revision
+        if not system_update:
+            for field in _EDITABLE_FIELDS:
+                if getattr(previous, field) != getattr(resolved, field):
+                    resolved.field_revisions[field] = resolved.revision
         _atomic_write_json(
             target,
             _seal_connections_for_disk(
