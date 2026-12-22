@@ -12,7 +12,7 @@ from backend.services.studio.framing_parts.geometry import (
 )
 from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
-CUT_THRESHOLD = 0.3
+CUT_THRESHOLD = 0.20
 MIN_SHOT = 0.4
 MAX_SHOTS = 120
 CUT_MARGIN = 0.3
@@ -482,9 +482,11 @@ def _observe_pair(pair: tuple[Path, Path]) -> dict[str, list[dict[str, float]]] 
     frontal: list[dict[str, float]] = []
     turned: list[dict[str, float]] = []
     wide: list[dict[str, float]] = []
-    if (faces is None or len(faces) == 0) and (wide_rows is None or len(wide_rows) == 0):
-        return {"frontal": frontal, "turned": turned, "wide": wide}
     grey_a = cv2.cvtColor(first, cv2.COLOR_BGR2GRAY)
+    if (faces is None or len(faces) == 0) and (wide_rows is None or len(wide_rows) == 0):
+        from .evidence import slide_text_regions
+        slide_regs = slide_text_regions(cv2, grey_a)
+        return {"frontal": frontal, "turned": turned, "wide": wide, **({"regions": slide_regs} if slide_regs else {})}
     grey_b = cv2.cvtColor(second, cv2.COLOR_BGR2GRAY) if second is not None and second.shape == first.shape else None
     from .evidence import text_regions
     regions = text_regions(cv2, grey_a)
