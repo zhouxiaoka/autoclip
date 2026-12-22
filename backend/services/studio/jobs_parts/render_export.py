@@ -516,6 +516,89 @@ def export_variant(variants, draft_id: str, *, variant_id: str | None = None, re
     return None
 
 
+def apply_layered_cutaway_hook(
+    *,
+    live_plate_path,
+    output_path,
+    intervals,
+    clock,
+    stage: str = 'packaged',
+    caption_owner: str = 'html_template',
+    enabled: bool = False,
+    caption_pass_fn=None,
+    final_output_path=None,
+    ffmpeg_bin: str | None = None,
+):
+    """Pre-caption `layered` live-plate substitution hook for Studio export (`autoclip.motion/0.1`).
+
+    - Strictly distinguishes `stage="layered"` (clean pre-caption plate) from `stage="packaged"`
+      (legacy flat MP4, live-only; never relabeled as `layered`).
+    - Default OFF (`enabled=False`): zero silent enhancement and zero impact on main render SR.
+    - When `caption_pass_fn` is provided, invokes the single `caption_owner` pass exactly once
+      on the resulting plate (either substituted cutaway plate or preserved/fallback live plate).
+    """
+    from pathlib import Path as _Path
+
+    from backend.services.studio.automotion.studio_bridge import (
+        CutawayInterval,
+        LayeredFrameClock,
+        apply_layered_cutaway_before_captions,
+        compose_layered_with_single_caption_pass,
+    )
+
+    normalized_stage = 'layered' if stage == 'layered' else 'packaged'
+    if isinstance(clock, dict):
+        clock_obj = LayeredFrameClock(
+            fps_num=int(clock['fps_num']),
+            fps_den=int(clock['fps_den']),
+            frames=int(clock['frames']),
+            width=int(clock['width']),
+            height=int(clock['height']),
+        )
+    else:
+        clock_obj = clock
+
+    parsed_intervals = []
+    for item in intervals or ():
+        if isinstance(item, CutawayInterval):
+            parsed_intervals.append(item)
+        elif isinstance(item, dict):
+            parsed_intervals.append(
+                CutawayInterval(
+                    start_frame=int(item['start']),
+                    end_frame=int(item['end']),
+                    video_path=_Path(item['video_path']),
+                    shot_id=str(item.get('shot') or ''),
+                    asset_ref=str(item.get('asset_ref') or ''),
+                    action_id=str(item.get('action_id') or ''),
+                )
+            )
+
+    if caption_pass_fn is not None:
+        return compose_layered_with_single_caption_pass(
+            live_plate_path=live_plate_path,
+            substituted_plate_path=output_path,
+            final_output_path=final_output_path or output_path,
+            intervals=parsed_intervals,
+            clock=clock_obj,
+            caption_pass_fn=caption_pass_fn,
+            stage=normalized_stage,
+            caption_owner=caption_owner,
+            enabled=bool(enabled),
+            ffmpeg_bin=ffmpeg_bin,
+        )
+    return apply_layered_cutaway_before_captions(
+        live_plate_path=live_plate_path,
+        output_path=output_path,
+        intervals=parsed_intervals,
+        clock=clock_obj,
+        stage=normalized_stage,
+        caption_owner=caption_owner,
+        enabled=bool(enabled),
+        ffmpeg_bin=ffmpeg_bin,
+    )
+
+
 def template_export_kwargs(variant) -> dict:
     """Template arguments recorded on an automatic variant.
 

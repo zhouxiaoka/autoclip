@@ -109,6 +109,7 @@ from backend.services.studio.jobs_parts.render_export import (  # noqa: F401
     _is_transient_render_error,
     _render,
     _sanitize_render_error_detail,
+    apply_layered_cutaway_hook,
     export,
     export_variant,
     template_export_kwargs,
