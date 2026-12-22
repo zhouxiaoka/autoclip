@@ -472,6 +472,7 @@ def _encode_draft(
                                 label, 1, w, h, overlay_grade,
                                 template=html_template or '', offset=offsets[i], total=clip_total,
                                 back_overlay_index=back_idx, matte_index=matte_idx,
+                                fps=target_fps,
                             )
                             built = (picture + ';' + tail, label)
                         elif packaged and packaging_plan.burn_classic_subtitles:
