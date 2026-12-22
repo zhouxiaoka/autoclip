@@ -1,0 +1,62 @@
+{
+  "tag": "v1.8.1",
+  "version": "1.8.1",
+  "commit": "c4ca74bc31c3a5eac6266dffaaf2c6132a2121c8",
+  "build_run_id": 50948577793,
+  "verified_at": "2026-12-22T04:12:35Z",
+  "regressions": [
+    {
+      "id": "v181-pr1323-remote-preview-proxy-win-locks-and-sentry-filter",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1323 same-origin /api/v1/studio/templates/{slug}/assets/preview.mp4 proxy HTTP 200/206 video/mp4 with 0 ffprobe decode errors on uninstalled remote styles across both installed packages, 0 unsupported console/network errors in Playwright Chrome styles hover, transient Windows lock retry, and Sentry noise filter."
+    },
+    {
+      "id": "v181-pr1324-empty-source-no-coldstart-timeout-and-flywheel",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1324 cold Home emits zero /studio/template-recommend calls, sequential source recommendation switches cleanly, v2 matcher + 4 flywheel attributes round-trip on live studio import."
+    },
+    {
+      "id": "v181-pr1313-pr1318-security-host-allowlist-and-opaque-mask",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1313 DNS-rebinding Host allowlist returns HTTP 403 host_not_allowed, #1318 masks persisted API keys as '••••••••' on GET and preserves sealed key when re-saved without raw secret, cross-host leak check returns 422, and encrypted storage is active on disk."
+    },
+    {
+      "id": "v181-pr1310-pr1315-landscape-16x9-template-and-zero-jargon",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1310 16:9 editorial_landscape real MP4 render (1920x1080, 0 decode errors) and #1315 hint-bar copy / zero internal jargon."
+    },
+    {
+      "id": "v181-pr1308-pr1309-pr1311-pr1314-pr1321-parity-and-resilience",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1308 Instrument Serif local font & cold-start remote style catalog sync (372 remote / 378 total), zero-key main engine parity (#1321), #1309/-1311/-1314 framing & subtitle timing parity, and official Live Provider E2E (Gemini 2/2 + DeepSeek 1/1 + block 1/1)."
+    },
+    {
+      "id": "v181-macos-notarization-quarantine-and-ui-visual-audit",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified official v1.8.1 Apple Developer ID notarized DMG stapling, spctl & codesign --deep --strict under real com.apple.quarantine without xattr -cr, 0 orphans on clean close, and visual inspection of 5 live Playwright screenshots."
+    }
+  ]
+}

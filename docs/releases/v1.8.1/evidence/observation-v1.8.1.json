@@ -1,0 +1,20 @@
+{
+  "tag": "v1.8.1",
+  "commit": "c4ca74bc31c3a5eac6266dffaaf2c6132a2121c8",
+  "build_run_id": 50948577793,
+  "status": "passed",
+  "started_at": "2026-12-22T03:48:24Z",
+  "ended_at": "2026-12-22T04:06:30Z",
+  "devices": {
+    "windows-x64": 1,
+    "macos-arm64": 1
+  },
+  "completed_flows": {
+    "windows-x64": 4,
+    "macos-arm64": 5
+  },
+  "telemetry_opt_out_verified": true,
+  "crashes": 0,
+  "orphaned_processes": 0,
+  "dedup_note": "1 distinct Apple Silicon macOS device running official notarized v1.8.1 DMG (5 real OpenAI MP4 flows incl. link_import & 16:9 editorial_landscape) + 1 distinct Windows x64 Session 2 device running official v1.8.1 NSIS installer (4 real OpenAI MP4 flows incl. link_import), all 20/20 required cases passed without waiver, 0 crashes, 0 orphans."
+}

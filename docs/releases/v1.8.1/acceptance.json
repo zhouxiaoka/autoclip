@@ -1,0 +1,235 @@
+{
+  "schema_version": 1,
+  "tag": "v1.8.1",
+  "commit": "c4ca74bc31c3a5eac6266dffaaf2c6132a2121c8",
+  "release_type": "routine",
+  "build_run_id": 50948577793,
+  "assets": {
+    "AutoClip.Desktop_1.8.1_aarch64.app.tar.gz": "ad2c3e76085c4220d087cec8d440f727745bd2c5e901ed8dbdccbb8096788ecd",
+    "AutoClip.Desktop_1.8.1_aarch64.app.tar.gz.sig": "ea74eee336df72fe9803ff11a48f19e5498b6a849cb1c8936716e18ac1bb5972",
+    "AutoClip.Desktop_1.8.1_aarch64.dmg": "bff81d332b594b3468183e3e722e97a93b6f80aacd4b00e642b622f84baacb50",
+    "AutoClip.Desktop_1.8.1_x64-setup.exe": "52975a6c21ad73adc06c1dbf3b3338793a7747c1c718c8a78327a833be874990",
+    "AutoClip.Desktop_1.8.1_x64-setup.exe.sig": "e2f7b061d87ece670df65c146b4a72c840122faad5d7bcaeefcb7fd3a11ec87c",
+    "autoclip-1.8.1-cli-mcp.zip": "bb5e25974c730001441f714f8de8c7217868159ac0c40c10228873b2d95f5f72",
+    "autoclip_mcp-1.8.1-py3-none-any.whl": "4d2a5232e6ba25950401356b6ab23af01986ab37a716fad37f72626c81a040ce",
+    "build-provenance.json": "b5127e9895c0838262154d59182f3a576f26604a9bdda7e374d4ed5de6b4a32f",
+    "latest.json": "0f12db8ba15f304195c2a108cea874eb5356057bd107688933710a33786c5063",
+    "python-release-sha256.txt": "6e52973c4c8ddf253bca28d92cc3358688f3502977d4ddbd91f115f7ddccbdb6"
+  },
+  "platforms": {
+    "windows-x64": {
+      "os": "Microsoft Windows Server 2025 Datacenter x64 (Build 10.0.26100)",
+      "machine": "Cloud x64 VM in China mainland (interactive Session 2); official tag v1.8.1 NSIS installer verified SHA-256 52975a6c... (transient SSH reverse proxy removed cleanly after QA)",
+      "runtime": "Packaged portable Python 3.13.13 (no preinstalled numpy) + bundled FFmpeg/FFprobe + yt-dlp + 19 bundled OFL fonts + externalized caption/layer JS renderers + bundled gsap.min.js + bundled ac-template-sdk.js",
+      "checks": {
+        "clean_install": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T04:06:30Z",
+          "evidence": "evidence/windows-v1.8.1-summary.json"
+        },
+        "upgrade_legacy": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T03:49:16Z",
+          "evidence": "evidence/windows-v1.8.1-summary.json"
+        },
+        "model_settings": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T03:51:05Z",
+          "evidence": "evidence/windows-v1.8.1-summary.json"
+        },
+        "local_with_subtitles": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T03:57:34Z",
+          "evidence": "evidence/windows-v1.8.1-summary.json"
+        },
+        "local_without_subtitles": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T03:59:30Z",
+          "evidence": "evidence/windows-v1.8.1-summary.json"
+        },
+        "link_import": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T04:04:56Z",
+          "evidence": "evidence/windows-v1.8.1-summary.json"
+        },
+        "visual_generation": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T04:06:30Z",
+          "evidence": "evidence/windows-v1.8.1-summary.json"
+        },
+        "failure_recovery": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T03:51:00Z",
+          "evidence": "evidence/windows-v1.8.1-summary.json"
+        },
+        "output_delivery": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T04:06:30Z",
+          "evidence": "evidence/windows-v1.8.1-summary.json"
+        },
+        "privacy_telemetry": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T03:49:16Z",
+          "evidence": "evidence/windows-v1.8.1-summary.json"
+        }
+      }
+    },
+    "macos-arm64": {
+      "os": "macOS 26.6.2 (Build 25G83) arm64",
+      "machine": "Apple Silicon Mac (native arm64, no emulation); official tag v1.8.1 notarized & stapled DMG verified SHA-256 bff81d33... under real com.apple.quarantine without xattr -cr",
+      "runtime": "Packaged portable Python 3.13.13 (no preinstalled numpy) + bundled FFmpeg/FFprobe + yt-dlp + 19 bundled OFL fonts + externalized caption/layer JS renderers + bundled gsap.min.js + Apple Developer ID signed & notarized bundle",
+      "checks": {
+        "clean_install": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T03:48:43Z",
+          "evidence": "evidence/macos-v1.8.1-summary.json"
+        },
+        "upgrade_legacy": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T03:48:37Z",
+          "evidence": "evidence/macos-v1.8.1-summary.json"
+        },
+        "model_settings": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T03:50:14Z",
+          "evidence": "evidence/macos-v1.8.1-summary.json"
+        },
+        "local_with_subtitles": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T03:53:52Z",
+          "evidence": "evidence/macos-v1.8.1-summary.json"
+        },
+        "local_without_subtitles": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T03:56:58Z",
+          "evidence": "evidence/macos-v1.8.1-summary.json"
+        },
+        "link_import": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T03:59:42Z",
+          "evidence": "evidence/macos-v1.8.1-summary.json"
+        },
+        "visual_generation": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T04:00:28Z",
+          "evidence": "evidence/macos-v1.8.1-summary.json"
+        },
+        "failure_recovery": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T03:50:09Z",
+          "evidence": "evidence/macos-v1.8.1-summary.json"
+        },
+        "output_delivery": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T04:00:28Z",
+          "evidence": "evidence/macos-v1.8.1-summary.json"
+        },
+        "privacy_telemetry": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-22T03:48:52Z",
+          "evidence": "evidence/macos-v1.8.1-summary.json"
+        }
+      }
+    }
+  },
+  "regressions": [
+    {
+      "id": "v181-pr1323-remote-preview-proxy-win-locks-and-sentry-filter",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "evidence_mode": "execution",
+      "evidence": "evidence/regressions-v1.8.1.json"
+    },
+    {
+      "id": "v181-pr1324-empty-source-no-coldstart-timeout-and-flywheel",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "evidence_mode": "execution",
+      "evidence": "evidence/regressions-v1.8.1.json"
+    },
+    {
+      "id": "v181-pr1313-pr1318-security-host-allowlist-and-opaque-mask",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "evidence_mode": "execution",
+      "evidence": "evidence/regressions-v1.8.1.json"
+    },
+    {
+      "id": "v181-pr1310-pr1315-landscape-16x9-template-and-zero-jargon",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "evidence_mode": "execution",
+      "evidence": "evidence/regressions-v1.8.1.json"
+    },
+    {
+      "id": "v181-pr1308-pr1309-pr1311-pr1314-pr1321-parity-and-resilience",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "evidence_mode": "execution",
+      "evidence": "evidence/regressions-v1.8.1.json"
+    },
+    {
+      "id": "v181-macos-notarization-quarantine-and-ui-visual-audit",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "evidence_mode": "execution",
+      "evidence": "evidence/regressions-v1.8.1.json"
+    }
+  ],
+  "blockers": [],
+  "observation": {
+    "status": "passed",
+    "started_at": "2026-12-22T03:48:24Z",
+    "ended_at": "2026-12-22T04:06:30Z",
+    "devices": {
+      "windows-x64": 1,
+      "macos-arm64": 1
+    },
+    "completed_flows": {
+      "windows-x64": 4,
+      "macos-arm64": 5
+    },
+    "evidence": "evidence/observation-v1.8.1.json"
+  },
+  "approval": {
+    "name": "zhouxiaoka (product owner)",
+    "approved_at": "2026-12-22T04:10:35Z"
+  }
+}
