@@ -130,16 +130,18 @@ def inspect_subtitle_bytes(
         try:
             text = _normalize_text(raw.decode(encoding))
             canonical_bytes = text.encode("utf-8")
-            if len(canonical_bytes) > max_bytes:
-                raise SubtitleTooLarge()
             parsed = pysrt.from_string(text)
-        except SubtitleTooLarge:
-            raise
         except (TypeError, UnicodeError, ValueError):
             continue
         ranges = _cue_ranges(parsed, duration)
         if not ranges:
             continue
+        # Only the encoding that actually produced usable cues is compared with the
+        # canonical limit. A BOM-less UTF-16 file is also byte-valid UTF-8, and the
+        # wrong decoding inflates its length with NULs; rejecting it before parsing
+        # would prevent the later UTF-16 candidates from being tried.
+        if len(canonical_bytes) > max_bytes:
+            raise SubtitleTooLarge()
         cues: list[SubtitleCue] = []
         for position, cue in enumerate(parsed, start=1):
             if not cue.text.strip() or cue.end.ordinal <= cue.start.ordinal:

@@ -218,9 +218,12 @@ def _clip_aligned_subtitle(source_srt, draft: Draft, destination):
     import pysrt
 
     try:
-        from backend.services.studio.subtitle_codec import read_subtitle
+        from backend.services.studio.subtitle_codec import (
+            SUBTITLE_GENERATED_MAX_BYTES,
+            read_subtitle,
+        )
 
-        inspection = read_subtitle(source_srt)
+        inspection = read_subtitle(source_srt, max_bytes=SUBTITLE_GENERATED_MAX_BYTES)
         subtitles = pysrt.from_string(inspection.canonical_bytes.decode("utf-8"))
     except Exception:
         return None

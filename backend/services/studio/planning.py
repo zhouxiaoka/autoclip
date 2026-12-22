@@ -339,9 +339,7 @@ def _coerce_recommendation_payload(response: object) -> object:
 
     return data
 def recommend(video: Path, options: ImportOptions, *, srt_path: Path | None | object = _SRT_UNSET):
-    from backend.pipeline.concurrency import reset_limiter
     srt_path = _resolved_srt_argument(video, srt_path)
-    reset_limiter()
     info = intelligence._probe(video)
     # #345: "unreadable" and "under 1 s" are different failures with their own codes;
     # an unreadable probe is retried with an ffmpeg decode before failing.

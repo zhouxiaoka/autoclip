@@ -100,7 +100,7 @@ def test_bn_has_audio_returns_false_on_nonzero_ffprobe_and_bad_json():
 def test_bs_br_parse_srt_logs_warning_instead_of_error_on_malformed_file(tmp_path, caplog):
     srt_file = tmp_path / 'bad.srt'
     srt_file.write_text('1\n00:00:01,000 --> 00:00:02,000\nhello\n', encoding='utf-8')
-    with patch('pysrt.open', side_effect=ValueError('malformed timestamp')):
+    with patch('pysrt.from_string', side_effect=ValueError('malformed timestamp')):
         with caplog.at_level(logging.WARNING, logger='backend.utils.text_processor'):
             result = TextProcessor.parse_srt(srt_file)
     assert result == []

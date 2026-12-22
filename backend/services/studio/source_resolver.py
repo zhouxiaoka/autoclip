@@ -114,27 +114,30 @@ def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
 
 
 def resolve_subtitle(project_id: str, source: str | Path | None = None) -> Path | None:
-    """Resolve a project subtitle, then a same-stem sibling of the local source."""
+    """Resolve the first usable project subtitle, then a same-stem sibling."""
+    from backend.services.studio.subtitle_codec import (
+        SUBTITLE_GENERATED_MAX_BYTES,
+        has_usable_subtitle,
+    )
+
     project = _project_directory(project_id)
-    explicit = [project / "raw" / "input.srt", project / "metadata" / "input.srt"]
-    for path in explicit:
-        if path.is_file() and path.stat().st_size > 0:
-            return path
+    candidates: list[Path] = [
+        project / "raw" / "input.srt",
+        project / "metadata" / "input.srt",
+    ]
     metadata = project / "metadata"
     if metadata.is_dir():
-        for path in sorted(metadata.glob("*.srt")):
-            try:
-                if path.is_file() and path.stat().st_size > 0:
-                    return path
-            except OSError:
-                continue
+        candidates.extend(
+            path for path in sorted(metadata.glob("*.srt"))
+            if path != project / "metadata" / "input.srt"
+        )
     if source is not None:
         sibling = sibling_subtitle(source)
-        try:
-            if sibling is not None and sibling.is_file() and sibling.stat().st_size > 0:
-                return sibling
-        except OSError:
-            pass
+        if sibling is not None:
+            candidates.append(sibling)
+    for path in candidates:
+        if has_usable_subtitle(path, max_bytes=SUBTITLE_GENERATED_MAX_BYTES):
+            return path
     return None
 
 

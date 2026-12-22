@@ -315,12 +315,23 @@ class AnalysisRecoveryPolicy:
         if _is_hard_stop_upstream_error(error):
             return False
 
+        from backend.services.studio.subtitle_codec import (
+            SUBTITLE_GENERATED_MAX_BYTES,
+            has_usable_subtitle,
+        )
+
+        subtitle = None
         if project_id:
             from backend.services.studio.jobs_parts.content_analysis import _resolve_project_srt
 
-            has_subtitle = _resolve_project_srt(project_id, Path(video)) is not None
+            subtitle = _resolve_project_srt(project_id, Path(video))
         else:
-            has_subtitle = (Path(video).parent / 'input.srt').is_file()
+            legacy = Path(video).parent / 'input.srt'
+            subtitle = legacy if legacy.is_file() else None
+        has_subtitle = has_usable_subtitle(
+            subtitle,
+            max_bytes=SUBTITLE_GENERATED_MAX_BYTES,
+        )
         if has_subtitle:
             return True
         try:

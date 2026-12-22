@@ -1,0 +1,214 @@
+"""Regressions from the PR #1335 CI/CodeRabbit review."""
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+import pysrt
+import pytest
+
+from backend.core.failure_codes import UserFacingError
+from backend.services import simple_pipeline_adapter as pipeline
+from backend.services import simple_progress, whisper_runtime
+from backend.services.pipeline_adapter_parts.audio_window import _apply_source_window_to_srt
+from backend.services.studio import (
+    game_highlights,
+    intelligence,
+    jobs,
+    planning,
+    preflight,
+    readiness,
+    source_resolver,
+    store,
+)
+from backend.services.studio.jobs_parts import content_analysis, recovery_policy
+from backend.services.studio.models import Draft, ImportOptions, Scene
+from backend.services.studio.subtitle_codec import (
+    SUBTITLE_MAX_BYTES,
+    SubtitleTooLarge,
+    inspect_subtitle_bytes,
+)
+
+
+SRT = "1\n00:00:00,000 --> 00:00:05,000\nhello\n"
+
+
+def _large_srt(path: Path, payload: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"1\n00:00:00,000 --> 00:00:05,000\n{payload}\n", encoding="utf-8")
+    assert path.stat().st_size > SUBTITLE_MAX_BYTES
+    return path
+
+
+def _video(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"controlled-video")
+    return path
+
+
+def test_generated_subtitle_above_attachment_limit_is_usable_everywhere(tmp_path):
+    subtitle = _large_srt(tmp_path / "metadata" / "input.srt", "a" * (SUBTITLE_MAX_BYTES + 64))
+    video = _video(tmp_path / "raw" / "input.mp4")
+    probe = preflight.MaterialProbe(preflight.ProbeState.READABLE, video, 60.0, True)
+    settings = preflight.SettingsSnapshot("whisper_local", "whisper_not_installed", False, "subtitle", False)
+    inputs = preflight.ResolvedInputs(video, subtitle, entry="content")
+    assert inputs.srt_available is True
+    assert preflight.preflight(inputs, probe=probe, settings=settings).ok is True
+
+    draft = Draft(id="d1", title="t", scenes=[Scene(id="s1", start=0, end=5)])
+    destination = tmp_path / "output" / "source-clip.srt"
+    import importlib
+    render_export = importlib.import_module("backend.services.studio.jobs_parts.render_export")
+    assert render_export._clip_aligned_subtitle(subtitle, draft, destination) == destination
+    assert pysrt.open(str(destination), encoding="utf-8")[0].text.startswith("a")
+
+
+def test_recovery_policy_uses_generated_limit_and_rejects_invalid_subtitle(tmp_path, monkeypatch):
+    video = _video(tmp_path / "video.mp4")
+    subtitle = _large_srt(tmp_path / "metadata" / "input.srt", "a" * (SUBTITLE_MAX_BYTES + 64))
+    monkeypatch.setattr(content_analysis, "_resolve_project_srt", lambda *_: subtitle)
+    error = UserFacingError("vision unavailable", code="vision_unavailable_subtitle_fallback")
+    policy = recovery_policy.DEFAULT_RECOVERY_POLICY
+    assert policy.can_fallback_visual_to_subtitle(
+        error, video, {"analysis_preferences": {"analysis_mode": "auto"}}, "p1"
+    ) is True
+
+    monkeypatch.setattr(content_analysis, "_resolve_project_srt", lambda *_: None)
+    (video.parent / "input.srt").write_bytes(b"not a subtitle")
+    monkeypatch.setattr(intelligence, "_probe", lambda *_: {"audio": True})
+    monkeypatch.setattr(readiness, "transcription_check", lambda: {"ok": False})
+    assert policy.can_fallback_visual_to_subtitle(
+        error, video, {"analysis_preferences": {"analysis_mode": "auto"}}
+    ) is False
+
+
+def test_planning_recommend_does_not_reset_process_wide_limiter(tmp_path, monkeypatch):
+    video = _video(tmp_path / "video.mp4")
+    monkeypatch.setattr(planning.analysis_preferences, "load", lambda: planning.analysis_preferences.AnalysisPreferences(analysis_mode="subtitle"))
+    monkeypatch.setattr(planning.intelligence, "_probe", lambda *_: {"duration": 20, "width": 1920, "height": 1080})
+    monkeypatch.setattr(planning, "_require_local_transcription", lambda *a, **k: None)
+    monkeypatch.setattr(planning, "_subtitle_blockers", lambda *a, **k: (False, False))
+    monkeypatch.setattr(planning, "_local_recommendation", lambda *a, **k: ({}, planning.Recommendation(
+        content_type="talk", goal="content", reason="talk", confidence=.8,
+        aspect="original", duration=30, suggested_goals=["content"],
+    )))
+    import backend.pipeline.concurrency as concurrency
+    called = []
+    monkeypatch.setattr(concurrency, "reset_limiter", lambda: called.append(True))
+    planning.recommend(video, ImportOptions())
+    assert called == []
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16", "utf-16-le"])
+def test_commentary_rows_use_shared_codec_for_utf16(tmp_path, encoding):
+    subtitle = tmp_path / "input.srt"
+    if encoding == "utf-16-le":
+        subtitle.write_bytes(SRT.encode(encoding))
+    else:
+        subtitle.write_text(SRT, encoding=encoding)
+    assert game_highlights._commentary_rows(subtitle, 30) == [(0.0, 5.0, "hello")]
+
+
+def test_codec_checks_canonical_limit_after_utf16_candidate_is_valid():
+    # The UTF-8 misdecode of this BOM-less UTF-16 file contains NULs and
+    # exceeds 2 MiB before parsing; only the parsed UTF-16 text is canonical.
+    text = "1\n00:00:00,000 --> 00:00:05,000\n" + ("a" * (SUBTITLE_MAX_BYTES // 2 + 100)) + "\n"
+    raw = text.encode("utf-16-le")
+    assert len(raw) > SUBTITLE_MAX_BYTES
+    with pytest.raises(SubtitleTooLarge):
+        inspect_subtitle_bytes(raw, max_bytes=SUBTITLE_MAX_BYTES // 2)
+    assert inspect_subtitle_bytes(raw, max_bytes=SUBTITLE_MAX_BYTES).cues[0].text.startswith("a")
+    small = "1\n00:00:00,000 --> 00:00:05,000\nhello\n"
+    assert inspect_subtitle_bytes(small.encode("utf-16-le")).cues[0].text == "hello"
+
+
+def test_source_resolver_skips_invalid_project_candidate_and_uses_sibling(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
+    video = _video(tmp_path / "source" / "movie.mp4")
+    sibling = tmp_path / "source" / "movie.srt"
+    sibling.write_text(SRT, encoding="utf-8")
+    project_raw = tmp_path / "projects" / "p1" / "raw"
+    project_raw.mkdir(parents=True)
+    (project_raw / "input.srt").write_bytes(b"not a subtitle")
+    assert source_resolver.resolve_subtitle("p1", video) == sibling
+
+
+def test_audio_window_decodes_bomless_utf16_without_mutating_source(tmp_path):
+    source = tmp_path / "input.srt"
+    source.write_bytes(
+        ("1\n00:00:00,000 --> 00:00:05,000\nearly\n\n"
+         "2\n00:01:40,000 --> 00:01:50,000\nmid\n").encode("utf-16-le")
+    )
+    before = source.read_bytes()
+    out = _apply_source_window_to_srt(source, 50, 120, dest=tmp_path / "window.srt")
+    assert pysrt.open(str(out), encoding="utf-8")[0].text == "mid"
+    assert source.read_bytes() == before
+
+
+def test_adapter_marks_explicit_subtitle_reuse_when_resume_does_not_skip(tmp_path, monkeypatch):
+    from backend.core import path_utils
+    monkeypatch.setattr(path_utils, "get_project_directory", lambda _: tmp_path)
+    project_dir = tmp_path / "metadata"
+    project_dir.mkdir(parents=True)
+    video = tmp_path / "raw" / "input.mp4"
+    video.parent.mkdir(parents=True)
+    video.write_bytes(b"video")
+    subtitle = tmp_path / "raw" / "input.srt"
+    subtitle.write_text(SRT, encoding="utf-8")
+    store.directory("p1").mkdir(parents=True, exist_ok=True)
+    store.write("p1", {"drafts": [], "events": [], "jobs": [], "analysis": {"status": "running"}, "output_variants": []})
+    monkeypatch.setattr(pipeline, "clear_progress", lambda *a: None)
+    monkeypatch.setattr(pipeline, "emit_progress", lambda *a, **k: None)
+    monkeypatch.setattr(simple_progress, "emit_progress", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline, "_plan_source_window", lambda _: None)
+    monkeypatch.setattr(whisper_runtime, "get_status", lambda: {"status": "installed"})
+    monkeypatch.setattr(preflight, "probe_material", lambda p: preflight.MaterialProbe(preflight.ProbeState.READABLE, p, 60, True))
+    monkeypatch.setattr(preflight, "snapshot_settings", lambda: preflight.SettingsSnapshot("whisper_local", None, True, "subtitle", False))
+    adapter = pipeline.SimplePipelineAdapter("p1", "t1")
+    monkeypatch.setattr(adapter, "_prompt_files", lambda _: {})
+    monkeypatch.setattr(adapter, "_preflight_llm", lambda: None)
+    monkeypatch.setattr(
+        "backend.services.studio.pipeline_resume.decide_resume",
+        lambda **kw: {"resumed_from": "none", "skip_transcription": False, "start_step": "step1", "reuse_steps": frozenset(), "stamp_ok": False},
+    )
+    def stop(*a, **k):
+        raise RuntimeError("stop after subtitle acceptance")
+    monkeypatch.setattr(adapter, "_find_clips_in_one_pass", stop)
+    result = asyncio.run(adapter.process_project_sync(str(video), str(subtitle), clips_only=True, resume=True))
+    assert result["status"] == "failed"
+    assert store.read("p1")["analysis"]["transcription"]["state"] == "skipped"
+
+
+def test_fresh_redo_uses_asr_gate_and_preserves_attached_sibling(tmp_path, monkeypatch):
+    from backend.core import path_utils
+    monkeypatch.setattr(path_utils, "get_project_directory", lambda _: tmp_path)
+    metadata = tmp_path / "metadata"
+    metadata.mkdir(parents=True)
+    video = tmp_path / "raw" / "input.mp4"
+    video.parent.mkdir(parents=True)
+    video.write_bytes(b"video")
+    subtitle = tmp_path / "raw" / "input.srt"
+    subtitle.write_text(SRT, encoding="utf-8")
+    from backend.services.studio import pipeline_resume
+    pipeline_resume.record_srt_origin(metadata, "attached_sibling", video=video)
+    store.directory("p1").mkdir(parents=True, exist_ok=True)
+    store.write("p1", {"drafts": [], "events": [], "jobs": [], "analysis": {"status": "running"}, "output_variants": []})
+    monkeypatch.setattr(pipeline, "clear_progress", lambda *a: None)
+    monkeypatch.setattr(pipeline, "emit_progress", lambda *a, **k: None)
+    monkeypatch.setattr(simple_progress, "emit_progress", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline, "_plan_source_window", lambda _: None)
+    monkeypatch.setattr(whisper_runtime, "get_status", lambda: {"status": "missing"})
+    monkeypatch.setattr(preflight, "probe_material", lambda p: preflight.MaterialProbe(preflight.ProbeState.READABLE, p, 60, True))
+    monkeypatch.setattr(preflight, "snapshot_settings", lambda: preflight.SettingsSnapshot("whisper_local", "whisper_not_installed", False, "subtitle", False))
+    seen = {}
+    original = preflight.preflight
+    def capture(inputs, **kw):
+        seen["subtitle"] = inputs.subtitle
+        return original(inputs, **kw)
+    monkeypatch.setattr(preflight, "preflight", capture)
+    adapter = pipeline.SimplePipelineAdapter("p1", "t1")
+    monkeypatch.setattr(adapter, "_prompt_files", lambda _: {})
+    monkeypatch.setattr(adapter, "_preflight_llm", lambda: None)
+    result = asyncio.run(adapter.process_project_sync(str(video), "", clips_only=True, fresh=True))
+    assert result["error_code"] == "whisper_not_installed"
+    assert seen["subtitle"] is None

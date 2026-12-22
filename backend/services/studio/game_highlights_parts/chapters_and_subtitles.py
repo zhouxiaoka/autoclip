@@ -400,8 +400,15 @@ def _recover_result_windows(video, rows, duration, prefs, ranked, confirmed):
 def _commentary_rows(path, duration):
     """Preserve the entire ASR cue. Sub-cue times are estimates for scouting, verified on video."""
     gh = _gh()
+    from backend.services.studio.subtitle_codec import (
+        SUBTITLE_GENERATED_MAX_BYTES,
+        read_subtitle,
+    )
+
+    inspection = read_subtitle(path, max_bytes=SUBTITLE_GENERATED_MAX_BYTES)
+    subtitles = gh.pysrt.from_string(inspection.canonical_bytes.decode("utf-8"))
     rows = []
-    for cue in gh.pysrt.open(str(path), encoding="utf-8-sig"):
+    for cue in subtitles:
         start = cue.start.ordinal / 1000
         end = min(duration, cue.end.ordinal / 1000)
         text = " ".join(cue.text.split())

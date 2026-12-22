@@ -331,13 +331,16 @@ class SimplePipelineAdapter:
                 pipeline_resume.clear_pipeline_cache(metadata_dir, raw_dir=project_raw)
                 attached_srt = project_raw / 'input.srt'
                 input_srt_path = str(attached_srt) if TextProcessor.has_usable_srt(attached_srt) else None
-            srt_candidate = (
+            # A fresh run always transcribes (decide_resume(fresh=True) returns
+            # skip_transcription=False), so it must pass the same ASR gate as the
+            # transcription path below instead of letting an existing SRT bypass it.
+            preflight_srt = None if fresh else (
                 Path(input_srt_path)
                 if input_srt_path
                 else source_resolver.resolve_subtitle(self.project_id, video_path)
             )
             checked = preflight.preflight(preflight.ResolvedInputs(
-                video_path, srt_candidate, entry='content'))
+                video_path, preflight_srt, entry='content'))
             if checked.source_failure is not None:
                 raise checked.source_failure
             if not checked.ok:
@@ -400,6 +403,19 @@ class SimplePipelineAdapter:
             elif input_srt_path and TextProcessor.has_usable_srt(Path(input_srt_path)) and not fresh:
                 logger.info(f"使用现有SRT文件: {input_srt_path}")
                 srt_path = Path(input_srt_path)
+                skipped_origin = preserved_srt_origin
+                if not skipped_origin:
+                    try:
+                        sibling = source_resolver.sibling_subtitle(video_path)
+                        if sibling is not None and Path(input_srt_path).resolve() == sibling.resolve():
+                            skipped_origin = 'attached_sibling'
+                    except OSError:
+                        pass
+                mark_transcription_skipped(
+                    self.project_id,
+                    metadata_dir,
+                    origin_hint=skipped_origin,
+                )
             else:
                 from backend.utils.speech_recognizer import SpeechRecognitionError
                 from backend.services.cloud_transcription import CloudTranscriptionError

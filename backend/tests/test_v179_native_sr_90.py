@@ -133,7 +133,7 @@ def test_visual_unready_or_empty_routes_to_native_text_llm_not_local_quick_cut(m
             _probe=lambda v: {"duration": 60.0, "audio": True},
             validate_scenes=lambda scenes, dur: None,
         ),
-        _can_fallback_visual_to_subtitle=lambda err, vid, plan: True,
+        _can_fallback_visual_to_subtitle=lambda err, vid, plan, *a, **kw: True,
         run_content=lambda pid, vid, *a, **kw: native_clips,
         _drafts_from_content_clips=lambda pid, clips, prefs, dur, **kw: [
             {"id": "d1", "title": clips[0]["generated_title"], "fallback_origin": None, "scenes": [{"start": 0.0, "end": 35.0}]}
@@ -291,7 +291,7 @@ def test_visual_empty_subtitle_fallback_propagates_hard_stop_errors(monkeypatch,
         ),
         analyze=lambda v, prefs, **kw: ([], {}),
         make_drafts=lambda events, prefs, instr, **kw: [],
-        _can_fallback_visual_to_subtitle=lambda err, vid, plan: True,
+        _can_fallback_visual_to_subtitle=lambda err, vid, plan, *a, **kw: True,
         run_content=lambda pid, vid, *a, **kw: (_ for _ in ()).throw(UserFacingError("invalid api key", code="invalid_key")),
     )
     monkeypatch.setattr(content_analysis, "jobs_facade", lambda: fake_jobs)
