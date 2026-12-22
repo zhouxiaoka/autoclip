@@ -388,6 +388,7 @@ def auto_frame(video: Path, draft: Draft, source_w: int, source_h: int, *, windo
         points: list[dict[str, Any]] = []
         shot_states: list[dict[str, Any]] = []
         last_talker_x: float | None = None
+        last_turned_talker_x: float | None = None
         prev_samples: list[dict[str, Any]] | None = None
         had_prior_speaking_shot = False
         for shot_start, shot_end, samples in scan["shots"]:
@@ -413,18 +414,37 @@ def auto_frame(video: Path, draft: Draft, source_w: int, source_h: int, *, windo
                 )
                 shot_states.append(state.to_dict())
 
+                max_turned_motion = max(
+                    (float(f.get("motion", 0.0)) for s in samples for f in (s.get("turned") or [])),
+                    default=0.0,
+                )
+                is_turned_profile_closeup = (
+                    not any(s.get("frontal") for s in samples)
+                    and max_turned_motion >= 0.5
+                )
+
                 effective_dominant = shot_dominant
                 if shot_dominant is not None:
                     last_talker_x = shot_dominant
+                    if any(
+                        abs(float(f.get("x", 0.0)) - shot_dominant) <= 0.18
+                        for s in samples
+                        for f in (s.get("turned") or [])
+                    ):
+                        last_turned_talker_x = shot_dominant
                 elif continuous_false_cut and not shot_binding and state.narrative_role == "reaction":
                     # Same-camera false cut during a brief speaker pause: retain continuity.
                     effective_dominant = last_talker_x
+                elif is_turned_profile_closeup and last_turned_talker_x is not None and not shot_binding:
+                    # Side-profile close-up of a previously talking profile speaker (low lip motion).
+                    effective_dominant = last_turned_talker_x
 
                 is_unverified_reaction = (
                     state.narrative_role == "reaction"
                     and state.speaker_confidence in ("low", "unknown")
                     and (state.active_speaker is not None or had_prior_speaking_shot)
                     and not continuous_false_cut
+                    and not is_turned_profile_closeup
                 )
                 if (
                     is_unverified_reaction
@@ -441,7 +461,7 @@ def auto_frame(video: Path, draft: Draft, source_w: int, source_h: int, *, windo
                         shot_binding,
                         effective_dominant,
                     )
-                if state.narrative_role == "speaking":
+                if state.narrative_role == "speaking" and state.speaker_confidence in ("high", "medium"):
                     had_prior_speaking_shot = True
                 prev_samples = samples
             else:
