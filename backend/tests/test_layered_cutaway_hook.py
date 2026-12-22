@@ -204,3 +204,91 @@ def test_missing_asset_and_invalid_bounds_and_ffmpeg_error_silently_fallback(tmp
     assert r_err.outcome == "fallback"
     assert r_err.output_path == live_plate
     assert caption_inputs == [live_plate]
+
+
+def _count_video_frames(path: Path) -> int:
+    out = subprocess.check_output(
+        [
+            "ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0",
+            "-show_entries", "stream=nb_read_frames", "-of", "json", str(path),
+        ],
+        text=True,
+    )
+    return int(json.loads(out)["streams"][0]["nb_read_frames"])
+
+
+@pytest.mark.skipif(not _ffmpeg_available(), reason="ffmpeg/ffprobe not installed")
+def test_12s_360_frame_splice_preserves_exact_nb_read_frames(tmp_path):
+    """Codex Round 2 repro: 12s 360-frame splice must preserve exact nb_read_frames == 360 (not 358)."""
+    live_plate = tmp_path / "live_12s.mp4"
+    cutaway = tmp_path / "cutaway_4s.mp4"
+    out_mp4 = tmp_path / "spliced_12s.mp4"
+
+    _make_color_clip(live_plate, "blue", duration=12.0, fps=30, with_audio=True)
+    _make_color_clip(cutaway, "green", duration=4.0, fps=30, with_audio=False)
+
+    res = apply_layered_cutaway_hook(
+        live_plate_path=live_plate,
+        output_path=out_mp4,
+        intervals=[{"start": 180, "end": 300, "video_path": str(cutaway), "shot": "s1"}],
+        clock={"fps_num": 30, "fps_den": 1, "frames": 360, "width": 320, "height": 180},
+        stage="layered",
+        caption_owner="html_template",
+        enabled=True,
+    )
+    assert res.outcome == "applied"
+    assert res.output_path == out_mp4
+    assert _count_video_frames(out_mp4) == 360
+
+
+@pytest.mark.skipif(not _ffmpeg_available(), reason="ffmpeg/ffprobe not installed")
+def test_short_cutaway_asset_triggers_fallback_and_preserves_360_frame_plate(tmp_path):
+    """Codex Round 2 repro: 1s (30f) cutaway in 120f slot must fallback to intact 360-frame live plate."""
+    live_plate = tmp_path / "live_12s.mp4"
+    short_cutaway = tmp_path / "cutaway_1s.mp4"
+    out_mp4 = tmp_path / "should_not_commit.mp4"
+
+    _make_color_clip(live_plate, "blue", duration=12.0, fps=30, with_audio=True)
+    _make_color_clip(short_cutaway, "green", duration=1.0, fps=30, with_audio=False)
+
+    res = apply_layered_cutaway_hook(
+        live_plate_path=live_plate,
+        output_path=out_mp4,
+        intervals=[{"start": 180, "end": 300, "video_path": str(short_cutaway), "shot": "s1"}],
+        clock={"fps_num": 30, "fps_den": 1, "frames": 360, "width": 320, "height": 180},
+        stage="layered",
+        caption_owner="html_template",
+        enabled=True,
+    )
+    assert res.outcome == "fallback"
+    assert res.reason == "cutaway_asset_too_short"
+    assert res.output_path == live_plate
+    assert not out_mp4.exists()
+    assert _count_video_frames(live_plate) == 360
+
+
+def test_missing_live_plate_returns_failed_with_none_output(tmp_path):
+    """0.1 protocol: missing live plate with no playable backup must return failed (never fallback)."""
+    missing_plate = tmp_path / "does_not_exist.mp4"
+    cutaway = tmp_path / "cutaway.mp4"
+    cutaway.write_bytes(b"dummy")
+    caption_called = False
+
+    def _cap(_inp, _out):
+        nonlocal caption_called
+        caption_called = True
+
+    res = apply_layered_cutaway_hook(
+        live_plate_path=missing_plate,
+        output_path=tmp_path / "out.mp4",
+        final_output_path=tmp_path / "final.mp4",
+        intervals=[{"start": 10, "end": 40, "video_path": str(cutaway)}],
+        clock={"fps_num": 30, "fps_den": 1, "frames": 90, "width": 320, "height": 180},
+        stage="layered",
+        enabled=True,
+        caption_pass_fn=_cap,
+    )
+    assert res.outcome == "failed"
+    assert res.reason == "missing_live_plate"
+    assert res.output_path is None
+    assert caption_called is False

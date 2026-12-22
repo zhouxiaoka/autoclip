@@ -605,7 +605,7 @@ class LayeredCutawayResult:
     outcome: Literal["applied", "preserved", "fallback", "failed"]
     stage: Literal["layered", "packaged"]
     caption_owner: str
-    output_path: Path
+    output_path: Path | None
     original_plate_path: Path
     applied_intervals: tuple[dict[str, Any], ...]
     clock: dict[str, int]
@@ -622,6 +622,83 @@ class LayeredCutawayResult:
             "automotion_applied_intervals": list(self.applied_intervals),
             "automotion_clock": dict(self.clock),
         }
+
+
+def _resolve_ffprobe_bin(ffmpeg_bin: str | None) -> str | None:
+    if ffmpeg_bin:
+        cand = Path(ffmpeg_bin).with_name("ffprobe")
+        if cand.is_file():
+            return str(cand)
+    return shutil.which("ffprobe")
+
+
+def _probe_media_stats(path: Path, *, ffprobe_bin: str | None) -> dict[str, Any] | None:
+    """Count exact video frames (`nb_read_frames`), video duration, and audio presence via ffprobe."""
+    if not ffprobe_bin or not path.is_file():
+        return None
+    try:
+        v_raw = subprocess.check_output(
+            [
+                ffprobe_bin,
+                "-v",
+                "error",
+                "-count_frames",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=nb_read_frames,duration,r_frame_rate",
+                "-of",
+                "json",
+                str(path),
+            ],
+            text=True,
+            timeout=30.0,
+        )
+        v_data = json.loads(v_raw)
+        v_streams = v_data.get("streams") or []
+        if not v_streams:
+            return None
+        v0 = v_streams[0]
+        nb_frames = int(v0.get("nb_read_frames") or 0)
+        v_dur = float(v0.get("duration") or 0.0)
+        a_raw = subprocess.check_output(
+            [
+                ffprobe_bin,
+                "-v",
+                "error",
+                "-select_streams",
+                "a:0",
+                "-show_entries",
+                "stream=codec_type,duration",
+                "-of",
+                "json",
+                str(path),
+            ],
+            text=True,
+            timeout=15.0,
+        )
+        a_data = json.loads(a_raw)
+        a_streams = a_data.get("streams") or []
+        has_audio = bool(a_streams)
+        a_dur = float(a_streams[0].get("duration") or 0.0) if a_streams else 0.0
+        return {
+            "nb_read_frames": nb_frames,
+            "video_duration": v_dur,
+            "has_audio": has_audio,
+            "audio_duration": a_dur,
+        }
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _available_frames_at_target_fps(stats: dict[str, Any], clock: LayeredFrameClock) -> int:
+    """Conservative count of usable frames at `clock.fps` after fps conversion."""
+    nb = int(stats.get("nb_read_frames") or 0)
+    dur = float(stats.get("video_duration") or 0.0)
+    if dur > 0.0:
+        from_dur = int(dur * clock.fps + 1e-6)
+        return min(nb, from_dur) if nb > 0 else from_dur
+    return nb
 
 
 def _build_layered_cutaway_filtergraph(
@@ -744,10 +821,10 @@ def apply_layered_cutaway_before_captions(
 
     if not plate.is_file() or plate.stat().st_size == 0:
         return LayeredCutawayResult(
-            outcome="fallback",
+            outcome="failed",
             stage="layered",
             caption_owner=caption_owner,
-            output_path=plate,
+            output_path=None,
             original_plate_path=plate,
             applied_intervals=(),
             clock=clock_dict,
@@ -808,6 +885,7 @@ def apply_layered_cutaway_before_captions(
         )
 
     ffmpeg = ffmpeg_bin or shutil.which("ffmpeg")
+    ffprobe = _resolve_ffprobe_bin(ffmpeg)
     if not ffmpeg:
         return LayeredCutawayResult(
             outcome="fallback",
@@ -819,6 +897,31 @@ def apply_layered_cutaway_before_captions(
             clock=clock_dict,
             reason="ffmpeg_unavailable",
         )
+
+    plate_stats = _probe_media_stats(plate, ffprobe_bin=ffprobe)
+    # Pre-check each cutaway asset's decoded frame count at target fps before splicing.
+    if ffprobe:
+        for iv in ordered:
+            needed = iv.end_frame - iv.start_frame
+            iv_stats = _probe_media_stats(Path(iv.video_path), ffprobe_bin=ffprobe)
+            if iv_stats is None or _available_frames_at_target_fps(iv_stats, clock) < needed:
+                logger.warning(
+                    "Layered cutaway asset %s has insufficient frames for [%s, %s) (needed=%s); falling back",
+                    iv.video_path,
+                    iv.start_frame,
+                    iv.end_frame,
+                    needed,
+                )
+                return LayeredCutawayResult(
+                    outcome="fallback",
+                    stage="layered",
+                    caption_owner=caption_owner,
+                    output_path=plate,
+                    original_plate_path=plate,
+                    applied_intervals=(),
+                    clock=clock_dict,
+                    reason="cutaway_asset_too_short",
+                )
 
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp_out = target.parent / f".{target.stem}.{uuid.uuid4().hex[:8]}.part.mp4"
@@ -850,7 +953,6 @@ def apply_layered_cutaway_before_captions(
             f"{clock.fps_num}/{clock.fps_den}",
             "-c:a",
             "copy",
-            "-shortest",
             "-movflags",
             "+faststart",
             str(tmp_out),
@@ -873,6 +975,34 @@ def apply_layered_cutaway_before_captions(
                 clock=clock_dict,
                 reason="ffmpeg_splice_failed",
             )
+        # Verify exact video frame count, audio presence, and duration before atomic commit.
+        if ffprobe:
+            out_stats = _probe_media_stats(tmp_out, ffprobe_bin=ffprobe)
+            expected_dur = clock.frames / clock.fps
+            audio_ok = (not plate_stats or not plate_stats["has_audio"]) or bool(
+                out_stats and out_stats["has_audio"]
+            )
+            frames_ok = bool(out_stats and out_stats["nb_read_frames"] == clock.frames)
+            dur_ok = bool(out_stats and abs(out_stats["video_duration"] - expected_dur) <= 0.15)
+            if not (frames_ok and audio_ok and dur_ok):
+                logger.warning(
+                    "Layered cutaway post-check failed (frames=%s expected=%s audio_ok=%s dur_ok=%s); falling back",
+                    out_stats.get("nb_read_frames") if out_stats else None,
+                    clock.frames,
+                    audio_ok,
+                    dur_ok,
+                )
+                tmp_out.unlink(missing_ok=True)
+                return LayeredCutawayResult(
+                    outcome="fallback",
+                    stage="layered",
+                    caption_owner=caption_owner,
+                    output_path=plate,
+                    original_plate_path=plate,
+                    applied_intervals=(),
+                    clock=clock_dict,
+                    reason="output_verification_failed",
+                )
         os.replace(tmp_out, target)
         return LayeredCutawayResult(
             outcome="applied",
@@ -926,7 +1056,8 @@ def compose_layered_with_single_caption_pass(
         enabled=enabled,
         ffmpeg_bin=ffmpeg_bin,
     )
-    caption_pass_fn(res.output_path, Path(final_output_path))
+    if res.output_path is not None:
+        caption_pass_fn(res.output_path, Path(final_output_path))
     return res
 
 
