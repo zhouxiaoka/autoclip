@@ -294,6 +294,47 @@ def _face_bands(track, shots, fraction):
         protected_edges(point, observations, fraction)
 
 
+def _is_continuous_framing_cut(
+    prev_samples: list[dict[str, Any]] | None,
+    curr_samples: list[dict[str, Any]] | None,
+    last_talker_x: float | None,
+) -> bool:
+    """True only when a cut boundary looks like a false split of the exact same camera framing.
+
+    Requires identical visible face count and tight position + scale continuity across the
+    cut boundary, plus alignment with the previous dominant talker. Any real camera cut
+    (e.g. duo -> solo reaction cutaway, or angle/scale jump) returns False so stale
+    position memory is cleared.
+    """
+    if last_talker_x is None or not prev_samples or not curr_samples:
+        return False
+    prev_last = prev_samples[-1]
+    curr_first = curr_samples[0]
+    if not isinstance(prev_last, dict) or not isinstance(curr_first, dict):
+        return False
+    prev_faces = sorted(
+        list(prev_last.get("frontal") or []) + list(prev_last.get("turned") or []),
+        key=lambda f: float(f.get("x", 0.5)),
+    )
+    curr_faces = sorted(
+        list(curr_first.get("frontal") or []) + list(curr_first.get("turned") or []),
+        key=lambda f: float(f.get("x", 0.5)),
+    )
+    if not prev_faces or len(prev_faces) != len(curr_faces):
+        return False
+    for pf, cf in zip(prev_faces, curr_faces):
+        if abs(float(pf.get("x", 0.0)) - float(cf.get("x", 0.0))) > 0.04:
+            return False
+        pw, cw = float(pf.get("w", 0.0)), float(cf.get("w", 0.0))
+        if abs(pw - cw) / max(pw, cw, 1e-4) > 0.15:
+            return False
+        if abs(float(pf.get("top", 0.0)) - float(cf.get("top", 0.0))) > 0.05:
+            return False
+        if abs(float(pf.get("bottom", 0.0)) - float(cf.get("bottom", 0.0))) > 0.05:
+            return False
+    return any(abs(float(cf.get("x", 0.0)) - last_talker_x) <= 0.05 for cf in curr_faces)
+
+
 def auto_frame(video: Path, draft: Draft, source_w: int, source_h: int, *, window: tuple[int, int] | None = None,
                scans: list[dict[str, Any]] | None = None, cues=None,
                track_out_path: Path | None = None) -> dict[str, Any]:
@@ -347,8 +388,16 @@ def auto_frame(video: Path, draft: Draft, source_w: int, source_h: int, *, windo
         points: list[dict[str, Any]] = []
         shot_states: list[dict[str, Any]] = []
         last_talker_x: float | None = None
+        prev_samples: list[dict[str, Any]] | None = None
+        had_prior_speaking_shot = False
         for shot_start, shot_end, samples in scan["shots"]:
             if samples and isinstance(samples[0], dict):
+                continuous_false_cut = _is_continuous_framing_cut(prev_samples, samples, last_talker_x)
+                if not continuous_false_cut:
+                    # Clear position memory across real camera cuts so a silent listener
+                    # sitting on the same side as the previous shot's speaker never inherits crop.
+                    last_talker_x = None
+
                 # Re-bind speaker screen positions and dominant talker strictly per continuous shot
                 # so camera-angle cuts never carry stale left/right coordinates across shots.
                 shot_binding = bind_speakers(samples, cue_rows)
@@ -363,17 +412,22 @@ def auto_frame(video: Path, draft: Draft, source_w: int, source_h: int, *, windo
                     dominant=shot_dominant,
                 )
                 shot_states.append(state.to_dict())
-                # When this shot has active talking evidence, its own shot-local talker wins and
-                # updates last_talker_x. Only a zero-motion shot (reaction cutaway or still profile)
-                # may consult last_talker_x to distinguish a silent listener (fit) from the same speaker.
+
                 effective_dominant = shot_dominant
                 if shot_dominant is not None:
                     last_talker_x = shot_dominant
-                elif not shot_binding and state.narrative_role == "reaction" and state.speaker_confidence in ("low", "unknown"):
+                elif continuous_false_cut and not shot_binding and state.narrative_role == "reaction":
+                    # Same-camera false cut during a brief speaker pause: retain continuity.
                     effective_dominant = last_talker_x
 
+                is_unverified_reaction = (
+                    state.narrative_role == "reaction"
+                    and state.speaker_confidence in ("low", "unknown")
+                    and (state.active_speaker is not None or had_prior_speaking_shot)
+                    and not continuous_false_cut
+                )
                 if (
-                    (state.narrative_role == "reaction" and state.active_speaker is not None and state.speaker_confidence in ("low", "unknown"))
+                    is_unverified_reaction
                     or (state.narrative_role == "demo" and state.primary_subject in ("text", "chart"))
                 ):
                     points.append({"start": round(shot_start, 2), "crop_x": 0.5, "mode": "fit"})
@@ -387,7 +441,12 @@ def auto_frame(video: Path, draft: Draft, source_w: int, source_h: int, *, windo
                         shot_binding,
                         effective_dominant,
                     )
+                if state.narrative_role == "speaking":
+                    had_prior_speaking_shot = True
+                prev_samples = samples
             else:
+                last_talker_x = None
+                prev_samples = None
                 points += frame_shot(samples, shot_start, shot_end - shot_start, fraction)
         track = merge_points(points)
         if out_w < out_h and source_w > source_h:

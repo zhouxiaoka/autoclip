@@ -243,3 +243,182 @@ def test_7_manual_framing_is_hard_constraint_never_overwritten(tmp_path):
     assert scene["crop_x"] == 0.33
     assert scene["crop_track"] == [{"start": 0.0, "crop_x": 0.33, "mode": "crop"}]
     assert scene.get("framing_source") == "manual"
+
+
+# ---------------------------------------------------------------------------
+# 8-9. P1-1: evidence.text_regions [x1, y1, x2, y2] adapter, clustering & noise filter
+# ---------------------------------------------------------------------------
+
+def test_8_xyxy_regions_clustered_without_giant_box_and_noise_filtered(tmp_path):
+    from backend.services.studio.framing_parts.evidence import protected_edges
+    from backend.services.studio.framing_parts.shot_state import classify_shot_state
+
+    # 6 frames: persistent top-left bug + persistent bottom nameplate + 1-frame transient noise
+    samples = []
+    for i in range(6):
+        regs = [
+            [0.02 + i * 0.001, 0.03, 0.16 + i * 0.001, 0.10],  # top-left corner bug
+            [0.08, 0.80 + i * 0.001, 0.42, 0.88 + i * 0.001],  # bottom nameplate
+        ]
+        if i == 2:
+            regs.append([0.45, 0.45, 0.55, 0.50])  # single-frame noise
+        samples.append(_sample(i * 1.0, i * 1.0, frontal=[_face(0.50, motion=6.0)], regions=regs))
+
+    st = classify_shot_state(samples, 0.0, 6.0, 0.316)
+    assert st.primary_subject == "face"
+    assert len(st.protected_regions) == 2
+    # Must remain two independent boxes (never merged into a giant full-height envelope)
+    for reg in st.protected_regions:
+        assert (reg["bottom"] - reg["top"]) < 0.20
+
+    # Legacy protected_edges consumer still unpacks the same [x1, y1, x2, y2] lists cleanly
+    pt = {"crop_x": 0.2}
+    protected_edges(pt, [s["regions"] for s in samples], 0.5)
+    assert "clear_y" in pt
+
+
+def test_9_xyxy_demo_box_recognized_as_demo_and_non_empty(tmp_path):
+    ecu_shot = [_sample(i * 1.0, i * 1.0, frontal=[_face(0.50, w=0.27, top=0.06, bottom=0.62, motion=7.0)]) for i in range(5)]
+    demo_shot = [
+        _sample(i * 1.0, 6.0 + i * 1.0, frontal=[], regions=[[0.1, 0.15, 0.9, 0.80]])
+        for i in range(5)
+    ]
+    scans = [{"shots": [(0.0, 6.0, ecu_shot), (6.0, 12.0, demo_shot)], "faces": 5, "samples": 10}]
+    res = framing.auto_frame(tmp_path / "xyxy_demo.mp4", _draft(12.0), *SOURCE, window=PORTRAIT, scans=scans, cues=[])
+    scene = res["scenes"][0]
+    assert _point_at(scene["crop_track"], 9.0)["mode"] == "fit"
+    st2 = scene["shot_states"][1]
+    assert st2["narrative_role"] == "demo"
+    assert st2["primary_subject"] in ("text", "chart")
+    assert len(st2["protected_regions"]) == 1
+    assert st2["protected_regions"][0]["left"] == 0.1
+    assert st2["protected_regions"][0]["right"] == 0.9
+
+
+# ---------------------------------------------------------------------------
+# 10-12. P1-2: last_talker_x cross-cut memory clearing vs false-cut continuity
+# ---------------------------------------------------------------------------
+
+def test_10_unlabeled_reaction_same_side_vs_opposite_side_both_vote_fit(tmp_path):
+    """Exact repro from PR #1326 review: unlabeled reaction listener at x=0.25 vs x=0.68 must both vote fit."""
+    shot1 = [_sample(i * 1.5, i * 1.5, frontal=[_face(0.25, motion=8.0), _face(0.75, motion=0.2)]) for i in range(6)]
+    for listener_x in (0.68, 0.25):
+        shot2 = [_sample(i * 1.5, 10.0 + i * 1.5, frontal=[_face(listener_x, motion=0.1)]) for i in range(5)]
+        scans = [{"shots": [(0.0, 10.0, shot1), (10.0, 18.0, shot2)], "faces": 11, "samples": 11}]
+        res = framing.auto_frame(tmp_path / f"rx_{listener_x}.mp4", _draft(18.0), *SOURCE, window=PORTRAIT, scans=scans, cues=[])
+        scene = res["scenes"][0]
+        assert scene["shot_states"][1]["narrative_role"] == "reaction"
+        assert _point_at(scene["crop_track"], 14.0)["mode"] == "fit", f"listener_x={listener_x} leaked crop!"
+
+
+def test_11_same_person_brief_pause_across_false_cut_stays_crop(tmp_path):
+    """False cut during a brief pause of the same solo speaker (identical framing) keeps crop."""
+    shot1 = [_sample(i * 1.0, i * 1.0, frontal=[_face(0.28, w=0.14, top=0.18, bottom=0.44, motion=7.5)]) for i in range(5)]
+    shot2 = [_sample(i * 1.0, 5.0 + i * 1.0, frontal=[_face(0.29, w=0.14, top=0.18, bottom=0.44, motion=0.1)]) for i in range(3)]
+    scans = [{"shots": [(0.0, 5.0, shot1), (5.0, 8.0, shot2)], "faces": 8, "samples": 8}]
+    res = framing.auto_frame(tmp_path / "pause_false_cut.mp4", _draft(8.0), *SOURCE, window=PORTRAIT, scans=scans, cues=[])
+    pt2 = _point_at(res["scenes"][0]["crop_track"], 6.5)
+    assert pt2["mode"] == "crop"
+    assert pt2["crop_x"] < 0.35
+
+
+def test_12_unlabeled_same_shot_handoff_still_transitions(tmp_path):
+    samples = (
+        [_sample(i * 1.2, i * 1.2, frontal=[_face(0.25, motion=8.0), _face(0.75, motion=0.2)]) for i in range(5)]
+        + [_sample(6.0 + i * 1.2, 6.0 + i * 1.2, frontal=[_face(0.25, motion=0.2), _face(0.75, motion=8.0)]) for i in range(5)]
+    )
+    scans = [{"shots": [(0.0, 12.0, samples)], "faces": 10, "samples": 10}]
+    res = framing.auto_frame(tmp_path / "handoff_unlabeled.mp4", _draft(12.0), *SOURCE, window=PORTRAIT, scans=scans, cues=[])
+    assert _point_at(res["scenes"][0]["crop_track"], 2.0)["crop_x"] < 0.30
+    assert _point_at(res["scenes"][0]["crop_track"], 10.0)["crop_x"] > 0.70
+
+
+# ---------------------------------------------------------------------------
+# 13-14. P2-3: _local_speaker_framing manual preservation & shot_states passthrough
+# ---------------------------------------------------------------------------
+
+def test_13_local_speaker_framing_preserves_manual_and_passes_shot_states_across_reopen(tmp_path, monkeypatch):
+    from backend.services import publish_export
+    from backend.services.studio.jobs_parts import framing_packaging
+
+    monkeypatch.setattr(framing, "is_installed", lambda: True)
+    monkeypatch.setattr(publish_export, "_probe", lambda _video: {"width": 1920, "height": 1080})
+
+    draft_dict = {
+        "id": "mixed_draft",
+        "title": "Mixed Auto + Manual",
+        "aspect": "portrait",
+        "layout": "crop",
+        "scenes": [
+            {"id": "s_auto", "start": 0.0, "end": 10.0},
+            {
+                "id": "s_manual",
+                "start": 10.0,
+                "end": 20.0,
+                "crop_x": 0.33,
+                "crop_track": [{"start": 0.0, "crop_x": 0.33, "mode": "crop"}],
+                "framing_source": "manual",
+                "framing_adjusted": True,
+            },
+        ],
+    }
+    auto_samples = [_sample(i * 1.5, i * 1.5, frontal=[_face(0.76, motion=8.0)]) for i in range(5)]
+    manual_samples = [_sample(i * 1.5, 10.0 + i * 1.5, frontal=[_face(0.82, motion=9.0)]) for i in range(5)]
+    scan_key = ((0.0, 10.0), (10.0, 20.0))
+    scans_cache = {
+        scan_key: [
+            {"shots": [(0.0, 10.0, auto_samples)], "faces": 5, "samples": 5},
+            {"shots": [(0.0, 10.0, manual_samples)], "faces": 5, "samples": 5},
+        ]
+    }
+
+    # First pass
+    scenes_1, mode_1 = framing_packaging._local_speaker_framing(
+        draft_dict, tmp_path / "clip.mp4", window=PORTRAIT, wait_sec=5, scans=scans_cache, cues=[]
+    )
+    assert mode_1 == "speaker"
+    assert scenes_1 is not None
+    by_id_1 = {s["id"]: s for s in scenes_1}
+    assert by_id_1["s_manual"]["crop_x"] == 0.33
+    assert by_id_1["s_manual"]["framing_source"] == "manual"
+    assert by_id_1["s_manual"]["framing_adjusted"] is True
+    assert by_id_1["s_auto"]["framing_source"] == "auto"
+    assert by_id_1["s_auto"]["framing_adjusted"] is False
+    assert len(by_id_1["s_auto"]["shot_states"]) == 1
+
+    # Save -> Reopen (round-trip through Pydantic Draft) -> Second _local_speaker_framing pass
+    reopened = Draft.model_validate({**draft_dict, "scenes": scenes_1}).model_dump(mode="json")
+    scenes_2, mode_2 = framing_packaging._local_speaker_framing(
+        reopened, tmp_path / "clip.mp4", window=PORTRAIT, wait_sec=5, scans=scans_cache, cues=[]
+    )
+    assert mode_2 == "speaker"
+    assert scenes_2 is not None
+    by_id_2 = {s["id"]: s for s in scenes_2}
+    assert by_id_2["s_manual"]["crop_x"] == 0.33
+    assert by_id_2["s_manual"]["framing_source"] == "manual"
+    assert by_id_2["s_manual"]["framing_adjusted"] is True
+    assert len(by_id_2["s_auto"]["shot_states"]) == 1
+
+
+def test_14_local_speaker_framing_no_face_fallback(tmp_path, monkeypatch):
+    from backend.services import publish_export
+    from backend.services.studio.jobs_parts import framing_packaging
+
+    monkeypatch.setattr(framing, "is_installed", lambda: True)
+    monkeypatch.setattr(publish_export, "_probe", lambda _video: {"width": 1920, "height": 1080})
+
+    draft_dict = {
+        "id": "no_face_draft",
+        "title": "No Face",
+        "aspect": "portrait",
+        "layout": "crop",
+        "scenes": [{"id": "s1", "start": 0.0, "end": 10.0}],
+    }
+    scan_key = ((0.0, 10.0),)
+    scans_cache = {scan_key: [{"shots": [(0.0, 10.0, [_sample(0.0, 0.0)])], "faces": 0, "samples": 1}]}
+
+    scenes, mode = framing_packaging._local_speaker_framing(
+        draft_dict, tmp_path / "clip.mp4", window=PORTRAIT, wait_sec=5, scans=scans_cache, cues=[]
+    )
+    assert scenes is None
+    assert mode == "full_frame"

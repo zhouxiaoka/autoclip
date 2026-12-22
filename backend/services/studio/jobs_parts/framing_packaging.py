@@ -72,10 +72,25 @@ def _local_speaker_framing(value, video, *, window, wait_sec, scans, cues):
         scans[key] = detected
     result = framing.auto_frame(video, draft, int(info['width']), int(info['height']), window=window, scans=scans[key], cues=cues)
     tracks = {scene['id']: scene for scene in result['scenes']}
-    if not any(scene.get('faces') for scene in result['scenes']):
+    has_manual = any(scene.get('framing_source') == 'manual' for scene in result['scenes'])
+    if not any(scene.get('faces') for scene in result['scenes']) and not has_manual:
         return None, 'full_frame'
-    scenes = [{**scene, 'crop_x': tracks[scene['id']]['crop_x'], 'crop_track': tracks[scene['id']]['crop_track'],
-               'framing_source': 'auto', 'framing_adjusted': False} for scene in value['scenes']]
+    scenes = []
+    for scene in value['scenes']:
+        tr = tracks[scene['id']]
+        is_manual = (
+            tr.get('framing_source') == 'manual'
+            or scene.get('framing_source') == 'manual'
+            or (bool(scene.get('framing_adjusted')) and (scene.get('crop_x') is not None or bool(scene.get('crop_track'))))
+        )
+        scenes.append({
+            **scene,
+            'crop_x': tr['crop_x'],
+            'crop_track': tr['crop_track'],
+            'framing_source': 'manual' if is_manual else 'auto',
+            'framing_adjusted': True if is_manual else False,
+            'shot_states': tr.get('shot_states') if tr.get('shot_states') is not None else (scene.get('shot_states') or []),
+        })
     return scenes, 'speaker'
 
 
