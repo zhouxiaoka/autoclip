@@ -134,6 +134,10 @@ def effect_bounds(*, directed: bool = False, canvas: bool = False) -> list[dict]
     ]
 
 
+# Only installed subjects can supply code. The director controls poses, never paths.
+_SPATIAL_SUBJECTS = {"flow": "atlas_flight.js"}
+
+
 def atlas_html(insert: AtlasInsert) -> str:
     scene = {
         "topic": insert.topic,
@@ -153,18 +157,17 @@ def atlas_html(insert: AtlasInsert) -> str:
         scene["boxes"] = [
             dict(zip(("x", "y", "w", "h"), box, strict=True)) for box in _DIRECTED_BOXES
         ]
-    sdk = (
-        Path(__file__).resolve().parents[3]
-        / "assets"
-        / "automotion_sdk"
-        / ("atlas_edition.js" if insert.passage else "orbital_atlas.js")
-    )
+    sdk = Path(__file__).resolve().parents[3] / "assets" / "automotion_sdk"
+    scripts = ["atlas_edition.js" if insert.passage else "orbital_atlas.js"]
+    subject = _SPATIAL_SUBJECTS.get(insert.topic)
+    if subject and scene.get("side") == "canvas":
+        scripts[:0] = ["atlas_spatial.js", subject]
     return (
         '<!doctype html><meta charset="utf-8"><style>body{margin:0;overflow:hidden}</style>'
         '<canvas width="1920" height="1080"></canvas><script>const scene='
         + _script_json(scene)
         + ";\n"
-        + sdk.read_text(encoding="utf-8")
+        + "\n".join((sdk / name).read_text(encoding="utf-8") for name in scripts)
         + "</script>"
     )
 

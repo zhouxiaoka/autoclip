@@ -2,6 +2,8 @@
 (() => {
   "use strict";
   const canvas = document.querySelector("canvas");
+  const spatial=window.createAtlasSubject?.(window.AtlasSpatial,canvas);
+  window.atlasRenderer=spatial?"webgl2":"canvas2d";
   const c = canvas.getContext("2d", {alpha:false});
   const {floor, min, max, PI, sin, cos, pow, sqrt, abs, exp, atan2} = Math;
   const tau = PI * 2;
@@ -471,6 +473,13 @@
     c.translate(-960+(x-960)*.067,-450+(y-450)*.08);
     backdrop(time+scene.origin/30); c.restore();
     masked({x:0,y:0,w:1920,h:safe},()=>{
+      if(spatial){
+        const age=i&&scene.beats[i-1].stage.label!==a.label?frame-b.frame:since;
+        const fade=continuous&&next.stage.label!==a.label?ease((next.frame-frame)/10):1;
+        window.atlasViews=spatial(c,{view:b.view,stage:a,x,y,zoom:z,time,progress,safe,
+          labelAlpha:ease(age/14)*fade,caption:compact});
+        return;
+      }
       const fit=(v,cx,cy,target)=>{
         const [l,r,up,down]=extents[v];
         return min(target,(cx-36)/l,(1884-cx)/r,(cy-(paired?130:27))/up,(safe-cy-24)/down);
