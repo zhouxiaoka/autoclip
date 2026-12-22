@@ -31,12 +31,33 @@ async def _transcription_gate(video_path, srt_path) -> None:
 
 
 async def _stage_for_gate(video_file: UploadFile, *, srt_file: Optional[UploadFile] = None):
-    """Run the import gate; returns the staged upload path when the file had to be probed, else None."""
+    """Run the import gate and return both the staged video and canonical subtitle bytes."""
+    from backend.services.studio.subtitle_codec import (
+        SubtitleTooLarge,
+        SubtitleValidationError,
+        normalize_subtitle_bytes,
+    )
+
     subtitle_bytes = await srt_file.read() if srt_file is not None else None
+    if subtitle_bytes is not None:
+        try:
+            subtitle_bytes = normalize_subtitle_bytes(subtitle_bytes)
+        except SubtitleTooLarge as error:
+            raise HTTPException(422, "Subtitle file exceeds 2 MB after UTF-8 normalization") from error
+        except SubtitleValidationError:
+            # Preserve the existing import contract: an unusable attached SRT is
+            # treated as absent by the gate, which then applies ASR readiness.
+            pass
     if srt_file is not None:
-        await srt_file.seek(0)  # The accepted upload is persisted later from these same bytes.
-    return await stage_for_gate(video_file, b'', Path(video_file.filename or '').suffix.lower() or '.mp4',
-                                subtitle_bytes=subtitle_bytes, route='content')
+        await srt_file.seek(0)
+    staged = await stage_for_gate(
+        video_file,
+        b'',
+        Path(video_file.filename or '').suffix.lower() or '.mp4',
+        subtitle_bytes=subtitle_bytes,
+        route='content',
+    )
+    return staged, subtitle_bytes
 
 
 from .studio import ALLOWED_VIDEO_EXTENSIONS, stage_upload, _stage_for_gate as stage_for_gate  # noqa: E402
@@ -82,7 +103,7 @@ async def upload_files(
         )
         
         # 1.5.7: local Whisper selected but missing/installing and no subtitle -> refuse before creating a project.
-        staged = await _stage_for_gate(video_file, srt_file=srt_file)
+        staged, accepted_subtitle = await _stage_for_gate(video_file, srt_file=srt_file)
 
         # 创建项目 + 落盘。从暂存成功到 move 结束都在同一个 try 里：任何一步失败都删暂存文件（ ）。
         try:
@@ -131,9 +152,9 @@ async def upload_files(
         if srt_file:
             # 用户提供了字幕文件
             srt_path = raw_dir / "input.srt"
-            with open(srt_path, "wb") as f:
-                content = await srt_file.read()
-                f.write(content)
+            from backend.services.studio.source_resolver import atomic_write_bytes
+
+            atomic_write_bytes(srt_path, accepted_subtitle or b"")
             logger.info(f"用户提供的字幕文件已保存: {srt_path}")
         
         # 启动单内核异步导入任务

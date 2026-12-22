@@ -474,12 +474,21 @@ def _ordered_excerpts(parts: list[str], text: str) -> bool:
     return True
 
 
-def subtitle_drafts(video, prefs, duration, instruction="", *, auto_frame_review=False, selection_log=None):
+def subtitle_drafts(
+    video,
+    prefs,
+    duration,
+    instruction="",
+    *,
+    auto_frame_review=False,
+    selection_log=None,
+    srt_path=None,
+):
     gh = _gh()
     from backend.pipeline.failures import failure_from_speech_error
     from backend.utils.speech_recognizer import SpeechRecognitionError, generate_subtitle_for_video
 
-    path = Path(video).parent / "input.srt"
+    path = Path(srt_path) if srt_path else (Path(video).parent / "input.srt")
     if not path.is_file():
         try:
             generate_subtitle_for_video(video, output_path=path)

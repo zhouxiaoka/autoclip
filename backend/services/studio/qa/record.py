@@ -85,10 +85,17 @@ def _captions_drawn(draft, packaging) -> bool:
     return enabled is not False
 
 
-def _words(source: Path | None) -> list[dict] | None:
+def _words(source: Path | None, project_id: str | None = None) -> list[dict] | None:
     if source is None:
         return None
-    srt = source.parent / 'input.srt'
+    if project_id:
+        from backend.services.studio import source_resolver
+
+        srt = source_resolver.resolve_subtitle(project_id, source)
+    else:
+        srt = source.parent / 'input.srt'
+    if srt is None:
+        return None
     if not srt.is_file():
         return None
     from backend.utils.word_timing import load_word_timing
@@ -126,7 +133,7 @@ def _context(project_id: str, draft, result, strategy_id: str) -> Context:
         width=int(_num(result.get('width'), 0)),
         height=int(_num(result.get('height'), 0)),
         strategy_id=strategy_id or 'original',
-        words=_words(source),
+        words=_words(source, project_id),
         captions=_captions_drawn(draft, packaging),
         title=bool(hook or title_lines),
         packaged=packaging is not None,

@@ -67,8 +67,9 @@ class ResolvedInputs:
 
     @property
     def srt_available(self) -> bool:
-        from backend.utils.text_processor import TextProcessor
-        return TextProcessor.has_usable_srt(self.subtitle)
+        from backend.services.studio.subtitle_codec import has_usable_subtitle
+
+        return has_usable_subtitle(self.subtitle)
 
 
 @dataclass(frozen=True)
@@ -232,7 +233,9 @@ def preflight(inputs: ResolvedInputs, *, probe: MaterialProbe = NOT_PROBED,
             raise FileNotFoundError('视频不存在')
         probe = probe_material(inputs.video)  # a missing file is simply unreadable here
     route, certain = _route(inputs, probe, settings)
-    srt = inputs.srt_available
+    from backend.services.studio.subtitle_codec import has_usable_subtitle
+
+    srt = has_usable_subtitle(inputs.subtitle, duration=probe.duration)
     # 1. the source: decided before any install prompt, on every entry, SRT or not.
     failure = classify_source(probe, srt_available=srt, subtitle_route=(route == 'subtitle' and certain), stage=stage)
     base = PreflightResult(inputs, probe, settings, route, certain)

@@ -66,13 +66,13 @@ def find_source_video(project_id: str) -> Path:
 
 
 def find_source_srt(project_id: str) -> Optional[Path]:
-    from backend.core.path_utils import get_project_directory
-    project_dir = get_project_directory(project_id)
-    for p in (project_dir / "raw" / "input.srt", project_dir / "metadata" / "input.srt"):
-        if p.exists():
-            return p
-    found = list((project_dir / "metadata").glob("*.srt"))
-    return found[0] if found else None
+    from backend.services.studio import source_resolver
+
+    try:
+        source = find_source_video(project_id)
+    except FileNotFoundError:
+        source = None
+    return source_resolver.resolve_subtitle(project_id, source)
 
 
 def load_clip_meta(project_id: str, clip_id: str) -> Dict[str, Any]:

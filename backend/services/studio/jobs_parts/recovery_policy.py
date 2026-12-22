@@ -265,6 +265,7 @@ class AnalysisRecoveryPolicy:
         error: BaseException,
         video: Path,
         plan: dict[str, Any] | None,
+        project_id: str | None = None,
     ) -> bool:
         """True when a production visual failure can safely degrade to the subtitle analysis route.
 
@@ -314,7 +315,13 @@ class AnalysisRecoveryPolicy:
         if _is_hard_stop_upstream_error(error):
             return False
 
-        if (Path(video).parent / 'input.srt').is_file():
+        if project_id:
+            from backend.services.studio.jobs_parts.content_analysis import _resolve_project_srt
+
+            has_subtitle = _resolve_project_srt(project_id, Path(video)) is not None
+        else:
+            has_subtitle = (Path(video).parent / 'input.srt').is_file()
+        if has_subtitle:
             return True
         try:
             probed = _j.intelligence._probe(video) or {}
@@ -391,8 +398,18 @@ def _can_fallback_subtitle_to_visual(
     )
 
 
-def _can_fallback_visual_to_subtitle(error: BaseException, video: Path, plan: dict[str, Any] | None) -> bool:
-    return DEFAULT_RECOVERY_POLICY.can_fallback_visual_to_subtitle(error, video, plan)
+def _can_fallback_visual_to_subtitle(
+    error: BaseException,
+    video: Path,
+    plan: dict[str, Any] | None,
+    project_id: str | None = None,
+) -> bool:
+    return DEFAULT_RECOVERY_POLICY.can_fallback_visual_to_subtitle(
+        error,
+        video,
+        plan,
+        project_id,
+    )
 
 
 def _should_rescue_visual_with_local_quick_cut(error: Exception) -> bool:
@@ -486,9 +503,11 @@ def _salvage_srt_local_quick_cut_drafts(
     falling back to duration-based visual local_quick_cut when SRT is absent or slices empty."""
     _j = jobs_facade()
     window = (plan.get('overrides') or {}).get('source_window')
-    srt_candidate = Path(video).parent / 'input.srt'
+    from backend.services.studio.jobs_parts.content_analysis import _resolve_project_srt
+
+    srt_candidate = _resolve_project_srt(project_id, Path(video))
     drafts: list[dict] = []
-    if srt_candidate.is_file():
+    if srt_candidate is not None and srt_candidate.is_file():
         try:
             from backend.pipeline import local_fallback_slicer
             from backend.utils.text_processor import TextProcessor
