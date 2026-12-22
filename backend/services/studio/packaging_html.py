@@ -240,6 +240,39 @@ def _editorial_scrim(width: int, height: int) -> str:
     return _scrim_filter(width, height, ScrimSpec(enabled=True))
 
 
+from fractions import Fraction
+
+
+def _normalize_fps_fraction(fps: int | float | str | Fraction) -> Fraction:
+    """Normalize an integer, float, string ('30000/1001'), or Fraction fps into a positive rational."""
+    if isinstance(fps, Fraction):
+        frac = fps
+    elif isinstance(fps, int):
+        frac = Fraction(fps, 1)
+    elif isinstance(fps, str):
+        raw = fps.strip()
+        if '/' in raw:
+            num, den = raw.split('/', 1)
+            frac = Fraction(int(num.strip()), int(den.strip()))
+        else:
+            frac = Fraction(float(raw)).limit_denominator(1001)
+    else:
+        frac = Fraction(float(fps)).limit_denominator(1001)
+    if frac <= 0:
+        raise ValueError(f'Invalid fps: {fps!r}')
+    return frac
+
+
+def _fps_expr(fps: int | float | str | Fraction) -> str:
+    frac = _normalize_fps_fraction(fps)
+    return str(frac.numerator) if frac.denominator == 1 else f'{frac.numerator}/{frac.denominator}'
+
+
+def _timebase_expr(fps: int | float | str | Fraction) -> str:
+    frac = _normalize_fps_fraction(fps)
+    return f'{frac.denominator}/{frac.numerator}'
+
+
 def composite_tail(
     base_label: str,
     overlay_index: int,
@@ -252,6 +285,7 @@ def composite_tail(
     total: float = 0.0,
     back_overlay_index: int | None = None,
     matte_index: int | None = None,
+    fps: int | float | str | Fraction = 30,
 ) -> tuple[str, str]:
     """Grade the base, wash any declarative scrim, place overlays (with optional 3-layer subject matte), then any progress bar.
 
@@ -259,34 +293,39 @@ def composite_tail(
     with a yuva444p layer made ffmpeg convert the looped scrim and the bar on every output frame;
     that and a per-pixel ``colorbalance`` doubled the editorial composite against classic.
     The captured overlay is converted once per captured frame (only caption changes), not per output frame.
+    Both base and overlay streams are zero-anchored (`setpts=PTS-STARTPTS`) and aligned onto the
+    same rational timebase (`settb`) before `overlay` so non-zero source start PTS and exact frame
+    cut boundaries stay frame-accurate.
     """
     from backend.services.studio.templates import registry as template_registry
+    fps_s = _fps_expr(fps)
+    tb_s = _timebase_expr(fps)
     scrim_spec = template_registry.get(template).base.scrim if template_registry.is_html_template(template) else None
     scrim = _scrim_filter(width, height, scrim_spec) if scrim_spec else ''
     base = '[based]' if scrim else '[graded]'
     if matte_index is not None and back_overlay_index is not None:
         # Full 4-layer depth sandwich: Base -> Back Depth Text -> Foreground Subject Cutout -> Front Captions
         graph = (
-            f"[{base_label}]{_grade_prefix(grade)}setpts=PTS-STARTPTS,format=yuv420p[graded];"
+            f"[{base_label}]{_grade_prefix(grade)}setpts=PTS-STARTPTS,settb={tb_s},format=yuv420p[graded];"
             f"{scrim}"
             f"{base}split=2[bg_l][fg_l];"
             f"[{back_overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p[ov_b];"
-            f"[ov_b]fps=30,trim=start=0,setpts=PTS-STARTPTS[ov_b_sync];"
+            f"[ov_b]fps={fps_s},trim=start=0,setpts=PTS-STARTPTS,settb={tb_s}[ov_b_sync];"
             f"[bg_l][ov_b_sync]overlay=0:0:format=yuv420:eof_action=repeat[with_back];"
             f"[{matte_index}:v]scale={width}:{height}:flags=bilinear,format=gray[m_gray];"
             f"[fg_l]format=yuva420p[fg_yuva];"
             f"[fg_yuva][m_gray]alphamerge[fg_cut];"
             f"[with_back][fg_cut]overlay=0:0:format=yuv420:eof_action=repeat[with_fg];"
-            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p,fps=30,trim=start=0,setpts=PTS-STARTPTS,format=yuva420p[ov];"
+            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p,fps={fps_s},trim=start=0,setpts=PTS-STARTPTS,settb={tb_s},format=yuva420p[ov];"
             f"[with_fg][ov]overlay=0:0:format=yuv420:eof_action=repeat[html]"
         )
     elif matte_index is not None:
         # 3-layer behind-subject only: Base -> Overlay -> Foreground Subject Cutout
         graph = (
-            f"[{base_label}]{_grade_prefix(grade)}setpts=PTS-STARTPTS,format=yuv420p[graded];"
+            f"[{base_label}]{_grade_prefix(grade)}setpts=PTS-STARTPTS,settb={tb_s},format=yuv420p[graded];"
             f"{scrim}"
             f"{base}split=2[bg_l][fg_l];"
-            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p,fps=30,trim=start=0,setpts=PTS-STARTPTS,format=yuva420p[ov];"
+            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p,fps={fps_s},trim=start=0,setpts=PTS-STARTPTS,settb={tb_s},format=yuva420p[ov];"
             f"[bg_l][ov]overlay=0:0:format=yuv420:eof_action=repeat[with_back];"
             f"[{matte_index}:v]scale={width}:{height}:flags=bilinear,format=gray[m_gray];"
             f"[fg_l]format=yuva420p[fg_yuva];"
@@ -295,9 +334,9 @@ def composite_tail(
         )
     else:
         graph = (
-            f"[{base_label}]{_grade_prefix(grade)}setpts=PTS-STARTPTS,format=yuv420p[graded];"
+            f"[{base_label}]{_grade_prefix(grade)}setpts=PTS-STARTPTS,settb={tb_s},format=yuv420p[graded];"
             f"{scrim}"
-            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p,fps=30,trim=start=0,setpts=PTS-STARTPTS,format=yuva420p[ov];"
+            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p,fps={fps_s},trim=start=0,setpts=PTS-STARTPTS,settb={tb_s},format=yuva420p[ov];"
             # Repeat the last captured frame. shortest=1 would end the scene when the movie is shorter.
             # A longer movie cannot extend the file: the encode command stops at the scene length.
             f"{base}[ov]overlay=0:0:format=yuv420:eof_action=repeat[html]"
@@ -494,13 +533,28 @@ def concat_quote(path: Path | str) -> str:
     return ''.join(escaped)
 
 
-def _concat_listing(holds: list[tuple[Path, int]], fps: int, listing: Path) -> None:
-    lines: list[str] = []
-    for path, count in holds:
-        lines.append(f"file {concat_quote(path)}\n")
-        lines.append(f"duration {count / fps:.6f}\n")
-    if holds:
-        lines.append(f"file {concat_quote(holds[-1][0])}\n")
+def _concat_listing(holds: list[tuple[Path, int]], fps: int | float | str | Fraction, listing: Path) -> None:
+    """Write an ffconcat listing with explicit per-PNG target framerate (avoiding image2's 25 fps default).
+
+    The trailing entry without a ``duration`` line carries 1 frame at ``fps``; subtracting that 1
+    frame from the final hold keeps the encoded VFR movie's exact frame span equal to ``sum(count)``.
+    """
+    frac = _normalize_fps_fraction(fps)
+    fps_str = _fps_expr(frac)
+    lines: list[str] = ["ffconcat version 1.0\n"]
+    for idx, (path, count) in enumerate(holds):
+        is_last = idx == len(holds) - 1
+        if is_last:
+            if count > 1:
+                lines.append(f"file {concat_quote(path)}\n")
+                lines.append(f"option framerate {fps_str}\n")
+                lines.append(f"duration {float(Fraction(count - 1, 1) / frac):.9f}\n")
+            lines.append(f"file {concat_quote(path)}\n")
+            lines.append(f"option framerate {fps_str}\n")
+        else:
+            lines.append(f"file {concat_quote(path)}\n")
+            lines.append(f"option framerate {fps_str}\n")
+            lines.append(f"duration {float(Fraction(count, 1) / frac):.9f}\n")
     listing.write_text(''.join(lines), encoding='utf-8')
 
 
@@ -527,14 +581,25 @@ def _replace_movie(src: Path, dst: Path) -> None:
             time.sleep(delays[attempt])
 
 
-def encode_ffv1(holds: list[tuple[Path, int]], dest: Path, fps: int = 30, *, timeout: float, run=None) -> None:
-    """Write an ffv1 movie with alpha. ``holds`` is ``(png, frame count)`` in order.
+def encode_ffv1(
+    holds: list[tuple[Path, int]],
+    dest: Path,
+    fps: int | float | str | Fraction = 30,
+    *,
+    timeout: float,
+    run=None,
+) -> None:
+    """Write a VFR ffv1 movie with alpha. ``holds`` is ``(png, frame count)`` in order.
 
     ``timeout`` is the seconds left in the clip budget. The listing lives in a
     temporary directory. Bytes land in a sibling partial file and replace ``dest``
     only after ffmpeg exits 0. A failure deletes the partial and leaves ``dest`` alone.
     """
-    if not holds or fps <= 0:
+    try:
+        fps_frac = _normalize_fps_fraction(fps)
+    except (ValueError, ZeroDivisionError):
+        raise OverlayEncodeError('capture') from None
+    if not holds or fps_frac <= 0:
         raise OverlayEncodeError('capture')
     if timeout <= 0:
         raise OverlayEncodeError('timeout')
@@ -545,13 +610,14 @@ def encode_ffv1(holds: list[tuple[Path, int]], dest: Path, fps: int = 30, *, tim
     try:
         with tempfile.TemporaryDirectory(prefix='ac-ffconcat-') as temp:
             listing = Path(temp) / 'list.ffconcat'
-            _concat_listing(holds, fps, listing)
+            _concat_listing(holds, fps_frac, listing)
             from backend.services import render_limits
             from backend.utils.ffmpeg_utils import get_ffmpeg_path
             cmd = [
                 get_ffmpeg_path(), '-v', 'error',
                 *render_limits.input_args(),
                 '-f', 'concat', '-safe', '0', '-i', str(listing),
+                '-fps_mode', 'vfr',
                 *ffv1_args(),
                 *render_limits.output_args(),
                 '-f', 'matroska', '-y', str(partial),
