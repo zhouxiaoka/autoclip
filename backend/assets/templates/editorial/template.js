@@ -231,9 +231,23 @@
     }
   }
 
+  function isEnglishClip() {
+    var lang = String((data && data.audience_language) || "").toLowerCase();
+    if (lang === "zh" || lang.indexOf("zh-") === 0) return false;
+    if (lang === "en" || lang.indexOf("en-") === 0) return true;
+    var moments = (data && data.moments) || [];
+    var sample = "";
+    for (var i = 0; i < moments.length && sample.length < 120; i++) {
+      var zh = moments[i].zh || [];
+      for (var j = 0; j < zh.length; j++) sample += " " + String(zh[j].s || "");
+    }
+    return /[A-Za-z]/.test(sample) && !/[\u4e00-\u9fff]/.test(sample);
+  }
+
   function folioText() {
     var left = String(data.issue || "");
-    if (data.src_start_tc) left = left ? left + " · 原片 " + data.src_start_tc : "原片 " + data.src_start_tc;
+    var prefix = isEnglishClip() ? "CLIP " : "原片 ";
+    if (data.src_start_tc) left = left ? left + " · " + prefix + data.src_start_tc : prefix + data.src_start_tc;
     return left;
   }
 
