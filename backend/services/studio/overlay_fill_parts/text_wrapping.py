@@ -467,7 +467,14 @@ def _groups(spoken: list, group_limit: float, max_sec: float | None = None) -> l
         piece_width = width(item[0])
         gap = current and item[3] > current[-1][4]
         too_long = bool(max_sec) and item[2] - current[0][1] > max_sec + 1e-6 if current else False
-        if current and (gap or too_long or used + piece_width > group_limit + 1e-6):
+        # Split distinct sentences ending in ? / ! onto their own screen when each side is readable (>= 0.6s).
+        sentence_break = (
+            bool(current)
+            and str(current[-1][0] or '').rstrip().endswith(('?', '!', '？', '！'))
+            and (current[-1][2] - current[0][1]) >= 0.6 - 1e-6
+            and (item[2] - item[1]) >= 0.6 - 1e-6
+        )
+        if current and (gap or too_long or sentence_break or used + piece_width > group_limit + 1e-6):
             groups.append(current)
             current = []
             used = 0.0
