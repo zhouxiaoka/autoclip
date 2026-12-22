@@ -1,0 +1,632 @@
+{
+  "platform": "macos-arm64",
+  "version": "1.8.1",
+  "stage": "internal",
+  "commit": "c4ca74bc31c3a5eac6266dffaaf2c6132a2121c8",
+  "build_run_id": 50838172323,
+  "package_asset": "AutoClip Desktop_1.8.1_aarch64.dmg",
+  "package_sha256": "114e91f8c77ea5e3837eba2a7983747909474c3fc0ff250d6602dd34bcbf17df",
+  "native_exe_sha256": "f86c1c4999cf0402fc330b443d0c094fb8276aeba2b515d3a12da1fc3d75e38f",
+  "portable_python": "Python 3.13.13",
+  "started_at": "2026-12-22T01:39:15Z",
+  "notarization_and_gatekeeper": {
+    "quarantine_xattr_applied": true,
+    "xattr_cleared": false,
+    "dmg_stapler_validate": "The validate action worked!",
+    "app_codesign_verify_deep_strict": "passed",
+    "app_spctl_assess": "accepted (Notarized Developer ID)",
+    "app_stapler_validate": "The validate action worked!"
+  },
+  "v180_pillars": {
+    "p1_v180_strict_optin_diagnostics_and_zero_google_fonts": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:39:25Z",
+      "diagnostics_default_opt_in_off": true,
+      "uninformed_commit_blocked": true,
+      "google_fonts_refs_in_dist": 0,
+      "dist_files_scanned": 0,
+      "cross_host_resolve_secret_blocked": true,
+      "secret_store_roundtrip_ok": true,
+      "api_auth_loopback_enforced": true,
+      "chromium_sandbox_blocks_ssrf_and_traversal": true
+    },
+    "p2_v180_zero_key_own_video_preview_and_aspect": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:39:26Z",
+      "landscape_auto_preserved": "original",
+      "max_preview_duration_sec": 30.0
+    },
+    "p3_v180_v4_share_wrapped_and_deeplink": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:39:26Z",
+      "svg_qr_bytes": 8532,
+      "invalid_slug_rejected": true
+    },
+    "p4_v180_sr99_resolver_narrative_beats_and_clone_fallback": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:39:26Z",
+      "max_auto_resume_attempts": 1,
+      "ntstatus_enum_mappings_ok": true,
+      "packaging_plan_resolver_present": true,
+      "narrative_beats_present": true,
+      "visual_rule_fallback_present": true
+    },
+    "p5_v180_scalable_catalog_v2_matcher_and_style_pack": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:39:26Z",
+      "max_catalog_bytes": 16777216,
+      "v2_matcher_present": true,
+      "style_pack_extension": ".autoclip-style.zip",
+      "invalid_pack_rejected": true
+    },
+    "p6_v180_routing_subprocess_and_sqlite_busy_timeout": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:39:26Z",
+      "model_router_ok": true,
+      "tier2_deterministic_fallback_present": true,
+      "subprocess_positive_timeout_enforced": true,
+      "sqlite_busy_timeout_ms": 15000
+    },
+    "p7_no_preinstalled_numpy_and_poyo_delisted": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:39:26Z",
+      "portable_numpy_preinstalled": false,
+      "poyo_delisted": true
+    },
+    "p8_fonts_gsap_languages_and_version_181": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:39:26Z",
+      "verified_font_files": 19,
+      "gsap_min_js_bytes": 72214,
+      "language_count": 21,
+      "main_process_cv2_not_imported": true,
+      "backend_version": "1.8.1"
+    },
+    "p9_v181_redlines_security_landscape_proxy_and_jargon": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:39:28Z",
+      "opaque_mask_placeholder": "••••••••",
+      "editorial_landscape_present": true,
+      "zero_internal_jargon_in_binary": true,
+      "dns_rebinding_guard_present": true,
+      "zero_key_main_engine_parity_present": true
+    }
+  },
+  "v180_live_regressions": {
+    "status": "passed",
+    "completed_at": "2026-12-22T01:43:37Z",
+    "cross_host_base_url_422_blocked": 422,
+    "invalid_clone_url_422": 422,
+    "non_loopback_xff_http": 403,
+    "ai_model_settings_disk_prefix": "enc:v1:kc-aes",
+    "templates_remote_count": 372,
+    "templates_total_count": 378,
+    "style_pack_export_bytes": 8944,
+    "style_pack_import_format": "autoclip-style-pack"
+  },
+  "live_endpoints": {
+    "ytdlp_status_http": 200,
+    "ytdlp_active_version": "2026.08.19",
+    "publish_connectors_http": 200,
+    "publish_records_http": 200,
+    "publish_x_private_fail_closed_http": 404,
+    "import_queue_http": 200,
+    "retired_collections_http": 404,
+    "asr_catalog_http": 200,
+    "studio_capabilities_http": 200,
+    "studio_capabilities_language_count": 21,
+    "studio_readiness_http": 200,
+    "settings_labs_http": 200,
+    "settings_labs_payload": {
+      "automotion_enabled": false,
+      "style_clone_enabled": false,
+      "labs_ui_forced": false
+    },
+    "inspect_url_smart_range_http": 200,
+    "templates_sync_http": 200,
+    "templates_remote_count": 372,
+    "templates_total_count": 378,
+    "templates_remote_install_http": 200
+  },
+  "real_cases": {
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:39:33Z",
+      "connections_migrated": 1,
+      "privacy_preserved": true,
+      "legacy_key_sealed_on_disk": true,
+      "orphans_after_close": 0
+    },
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:39:37Z",
+      "backend_port": 54261,
+      "health": {
+        "status": "healthy",
+        "timestamp": "2026-12-22T09:39:37.324803",
+        "version": "1.8.1"
+      }
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:39:44Z",
+      "privacy_response": {
+        "crash_reports": false
+      },
+      "analytics_consent_response": {
+        "enabled": false
+      }
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:40:53Z",
+      "invalid_key_error_type": "invalid_key",
+      "gemini_probe_status": "insufficient_quota"
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:40:57Z",
+      "provider": "openai",
+      "analysis_model": "gpt-4o-mini",
+      "asr_model": "whisper-1",
+      "vision_model": "gpt-4o-mini",
+      "probe_kind": "quick",
+      "opaque_mask_1318_verified": true,
+      "blank_key_resave_preserved": true
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:43:37Z",
+      "elapsed_sec": 160.6,
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "draft_count": 4,
+      "v180_live_features": {
+        "apply_caption_style_http": 200,
+        "subtitles_srt_http": 200,
+        "subtitles_srt_bytes": 718,
+        "clean_video_http": 200,
+        "clean_video_probe": {
+          "bytes": 2717501,
+          "width": 960,
+          "height": 540,
+          "r_frame_rate": "24000/1001",
+          "avg_frame_rate": "24000/1001",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 46.63,
+          "decode_errors": 0
+        },
+        "post_regenerate_ja_http": 200,
+        "source_preview_http": 200,
+        "nle_edl_export_http": 200,
+        "mpeg_ts_import_1088_http": 200,
+        "quote_remix_suggest_http": 200,
+        "style_clone_status": "ready",
+        "style_pack_roundtrip_ok": true
+      },
+      "mp4": {
+        "bytes": 3674889,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "avg_frame_rate": "5160000/214331",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 26.9,
+        "decode_errors": 0
+      }
+    },
+    "landscape_aspect_1237": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:45:41Z",
+      "aspect": "landscape",
+      "mp4": {
+        "bytes": 21540484,
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "24/1",
+        "avg_frame_rate": "156800/6523",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 53.11,
+        "decode_errors": 0
+      }
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:46:42Z",
+      "elapsed_sec": 61.0,
+      "provider": "openai",
+      "asr_model": "whisper-1",
+      "analysis_model": "gpt-4o-mini",
+      "mp4": {
+        "bytes": 4758018,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "avg_frame_rate": "968000/40237",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 35.32,
+        "decode_errors": 0
+      }
+    },
+    "link_import": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:49:29Z",
+      "elapsed_sec": 167.6,
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "mp4": {
+        "bytes": 3346011,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2620/87",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 17.49,
+        "decode_errors": 0
+      }
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:50:15Z",
+      "elapsed_sec": 45.8,
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "mp4": {
+        "bytes": 1009203,
+        "width": 960,
+        "height": 540,
+        "r_frame_rate": "24/1",
+        "avg_frame_rate": "200000/8237",
+        "video_codec": "h264",
+        "audio_codec": null,
+        "duration_sec": 7.21,
+        "decode_errors": 0
+      }
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-22T01:50:15Z",
+      "outputs": {
+        "local_with_subtitles": {
+          "bytes": 3674889,
+          "width": 1080,
+          "height": 1920,
+          "r_frame_rate": "24/1",
+          "avg_frame_rate": "5160000/214331",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 26.9,
+          "decode_errors": 0
+        },
+        "landscape_aspect_1237": {
+          "bytes": 21540484,
+          "width": 1920,
+          "height": 1080,
+          "r_frame_rate": "24/1",
+          "avg_frame_rate": "156800/6523",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 53.11,
+          "decode_errors": 0
+        },
+        "clean_source_video": {
+          "bytes": 2717501,
+          "width": 960,
+          "height": 540,
+          "r_frame_rate": "24000/1001",
+          "avg_frame_rate": "24000/1001",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 46.63,
+          "decode_errors": 0
+        },
+        "local_without_subtitles": {
+          "bytes": 4758018,
+          "width": 1080,
+          "height": 1920,
+          "r_frame_rate": "24/1",
+          "avg_frame_rate": "968000/40237",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 35.32,
+          "decode_errors": 0
+        },
+        "link_import": {
+          "bytes": 3346011,
+          "width": 1080,
+          "height": 1920,
+          "r_frame_rate": "30/1",
+          "avg_frame_rate": "2620/87",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 17.49,
+          "decode_errors": 0
+        },
+        "visual_generation": {
+          "bytes": 1009203,
+          "width": 960,
+          "height": 540,
+          "r_frame_rate": "24/1",
+          "avg_frame_rate": "200000/8237",
+          "video_codec": "h264",
+          "audio_codec": null,
+          "duration_sec": 7.21,
+          "decode_errors": 0
+        }
+      }
+    }
+  },
+  "v180_specialized_regressions": {
+    "status": "passed",
+    "completed_at": "2026-12-22T01:40:42Z",
+    "strict_opt_in_diagnostics_off": true,
+    "diagnostics_uninformed_422": 422,
+    "creator_wrapped_http": 200,
+    "share_qr_svg_bytes": 8532,
+    "zero_key_local_preview_landscape": {
+      "bytes": 2591357,
+      "width": 960,
+      "height": 540,
+      "r_frame_rate": "24/1",
+      "avg_frame_rate": "360000/14999",
+      "video_codec": "h264",
+      "audio_codec": "aac",
+      "duration_sec": 15.0,
+      "decode_errors": 0
+    },
+    "zero_key_local_preview_portrait": {
+      "bytes": 7310569,
+      "width": 1080,
+      "height": 1920,
+      "r_frame_rate": "24/1",
+      "avg_frame_rate": "360000/14999",
+      "video_codec": "h264",
+      "audio_codec": "aac",
+      "duration_sec": 15.0,
+      "decode_errors": 0
+    },
+    "clone_visual_rule_fallback_mode": "visual_rule_fallback",
+    "source_unreadable_error_code": "source_unreadable",
+    "preview_mp4_first_probes": {
+      "after_hours": {
+        "bytes": 100788,
+        "width": 540,
+        "height": 960,
+        "r_frame_rate": "20/1",
+        "avg_frame_rate": "20/1",
+        "video_codec": "h264",
+        "audio_codec": null,
+        "duration_sec": 3.0,
+        "decode_errors": 0
+      },
+      "streamer_pip": {
+        "bytes": 107511,
+        "width": 540,
+        "height": 960,
+        "r_frame_rate": "20/1",
+        "avg_frame_rate": "20/1",
+        "video_codec": "h264",
+        "audio_codec": null,
+        "duration_sec": 3.0,
+        "decode_errors": 0
+      },
+      "depth_zen": {
+        "bytes": 89224,
+        "width": 540,
+        "height": 960,
+        "r_frame_rate": "20/1",
+        "avg_frame_rate": "20/1",
+        "video_codec": "h264",
+        "audio_codec": null,
+        "duration_sec": 3.0,
+        "decode_errors": 0
+      },
+      "streamer_split": {
+        "bytes": 88122,
+        "width": 360,
+        "height": 640,
+        "r_frame_rate": "20/1",
+        "avg_frame_rate": "20/1",
+        "video_codec": "h264",
+        "audio_codec": null,
+        "duration_sec": 3.0,
+        "decode_errors": 0
+      }
+    },
+    "pr1323_remote_proxy_200_206_uninstalled_verified": [
+      "after_hours",
+      "streamer_pip",
+      "depth_zen"
+    ],
+    "pr1324_empty_source_no_cold_timeout": true,
+    "pr1324_sequential_second_recommend": "depth_zen",
+    "pr1313_host_rebind_403_verified": true,
+    "pr1315_hint_bar_and_zero_jargon_verified": true,
+    "pr1310_editorial_landscape_16x9_verified": true,
+    "pr1305_template_recommend_matcher": "v2",
+    "pr1305_recommended_template_returned": "depth_zen",
+    "pr1306_uninstalled_remote_autoinstall_template": "depth_zen",
+    "pr1306_uninstalled_remote_autoinstall_http": 200,
+    "pr1306_override_dynamic_slug_import_http": 200,
+    "pr1306_unknown_template_422_http": 422,
+    "pr1305_flywheel_4events_verified": true,
+    "pr1308_cold_start_tauri_sync_remote_count": 372,
+    "pr1308_cold_start_home_nav_badge_count": 378,
+    "pr1308_zero_google_fonts_network_requests": true
+  },
+  "v180_ui_visual_screenshots": {
+    "captured": true,
+    "preview_asset_responses": [
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/depth_billboard/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/bilingual_focus/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/magazine_issue/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/highlight_note/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/warm_glow/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/speed_reaction/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/pixel_relay/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/object_study/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/depth_zen/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/dialogue_turns/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/ink_loop/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/podcast_dark/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/streamer_pip/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/after_hours/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/launch_window/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/blueprint_demo/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/the_record/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/wing_log/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/postmarked/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/mode_switch/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/silver_frame/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/vinyl_room/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/key_press/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/final_lap/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/pop_panel/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/depth_billboard/assets/preview.mp4",
+        "status": 206,
+        "ct": "video/mp4"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/orangery/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/opal/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/wind_lab/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      },
+      {
+        "url": "http://127.0.0.1:55475/api/v1/studio/templates/night_drive/assets/poster.webp",
+        "status": 200,
+        "ct": "image/webp"
+      }
+    ],
+    "unsupported_console_errors": [],
+    "home_liquid_glass_bytes": 428621,
+    "styles_library_bytes": 889491,
+    "settings_providers_bytes": 93200,
+    "results_workspace_bytes": 50306,
+    "studio_results_bytes": 135276
+  },
+  "pr976_macos_clean_first_import_audit": {
+    "status": "passed",
+    "completed_at": "2026-12-22T01:50:45Z",
+    "watchdog_health_failures": 0,
+    "service_restarted_count": 0,
+    "ffprobe_timeout_count": 0
+  },
+  "orphans_after_close": 0,
+  "finished_at": "2026-12-22T01:50:46Z"
+}

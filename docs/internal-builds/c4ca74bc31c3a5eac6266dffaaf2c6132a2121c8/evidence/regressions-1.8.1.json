@@ -1,0 +1,53 @@
+{
+  "version": "1.8.1",
+  "stage": "internal",
+  "commit": "c4ca74bc31c3a5eac6266dffaaf2c6132a2121c8",
+  "build_run_id": 50838172323,
+  "verified_at": "2026-12-22T01:51:16Z",
+  "regressions": [
+    {
+      "id": "v181-pr1323-remote-preview-proxy-win-locks-and-sentry-filter",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1323 same-origin /api/v1/studio/templates/{slug}/assets/preview.mp4 proxy returning HTTP 200/206 video/mp4 with 0 ffprobe decode errors on uninstalled remote styles on both platforms, 0 unsupported console/network errors in Playwright Chrome styles gallery hover, transient Windows lock retry contract (_is_win_transient_lock), and Sentry source_unreadable filter."
+    },
+    {
+      "id": "v181-pr1324-empty-source-no-coldstart-timeout-and-flywheel",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1324 cold Home DOM emits 0 /studio/template-recommend requests on empty source, sequential multi-source v2 template-recommend returns valid styles without cross-file leakage, and v180-template-flywheel-telemetry contract passes."
+    },
+    {
+      "id": "v181-pr1313-pr1318-pr1319-pr1320-security-and-llm-resilience",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1313 strict Host allowlist blocks Host: attacker.example:8000 with HTTP 403 host_not_allowed on both platforms, #1318 opaque API key masking returns '••••••••' on GET /settings/ai-models and preserves enc:v1:kc-aes / enc:v1:dpapi secrets on blank/masked PUT resave, #1319 blocking prod audit, and #1320 LLM circuit-breaker / 404 failover contracts."
+    },
+    {
+      "id": "v181-pr1309-1310-1311-1314-1315-1321-landscape-ui-and-grok9",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1310 editorial_landscape 16:9 HTML landscape template present (372/378 macOS, 360/389 Windows) and rendering 16:9 + 9:16 cleanly with 0 decode errors, #1309/#1311/#1314/#1321 typography/cross-cut/framing parity contracts, and #1315 hint bar plus zero internal share jargon across all 21 UI locales."
+    },
+    {
+      "id": "v181-macos-notarization-quarantine-and-ui-visual-audit",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified DMG and APP codesign --verify --deep --strict, spctl Notarized Developer ID, and xcrun stapler validate under real com.apple.quarantine without xattr -cr, clean first-import audit (0/0/0), 0 orphans on exit, and visual screenshot audit of v1.8.1 UI surfaces."
+    }
+  ]
+}
