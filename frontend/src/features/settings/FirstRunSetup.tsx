@@ -14,6 +14,7 @@ import { PROVIDERS } from './providers'
 import ModelPicker from './ModelPicker'
 import ProviderFields from './ProviderFields'
 import { connectionReady, mainConnection, needsSetup } from './modelSettingsLogic'
+import { writeCachedSetupNeeded } from './setupStatusCache'
 import { setClipboardBannerSuppressed } from './keyGuideBus'
 import { readSponsorPromo, subscribeSponsorPromo } from './sponsorPromoWatch'
 import {
@@ -103,7 +104,11 @@ export default function FirstRunSetup({
     const result = manual ? await m.save() : await m.connect()
     if (result.ok && !result.validationFailed) setConnectingAttempt(false)
   }
-  useEffect(() => { if (settings) onStatus?.(needed) }, [settings, needed])
+  useEffect(() => {
+    if (!settings) return
+    writeCachedSetupNeeded(needed)
+    onStatus?.(needed)
+  }, [settings, needed])
   useEffect(() => {
     if (!needed) setOpen(false)
   }, [needed])

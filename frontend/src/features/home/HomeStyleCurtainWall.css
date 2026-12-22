@@ -11,6 +11,14 @@
   background: transparent;
 }
 
+.ac-home-curtain--welcome .ac-glass-stream {
+  margin-top: 44px;
+}
+
+.ac-home-boot-placeholder {
+  min-height: 220px;
+}
+
 .ac-glass-stream__bar {
   padding: 0 4px 16px;
   display: flex;
