@@ -200,12 +200,25 @@ def _with_punctuation(pieces: list[str], text: str) -> list[str]:
 
 def _phrases(text: str, limit: float, emphasis: str = '') -> list[str]:
     """Short single-line pieces. Trailing punctuation is dropped, the same way the preview does."""
+    from backend.services.studio.speech_unit import (
+        coalesce_latin_clauses,
+        is_latin_dominant,
+        rebalance_latin_pieces,
+    )
+
     of = _of()
     cleaned = display_text(text).strip(of._PUNCT).strip()
     if not cleaned:
         return []
+    if is_latin_dominant(cleaned):
+        parts = coalesce_latin_clauses(cleaned, limit)
+        pieces: list[str] = []
+        for part in parts:
+            pieces.extend(of._wrap_units(part, limit, emphasis))
+        pieces = rebalance_latin_pieces(pieces, limit)
+        return pieces or [cleaned]
     parts = [part.strip() for part in re.split(r'[，。、！？：；,.!?]+', cleaned) if part.strip()]
-    pieces: list[str] = []
+    pieces = []
     for part in parts:
         pieces.extend(of._wrap_units(part, limit, emphasis))
     pieces = of._no_leading_closer(of._no_leading_particle(of._merge_isolated_emphasis(pieces, emphasis, limit)))
