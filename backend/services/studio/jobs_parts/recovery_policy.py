@@ -328,17 +328,18 @@ class AnalysisRecoveryPolicy:
         else:
             legacy = Path(video).parent / 'input.srt'
             subtitle = legacy if legacy.is_file() else None
-        has_subtitle = has_usable_subtitle(
-            subtitle,
-            max_bytes=SUBTITLE_GENERATED_MAX_BYTES,
-        )
-        if has_subtitle:
-            return True
         try:
             probed = _j.intelligence._probe(video) or {}
         except Exception as exc:  # noqa: BLE001
             logger.debug('audio stream probe failed (%s)', type(exc).__name__)
             probed = {}
+        has_subtitle = has_usable_subtitle(
+            subtitle,
+            duration=probed.get('duration'),
+            max_bytes=SUBTITLE_GENERATED_MAX_BYTES,
+        )
+        if has_subtitle:
+            return True
         if not probed.get('audio'):
             return False
         try:

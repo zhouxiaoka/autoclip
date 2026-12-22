@@ -82,6 +82,34 @@ def test_recovery_policy_uses_generated_limit_and_rejects_invalid_subtitle(tmp_p
     ) is False
 
 
+def test_resolver_duration_skips_non_overlapping_candidates(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
+    video = _video(tmp_path / "source" / "movie.mp4")
+    project = tmp_path / "projects" / "p1"
+    raw = project / "raw" / "input.srt"
+    raw.parent.mkdir(parents=True)
+    raw.write_text("1\n00:02:00,000 --> 00:02:05,000\noutside\n", encoding="utf-8")
+    sibling = video.with_suffix(".srt")
+    sibling.write_text(SRT, encoding="utf-8")
+
+    assert source_resolver.resolve_subtitle("p1", video, duration=30) == sibling
+    assert source_resolver.resolve_subtitle("p1", video) == raw
+
+
+def test_recovery_policy_skips_subtitle_that_does_not_overlap_video(tmp_path, monkeypatch):
+    video = _video(tmp_path / "video.mp4")
+    subtitle = tmp_path / "metadata" / "input.srt"
+    subtitle.parent.mkdir(parents=True)
+    subtitle.write_text("1\n00:02:00,000 --> 00:02:05,000\noutside\n", encoding="utf-8")
+    monkeypatch.setattr(content_analysis, "_resolve_project_srt", lambda *a, **k: subtitle)
+    monkeypatch.setattr(intelligence, "_probe", lambda *_: {"duration": 30.0, "audio": True})
+    monkeypatch.setattr(readiness, "transcription_check", lambda: {"ok": False})
+    error = UserFacingError("vision unavailable", code="vision_unavailable_subtitle_fallback")
+    assert recovery_policy.DEFAULT_RECOVERY_POLICY.can_fallback_visual_to_subtitle(
+        error, video, {"analysis_preferences": {"analysis_mode": "auto"}}, "p1"
+    ) is False
+
+
 def test_planning_recommend_does_not_reset_process_wide_limiter(tmp_path, monkeypatch):
     video = _video(tmp_path / "video.mp4")
     monkeypatch.setattr(planning.analysis_preferences, "load", lambda: planning.analysis_preferences.AnalysisPreferences(analysis_mode="subtitle"))
@@ -147,6 +175,7 @@ def test_audio_window_decodes_bomless_utf16_without_mutating_source(tmp_path):
 
 def test_adapter_marks_explicit_subtitle_reuse_when_resume_does_not_skip(tmp_path, monkeypatch):
     from backend.core import path_utils
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
     monkeypatch.setattr(path_utils, "get_project_directory", lambda _: tmp_path)
     project_dir = tmp_path / "metadata"
     project_dir.mkdir(parents=True)
@@ -181,6 +210,7 @@ def test_adapter_marks_explicit_subtitle_reuse_when_resume_does_not_skip(tmp_pat
 
 def test_fresh_redo_uses_asr_gate_and_preserves_attached_sibling(tmp_path, monkeypatch):
     from backend.core import path_utils
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
     monkeypatch.setattr(path_utils, "get_project_directory", lambda _: tmp_path)
     metadata = tmp_path / "metadata"
     metadata.mkdir(parents=True)
@@ -212,3 +242,32 @@ def test_fresh_redo_uses_asr_gate_and_preserves_attached_sibling(tmp_path, monke
     result = asyncio.run(adapter.process_project_sync(str(video), "", clips_only=True, fresh=True))
     assert result["error_code"] == "whisper_not_installed"
     assert seen["subtitle"] is None
+
+
+def test_fresh_without_resume_does_not_skip_transcription(tmp_path, monkeypatch):
+    from backend.core import path_utils
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(path_utils, "get_project_directory", lambda _: tmp_path)
+    metadata = tmp_path / "metadata"
+    metadata.mkdir(parents=True)
+    video = _video(tmp_path / "raw" / "input.mp4")
+    subtitle = video.with_suffix(".srt")
+    subtitle.write_text(SRT, encoding="utf-8")
+    store.directory("p1").mkdir(parents=True, exist_ok=True)
+    store.write("p1", {"drafts": [], "events": [], "jobs": [], "analysis": {"status": "running"}, "output_variants": []})
+    monkeypatch.setattr(pipeline, "clear_progress", lambda *a: None)
+    monkeypatch.setattr(pipeline, "emit_progress", lambda *a, **k: None)
+    monkeypatch.setattr(simple_progress, "emit_progress", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline, "_plan_source_window", lambda _: None)
+    monkeypatch.setattr(whisper_runtime, "get_status", lambda: {"status": "installed"})
+    monkeypatch.setattr(preflight, "probe_material", lambda p: preflight.MaterialProbe(preflight.ProbeState.READABLE, p, 60, True))
+    monkeypatch.setattr(preflight, "snapshot_settings", lambda: preflight.SettingsSnapshot("whisper_local", None, True, "subtitle", False))
+    adapter = pipeline.SimplePipelineAdapter("p1", "t1")
+    monkeypatch.setattr(adapter, "_prompt_files", lambda _: {})
+    monkeypatch.setattr(adapter, "_preflight_llm", lambda: None)
+    async def stop(*a, **k):
+        raise RuntimeError("ASR attempted")
+    monkeypatch.setattr(adapter, "_generate_subtitle_automatically", stop)
+    result = asyncio.run(adapter.process_project_sync(str(video), "", clips_only=True, fresh=True, resume=False))
+    assert result["status"] == "failed"
+    assert store.read("p1")["analysis"].get("transcription", {}).get("state") != "skipped"

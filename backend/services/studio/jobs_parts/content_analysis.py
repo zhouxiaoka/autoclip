@@ -40,11 +40,11 @@ class ContentRunError(AttributedError, RuntimeError):
     """an uncoded content pipeline failure rebuilt across apply.get, with its snapshot."""
 
 
-def _resolve_project_srt(project_id, video):
+def _resolve_project_srt(project_id, video, *, duration=None):
     """Resolve project/sibling subtitles, retaining the legacy input.srt fallback."""
     from backend.services.studio import source_resolver
 
-    resolved = source_resolver.resolve_subtitle(project_id, video)
+    resolved = source_resolver.resolve_subtitle(project_id, video, duration=duration)
     if resolved is not None:
         return resolved
     legacy = Path(video).parent / 'input.srt'

@@ -433,7 +433,7 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                             ])
                         resolved_subtitle = source_resolver.resolve_subtitle(project_id, src_video)
                         if resolved_subtitle is not None:
-                            source_candidates.insert(0, resolved_subtitle)
+                            source_candidates.append(resolved_subtitle)
                         srt_candidate = next((p for p in aligned_candidates if p.is_file()), None)
                         if srt_candidate is None:
                             source_candidate = next((p for p in source_candidates if p.is_file()), None)

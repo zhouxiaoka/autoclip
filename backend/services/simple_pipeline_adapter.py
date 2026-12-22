@@ -367,7 +367,7 @@ class SimplePipelineAdapter:
                 invalidate=True,
             ) if resume else {
                 'resumed_from': 'none',
-                'skip_transcription': TextProcessor.has_usable_srt(srt_candidate),
+                'skip_transcription': not fresh and TextProcessor.has_usable_srt(srt_candidate),
                 'start_step': 'step1',
                 'reuse_steps': frozenset(),
                 'stamp_ok': False,

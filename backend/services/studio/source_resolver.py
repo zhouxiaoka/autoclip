@@ -113,7 +113,12 @@ def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
     atomic_write_json(path, payload)
 
 
-def resolve_subtitle(project_id: str, source: str | Path | None = None) -> Path | None:
+def resolve_subtitle(
+    project_id: str,
+    source: str | Path | None = None,
+    *,
+    duration: float | None = None,
+) -> Path | None:
     """Resolve the first usable project subtitle, then a same-stem sibling."""
     from backend.services.studio.subtitle_codec import (
         SUBTITLE_GENERATED_MAX_BYTES,
@@ -136,7 +141,11 @@ def resolve_subtitle(project_id: str, source: str | Path | None = None) -> Path 
         if sibling is not None:
             candidates.append(sibling)
     for path in candidates:
-        if has_usable_subtitle(path, max_bytes=SUBTITLE_GENERATED_MAX_BYTES):
+        if has_usable_subtitle(
+            path,
+            duration=duration,
+            max_bytes=SUBTITLE_GENERATED_MAX_BYTES,
+        ):
             return path
     return None
 
