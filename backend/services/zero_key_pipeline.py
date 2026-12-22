@@ -601,7 +601,7 @@ def _apply_zero_key_portrait_framing(
             cues=cues,
         )
         framed_scenes = result.get("scenes") if isinstance(result, dict) else None
-        if not framed_scenes or not any(sc.get("faces") for sc in framed_scenes):
+        if not framed_scenes or not any(sc.get("faces") or sc.get("has_demo_slide") for sc in framed_scenes):
             return draft
         from backend.services.studio.models import CropPoint, Scene
 

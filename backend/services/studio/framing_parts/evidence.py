@@ -46,6 +46,38 @@ def text_regions(cv, gray):
     return sorted(regions, key=lambda r: r[2] - r[0], reverse=True)[:8]
 
 
+def slide_text_regions(cv, gray):
+    """Detect high-contrast text/title bands anywhere in a face-free frame (slides, cards, demos)."""
+    if not hasattr(cv, "morphologyEx") or not hasattr(gray, "shape"):
+        return []
+    h, w = gray.shape[:2]
+    if w < 120 or h < 80:
+        return []
+    kernel = cv.getStructuringElement(cv.MORPH_RECT, (3, 3))
+    edges = cv.morphologyEx(gray, cv.MORPH_GRADIENT, kernel)
+    mask = cv.threshold(edges, 90, 255, cv.THRESH_BINARY)[1]
+    joined = cv.morphologyEx(
+        mask, cv.MORPH_CLOSE, cv.getStructuringElement(cv.MORPH_RECT, (11, 3))
+    )
+    regions = []
+    for contour in cv.findContours(joined, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)[0]:
+        x, y, a, b = cv.boundingRect(contour)
+        if not (
+            6 <= b <= 0.25 * h
+            and a >= max(24, 2 * b)
+            and 0.05 * h <= y <= 0.94 * h
+        ):
+            continue
+        ink = mask[y : y + b, x : x + a]
+        density = cv.countNonZero(ink) / max(1, a * b)
+        if not 0.10 < density < 0.88:
+            continue
+        if any(cv.countNonZero(row) > 0.96 * a for row in ink):
+            continue
+        regions.append([x / w, y / h, (x + a) / w, (y + b) / h])
+    return sorted(regions, key=lambda r: (r[2] - r[0]) * (r[3] - r[1]), reverse=True)[:8]
+
+
 def protected_edges(point, observations, fraction):
     """Reserve recurrent edge graphics only where they survive the crop."""
     left = (1 - fraction) * point["crop_x"]
