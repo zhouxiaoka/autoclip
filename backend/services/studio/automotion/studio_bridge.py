@@ -700,7 +700,11 @@ def _available_frames_at_target_fps(stats: dict[str, Any], clock: LayeredFrameCl
     nb = int(stats.get("nb_read_frames") or 0)
     dur = float(stats.get("video_duration") or 0.0)
     if dur > 0.0:
-        from_dur = int(dur * clock.fps + 1e-6)
+        # ffprobe reports duration rounded to microseconds. At 30 fps,
+        # 109 frames appear as 3.633333 s. Allow only the rounding error
+        # when decoded frames corroborate it, never a partial extra frame.
+        tolerance = 0.5e-6 if nb > 0 else 0.0
+        from_dur = int((dur + tolerance) * clock.fps + 1e-9)
         return min(nb, from_dur) if nb > 0 else from_dur
     return nb
 

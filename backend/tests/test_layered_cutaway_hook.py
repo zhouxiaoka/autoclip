@@ -292,3 +292,21 @@ def test_missing_live_plate_returns_failed_with_none_output(tmp_path):
     assert res.reason == "missing_live_plate"
     assert res.output_path is None
     assert caption_called is False
+
+
+@pytest.mark.skipif(not _ffmpeg_available(), reason="requires ffmpeg")
+@pytest.mark.parametrize("frames", [109, 136])
+def test_probe_keeps_fractional_last_frame_without_admitting_short_assets(tmp_path, frames):
+    from backend.services.studio.automotion.studio_bridge import (
+        _available_frames_at_target_fps,
+        _probe_media_stats,
+    )
+
+    clock = LayeredFrameClock(30, 1, 300, 320, 180)
+    asset = tmp_path / "cut.mp4"
+    _make_color_clip(asset, "green", duration=frames / 30)
+    stats = _probe_media_stats(asset, ffprobe_bin=shutil.which("ffprobe"))
+    assert stats["nb_read_frames"] == frames
+    assert _available_frames_at_target_fps(stats, clock) == frames
+    assert _available_frames_at_target_fps({**stats, "nb_read_frames": frames - 1}, clock) == frames - 1
+    assert _available_frames_at_target_fps({**stats, "video_duration": frames / 30 - 0.001}, clock) == frames - 1
