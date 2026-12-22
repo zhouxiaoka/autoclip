@@ -266,11 +266,13 @@ def rebalance_latin_pieces(pieces: list[str], limit: float) -> list[str]:
     if len(items) <= 1:
         return items
 
-    # Pass 1: merge consecutive pieces that strictly fit within the budget.
+    # Pass 1: merge consecutive pieces only when at least one side is a short fragment (<= 3 words)
+    # so two complete sentences (>= 4 words each) are never glued together without punctuation.
     merged: list[str] = [items[0]]
     for piece in items[1:]:
         combined = _join_latin(merged[-1], piece)
-        if width(combined) <= limit + 1e-6:
+        short_side = min(len(merged[-1].split()), len(piece.split())) <= 3
+        if short_side and width(combined) <= limit + 1e-6:
             merged[-1] = combined
         else:
             merged.append(piece)

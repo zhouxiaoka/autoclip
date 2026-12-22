@@ -473,6 +473,30 @@ def _resolve_project_video(project_id: str) -> Path:
     raise FileNotFoundError(f"找不到项目 {project_id} 的源视频，请先调用 prepare_media")
 
 
+_BUILTIN_TEMPLATE_HINT = "editorial, editorial_landscape, street, news, cinema, classic"
+
+
+def _resolve_remote_entry_or_raise(requested: str, *, allow_sync: bool = True):
+    """Resolve a remote template entry (auto-syncing catalog on miss) or raise actionable ValueError."""
+    from backend.services.studio.templates import catalog
+    from backend.services.studio.templates.spec import is_valid_template_slug
+
+    if not is_valid_template_slug(requested):
+        raise ValueError(
+            f"不支持或未安装的剪辑模板: {requested}（内置可用模板: {_BUILTIN_TEMPLATE_HINT}）"
+        )
+    entry, sync_err = catalog.resolve_remote_entry(requested, allow_sync=allow_sync)
+    if entry is not None:
+        return entry
+    if sync_err:
+        raise ValueError(
+            f"远程模板目录同步失败，无法查找模板 {requested}（请检查网络后重试，或改用内置模板: {_BUILTIN_TEMPLATE_HINT}）: {sync_err}"
+        )
+    raise ValueError(
+        f"不支持或未安装的剪辑模板: {requested}（已同步远程目录仍未找到；内置可用模板: {_BUILTIN_TEMPLATE_HINT}）"
+    )
+
+
 def _resolve_zero_key_template(
     requested: str | None,
     *,
@@ -499,21 +523,20 @@ def _resolve_zero_key_template(
     if requested:
         if template_registry.is_valid_style(requested):
             return requested
-        if is_valid_template_slug(requested) and catalog.get_remote_entry(requested) is not None:
-            try:
-                catalog.install_remote_template(requested)
-                if template_registry.is_valid_style(requested):
-                    return requested
-            except Exception as exc:  # noqa: BLE001
-                logger.warning(
-                    "Zero-key on-demand install of remote template %s failed (%s); falling back to %s",
-                    requested,
-                    type(exc).__name__,
-                    fallback or "classic",
-                )
-                return fallback
+        _resolve_remote_entry_or_raise(requested, allow_sync=True)
+        try:
+            catalog.install_remote_template(requested)
+            if template_registry.is_valid_style(requested):
+                return requested
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "Zero-key on-demand install of remote template %s failed (%s); falling back to %s",
+                requested,
+                type(exc).__name__,
+                fallback or "classic",
+            )
             return fallback
-        raise ValueError(f"不支持或未安装的剪辑模板: {requested}")
+        return fallback
 
     # Omitted template: run V2 matcher for portrait outputs (landscape HTML templates arrive in PR 2).
     if aspect != "portrait":
@@ -655,9 +678,9 @@ def render_from_plan(
     duration = float(info.get("duration") or 0.0)
 
     # Fail fast on forged/unknown explicit templates before any render work starts.
+    # Auto-syncs the remote catalog once on fresh data-dirs / cache misses (Case 15).
     if plan.template and plan.template != "classic" and not template_registry.is_valid_style(plan.template):
-        if not (is_valid_template_slug(plan.template) and catalog.get_remote_entry(plan.template) is not None):
-            raise ValueError(f"不支持或未安装的剪辑模板: {plan.template}")
+        _resolve_remote_entry_or_raise(plan.template, allow_sync=True)
 
     # Check the whole request before any clip can write an output.
     render_duration = studio_render._source_duration_for_render(video_path, info)
