@@ -1,6 +1,7 @@
 import { acToast } from '../../ui/toast'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { beginExperience, type Placement } from '../../analytics/experience'
+import { codeFromRequestError } from '../../analytics/connectionTestCode'
 import { t } from '../../i18n'
 import { errorText } from '../studio/api'
 import { applyCustomProvider, emptyDraft, emptyOffer, mergeCustomList } from './customProvider'
@@ -267,6 +268,7 @@ export function createCatalogActions(ctx: CatalogActionsContext) {
       const active = next.analysis?.connection_id === connection.id
       let model = active ? next.analysis?.model : ''
       let available = lists
+      let discoverError: unknown = null
       if (!model) {
         try {
           const merged = mergeCustomList(connection, await modelSettingsApi.discover(connection, true))
@@ -274,13 +276,24 @@ export function createCatalogActions(ctx: CatalogActionsContext) {
           setLists(old => ({ ...old, [connection!.id]: merged }))
           model = pickRecommendedTestModel(connection, merged)
         } catch (e) {
+          discoverError = e
           setListErrors(old => ({ ...old, [connection!.id]: errorText(e) }))
         }
-        model ||= preset.candidates.analysis[0]
+        if (connection.provider !== 'lmstudio') {
+          model ||= preset.candidates.analysis[0]
+        }
       }
       if (!model) {
+        if (discoverError) {
+          const errorCode = codeFromRequestError(discoverError, { emptyKey: false })
+          const text = errorText(discoverError)
+          finish('failed', { error_code: errorCode }, discoverError)
+          setError(text)
+          acToast.error({ key: MODEL_SETTINGS_TEST_TOAST_KEY, content: text })
+          return
+        }
         const text = t('请先选择模型')
-        finish('blocked', { reason: 'model' })
+        finish('blocked', { reason: 'model', error_code: 'model_not_found' })
         setError(text)
         acToast.error({ key: MODEL_SETTINGS_TEST_TOAST_KEY, content: text })
         return
@@ -330,7 +343,8 @@ export function createCatalogActions(ctx: CatalogActionsContext) {
       }
     } catch (e) {
       if ((e as { name?: string })?.name === 'AbortError' || controller.signal.aborted) return
-      finish('failed', {}, e)
+      const errorCode = codeFromRequestError(e, { emptyKey: !connection.api_key && !connection.has_key })
+      finish('failed', { error_code: errorCode }, e)
       acToast.error({ key: MODEL_SETTINGS_TEST_TOAST_KEY, content: errorText(e) })
     } finally {
       if (trialAbortRef.current === controller) trialAbortRef.current = null

@@ -17,7 +17,8 @@ export const roleLabel = (role: Role) =>
   ({ analysis: t('模型'), vision: t('画面理解模型'), cover: t('生图模型'), transcription: t('转写模型') })[role]
 
 export const issueText = (issue: SaveIssue) =>
-  issue.reason === 'provider' ? t('请先选择一家 AI 服务')
+  issue.reason === 'provider'
+    ? (issue.role === 'analysis' ? t('请先选择一家 AI 服务') : `${roleLabel(issue.role)}：${t('请先选择一家 AI 服务')}`)
     : issue.reason === 'image_model' ? t('该模型是生图模型，只能用于封面，不能做分析。')
     : `${roleLabel(issue.role)}：${issue.reason === 'model' ? t('请先选择模型') : t('请填写 API Key')}`
 

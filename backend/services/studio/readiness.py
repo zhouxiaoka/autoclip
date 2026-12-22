@@ -412,7 +412,7 @@ def _mark_quota_exhausted(settings) -> None:
         for connection in settings.connections:
             if connection.id == binding.connection_id:
                 connection.quota_exhausted_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-                ai_models.save(settings)
+                ai_models.save(settings, system_update=True)
                 return
     except Exception:  # noqa: BLE001
         pass
