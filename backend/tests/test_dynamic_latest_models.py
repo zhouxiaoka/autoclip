@@ -67,10 +67,10 @@ def test_gemini_4_404_falls_back_to_3x_flash_chain():
 def test_compact_dated_snapshots_and_cross_family_models_are_not_falsely_promoted():
     openai_rec = recommended_by_purpose(
         "openai",
-        ["gpt-5-mini", "gpt-6", "gpt-6-20261201", "gpt-image-2.5", "gpt-image-3", "gpt-image-3-20261201"],
+        ["gpt-5-mini", "gpt-7", "gpt-7-20261201", "gpt-image-2.5", "gpt-image-3", "gpt-image-3-20261201"],
     )
-    assert openai_rec["analysis"][0] == "gpt-6"
-    assert "gpt-6-20261201" not in openai_rec["analysis"]
+    assert openai_rec["analysis"][0] == "gpt-7"
+    assert "gpt-7-20261201" not in openai_rec["analysis"]
     assert openai_rec["image"][0] == "gpt-image-3"
     assert "gpt-image-3-20261201" not in openai_rec["image"]
 

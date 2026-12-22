@@ -696,8 +696,10 @@
         "image"
       ],
       "docs_url": "https://platform.openai.com/api-keys",
-      "default_model": "gpt-5-mini",
+      "default_model": "gpt-6.1-terra",
       "catalog": [
+        "gpt-6.1-terra",
+        "gpt-6-luna",
         "gpt-5.6-sol",
         "gpt-5.6-terra",
         "gpt-5.6-luna",
@@ -717,12 +719,12 @@
       "kind": "preset",
       "candidates": {
         "analysis": [
-          "gpt-5-mini",
-          "gpt-4o-mini"
+          "gpt-6.1-terra",
+          "gpt-6-luna"
         ],
         "vision": [
-          "gpt-5-mini",
-          "gpt-4o-mini"
+          "gpt-6.1-terra",
+          "gpt-6-luna"
         ],
         "image": [
           "gpt-image-2.5-flare",

@@ -113,6 +113,17 @@ def test_existing_product_defaults_are_preserved():
     assert dashscope.sponsor is None
 
 
+def test_openai_preset_defaults_to_served_models():
+    openai = provider_presets.get_provider("openai")
+    offered = {
+        openai.default_model,
+        *openai.candidates["analysis"],
+        *openai.candidates["vision"],
+    }
+    assert not offered & {"gpt-5", "gpt-5-mini", "gpt-4o-mini"}
+    assert openai.default_model == "gpt-6.1-terra"
+
+
 def test_unknown_schema_is_rejected_and_bad_rows_are_skipped(tmp_path):
     good = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
     rejected = dict(good, schema_version=99)
