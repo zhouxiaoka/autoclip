@@ -10,14 +10,15 @@ Strict portable-Python contract:
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import base64
 import html as html_lib
 import json
 import logging
 import math
-from pathlib import Path
 import shutil
 import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Literal
 
 from backend.services.studio.automotion.v11.style_kits import StyleKit
@@ -1063,6 +1064,15 @@ def render_html_to_alpha_mov(
     Gracefully returns `None` when Playwright or Chrome/Chromium is unavailable
     so portable Python builds never crash.
     """
+    return _render_movie(html_path, out_mov, max(1, math.ceil(duration_sec * fps)),
+                         width=width, height=height, fps=fps, opaque_canvas=False)
+
+
+def _render_movie(
+    html_path: Path | str, output: Path | str, n_frames: int, *,
+    width: int, height: int, fps: int, opaque_canvas: bool,
+) -> Path | None:
+    """Use the same isolated Chromium clock for transparent DOM and opaque canvas assets."""
     from backend.core.optional_deps import safe_import_optional
     sync_playwright = safe_import_optional(
         "playwright.sync_api", attr="sync_playwright", reason="automotion_html_overlay"
@@ -1072,15 +1082,18 @@ def render_html_to_alpha_mov(
         return None
 
     html_file = Path(html_path).resolve()
-    out_file = Path(out_mov)
+    out_file = Path(output)
     out_file.parent.mkdir(parents=True, exist_ok=True)
-    n_frames = max(1, int(math.ceil(duration_sec * fps)))
+    input_codec = "mjpeg" if opaque_canvas else "png"
+    encoder = (
+        ["-an", "-c:v", "libx264", "-crf", "16", "-preset", "veryfast", "-pix_fmt", "yuv420p"]
+        if opaque_canvas else ["-c:v", "qtrle", "-pix_fmt", "argb"]
+    )
 
     ffmpeg_cmd = [
         get_ffmpeg_path(), "-v", "error", "-y",
-        "-f", "image2pipe", "-vcodec", "png", "-r", str(fps), "-i", "-",
-        "-c:v", "qtrle", "-pix_fmt", "argb",
-        str(out_file),
+        "-f", "image2pipe", "-vcodec", input_codec, "-r", str(fps), "-i", "-",
+        *encoder, str(out_file),
     ]
     proc = subprocess.Popen(ffmpeg_cmd, stdin=subprocess.PIPE)
     assert proc.stdin is not None
@@ -1107,8 +1120,19 @@ def render_html_to_alpha_mov(
             page.wait_for_timeout(120)
             for i in range(n_frames):
                 t = i / fps
-                page.evaluate(f"window.seekTo({t:.4f})")
-                proc.stdin.write(page.screenshot(type="png", omit_background=True))
+                if opaque_canvas:
+                    # Avoid a PNG screenshot and a full-size intermediate alpha movie.
+                    data = page.evaluate("""t => {
+                        window.seekTo(t);
+                        const canvas = document.querySelector('canvas');
+                        if (canvas.width !== innerWidth || canvas.height !== innerHeight)
+                            throw Error('unexpected atlas dimensions');
+                        return canvas.toDataURL('image/jpeg', 0.96).split(',')[1];
+                    }""", t)
+                    proc.stdin.write(base64.b64decode(data, validate=True))
+                else:
+                    page.evaluate(f"window.seekTo({t:.4f})")
+                    proc.stdin.write(page.screenshot(type="png", omit_background=True))
             browser.close()
     except Exception as exc:  # noqa: BLE001
         logger.warning("HTML/GSAP Chromium render failed gracefully: %s", exc)
