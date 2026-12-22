@@ -245,13 +245,13 @@ def _encode_draft(
             else:
                 overlay_grade = overlay_spec.base.grade or ''
                 overlay_packaging = draft.packaging
+                layout_spec = overlay_spec.effective_caption_layout() if overlay_spec else None
+                burns_header = bool(layout_spec and layout_spec.burn_cover_title)
                 if overlay_packaging is None:
                     # Standalone / zero-key drafts have no LLM packaging. Feed timed captions
                     # AND draft title/hook fields so burn_cover_title templates (editorial_landscape
                     # lower-third, remote magazine/card headers) render their header slots cleanly.
                     from backend.services.studio.packaging import draft_lines
-                    layout_spec = overlay_spec.effective_caption_layout() if overlay_spec else None
-                    burns_header = bool(layout_spec and layout_spec.burn_cover_title)
                     raw_title = (draft.title or '').strip()
                     raw_hook = (draft.hook or '').strip()
                     title_lines = [line.strip() for line in raw_title.splitlines() if line.strip()][:2]
@@ -268,10 +268,19 @@ def _encode_draft(
                         'deck': deck_line,
                         'title_enabled': bool(title_lines or raw_hook),
                     }
-                    if burns_header and not title_lines:
-                        warnings.append(
+                if burns_header:
+                    raw_lines = (
+                        overlay_packaging.get('title_lines')
+                        if isinstance(overlay_packaging, dict)
+                        else getattr(overlay_packaging, 'title_lines', None)
+                    ) or []
+                    has_header_title = any(str(line or '').strip() for line in raw_lines)
+                    if not has_header_title:
+                        warn_missing_title = (
                             f'模板 {html_template} 包含标题区，但当前方案未提供 title/hook，标题区已留空'
                         )
+                        if warn_missing_title not in warnings:
+                            warnings.append(warn_missing_title)
                 effective_cp_overrides = draft.creator_pack
                 if isinstance(effective_cp_overrides, dict) and effective_cp_overrides.get('camera_mode') == 'separate':
                     safe_cam = r._resolve_project_camera_path(project_id, effective_cp_overrides.get('camera_path'))

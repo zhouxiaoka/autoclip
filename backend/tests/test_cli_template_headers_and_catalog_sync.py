@@ -243,11 +243,12 @@ def test_case15_unknown_slug_after_sync_lists_builtin_templates(monkeypatch, tmp
 # ---------------------------------------------------------------------------
 
 def test_english_landscape_two_sentences_do_not_glue_without_punctuation():
+    """Exact Karpathy 25.0s SRT repro: must NEVER produce 'todayThe', must split or keep '? '."""
     cues = [
         {
             "start": 0.0,
-            "end": 5.0,
-            "text": "Why don't you do it today? The reason you don't do it is clear.",
+            "end": 3.2,
+            "text": "Why don't you do it today? The reason you don't do it",
         }
     ]
     fill = overlay_fill.build_fill(
@@ -259,17 +260,47 @@ def test_english_landscape_two_sentences_do_not_glue_without_punctuation():
             "cues": cues,
             "title_lines": ["Demo"],
         },
-        duration=5.0,
+        duration=3.2,
         fps=30,
         template="editorial_landscape",
-        scenes=[Scene(id="s1", label="s1", start=0.0, end=5.0)],
+        scenes=[Scene(id="s1", label="s1", start=0.0, end=3.2)],
         subtitle_mode="single",
     )
-    screens = [
-        " ".join(seg.get("s", "") for seg in (m.get("zh") or [])).strip()
-        for m in (fill.get("moments") or [])
-    ]
-    assert not any("today The reason" in s for s in screens), f"glued two sentences without punctuation: {screens}"
+    moments = fill.get("moments") or []
+    assert len(moments) == 2, f"expected 2 clean screens for 2 sentences: {moments}"
+    s0 = "".join(seg.get("s", "") for seg in (moments[0].get("zh") or [])).strip()
+    s1 = "".join(seg.get("s", "") for seg in (moments[1].get("zh") or [])).strip()
+    assert s0 == "Why don't you do it today?"
+    assert s1 == "The reason you don't do it"
+
+    # Even on an ultra-short cue (0.9s) where both pieces stay in one moment, '?' is preserved
+    # and template.js joinSegments inserts a space so 'todayThe' can never occur.
+    short_fill = overlay_fill.build_fill(
+        {
+            "template": "editorial_landscape",
+            "audience_language": "en",
+            "source_language": "en",
+            "captions_enabled": True,
+            "cues": [{"start": 0.0, "end": 0.9, "text": "Why don't you do it today? The reason you don't do it"}],
+            "title_lines": ["Demo"],
+        },
+        duration=0.9,
+        fps=30,
+        template="editorial_landscape",
+        scenes=[Scene(id="s1", label="s1", start=0.0, end=0.9)],
+        subtitle_mode="single",
+    )
+    joined_short = " ".join(
+        seg.get("s", "") for m in (short_fill.get("moments") or []) for seg in (m.get("zh") or [])
+    )
+    assert "today?" in joined_short
+    assert "todayThe" not in joined_short
+
+
+def test_editorial_landscape_template_js_joins_latin_segments_with_space():
+    js = Path("backend/assets/templates/editorial_landscape/template.js").read_text(encoding="utf-8")
+    assert "function joinSegments(" in js
+    assert '.join("")' not in js
 
 
 def test_street_style_css_enables_balanced_wrapping():
