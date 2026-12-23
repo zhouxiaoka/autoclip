@@ -42,12 +42,15 @@ AUTOMOTION_BETA_FPS = 30
 AUTOMOTION_BETA_STATUSES = frozenset(
     ("idle", "running", "enhanced", "kept_live", "fallback", "failed")
 )
+AUTOMOTION_BETA_STAGES = frozenset(("analyzing", "designing", "rendering", ""))
 AUTOMOTION_BETA_VERSIONS = frozenset(("original", "enhanced"))
+_BUILTIN_CAPTION_ONLY_TEMPLATES = frozenset(("editorial", "editorial_landscape"))
 
 
 def default_automotion_beta(template_id: str = "") -> dict[str, Any]:
     return {
         "status": "idle",
+        "stage": "",
         "active_version": "original",
         "enhanced_job_id": None,
         "reason": "",
@@ -85,16 +88,80 @@ def _emit_beta_event(event: str, properties: dict[str, Any]) -> None:
         pass
 
 
+def _template_supports_caption_only(template_id: str) -> bool:
+    """Return True if `template_id` natively supports `fill.automotion.mode == 'caption_only'`."""
+    if template_id in _BUILTIN_CAPTION_ONLY_TEMPLATES:
+        return True
+    from backend.services.studio.templates import registry as template_registry
+
+    if not template_registry.is_html_template(template_id):
+        return False
+    try:
+        folder = template_registry.resolve_dir(template_id)
+        js_file = folder / "template.js"
+        if js_file.is_file() and "caption_only" in js_file.read_text(encoding="utf-8", errors="ignore"):
+            return True
+        yaml_file = folder / "template.yaml"
+        if yaml_file.is_file():
+            manifest_text = yaml_file.read_text(encoding="utf-8", errors="ignore")
+            if "caption_only" in manifest_text:
+                return True
+    except Exception:  # noqa: BLE001 - unreadable template defaults to unsupported
+        return False
+    return False
+
+
 def _resolve_variant_template_id(variant: dict[str, Any], orig_job: dict[str, Any] | None, aspect: str) -> str:
+    builtin_fallback = "editorial_landscape" if aspect == "landscape" else "editorial"
     candidate = str(variant.get("html_template") or "").strip()
     if not candidate and isinstance(orig_job, dict):
         tr = (orig_job.get("result") or {}).get("template_render") or {}
         t = str(tr.get("template") or "").strip()
         if t and t not in ("classic", "none"):
             candidate = t
-    if not candidate:
-        candidate = "editorial_landscape" if aspect == "landscape" else "editorial"
+    if not candidate or candidate in ("classic", "none"):
+        return builtin_fallback
+    from backend.services.studio.templates import registry as template_registry
+
+    if template_registry.is_html_template(candidate) and not _template_supports_caption_only(candidate):
+        logger.info(
+            "AutoMotion Beta: template %s lacks caption_only support; using built-in %s for enhanced copy",
+            candidate,
+            builtin_fallback,
+        )
+        return builtin_fallback
     return candidate
+
+
+def _is_llm_ready() -> bool:
+    """Return True when a configured text LLM provider is currently available."""
+    try:
+        from backend.core.llm_manager import get_llm_manager
+
+        route = get_llm_manager()._snapshot_call_route()
+        return route.provider is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _is_packaging_runtime_ready() -> bool:
+    """Return True when the HTML packaging runtime (Playwright + Chromium) is installed."""
+    try:
+        from backend.services import packaging_runtime
+
+        return bool(packaging_runtime.is_installed())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _is_framing_runtime_ready() -> bool:
+    """Return True when the local framing detector runtime (OpenCV/YuNet) is installed."""
+    try:
+        from backend.services.studio import framing
+
+        return bool(framing.is_installed())
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _compute_template_digest(template_id: str) -> str:
@@ -181,6 +248,7 @@ def request_automotion_beta(project_id: str, variant_id: str) -> dict[str, Any]:
         prev_enhanced = existing.get("enhanced_job_id") if isinstance(existing, dict) else None
         state = {
             "status": "running",
+            "stage": "analyzing",
             "active_version": "original",
             "enhanced_job_id": prev_enhanced,
             "reason": "",
@@ -286,6 +354,35 @@ def switch_automotion_beta_version(project_id: str, variant_id: str, version: st
     return {"variant_id": variant_id, "automotion_beta": updated}
 
 
+def _update_automotion_beta_stage(
+    project_id: str,
+    variant_id: str,
+    run_token: str,
+    stage: str,
+) -> None:
+    """Persist real-time stage progress (`analyzing` | `designing` | `rendering`) while running."""
+    if stage not in AUTOMOTION_BETA_STAGES:
+        return
+    _j = jobs_facade()
+
+    def mutate(data):
+        variant = next(
+            (item for item in data.get("output_variants") or [] if isinstance(item, dict) and item.get("id") == variant_id),
+            None,
+        )
+        if variant is None:
+            return
+        cur = variant.get("automotion_beta")
+        if not isinstance(cur, dict) or cur.get("status") != "running":
+            return
+        if cur.get("_run_token") and cur.get("_run_token") != run_token:
+            return
+        cur["stage"] = stage
+        cur["updated_at"] = _j.store.now()
+
+    _j.store.change(project_id, mutate)
+
+
 def _settle_automotion_beta(
     project_id: str,
     variant_id: str,
@@ -322,6 +419,7 @@ def _settle_automotion_beta(
             jobs_list.append(enhanced_job_record)
         variant["automotion_beta"] = {
             "status": status if status in AUTOMOTION_BETA_STATUSES else "failed",
+            "stage": "",
             "active_version": active_version if active_version in AUTOMOTION_BETA_VERSIONS else "original",
             "enhanced_job_id": final_enhanced_id,
             "reason": str(reason or ""),
@@ -791,11 +889,24 @@ def _run_automotion_beta_job(project_id: str, variant_id: str, run_token: str) -
         total_duration = sum(max(0.0, float(s.end) - float(s.start)) for s in draft.scenes)
         total_frames = max(1, int(round(total_duration * AUTOMOTION_BETA_FPS)))
 
+        # 0. Zero-cost preflight checks before spending any LLM call or shot-solver work.
+        _update_automotion_beta_stage(project_id, variant_id, run_token, "analyzing")
+        if not _is_llm_ready():
+            _finish("fallback", "llm_not_configured")
+            return
+        if not _is_packaging_runtime_ready():
+            _finish("fallback", "missing_packaging_runtime")
+            return
+        if any(not bool(s.shot_states) for s in draft.scenes) and not _is_framing_runtime_ready():
+            _finish("fallback", "missing_framing_runtime")
+            return
+
         # 1. Ensure real ShotFramingState + ProtectedRegion (including landscape!).
         source_cues = _extract_source_cues(project_id, draft)
         enriched_scenes = _ensure_scene_shot_states(video, draft, width=width, height=height, cues=source_cues)
 
         # 2. Prepare AutoMotion Ink cutaways (side-effect free, <= 25s).
+        _update_automotion_beta_stage(project_id, variant_id, run_token, "designing")
         from backend.services.studio.automotion import prepare_ink_cutaways
         from backend.services.studio import packaging_html
 
@@ -848,6 +959,7 @@ def _run_automotion_beta_job(project_id: str, variant_id: str, run_token: str) -
             return
 
         # 3. Measure actual template occupancy in caption_only mode & render Ink cutaways.
+        _update_automotion_beta_stage(project_id, variant_id, run_token, "rendering")
         project_cancellation.checkpoint(project_id)
         safe_area = _j.template_export_kwargs(variant).get("safe_area") or "xiaohongshu"
         overlay_packaging = _build_overlay_packaging(project_id, draft, template_id)
