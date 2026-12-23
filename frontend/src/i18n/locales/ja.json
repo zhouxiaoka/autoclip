@@ -3362,6 +3362,7 @@
   "automotion.beta.stage_analyzing": "映像とセリフを解析中…",
   "automotion.beta.stage_designing": "AI がモーショングラフィックスを設計中…",
   "automotion.beta.stage_rendering": "図解と字幕を合成中…",
+  "automotion.beta.enhanced_ready": "モーショングラフィックスを{{count}}件追加しました",
   "automotion.beta.missing_llm": "モーショングラフィックスを生成するには、先に AI モデルを設定してください。",
   "automotion.beta.configure_llm": "設定へ",
   "automotion.beta.missing_framing": "プレゼン画面を安全に避けるため、先に人物認識コンポーネントをインストールしてください。",

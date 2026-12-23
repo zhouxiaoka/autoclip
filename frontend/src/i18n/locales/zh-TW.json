@@ -3362,6 +3362,7 @@
   "automotion.beta.stage_analyzing": "正在分析鏡頭與台詞…",
   "automotion.beta.stage_designing": "AI 正在設計動態圖解…",
   "automotion.beta.stage_rendering": "正在合成圖解與字幕…",
+  "automotion.beta.enhanced_ready": "已加入 {{count}} 段動態圖解",
   "automotion.beta.missing_llm": "需先設定 AI 模型才能產生動態圖解",
   "automotion.beta.configure_llm": "前往設定",
   "automotion.beta.missing_framing": "需先安裝人物識別元件以安全避開簡報畫面",

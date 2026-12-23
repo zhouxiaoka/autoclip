@@ -3362,6 +3362,7 @@
   "automotion.beta.stage_analyzing": "در حال تحلیل صحنه‌ها و گفتار…",
   "automotion.beta.stage_designing": "هوش مصنوعی در حال طراحی گرافیک متحرک است…",
   "automotion.beta.stage_rendering": "در حال ترکیب گرافیک و زیرنویس…",
+  "automotion.beta.enhanced_ready": "{{count}} گرافیک متحرک اضافه شد",
   "automotion.beta.missing_llm": "برای ساخت گرافیک متحرک ابتدا یک مدل هوش مصنوعی پیکربندی کنید.",
   "automotion.beta.configure_llm": "پیکربندی",
   "automotion.beta.missing_framing": "برای پوشش ندادن اسلایدها ابتدا مؤلفه تشخیص چهره را نصب کنید.",

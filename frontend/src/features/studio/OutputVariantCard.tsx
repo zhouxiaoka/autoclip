@@ -51,7 +51,12 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
   const [localAutoMotion, setLocalAutoMotion] = useState<AutoMotionBetaState | null>(variant.automotion_beta ?? null)
   const [autoMotionBusy, setAutoMotionBusy] = useState(false)
   const [switchingVersion, setSwitchingVersion] = useState(false)
+  const [revealPhase, setRevealPhase] = useState<'idle' | 'celebrating' | 'exhaling'>('idle')
+  const [stagePulsing, setStagePulsing] = useState(false)
   const playedRef = useRef(false)
+  const prevRunningRef = useRef(false)
+  const prevStageRef = useRef<string | undefined>(variant.automotion_beta?.stage)
+  const lastStageLabelRef = useRef<string>('')
   const serverAutoMotionKey = variant.automotion_beta
     ? `${variant.automotion_beta.status}:${variant.automotion_beta.stage || ''}:${variant.automotion_beta.active_version}:${variant.automotion_beta.enhanced_job_id || ''}:${variant.automotion_beta.reason || ''}:${variant.automotion_beta.updated_at || ''}`
     : ''
@@ -166,20 +171,66 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
       : autoMotion?.stage === 'rendering'
         ? t('automotion.beta.stage_rendering')
         : t('automotion.beta.running')
+  if (autoMotionRunning) {
+    lastStageLabelRef.current = runningStageLabel
+  }
 
-  return <article className={`ac-card studio-output-card${completed && autoMotionRunning ? ' is-automotion-glowing' : ''}`} aria-label={title}>
-    <div className={`studio-variant-thumb${completed && autoMotionRunning ? ' is-automotion-glowing' : ''}`} title={productionDetails}>
+  useEffect(() => {
+    const wasRunning = prevRunningRef.current
+    prevRunningRef.current = autoMotionRunning
+    if (autoMotionRunning) {
+      setRevealPhase('idle')
+      return
+    }
+    if (!wasRunning) return
+    if (completed && autoMotion?.status === 'enhanced' && autoMotion.enhanced_job_id) {
+      setRevealPhase('celebrating')
+      const timer = window.setTimeout(() => setRevealPhase('idle'), 2400)
+      return () => window.clearTimeout(timer)
+    }
+    setRevealPhase('exhaling')
+    const timer = window.setTimeout(() => setRevealPhase('idle'), 780)
+    return () => window.clearTimeout(timer)
+  }, [autoMotionRunning, completed, autoMotion?.status, autoMotion?.enhanced_job_id])
+
+  useEffect(() => {
+    const currentStage = autoMotion?.stage
+    const prevStage = prevStageRef.current
+    prevStageRef.current = currentStage
+    if (!autoMotionRunning || !currentStage || currentStage === prevStage) return
+    setStagePulsing(true)
+    const timer = window.setTimeout(() => setStagePulsing(false), 450)
+    return () => window.clearTimeout(timer)
+  }, [autoMotionRunning, autoMotion?.stage])
+
+  const isCelebrating = revealPhase === 'celebrating'
+  const isExhaling = revealPhase === 'exhaling'
+  const haloExhaling = !autoMotionRunning && (isCelebrating || isExhaling)
+
+  return <article className={`ac-card studio-output-card${completed && autoMotionRunning ? ' is-automotion-glowing' : ''}${completed && isCelebrating ? ' is-automotion-celebrating' : ''}`} aria-label={title}>
+    {completed && (
+      <div
+        className={`studio-automotion-halo${autoMotionRunning ? ' is-active' : ''}${autoMotionRunning && stagePulsing ? ' is-stage-pulsing' : ''}${haloExhaling ? ' is-exhaling' : ''}${isExhaling ? ' is-silent-exhale' : ''}`}
+        aria-hidden="true"
+        data-testid="automotion-halo"
+        data-automotion-glowing={autoMotionRunning ? 'true' : 'false'}
+        data-automotion-phase={autoMotionRunning ? 'running' : revealPhase}
+      >
+        <span className="studio-automotion-halo__wash">
+          <span className="studio-automotion-halo__wash-ring" />
+        </span>
+        <span className="studio-automotion-halo__ribbon">
+          <span className="studio-automotion-halo__ribbon-ring" />
+        </span>
+        <span className="studio-automotion-halo__edge">
+          <span className="studio-automotion-halo__edge-ring" />
+        </span>
+      </div>
+    )}
+    <div className={`studio-variant-thumb${completed && isCelebrating ? ' is-automotion-revealing' : ''}`} title={productionDetails}>
       {completed && activeJobId ? <video className="studio-variant-video" key={activeJobId} aria-label={t('播放成片')} onPlay={() => { if (!playedRef.current) { playedRef.current = true; trackOutputPlayed(projectId, analytics) } onViewed?.() }} controls preload="metadata" poster={variant.cover ? studioApi.variantCover(projectId, variant.id) : exportPoster(projectId, job)} src={studioApi.video(projectId, activeJobId)}/> : <div className="ac-variant-skel-wrap" aria-hidden="true" />}
-      {completed && (
-        <div
-          className={`studio-automotion-halo${autoMotionRunning ? ' is-active' : ''}`}
-          aria-hidden="true"
-          data-testid="automotion-halo"
-          data-automotion-glowing={autoMotionRunning ? 'true' : 'false'}
-        >
-          <span className="studio-automotion-halo__bloom" />
-          <span className="studio-automotion-halo__rim" />
-        </div>
+      {completed && isCelebrating && (
+        <div className="studio-automotion-sweep" aria-hidden="true" data-testid="automotion-sweep" />
       )}
       {completed && autoMotionRunning && (
         <div
@@ -190,10 +241,33 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
           data-automotion-stage={autoMotion?.stage || 'running'}
         >
           <span className="studio-automotion-stage-pill__dot" aria-hidden="true" />
-          <span className="studio-automotion-stage-pill__text">✨ {runningStageLabel}</span>
+          <span key={autoMotion?.stage || 'running'} className="studio-automotion-stage-pill__text">✨ {runningStageLabel}</span>
         </div>
       )}
-      {!autoMotionRunning && <span className="ac-tag ac-tag--tl">{(() => { const lbl = variant.strategy_id && variant.strategy_id !== 'original' ? platformLabel(variant.strategy_id) : ''; return !lbl || lbl === t('所选平台') ? aspect : lbl })()}</span>}
+      {completed && isCelebrating && (
+        <div
+          className="studio-automotion-stage-pill is-complete"
+          role="status"
+          aria-live="polite"
+          data-testid="automotion-complete-pill"
+        >
+          <span className="studio-automotion-stage-pill__dot is-complete" aria-hidden="true" />
+          <span className="studio-automotion-stage-pill__text">
+            ✨ {t('automotion.beta.enhanced_ready', { count: autoMotion?.cutaway_count || 1 })}
+          </span>
+        </div>
+      )}
+      {completed && isExhaling && (
+        <div
+          className="studio-automotion-stage-pill is-leaving"
+          aria-hidden="true"
+          data-testid="automotion-stage-pill-leaving"
+        >
+          <span className="studio-automotion-stage-pill__dot" aria-hidden="true" />
+          <span className="studio-automotion-stage-pill__text">✨ {lastStageLabelRef.current || runningStageLabel}</span>
+        </div>
+      )}
+      {!autoMotionRunning && !isCelebrating && <span className="ac-tag ac-tag--tl">{(() => { const lbl = variant.strategy_id && variant.strategy_id !== 'original' ? platformLabel(variant.strategy_id) : ''; return !lbl || lbl === t('所选平台') ? aspect : lbl })()}</span>}
       {duration > 0 && <span className="ac-tag ac-tag--br">{fmtDuration(duration)}</span>}
       {!completed && <span className="ac-tag studio-output-progress" role="status">{failed ? t('生成失败') : onDemand ? t('备选片段 · 需要时再生成') : variant.status === 'preparing' ? t('正在准备取景与包装') : job?.status === 'running' ? t('正在生成') : t('排队生成中')}</span>}
     </div>
@@ -202,7 +276,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
       {metaLine && <p className="studio-result-meta">{metaLine}</p>}
       {hasEnhancedVideo && (
         <div className="studio-automotion-bar">
-          <div className="studio-automotion-toggle" role="group" aria-label={t('automotion.beta.version_group')} data-testid="automotion-version-toggle">
+          <div className={`studio-automotion-toggle${isCelebrating ? ' is-just-revealed' : ''}`} role="group" aria-label={t('automotion.beta.version_group')} data-testid="automotion-version-toggle">
             <button
               type="button"
               className={`studio-automotion-seg${!showingEnhanced ? ' is-active' : ''}`}
