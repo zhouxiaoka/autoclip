@@ -381,6 +381,8 @@ def test_unsupported_template_keeps_live_without_llm(tmp_path, monkeypatch):
     pid, vid, _orig_job_id, _orig_mp4, _video = _setup_studio_project(
         tmp_path, monkeypatch, template_id="unknown_custom_tpl"
     )
+    # Bypass host fallback to verify ink_bridge itself still rejects unknown templates without calling LLM
+    monkeypatch.setattr(ab, "_resolve_variant_template_id", lambda *_a, **_k: "unknown_custom_tpl")
     called = []
     monkeypatch.setattr(ab, "_make_single_shot_llm_call", lambda: lambda *a, **k: called.append(1))
     run_token = "run-unsupported-1"
@@ -561,20 +563,28 @@ def test_preflight_missing_framing_runtime_when_no_shot_states_returns_precise_r
 
 
 def test_legacy_remote_or_classic_template_falls_back_to_builtin_editorial_preserving_original(tmp_path, monkeypatch):
-    """classic or legacy HTML templates lacking caption_only auto-switch to built-in editorial/editorial_landscape."""
+    """classic, templates outside ink_render.THEMES, or templates lacking caption_only auto-switch to built-in editorial/editorial_landscape."""
     # 1. Classic portrait -> editorial; classic landscape -> editorial_landscape
     assert ab._resolve_variant_template_id({"html_template": "classic"}, None, "portrait") == "editorial"
     assert ab._resolve_variant_template_id({"html_template": "classic"}, None, "landscape") == "editorial_landscape"
 
-    # 2. Installed remote template WITHOUT caption_only -> built-in editorial
-    legacy_dir = tmp_path / "legacy_remote"
-    legacy_dir.mkdir()
-    (legacy_dir / "template.js").write_text("window.renderFrame = function(t){ return 'x'; };", encoding="utf-8")
+    # 2. Installed remote template NOT in ink_render.THEMES (even if it mentions caption_only!) -> built-in editorial
+    external_dir = tmp_path / "external_custom_tpl"
+    external_dir.mkdir()
+    (external_dir / "template.js").write_text(
+        "window.renderFrame = function(t){ return data.automotion && data.automotion.mode === 'caption_only' ? 'co' : 'x'; };",
+        encoding="utf-8",
+    )
 
-    # 3. Installed remote template WITH caption_only -> preserved
-    modern_dir = tmp_path / "modern_remote"
-    modern_dir.mkdir()
-    (modern_dir / "template.js").write_text(
+    # 3. Template IN ink_render.THEMES (podcast_dark) WITHOUT caption_only -> built-in editorial
+    legacy_theme_dir = tmp_path / "podcast_dark_legacy"
+    legacy_theme_dir.mkdir()
+    (legacy_theme_dir / "template.js").write_text("window.renderFrame = function(t){ return 'x'; };", encoding="utf-8")
+
+    # 4. Template IN ink_render.THEMES (dialogue_turns) WITH caption_only -> preserved for portrait, fallback for landscape
+    modern_theme_dir = tmp_path / "dialogue_turns_modern"
+    modern_theme_dir.mkdir()
+    (modern_theme_dir / "template.js").write_text(
         "window.renderFrame = function(t){ return data.automotion && data.automotion.mode === 'caption_only' ? 'co' : 'x'; };",
         encoding="utf-8",
     )
@@ -584,17 +594,69 @@ def test_legacy_remote_or_classic_template_falls_back_to_builtin_editorial_prese
     monkeypatch.setattr(
         template_registry,
         "is_html_template",
-        lambda tid: tid in ("editorial", "editorial_landscape", "legacy_remote", "modern_remote"),
+        lambda tid: tid in ("editorial", "editorial_landscape", "external_custom_tpl", "podcast_dark", "dialogue_turns"),
     )
-    monkeypatch.setattr(
-        template_registry,
-        "resolve_dir",
-        lambda tid: legacy_dir if tid == "legacy_remote" else modern_dir,
-    )
+    dir_map = {
+        "external_custom_tpl": external_dir,
+        "podcast_dark": legacy_theme_dir,
+        "dialogue_turns": modern_theme_dir,
+    }
+    monkeypatch.setattr(template_registry, "resolve_dir", lambda tid: dir_map[tid])
 
-    assert ab._resolve_variant_template_id({"html_template": "legacy_remote"}, None, "portrait") == "editorial"
-    assert ab._resolve_variant_template_id({"html_template": "legacy_remote"}, None, "landscape") == "editorial_landscape"
-    assert ab._resolve_variant_template_id({"html_template": "modern_remote"}, None, "portrait") == "modern_remote"
+    assert ab._resolve_variant_template_id({"html_template": "external_custom_tpl"}, None, "portrait") == "editorial"
+    assert ab._resolve_variant_template_id({"html_template": "external_custom_tpl"}, None, "landscape") == "editorial_landscape"
+    assert ab._resolve_variant_template_id({"html_template": "podcast_dark"}, None, "portrait") == "editorial"
+    assert ab._resolve_variant_template_id({"html_template": "dialogue_turns"}, None, "portrait") == "dialogue_turns"
+    assert ab._resolve_variant_template_id({"html_template": "dialogue_turns"}, None, "landscape") == "editorial_landscape"
+
+
+def test_clean_layered_plate_preserves_fit_layout_via_filter_complex(tmp_path, monkeypatch):
+    """_render_clean_layered_plate must consume _build_filter's (graph, last) tuple and preserve fit layout without cropping."""
+    video = tmp_path / "src.mp4"
+    video.write_bytes(b"video")
+    dest = tmp_path / "plate.mp4"
+    draft = Draft(
+        id="d-fit",
+        title="Fit Demo",
+        aspect="portrait",
+        layout="fit",
+        language="zh",
+        subtitles=True,
+        original_audio=True,
+        scenes=[Scene(id="s1", start=0.0, end=5.0)],
+    )
+    monkeypatch.setattr("backend.services.publish_export._probe", lambda _v: {"width": 1920, "height": 1080, "audio": True})
+    monkeypatch.setattr("backend.services.studio.audio.has_audio", lambda _v: True)
+
+    seen_cmds: list[list[str]] = []
+
+    def fake_run(cmd, **kwargs):
+        seen_cmds.append(list(cmd))
+        # Touch output file so subsequent trim step has input
+        Path(cmd[-1]).write_bytes(b"fake-mp4")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr("backend.core.project_cancellation.run", fake_run)
+    monkeypatch.setattr("backend.core.project_cancellation.checkpoint", lambda *_a, **_k: None)
+
+    ab._render_clean_layered_plate(
+        "proj-fit",
+        video,
+        draft,
+        dest,
+        width=1080,
+        height=1920,
+        fps=30,
+        total_frames=150,
+    )
+    assert len(seen_cmds) >= 1
+    first_cmd = seen_cmds[0]
+    assert "-filter_complex" in first_cmd
+    fc_val = first_cmd[first_cmd.index("-filter_complex") + 1]
+    assert "force_original_aspect_ratio=decrease" in fc_val
+    assert "pad=1080:1920" in fc_val
+    assert "force_original_aspect_ratio=increase" not in fc_val
+    assert "-map" in first_cmd and "[plate_v]" in first_cmd
 
 
 def test_stage_progression_analyzing_designing_rendering_and_clear_on_settle(tmp_path, monkeypatch):
@@ -811,3 +873,155 @@ def test_builtin_editorial_and_editorial_landscape_caption_only_real_browser():
         if "Executable doesn't exist" in str(exc):
             pytest.skip("Playwright Chromium binary not installed in this environment")
         raise
+
+
+def _build_real_openai_compat_manager(handler):
+    """Build a real LLMManager + OpenAICompatibleProvider + openai.OpenAI SDK backed by httpx.MockTransport."""
+    import httpx
+    import openai
+
+    from backend.core.llm_manager import LLMManager
+    from backend.core.llm_providers import OpenAIProvider
+
+    http_client = httpx.Client(transport=httpx.MockTransport(handler))
+    provider = OpenAIProvider(api_key="sk-test-fake-key", model_name="gpt-4o-mini")
+    # Keep default SDK max_retries=2 to prove single_attempt_cap overrides it to 0 at transport time!
+    provider.client = openai.OpenAI(
+        api_key="sk-test-fake-key",
+        base_url="https://api.example.invalid/v1",
+        max_retries=2,
+        http_client=http_client,
+    )
+    provider.base_url = "https://api.example.invalid/v1"
+    mgr = LLMManager.__new__(LLMManager)
+    mgr.current_provider = provider
+    mgr.settings = {"llm_provider": "openai", "openai_model": "gpt-4o-mini", "model_source": "user"}
+    mgr._route_identity = {"provider": "openai", "config_source": "test"}
+    mgr._reload_if_settings_changed = lambda: None
+    mgr.get_current_provider_info = lambda: {
+        "available": True,
+        "provider": "openai",
+        "model": "gpt-4o-mini",
+        "base_url": "https://api.example.invalid/v1",
+    }
+    return mgr, http_client
+
+
+def test_single_shot_llm_call_real_openai_sdk_200_inherits_short_budget(monkeypatch):
+    """Real LLMManager -> OpenAIProvider -> openai.OpenAI SDK -> httpx.MockTransport: 200 sends 1 request, zero TypeError, honors short parent budget."""
+    import httpx
+
+    from backend.core import llm_usage
+    from backend.core.job_budget import bound_clip_job
+
+    seen_requests: list[httpx.Request] = []
+    seen_timeouts: list[object] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_requests.append(request)
+        seen_timeouts.append(request.extensions.get("timeout"))
+        sse = (
+            'data: {"id":"cmpl-1","object":"chat.completion.chunk","created":1,"model":"gpt-4o-mini",'
+            '"choices":[{"index":0,"delta":{"role":"assistant","content":"{\\"scenes\\":[]}"},"finish_reason":null}]}\n\n'
+            'data: {"id":"cmpl-1","object":"chat.completion.chunk","created":1,"model":"gpt-4o-mini",'
+            '"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n'
+            "data: [DONE]\n\n"
+        )
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=sse.encode("utf-8"))
+
+    mgr, http_client = _build_real_openai_compat_manager(handler)
+    monkeypatch.setattr("backend.core.llm_manager.get_llm_manager", lambda: mgr)
+    try:
+        call = ab._make_single_shot_llm_call()
+        with bound_clip_job(5.0), llm_usage.timed("render"):
+            out = call("Direct one scene", {"windows": {}}, timeout_s=25.0)
+        assert json.loads(out) == {"scenes": []}
+        assert len(seen_requests) == 1
+        # Verify the shorter 5.0s parent clip budget was inherited by transport timeout
+        timeout_ext = seen_timeouts[0]
+        assert isinstance(timeout_ext, dict)
+        assert timeout_ext.get("read") is not None and float(timeout_ext["read"]) <= 5.5
+    finally:
+        http_client.close()
+
+
+@pytest.mark.parametrize("status_code,body", [
+    (500, '{"error":{"message":"internal server error","type":"server_error"}}'),
+    (429, '{"error":{"message":"rate limit exceeded","type":"rate_limit_error"}}'),
+    (400, '{"error":{"message":"stream is not supported for this model","type":"invalid_request_error"}}'),
+])
+def test_single_shot_llm_call_real_openai_sdk_never_retries_in_render_stage(monkeypatch, status_code, body):
+    """Under render stage + single_attempt_cap, HTTP 500/429/stream-400 must issue strictly 1 HTTP transport request."""
+    import httpx
+
+    from backend.core import llm_usage
+    from backend.core.job_budget import bound_clip_job
+
+    seen_requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_requests.append(request)
+        return httpx.Response(
+            status_code,
+            headers={"content-type": "application/json"},
+            content=body.encode("utf-8"),
+        )
+
+    mgr, http_client = _build_real_openai_compat_manager(handler)
+    monkeypatch.setattr("backend.core.llm_manager.get_llm_manager", lambda: mgr)
+    try:
+        call = ab._make_single_shot_llm_call()
+        with bound_clip_job(30.0), llm_usage.timed("render"):
+            with pytest.raises(Exception):
+                call("Direct one scene", {"windows": {}}, timeout_s=25.0)
+        assert len(seen_requests) == 1, f"expected strictly 1 HTTP transport for {status_code}, got {len(seen_requests)}"
+    finally:
+        http_client.close()
+
+
+def test_ink_bridge_does_not_misclassify_typeerror_with_timeout_text_as_llm_timeout(tmp_path, monkeypatch):
+    """A Python TypeError mentioning 'timeout' must be recorded as fallback/llm_error, not kept_live/llm_timeout."""
+    pid, vid, _orig_job_id, _orig_mp4, _video = _setup_studio_project(tmp_path, monkeypatch)
+
+    def raise_sig_error(prompt, data, *, timeout_s=25.0):
+        raise TypeError("create() got multiple values for keyword argument 'timeout'")
+
+    monkeypatch.setattr(ab, "_make_single_shot_llm_call", lambda: raise_sig_error)
+    run_token = "run-typeerror-1"
+    store.change(
+        pid,
+        lambda d: d["output_variants"][0].__setitem__(
+            "automotion_beta",
+            {"status": "running", "stage": "analyzing", "active_version": "original", "instance": store.INSTANCE, "_run_token": run_token},
+        ),
+    )
+    ab._run_automotion_beta_job(pid, vid, run_token)
+
+    am = store.read(pid)["output_variants"][0]["automotion_beta"]
+    assert am["status"] == "fallback"
+    assert am["reason"] == "llm_error"
+
+
+def test_single_shot_llm_call_real_openai_sdk_empty_sse_200_never_retries_under_single_attempt_cap(monkeypatch):
+    """Empty HTTP 200 SSE stream must NOT trigger a second non-streaming POST under single_attempt_cap."""
+    import httpx
+
+    from backend.core import llm_usage
+    from backend.core.job_budget import bound_clip_job
+
+    seen_requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_requests.append(request)
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=b"data: [DONE]\n\n")
+
+    mgr, http_client = _build_real_openai_compat_manager(handler)
+    monkeypatch.setattr("backend.core.llm_manager.get_llm_manager", lambda: mgr)
+    try:
+        call = ab._make_single_shot_llm_call()
+        with bound_clip_job(30.0), llm_usage.timed("render"):
+            out = call("Direct one scene", {"windows": {}}, timeout_s=25.0)
+        assert out == ""
+        assert len(seen_requests) == 1
+    finally:
+        http_client.close()

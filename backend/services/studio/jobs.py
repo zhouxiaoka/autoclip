@@ -136,8 +136,10 @@ from backend.services.studio.jobs_parts.state import (  # noqa: F401
 )
 from backend.services.studio.jobs_parts.automotion_beta import (  # noqa: F401
     _run_automotion_beta_job,
+    _run_progressive_automotion_batch,
     public_automotion_beta,
     request_automotion_beta,
+    schedule_progressive_automotion,
     switch_automotion_beta_version,
 )
 from backend.services.studio.jobs_parts.variants import (  # noqa: F401
@@ -186,6 +188,9 @@ executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="studio")
 # analysis of other imports never wait behind a render queue.
 render_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="studio-render")
 cover_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="studio-cover")
+# Strict single-concurrency executor for progressive background AutoMotion enhancement
+# so Chromium/FFmpeg never contend across multiple clips.
+automotion_auto_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="studio-am-auto")
 _cancelled_projects: set[str] = set()
 
 # Canonical progress messages referenced by jobs_parts and verified by frontend i18n contracts.

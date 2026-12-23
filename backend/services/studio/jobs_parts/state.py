@@ -374,7 +374,11 @@ def _fail_generation(project_id, error, started, skipped, attempt_id=None, run_i
 
 def _sync_variant_status(project_id, job_id, status, error=None):
     _j = jobs_facade()
+    should_schedule_automotion = False
+
     def update(data):
+        nonlocal should_schedule_automotion
+        prev_gen_status = (data.get('generation') or {}).get('status') if isinstance(data.get('generation'), dict) else None
         changed = False
         if status in ('completed', 'failed'):
             for job in data.get('jobs', []):
@@ -393,8 +397,31 @@ def _sync_variant_status(project_id, job_id, status, error=None):
                 changed = True
         if changed:
             _j._finish_generation(data)
+            new_gen_status = (data.get('generation') or {}).get('status') if isinstance(data.get('generation'), dict) else None
+            if status == 'completed' and new_gen_status == 'completed':
+                # Fast zero-DB, zero-subprocess pre-filter: only offload to the background executor
+                # when at least one completed variant actually has a rendered MP4 on disk.
+                studio_out = _j.store.directory(project_id) / 'output' / 'studio'
+                for v in data.get('output_variants') or []:
+                    if not isinstance(v, dict) or v.get('status') != 'completed':
+                        continue
+                    rjid = str(v.get('render_job_id') or '').strip()
+                    if not rjid:
+                        continue
+                    am = v.get('automotion_beta')
+                    if isinstance(am, dict) and am.get('status') in ('running', 'enhanced'):
+                        continue
+                    if (studio_out / f'{rjid}.mp4').is_file():
+                        should_schedule_automotion = True
+                        break
     _j.store.change(project_id, update)
     _j.sync_project_completion(project_id)
+    if should_schedule_automotion:
+        try:
+            # Offload to dedicated single-concurrency executor so render_executor never blocks on preflight/probe_cv2.
+            _j.automotion_auto_executor.submit(_j.schedule_progressive_automotion, project_id)
+        except Exception as exc:  # noqa: BLE001 - progressive AutoMotion must never affect delivered originals
+            logger.debug('Progressive AutoMotion dispatch skipped on %s (%s)', project_id, type(exc).__name__)
 
 
 def _finish_generation(data):

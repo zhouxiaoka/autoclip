@@ -238,9 +238,9 @@ def post_chat_completion(
         s._close(response)
     if rejected is None:
         raise RuntimeError("chat completion produced no response")
-    from backend.core.llm_degrade import consume_chunk_call
+    from backend.core.llm_degrade import consume_chunk_call, single_attempt_cap_active
 
-    if not consume_chunk_call():
+    if single_attempt_cap_active() or not consume_chunk_call():
         raise rejected
     logger.info("上游不接受 stream，改回整包响应再试一次")
     fallback = dict(body)
@@ -287,9 +287,9 @@ def create_openai_chat(client: Any, payload: dict[str, Any], timeout: Any, refre
     except Exception as error:  # noqa: BLE001
         if s._buffered_completion.get() or payload.get("stream") is not True or not s.exception_rejects_stream(error):
             raise
-        from backend.core.llm_degrade import consume_chunk_call
+        from backend.core.llm_degrade import consume_chunk_call, single_attempt_cap_active
 
-        if not consume_chunk_call():
+        if single_attempt_cap_active() or not consume_chunk_call():
             raise
         logger.info("上游不接受 stream，改回整包响应再试一次")
         fallback = dict(payload)

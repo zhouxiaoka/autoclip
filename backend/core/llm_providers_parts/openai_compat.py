@@ -282,14 +282,16 @@ class OpenAIProvider(LLMProvider):
             # A long think used to die on a silent socket. Stream when the host
             # can; a refusal or a single JSON body is assembled the same way.
             payload["stream"] = True
+            from backend.core.llm_degrade import single_attempt_cap_active
             from backend.core.llm_stream import collect_sdk, create_openai_chat
             from backend.core.llm_usage import current_stage
 
             request_timeout = _budget_request_timeout(LLM_READ_TIMEOUT_SEC)
+            single_attempt = single_attempt_cap_active()
             client = self.client
-            if request_timeout is not None and current_stage() == "packaging":
+            if single_attempt or (request_timeout is not None and current_stage() == "packaging"):
                 # SDK retries reuse the original read timeout. A second POST can consume
-                # the time reserved for captions before a stream handle even exists.
+                # the time reserved for captions or violate single_attempt_cap (e.g. AutoMotion).
                 client = client.with_options(max_retries=0)
             effective_payload = payload
             stripped_thinking = False
@@ -299,6 +301,8 @@ class OpenAIProvider(LLMProvider):
                     client, payload, request_timeout, lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC)
                 )
             except Exception as error:  # noqa: BLE001 - retry targeted HTTP 400 or stale-proxy connection once
+                if single_attempt:
+                    raise
                 if lp._should_retry_direct_without_proxy(error, self.base_url) and not getattr(self, "kwargs", {}).get("http_headers"):
                     try:
                         import openai
@@ -431,7 +435,8 @@ class OpenAIProvider(LLMProvider):
             # but immediately close an empty SSE stream in <500ms. Retry once non-streaming
             # while keeping the corrected payload and job deadline watchdog intact.
             if (
-                effective_payload.get("stream") is True
+                not single_attempt
+                and effective_payload.get("stream") is True
                 and not (collected.content or "").strip()
                 and collected.finish_reason not in ("length", "content_filter")
             ):

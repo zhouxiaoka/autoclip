@@ -402,6 +402,7 @@ async def import_visual(
     motion_skin: Literal["kinetic_frameless", "warm_paper_collage", "swiss_editorial"] = Form("kinetic_frameless"),
     brand_outro_enabled: bool = Form(True),
     skip_transcription: bool = Form(False),
+    auto_motion_mode: str | None = Form(None),
     subtitle: UploadFile | None = File(None),
     name: str = Form("智能剪辑", max_length=200),
     url: str | None = Form(None),
@@ -499,6 +500,7 @@ async def import_visual(
             workflow_mode=workflow_mode,
             motion_skin=motion_skin,
             branding={"outro_enabled": brand_outro_enabled},
+            auto_motion_mode=auto_motion_mode,
         )
         snapshot = None
         if features and len(features) <= 4000:
@@ -593,6 +595,7 @@ async def import_visual(
             duration=duration,
             instruction=instruction,
             skip_transcription=skip_transcription,
+            auto_motion_mode=auto_motion_mode,
             platforms=platforms,
             auto_start=auto_start,
             portrait_style=portrait_style,

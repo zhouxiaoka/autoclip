@@ -398,7 +398,9 @@ def call_text(mgr: Any, prompt: str, input_data: Any = None, **kwargs: Any) -> s
                 retry_managed=retry_managed,
             )
         except Exception as error:
-            if not allow_substitute:
+            from backend.core.llm_degrade import single_attempt_cap_active
+
+            if not allow_substitute or single_attempt_cap_active():
                 raise
             response, chosen = mgr._retry_missing_text_model(
                 error, route, prompt, input_data, kwargs, asked=asked, sent=sent

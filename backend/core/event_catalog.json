@@ -2204,6 +2204,23 @@
             "output_variant_card"
           ],
           "description": "UI surface from which AutoMotion Beta was triggered."
+        },
+        "trigger": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "manual"
+          ],
+          "description": "Whether AutoMotion Beta was triggered automatically or manually."
+        },
+        "auto_motion_mode": {
+          "type": "string",
+          "enum": [
+            "top1",
+            "all",
+            "off"
+          ],
+          "description": "Configured progressive auto-enhancement mode."
         }
       }
     },
@@ -2251,6 +2268,23 @@
         "template_id": {
           "type": "string",
           "description": "Template slug used for the AutoMotion run."
+        },
+        "trigger": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "manual"
+          ],
+          "description": "Whether AutoMotion Beta was triggered automatically or manually."
+        },
+        "auto_motion_mode": {
+          "type": "string",
+          "enum": [
+            "top1",
+            "all",
+            "off"
+          ],
+          "description": "Configured progressive auto-enhancement mode."
         }
       }
     },
