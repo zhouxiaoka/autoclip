@@ -26,12 +26,17 @@ def test_curated_catalog_includes_current_flagships():
     assert "qwen3.8-flash" in dashscope
     assert "qwen-turbo" not in dashscope
     assert "qwen-long" not in dashscope
-    assert "gpt-5" in openai
+    assert "gpt-6-luna" in openai
+    assert "gpt-6.1-terra" in openai
     assert "gpt-5.6-terra" in openai
+    assert "gpt-5" not in openai
+    assert "gpt-5-mini" not in openai
+    assert "gpt-5-nano" not in openai
     assert "gpt-4o" not in openai
     assert "gpt-4o-mini" not in openai
     assert "gemini-3.8-flash" in gemini
-    assert "gemini-2.5-flash" in gemini
+    assert "gemini-3.5-flash-lite" in gemini
+    assert "gemini-2.5-flash" not in gemini
     assert "gemini-1.5-pro" not in gemini
     assert "deepseek-flash" in deepseek
     assert "deepseek-v4-pro" in deepseek
@@ -199,7 +204,8 @@ def test_list_available_models_live_failure_falls_back(monkeypatch):
     assert result.source == "catalog"
     assert result.reachable is False
     assert result.error
-    assert "gpt-5" in result.models
+    assert "gpt-6-luna" in result.models
+    assert "gpt-5" not in result.models
 
 
 def test_result_payload_shape_for_settings_page():
@@ -224,7 +230,8 @@ def test_provider_catalog_infos_follow_curated_list():
     names = [m.name for m in _catalog_model_infos(ProviderType.DASHSCOPE)]
     assert names == model_catalog.curated_models("dashscope")
     openai_names = [m.name for m in _catalog_model_infos(ProviderType.OPENAI)]
-    assert "gpt-5" in openai_names
+    assert "gpt-6-luna" in openai_names
+    assert "gpt-5" not in openai_names
 
 
 def test_infistar_has_no_builtin_list_and_fetches_gateway_models(monkeypatch):
