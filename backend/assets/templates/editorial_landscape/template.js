@@ -146,7 +146,8 @@
     var sNode = document.getElementById("secondary");
     if (pNode) pNode.textContent = pText;
     if (sNode) sNode.textContent = sText;
-    return "el|" + (captionOnly ? "co" : "full") + "|" + ltAlphaStr + "|" + pText + "|" + sText;
+    var baseHash = "el|" + ltAlphaStr + "|" + pText + "|" + sText;
+    return captionOnly ? "caption_only|" + baseHash : baseHash;
   };
 
   window.occupiedRects = function () {

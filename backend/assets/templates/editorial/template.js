@@ -395,7 +395,8 @@
     zh.style.transformOrigin = "50% 60%";
     zh.style.transform = pop === 1 ? "" : "scale(" + pop + ")";
     var headline = captionOnly ? "" : lines().map(function (line) { return line[0]; }).join("\n");
-    return [captionOnly ? "co" : "full", headline, zh.innerHTML, en.innerHTML, card, String(step), pop.toFixed(3)].join("|");
+    var baseHash = [headline, zh.innerHTML, en.innerHTML, card, String(step), pop.toFixed(3)].join("|");
+    return captionOnly ? "caption_only|" + baseHash : baseHash;
   };
 
   window.occupiedRects = function (t) {
