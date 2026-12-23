@@ -602,3 +602,26 @@ def retry_output_variant(project_id: str, variant_id: str, db: Session = Depends
     s = _studio()
     s.project_or_404(project_id, db)
     return s.call(s.jobs.retry_variant, project_id, variant_id)
+
+
+class AutomotionVersionRequest(BaseModel):
+    version: Literal["original", "enhanced"]
+
+
+@router.post("/{project_id}/output-variants/{variant_id}/automotion")
+def trigger_output_variant_automotion(project_id: str, variant_id: str, db: Session = Depends(get_db)):
+    s = _studio()
+    s.project_or_404(project_id, db)
+    return s.call(s.jobs.request_automotion_beta, project_id, variant_id)
+
+
+@router.put("/{project_id}/output-variants/{variant_id}/automotion/version")
+def switch_output_variant_automotion_version(
+    project_id: str,
+    variant_id: str,
+    body: AutomotionVersionRequest,
+    db: Session = Depends(get_db),
+):
+    s = _studio()
+    s.project_or_404(project_id, db)
+    return s.call(s.jobs.switch_automotion_beta_version, project_id, variant_id, body.version)

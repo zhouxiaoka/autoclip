@@ -205,6 +205,17 @@ def recover(project_id: str, *, defer_auto_resume_terminal: bool = False):
         if cover_job.get('status') in ('queued', 'running') and cover_job.get('instance') != s.INSTANCE:
             cover_job.update(status='failed', error=s.RESTART_MESSAGE)
             settle = True
+        am_beta = variant.get('automotion_beta')
+        if isinstance(am_beta, dict) and am_beta.get('status') == 'running' and am_beta.get('instance') != s.INSTANCE:
+            am_beta.update(
+                status='fallback',
+                active_version='original',
+                reason='service_restarted',
+                updated_at=s.now(),
+            )
+            am_beta.pop('instance', None)
+            am_beta.pop('_run_token', None)
+            settle = True
         if variant.get('status') == 'queued' and not variant.get('render_job_id') and variant.get('render_dispatch_claimed') and variant.get('render_dispatch_instance') != s.INSTANCE:
             variant.update(status='failed', error=s.RESTART_MESSAGE, error_code=s.RESTART_CODE)
             variant.pop('render_dispatch_claimed', None)

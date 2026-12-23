@@ -134,6 +134,12 @@ from backend.services.studio.jobs_parts.state import (  # noqa: F401
     mark_project,
     source,
 )
+from backend.services.studio.jobs_parts.automotion_beta import (  # noqa: F401
+    _run_automotion_beta_job,
+    public_automotion_beta,
+    request_automotion_beta,
+    switch_automotion_beta_version,
+)
 from backend.services.studio.jobs_parts.variants import (  # noqa: F401
     AUTO_RENDER_LIMIT,
     LONG_ONLY_KEY,

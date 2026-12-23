@@ -285,6 +285,31 @@
     }
   }
 
+  function isCaptionOnly() {
+    return !!(data && data.automotion && data.automotion.mode === "caption_only");
+  }
+
+  function captionSafeTopPx() {
+    var rect = data && data.automotion && data.automotion.caption_safe_rect;
+    if (rect && typeof rect.y === "number" && rect.y >= 0 && rect.y <= 1) {
+      return Math.max(1560, Math.round(rect.y * 1920));
+    }
+    return 1560;
+  }
+
+  function applyCaptionOnlyMode() {
+    var hide = isCaptionOnly();
+    var decorIds = ["scrim", "hook", "gloss", "num", "prog", "folio"];
+    for (var i = 0; i < decorIds.length; i++) {
+      var node = document.getElementById(decorIds[i]);
+      if (node && node.style) node.style.display = hide ? "none" : "";
+    }
+    var cap = document.getElementById("cap");
+    if (cap && cap.style) {
+      cap.style.top = hide ? captionSafeTopPx() + "px" : "";
+    }
+  }
+
   function paintStatic() {
     var hookLines = lines();
     var html = "";
@@ -298,6 +323,7 @@
     document.getElementById("trk").textContent = data.hook_trk || data.credit || "";
     document.getElementById("f-l").textContent = folioText();
     applySafeArea();
+    applyCaptionOnlyMode();
   }
 
   window.setData = function (fill) {
@@ -312,6 +338,8 @@
   }
 
   window.renderFrame = function (t) {
+    applyCaptionOnlyMode();
+    var captionOnly = isCaptionOnly();
     fitHook();
     var moment = momentAt(t);
     var zh = document.getElementById("zh");
@@ -340,51 +368,62 @@
     var gloss = document.getElementById("gloss");
     var index = Math.max(0, Math.floor(t * data.fps + 1e-4));
     var card = "";
-    var cards = data.gloss || [];
-    for (var i = 0; i < cards.length; i++) {
-      if (index >= cards[i].start_frame && index < cards[i].end_frame) {
-        card = cards[i].title || "";
-        break;
+    var step = -1;
+    if (!captionOnly) {
+      var cards = data.gloss || [];
+      for (var i = 0; i < cards.length; i++) {
+        if (index >= cards[i].start_frame && index < cards[i].end_frame) {
+          card = cards[i].title || "";
+          break;
+        }
       }
+      var number = data.number;
+      if (number && index >= number.start_frame && index < number.end_frame) {
+        var span = Math.max(1, number.end_frame - number.start_frame);
+        var steps = number.steps || 8;
+        var delta = index - number.start_frame;
+        step = 0;
+        while (step + 1 < steps && (step + 1) * span <= delta * steps) step += 1;
+      } else if (number && index >= number.end_frame && index < (number.hold_frame || number.end_frame)) {
+        step = (number.steps || 8) - 1;
+      }
+      document.getElementById("num").textContent = step < 0 || !number ? "" : String(Math.round(number.value * (step + 1) / (number.steps || 8))) + (number.unit || "");
+    } else {
+      document.getElementById("num").textContent = "";
     }
     gloss.textContent = card;
-    var number = data.number;
-    var step = -1;
-    if (number && index >= number.start_frame && index < number.end_frame) {
-      var span = Math.max(1, number.end_frame - number.start_frame);
-      var steps = number.steps || 8;
-      var delta = index - number.start_frame;
-      step = 0;
-      while (step + 1 < steps && (step + 1) * span <= delta * steps) step += 1;
-    } else if (number && index >= number.end_frame && index < (number.hold_frame || number.end_frame)) {
-      step = (number.steps || 8) - 1;
-    }
-    document.getElementById("num").textContent = step < 0 || !number ? "" : String(Math.round(number.value * (step + 1) / (number.steps || 8))) + (number.unit || "");
     zh.style.transformOrigin = "50% 60%";
     zh.style.transform = pop === 1 ? "" : "scale(" + pop + ")";
-    var headline = lines().map(function (line) { return line[0]; }).join("\n");
-    return [headline, zh.innerHTML, en.innerHTML, card, String(step), pop.toFixed(3)].join("|");
+    var headline = captionOnly ? "" : lines().map(function (line) { return line[0]; }).join("\n");
+    var baseHash = [headline, zh.innerHTML, en.innerHTML, card, String(step), pop.toFixed(3)].join("|");
+    return captionOnly ? "caption_only|" + baseHash : baseHash;
   };
 
   window.occupiedRects = function (t) {
     var rects = [];
     var width = capWidth();
-    var hookLines = lines();
-    if (hookLines.length) rects.push({slot: "hook", x: 60, y: 1192, w: 960, h: 209});
-    if (data.deck) rects.push({slot: "kicker", x: 60, y: 1115, w: 960, h: 44});
-    if (data.hook_trk || data.credit) rects.push({slot: "credit", x: 60, y: 1443, w: 960, h: 22});
-    var moment = momentAt(t);
-    if (moment) {
-      rects.push({slot: "subtitle", x: 60, y: 1565, w: width, h: 61});
-      if (moment.en && moment.en.length) rects.push({slot: "source", x: 60, y: 1653, w: width, h: 34});
+    var captionOnly = isCaptionOnly();
+    if (!captionOnly) {
+      var hookLines = lines();
+      if (hookLines.length) rects.push({slot: "hook", x: 60, y: 1192, w: 960, h: 209});
+      if (data.deck) rects.push({slot: "kicker", x: 60, y: 1115, w: 960, h: 44});
+      if (data.hook_trk || data.credit) rects.push({slot: "credit", x: 60, y: 1443, w: 960, h: 22});
     }
-    if (folioText()) rects.push({slot: "folio", x: 60, y: 1840, w: 960, h: 17});
-    var index = Math.max(0, Math.floor(t * (data.fps || 30) + 1e-4));
-    var cards = data.gloss || [];
-    for (var i = 0; i < cards.length; i++) {
-      if (index >= cards[i].start_frame && index < cards[i].end_frame) {
-        rects.push({slot: "gloss", x: 60, y: 980, w: 420, h: 72});
-        break;
+    var moment = momentAt(t);
+    var capTop = captionOnly ? Math.max(1565, captionSafeTopPx()) : 1565;
+    if (moment) {
+      rects.push({slot: "subtitle", x: 60, y: capTop, w: width, h: 61});
+      if (moment.en && moment.en.length) rects.push({slot: "source", x: 60, y: capTop + 88, w: width, h: 34});
+    }
+    if (!captionOnly) {
+      if (folioText()) rects.push({slot: "folio", x: 60, y: 1840, w: 960, h: 17});
+      var index = Math.max(0, Math.floor(t * (data.fps || 30) + 1e-4));
+      var cards = data.gloss || [];
+      for (var i = 0; i < cards.length; i++) {
+        if (index >= cards[i].start_frame && index < cards[i].end_frame) {
+          rects.push({slot: "gloss", x: 60, y: 980, w: 420, h: 72});
+          break;
+        }
       }
     }
     return rects;

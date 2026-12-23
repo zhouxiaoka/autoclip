@@ -104,15 +104,21 @@
     if (tNode) tNode.textContent = lt.title;
   };
 
+  function isCaptionOnly() {
+    return !!(data && data.automotion && data.automotion.mode === "caption_only");
+  }
+
   window.renderFrame = function (t) {
     var time = Number(t) || 0;
     var list = cues();
+    var captionOnly = isCaptionOnly();
 
     var ltNode = document.getElementById("lower-third");
     var tNode = document.getElementById("lt-title");
     var ltAlphaStr = "0";
     if (ltNode) {
-      var hasLt = Boolean(tNode && tNode.textContent);
+      var hasLt = !captionOnly && Boolean(tNode && tNode.textContent);
+      ltNode.style.visibility = captionOnly ? "hidden" : "";
       if (!hasLt || time < 0.25 || time > 3.65) {
         ltNode.style.opacity = "0";
         ltNode.style.transform = "translate3d(0, 10px, 0)";
@@ -140,20 +146,21 @@
     var sNode = document.getElementById("secondary");
     if (pNode) pNode.textContent = pText;
     if (sNode) sNode.textContent = sText;
-    return "el|" + ltAlphaStr + "|" + pText + "|" + sText;
+    var baseHash = "el|" + ltAlphaStr + "|" + pText + "|" + sText;
+    return captionOnly ? "caption_only|" + baseHash : baseHash;
   };
 
   window.occupiedRects = function () {
     var rects = [];
-    var ids = ["lower-third", "cap"];
+    var ids = isCaptionOnly() ? ["cap"] : ["lower-third", "cap"];
     for (var i = 0; i < ids.length; i++) {
       var el = document.getElementById(ids[i]);
       if (!el) continue;
       var style = window.getComputedStyle ? getComputedStyle(el) : null;
-      if (style && parseFloat(style.opacity || "1") <= 0.01) continue;
+      if (style && (style.display === "none" || style.visibility === "hidden" || parseFloat(style.opacity || "1") <= 0.01)) continue;
       var r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) {
-        rects.push({ x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
+        rects.push({ slot: ids[i], x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
       }
     }
     return rects;
