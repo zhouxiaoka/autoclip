@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "يرجى إعداد نموذج ذكاء اصطناعي أولاً لإنشاء الرسوم المتحركة.",
   "automotion.beta.configure_llm": "الانتقال للإعداد",
   "automotion.beta.missing_framing": "يرجى تثبيت مكوّن التعرّف على الأشخاص أولاً لتجنب تغطية شرائح العرض.",
-  "automotion.beta.timeout": "انتهت مهلة استجابة الذكاء الاصطناعي؛ تم حفظ الأصلي ويمكنك إعادة المحاولة."
+  "automotion.beta.timeout": "انتهت مهلة استجابة الذكاء الاصطناعي؛ تم حفظ الأصلي ويمكنك إعادة المحاولة.",
+  "automotion.mode.title": "رسوم متحركة تلقائية",
+  "automotion.mode.top1": "أفضل 1",
+  "automotion.mode.all": "كل المقاطع",
+  "automotion.mode.off": "إيقاف",
+  "automotion.mode.hint_top1": "يعزّز تلقائياً أنسب مقطع حواري بالرسوم المتحركة بعد انتهاء التصدير.",
+  "automotion.mode.hint_all": "يعزّز جميع المقاطع الحوارية تباعاً في الخلفية بعد التصدير.",
+  "automotion.mode.hint_off": "الإنشاء فقط عند النقر يدوياً في صفحة المشروع.",
+  "automotion.mode.saved": "تم حفظ تفضيل الرسوم المتحركة التلقائية"
 }

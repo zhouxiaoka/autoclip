@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "Najpierw skonfiguruj model AI, aby generować animowane grafiki.",
   "automotion.beta.configure_llm": "Skonfiguruj",
   "automotion.beta.missing_framing": "Najpierw zainstaluj moduł wykrywania osób, aby bezpiecznie omijać slajdy.",
-  "automotion.beta.timeout": "Przekroczono czas odpowiedzi AI; zachowano oryginał. Spróbuj ponownie."
+  "automotion.beta.timeout": "Przekroczono czas odpowiedzi AI; zachowano oryginał. Spróbuj ponownie.",
+  "automotion.mode.title": "Auto-grafiki animowane",
+  "automotion.mode.top1": "Top 1",
+  "automotion.mode.all": "Wszystkie",
+  "automotion.mode.off": "Wył.",
+  "automotion.mode.hint_top1": "Automatycznie wzbogaca najlepszy klip mówiony po zakończeniu eksportu.",
+  "automotion.mode.hint_all": "Wzbogaca kolejno wszystkie klipy mówione w tle po eksporcie.",
+  "automotion.mode.hint_off": "Generuj tylko po ręcznym kliknięciu na stronie projektu.",
+  "automotion.mode.saved": "Zapisano preferencję automatycznych grafik"
 }

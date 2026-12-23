@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "Сначала настройте ИИ-модель для создания инфографики.",
   "automotion.beta.configure_llm": "Настроить",
   "automotion.beta.missing_framing": "Сначала установите модуль распознавания лиц, чтобы не перекрывать слайды.",
-  "automotion.beta.timeout": "Превышено время ожидания ИИ; оригинал сохранён. Попробуйте позже."
+  "automotion.beta.timeout": "Превышено время ожидания ИИ; оригинал сохранён. Попробуйте позже.",
+  "automotion.mode.title": "Авто-инфографика",
+  "automotion.mode.top1": "Топ 1",
+  "automotion.mode.all": "Все клипы",
+  "automotion.mode.off": "Выкл",
+  "automotion.mode.hint_top1": "Автоматически добавляет инфографику к лучшему разговорному клипу после экспорта.",
+  "automotion.mode.hint_all": "Последовательно добавляет инфографику ко всем разговорным клипам в фоне.",
+  "automotion.mode.hint_off": "Создавать только при ручном нажатии на странице проекта.",
+  "automotion.mode.saved": "Настройка авто-инфографики сохранена"
 }

@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "Configura primero un modelo de IA para generar gráficos animados.",
   "automotion.beta.configure_llm": "Configurar",
   "automotion.beta.missing_framing": "Instala primero el componente de detección de personas para no tapar presentaciones.",
-  "automotion.beta.timeout": "Tiempo de espera de la IA agotado; se conservó el original. Puedes reintentar."
+  "automotion.beta.timeout": "Tiempo de espera de la IA agotado; se conservó el original. Puedes reintentar.",
+  "automotion.mode.title": "Gráficos animados auto",
+  "automotion.mode.top1": "Top 1",
+  "automotion.mode.all": "Todos",
+  "automotion.mode.off": "Desactivado",
+  "automotion.mode.hint_top1": "Mejora automáticamente el mejor clip hablado al terminar la exportación.",
+  "automotion.mode.hint_all": "Mejora todos los clips hablados en segundo plano tras la exportación.",
+  "automotion.mode.hint_off": "Generar solo al hacer clic manualmente en la página del proyecto.",
+  "automotion.mode.saved": "Preferencia de gráficos animados guardada"
 }

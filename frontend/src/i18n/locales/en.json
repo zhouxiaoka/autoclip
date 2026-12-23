@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "Configure an AI model first to generate motion graphics.",
   "automotion.beta.configure_llm": "Configure",
   "automotion.beta.missing_framing": "Install the face-framing runtime first to safely avoid screen-share slides.",
-  "automotion.beta.timeout": "AI request timed out; original kept. You can retry anytime."
+  "automotion.beta.timeout": "AI request timed out; original kept. You can retry anytime.",
+  "automotion.mode.title": "Auto Motion Graphics",
+  "automotion.mode.top1": "Top 1 Pick",
+  "automotion.mode.all": "All Clips",
+  "automotion.mode.off": "Off",
+  "automotion.mode.hint_top1": "Automatically enhances the best talking-head clip after export finishes.",
+  "automotion.mode.hint_all": "Enhances every talking-head clip sequentially in the background after export.",
+  "automotion.mode.hint_off": "Generate only when clicked manually on the project page.",
+  "automotion.mode.saved": "Auto Motion Graphics preference saved"
 }

@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "モーショングラフィックスを生成するには、先に AI モデルを設定してください。",
   "automotion.beta.configure_llm": "設定へ",
   "automotion.beta.missing_framing": "プレゼン画面を安全に避けるため、先に人物認識コンポーネントをインストールしてください。",
-  "automotion.beta.timeout": "AI の応答がタイムアウトしました。元動画を保持しています。後ほど再試行できます。"
+  "automotion.beta.timeout": "AI の応答がタイムアウトしました。元動画を保持しています。後ほど再試行できます。",
+  "automotion.mode.title": "モーショングラフィックス自動強化",
+  "automotion.mode.top1": "厳選 Top 1",
+  "automotion.mode.all": "全クリップ",
+  "automotion.mode.off": "オフ",
+  "automotion.mode.hint_top1": "書き出し後、最適な1本に自動でモーショングラフィックスを追加します。",
+  "automotion.mode.hint_all": "書き出し後、すべてのトーククリップにバックグラウンドで順次追加します。",
+  "automotion.mode.hint_off": "詳細ページで手動クリックしたときのみ生成します。",
+  "automotion.mode.saved": "モーショングラフィックス自動強化設定を保存しました"
 }

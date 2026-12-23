@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "Konfiguriere zuerst ein KI-Modell für Bewegungsgrafiken.",
   "automotion.beta.configure_llm": "Konfigurieren",
   "automotion.beta.missing_framing": "Installiere zuerst die Personenerkennung, um Präsentationsfolien sicher zu schützen.",
-  "automotion.beta.timeout": "KI-Zeitüberschreitung; Original beibehalten. Du kannst es erneut versuchen."
+  "automotion.beta.timeout": "KI-Zeitüberschreitung; Original beibehalten. Du kannst es erneut versuchen.",
+  "automotion.mode.title": "Auto-Bewegungsgrafiken",
+  "automotion.mode.top1": "Top 1",
+  "automotion.mode.all": "Alle Clips",
+  "automotion.mode.off": "Aus",
+  "automotion.mode.hint_top1": "Verbessert nach dem Export automatisch den passendsten Sprecher-Clip.",
+  "automotion.mode.hint_all": "Verbessert nach dem Export alle Sprecher-Clips nacheinander im Hintergrund.",
+  "automotion.mode.hint_off": "Nur bei manuellem Klick auf der Projektseite erstellen.",
+  "automotion.mode.saved": "Einstellung für Auto-Bewegungsgrafiken gespeichert"
 }

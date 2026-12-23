@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "Vui lòng cấu hình mô hình AI trước để tạo đồ họa động.",
   "automotion.beta.configure_llm": "Đi tới cấu hình",
   "automotion.beta.missing_framing": "Cần cài đặt thành phần nhận diện khuôn mặt trước để tránh che màn hình trình chiếu.",
-  "automotion.beta.timeout": "AI phản hồi quá thời gian; đã giữ bản gốc. Bạn có thể thử lại sau."
+  "automotion.beta.timeout": "AI phản hồi quá thời gian; đã giữ bản gốc. Bạn có thể thử lại sau.",
+  "automotion.mode.title": "Tự động đồ họa động",
+  "automotion.mode.top1": "Top 1",
+  "automotion.mode.all": "Tất cả",
+  "automotion.mode.off": "Tắt",
+  "automotion.mode.hint_top1": "Tự động bổ sung đồ họa động cho clip nói chuyện phù hợp nhất sau khi xuất.",
+  "automotion.mode.hint_all": "Lần lượt bổ sung đồ họa động cho mọi clip nói chuyện ở nền sau khi xuất.",
+  "automotion.mode.hint_off": "Chỉ tạo khi bấm thủ công trong trang chi tiết dự án.",
+  "automotion.mode.saved": "Đã lưu tùy chọn tự động đồ họa động"
 }

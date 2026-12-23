@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "Konfigurasikan model AI terlebih dahulu untuk membuat grafik gerak.",
   "automotion.beta.configure_llm": "Konfigurasi",
   "automotion.beta.missing_framing": "Pasang komponen deteksi wajah terlebih dahulu agar aman dari layar presentasi.",
-  "automotion.beta.timeout": "Waktu respons AI habis; versi asli dipertahankan. Coba lagi nanti."
+  "automotion.beta.timeout": "Waktu respons AI habis; versi asli dipertahankan. Coba lagi nanti.",
+  "automotion.mode.title": "Grafik gerak otomatis",
+  "automotion.mode.top1": "Top 1",
+  "automotion.mode.all": "Semua klip",
+  "automotion.mode.off": "Mati",
+  "automotion.mode.hint_top1": "Otomatis memperkaya klip bicara terbaik setelah ekspor selesai.",
+  "automotion.mode.hint_all": "Memperkaya semua klip bicara secara berurutan di latar belakang.",
+  "automotion.mode.hint_off": "Buat hanya saat diklik manual di halaman proyek.",
+  "automotion.mode.saved": "Preferensi grafik gerak otomatis disimpan"
 }

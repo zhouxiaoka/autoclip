@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "Hareketli grafik oluşturmak için önce bir yapay zeka modeli yapılandırın.",
   "automotion.beta.configure_llm": "Yapılandır",
   "automotion.beta.missing_framing": "Sunum ekranlarını güvenle korumak için önce kişi algılama bileşenini kurun.",
-  "automotion.beta.timeout": "Yapay zeka yanıtı zaman aşımına uğradı; orijinal korundu. Tekrar deneyebilirsiniz."
+  "automotion.beta.timeout": "Yapay zeka yanıtı zaman aşımına uğradı; orijinal korundu. Tekrar deneyebilirsiniz.",
+  "automotion.mode.title": "Otomatik hareketli grafik",
+  "automotion.mode.top1": "En iyi 1",
+  "automotion.mode.all": "Tüm klipler",
+  "automotion.mode.off": "Kapalı",
+  "automotion.mode.hint_top1": "Dışa aktarım bitince en uygun konuşma klibini otomatik zenginleştirir.",
+  "automotion.mode.hint_all": "Dışa aktarım sonrası tüm konuşma kliplerini arka planda sırayla zenginleştirir.",
+  "automotion.mode.hint_off": "Yalnızca proje sayfasında elle tıklandığında oluşturur.",
+  "automotion.mode.saved": "Otomatik hareketli grafik tercihi kaydedildi"
 }

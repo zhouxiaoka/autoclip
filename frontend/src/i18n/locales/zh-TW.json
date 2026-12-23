@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "需先設定 AI 模型才能產生動態圖解",
   "automotion.beta.configure_llm": "前往設定",
   "automotion.beta.missing_framing": "需先安裝人物識別元件以安全避開簡報畫面",
-  "automotion.beta.timeout": "AI 回應逾時，已保留原片，可稍後重試"
+  "automotion.beta.timeout": "AI 回應逾時，已保留原片，可稍後重試",
+  "automotion.mode.title": "動態圖解自動增強",
+  "automotion.mode.top1": "精選 Top 1",
+  "automotion.mode.all": "全部片段",
+  "automotion.mode.off": "關閉",
+  "automotion.mode.hint_top1": "原片完成後自動為最適合的一條口播補充動態圖解",
+  "automotion.mode.hint_all": "原片完成後在背景依序為所有口播片段補充",
+  "automotion.mode.hint_off": "僅在詳情頁手動點擊時產生",
+  "automotion.mode.saved": "已更新動態圖解自動增強偏好"
 }

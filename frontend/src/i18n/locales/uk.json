@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "Спочатку налаштуйте ШІ-модель для створення інфографіки.",
   "automotion.beta.configure_llm": "Налаштувати",
   "automotion.beta.missing_framing": "Спочатку встановіть модуль розпізнавання облич, щоб не перекривати слайди.",
-  "automotion.beta.timeout": "Час очікування ШІ вичерпано; оригінал збережено. Спробуйте пізніше."
+  "automotion.beta.timeout": "Час очікування ШІ вичерпано; оригінал збережено. Спробуйте пізніше.",
+  "automotion.mode.title": "Авто-інфографіка",
+  "automotion.mode.top1": "Топ 1",
+  "automotion.mode.all": "Усі кліпи",
+  "automotion.mode.off": "Вимк",
+  "automotion.mode.hint_top1": "Автоматично додає інфографіку до найкращого розмовного кліпу після експорту.",
+  "automotion.mode.hint_all": "Послідовно додає інфографіку до всіх розмовних кліпів у фоні.",
+  "automotion.mode.hint_off": "Створювати лише за ручним натисканням на сторінці проєкту.",
+  "automotion.mode.saved": "Налаштування авто-інфографіки збережено"
 }

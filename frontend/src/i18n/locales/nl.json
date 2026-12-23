@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "Configureer eerst een AI-model om bewegende graphics te maken.",
   "automotion.beta.configure_llm": "Configureren",
   "automotion.beta.missing_framing": "Installeer eerst de gezichtsherkenning om presentatieschermen veilig te vermijden.",
-  "automotion.beta.timeout": "AI-time-out; origineel behouden. Je kunt later opnieuw proberen."
+  "automotion.beta.timeout": "AI-time-out; origineel behouden. Je kunt later opnieuw proberen.",
+  "automotion.mode.title": "Auto bewegende graphics",
+  "automotion.mode.top1": "Top 1",
+  "automotion.mode.all": "Alle clips",
+  "automotion.mode.off": "Uit",
+  "automotion.mode.hint_top1": "Verrijkt automatisch de beste sprekersclip zodra het exporteren klaar is.",
+  "automotion.mode.hint_all": "Verrijkt alle sprekersclips achter elkaar op de achtergrond na export.",
+  "automotion.mode.hint_off": "Alleen genereren bij handmatig klikken op de projectpagina.",
+  "automotion.mode.saved": "Voorkeur voor bewegende graphics opgeslagen"
 }

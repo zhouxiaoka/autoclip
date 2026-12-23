@@ -266,6 +266,9 @@ export const settingsApi = {
   setOutputBranding: (enabled: boolean): Promise<{ enabled: boolean }> => api.put('/settings/output-branding', { enabled }),
   getOutputCaptions: (): Promise<{ enabled: boolean }> => api.get('/settings/output-captions'),
   setOutputCaptions: (enabled: boolean): Promise<{ enabled: boolean }> => api.put('/settings/output-captions', { enabled }),
+  getAutoMotion: (): Promise<{ auto_motion_mode: 'top1' | 'all' | 'off' }> => api.get('/settings/automotion'),
+  setAutoMotion: (auto_motion_mode: 'top1' | 'all' | 'off'): Promise<{ auto_motion_mode: 'top1' | 'all' | 'off' }> =>
+    api.put('/settings/automotion', { auto_motion_mode }),
   getLabs: (): Promise<LabsSettingsResponse> => api.get('/settings/labs'),
   setLabs: (body: LabsSettings): Promise<LabsSettings> => api.put('/settings/labs', body),
 
