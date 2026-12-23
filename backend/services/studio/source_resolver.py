@@ -20,28 +20,62 @@ class InvalidSubtitle(SourceReferenceError):
 
 
 def _project_directory(project_id: str) -> Path:
+    """Resolve a validated project directory inside the configured projects root."""
     from backend.core.path_utils import get_projects_directory
 
-    return get_projects_directory() / project_id
+    from backend.services.studio import store
+
+    projects_root = get_projects_directory().resolve()
+    directory = store.directory(project_id)
+    resolved = directory.resolve()
+    if not resolved.is_relative_to(projects_root):
+        raise ValueError("project directory escapes projects root")
+    return resolved
 
 
 def project_subtitle_path(project_id: str) -> Path:
     """Canonical writable location for a project-owned subtitle."""
-    path = _project_directory(project_id) / "raw" / "input.srt"
-    path.parent.mkdir(parents=True, exist_ok=True)
+    project = _project_directory(project_id)
+    path = project / "raw" / "input.srt"
+    (project / "raw").mkdir(parents=True, exist_ok=True)
     return path
 
 
+def _source_is_project_owned(scan_parent: Path, canonical_parent: Path) -> bool:
+    from backend.core.path_utils import get_projects_directory
+
+    try:
+        projects_root = get_projects_directory().resolve()
+    except OSError:
+        return False
+    return (
+        scan_parent.is_relative_to(projects_root)
+        and canonical_parent.is_relative_to(projects_root)
+    )
+
+
+def _external_sibling_scan_allowed(scan_parent: Path, canonical_parent: Path) -> bool:
+    if _source_is_project_owned(scan_parent, canonical_parent):
+        return True
+    from backend.core.path_utils import is_desktop_mode
+
+    return is_desktop_mode()
+
+
 def sibling_subtitle(source: str | Path) -> Path | None:
-    """Find a same-stem .srt next to source, ignoring escaping symlinks."""
+    """Find a direct same-stem .srt next to source without following candidate links."""
     media = Path(source)
     try:
         canonical_parent = media.resolve(strict=True).parent
+        scan_parent = media.parent.resolve(strict=True)
+        if not _external_sibling_scan_allowed(scan_parent, canonical_parent):
+            return None
         matches = []
         for entry in media.parent.iterdir():
             if (
                 entry.suffix.lower() != ".srt"
                 or entry.stem.casefold() != media.stem.casefold()
+                or entry.is_symlink()
             ):
                 continue
             try:
@@ -118,24 +152,28 @@ def resolve_subtitle(
     source: str | Path | None = None,
     *,
     duration: float | None = None,
+    include_generated: bool = True,
 ) -> Path | None:
-    """Resolve the first usable project subtitle, then a same-stem sibling."""
+    """Resolve the first usable project subtitle, then a same-stem sibling.
+
+    When ``include_generated`` is false, project-owned generated metadata files
+    are excluded; callers that validate a source fingerprint own their reuse.
+    """
     from backend.services.studio.subtitle_codec import (
         SUBTITLE_GENERATED_MAX_BYTES,
         has_usable_subtitle,
     )
 
     project = _project_directory(project_id)
-    candidates: list[Path] = [
-        project / "raw" / "input.srt",
-        project / "metadata" / "input.srt",
-    ]
-    metadata = project / "metadata"
-    if metadata.is_dir():
-        candidates.extend(
-            path for path in sorted(metadata.glob("*.srt"))
-            if path != project / "metadata" / "input.srt"
-        )
+    candidates: list[Path] = [project / "raw" / "input.srt"]
+    if include_generated:
+        candidates.append(project / "metadata" / "input.srt")
+        metadata = project / "metadata"
+        if metadata.is_dir():
+            candidates.extend(
+                path for path in sorted(metadata.glob("*.srt"))
+                if path != project / "metadata" / "input.srt"
+            )
     if source is not None:
         sibling = sibling_subtitle(source)
         if sibling is not None:

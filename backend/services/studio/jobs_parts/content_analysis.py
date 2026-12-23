@@ -40,11 +40,16 @@ class ContentRunError(AttributedError, RuntimeError):
     """an uncoded content pipeline failure rebuilt across apply.get, with its snapshot."""
 
 
-def _resolve_project_srt(project_id, video, *, duration=None):
+def _resolve_project_srt(project_id, video, *, duration=None, include_generated=True):
     """Resolve project/sibling subtitles, retaining the legacy input.srt fallback."""
     from backend.services.studio import source_resolver
 
-    resolved = source_resolver.resolve_subtitle(project_id, video, duration=duration)
+    resolved = source_resolver.resolve_subtitle(
+        project_id,
+        video,
+        duration=duration,
+        include_generated=include_generated,
+    )
     if resolved is not None:
         return resolved
     legacy = Path(video).parent / 'input.srt'
@@ -59,7 +64,9 @@ def run_content(project_id, video, platform_min_sec=None, platform_min_label='',
     `resume`/`fresh` control checkpoint reuse (``pipeline_stamp.json`` + step artifacts).
     """
     from backend.pipeline.runner import process_video_pipeline
-    srt = _resolve_project_srt(project_id, video)
+    # A generated metadata SRT is only reusable after pipeline_resume checks its
+    # source fingerprint; do not hand it to the adapter as an explicit attachment.
+    srt = _resolve_project_srt(project_id, video, include_generated=False)
     # Prefer flags stored on the open analysis (retry command), then explicit kwargs.
     if not fresh:
         try:

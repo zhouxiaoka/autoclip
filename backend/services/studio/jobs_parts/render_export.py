@@ -228,6 +228,7 @@ def _clip_aligned_subtitle(source_srt, draft: Draft, destination):
     except Exception:
         return None
     from backend.services.studio.packaging_render import timeline
+    from backend.services.studio.caption_layout import strip_non_speech_tags
 
     scenes = timeline(draft.scenes)
     if not scenes or (scenes[-1][2] + scenes[-1][1] - scenes[-1][0]) <= 0:
@@ -241,12 +242,15 @@ def _clip_aligned_subtitle(source_srt, draft: Draft, destination):
             end = min(cue_end, scene_end)
             if end - start < 0.04:
                 continue
+            text = strip_non_speech_tags(subtitle.text)
+            if not text:
+                continue
             rows.append(
                 pysrt.SubRipItem(
                     index=0,
                     start=pysrt.SubRipTime(milliseconds=round((offset + start - scene_start) * 1000)),
                     end=pysrt.SubRipTime(milliseconds=round((offset + end - scene_start) * 1000)),
-                    text=subtitle.text,
+                    text=text,
                 )
             )
     if not rows:

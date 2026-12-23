@@ -327,10 +327,11 @@ class SimplePipelineAdapter:
             if fresh:
                 preserved_srt_origin = (pipeline_resume.read_stamp(metadata_dir) or {}).get('srt_origin')
                 project_raw = project_dir / 'raw'
-                project_raw.mkdir(parents=True, exist_ok=True)
-                pipeline_resume.clear_pipeline_cache(metadata_dir, raw_dir=project_raw)
-                attached_srt = project_raw / 'input.srt'
-                input_srt_path = str(attached_srt) if TextProcessor.has_usable_srt(attached_srt) else None
+                # Read-only until preflight and checkpoint have both passed; a
+                # failing/cancelled fresh run must not destroy its caches.
+                if project_raw.is_dir():
+                    attached_srt = project_raw / 'input.srt'
+                    input_srt_path = str(attached_srt) if TextProcessor.has_usable_srt(attached_srt) else None
             # A fresh run always transcribes (decide_resume(fresh=True) returns
             # skip_transcription=False), so it must pass the same ASR gate as the
             # transcription path below instead of letting an existing SRT bypass it.
@@ -349,6 +350,10 @@ class SimplePipelineAdapter:
                 raise checked.asr_failure or PipelineFailure("SUBTITLE", "转写不可用", code="subtitle_setup")
             self._preflight_llm()
             checkpoint(self.project_id)
+            if fresh:
+                project_raw = project_dir / 'raw'
+                project_raw.mkdir(parents=True, exist_ok=True)
+                pipeline_resume.clear_pipeline_cache(metadata_dir, raw_dir=project_raw)
 
             # Clear or decide resume before transcription / model steps
             video_path = Path(input_video_path)

@@ -63,6 +63,21 @@ def test_generated_subtitle_above_attachment_limit_is_usable_everywhere(tmp_path
     assert pysrt.open(str(destination), encoding="utf-8")[0].text.startswith("a")
 
 
+def test_clip_aligned_subtitle_strips_non_speech_tags(tmp_path):
+    subtitle = tmp_path / "source.srt"
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:05,000\n[music] Hello ♪\n",
+        encoding="utf-8",
+    )
+    draft = Draft(id="d1", title="t", scenes=[Scene(id="s1", start=0, end=5)])
+    destination = tmp_path / "aligned.srt"
+    import importlib
+    render_export = importlib.import_module("backend.services.studio.jobs_parts.render_export")
+    assert render_export._clip_aligned_subtitle(subtitle, draft, destination) == destination
+    assert "Hello" in destination.read_text(encoding="utf-8")
+    assert "[music]" not in destination.read_text(encoding="utf-8")
+
+
 def test_recovery_policy_uses_generated_limit_and_rejects_invalid_subtitle(tmp_path, monkeypatch):
     video = _video(tmp_path / "video.mp4")
     subtitle = _large_srt(tmp_path / "metadata" / "input.srt", "a" * (SUBTITLE_MAX_BYTES + 64))
@@ -84,6 +99,7 @@ def test_recovery_policy_uses_generated_limit_and_rejects_invalid_subtitle(tmp_p
 
 def test_resolver_duration_skips_non_overlapping_candidates(tmp_path, monkeypatch):
     monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("AUTOCLIP_DESKTOP_MODE", "1")
     video = _video(tmp_path / "source" / "movie.mp4")
     project = tmp_path / "projects" / "p1"
     raw = project / "raw" / "input.srt"
@@ -152,6 +168,7 @@ def test_codec_checks_canonical_limit_after_utf16_candidate_is_valid():
 
 def test_source_resolver_skips_invalid_project_candidate_and_uses_sibling(tmp_path, monkeypatch):
     monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("AUTOCLIP_DESKTOP_MODE", "1")
     video = _video(tmp_path / "source" / "movie.mp4")
     sibling = tmp_path / "source" / "movie.srt"
     sibling.write_text(SRT, encoding="utf-8")
@@ -171,6 +188,152 @@ def test_audio_window_decodes_bomless_utf16_without_mutating_source(tmp_path):
     out = _apply_source_window_to_srt(source, 50, 120, dest=tmp_path / "window.srt")
     assert pysrt.open(str(out), encoding="utf-8")[0].text == "mid"
     assert source.read_bytes() == before
+
+
+def test_project_path_rejects_traversal_without_creating_outside(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path / "data"))
+    with pytest.raises(Exception):
+        source_resolver.project_subtitle_path("../escape")
+    assert not (tmp_path / "escape").exists()
+
+
+@pytest.mark.parametrize("desktop", [False, True])
+def test_sibling_scan_gate_and_symlink_rejection(tmp_path, monkeypatch, desktop):
+    folder = tmp_path / "source"
+    folder.mkdir()
+    video = folder / "movie.mp4"
+    sibling = folder / "movie.srt"
+    video.write_bytes(b"video")
+    sibling.write_text(SRT, encoding="utf-8")
+    monkeypatch.setenv("AUTOCLIP_DESKTOP_MODE", "1" if desktop else "0")
+    expected = sibling if desktop else None
+    assert source_resolver.sibling_subtitle(video) == expected
+
+    if desktop:
+        link = folder / "movie.SRT"
+        try:
+            link.symlink_to(sibling)
+        except OSError:
+            pytest.skip("symlink unavailable")
+        sibling.unlink()
+        assert source_resolver.sibling_subtitle(video) is None
+
+
+def test_stage_for_gate_bounds_subtitle_read():
+    from fastapi import HTTPException, UploadFile
+    import io
+    from backend.api.v1 import projects
+
+    class Bounded(io.BytesIO):
+        def __init__(self, payload):
+            super().__init__(payload)
+            self.requested = []
+        def read(self, size=-1):
+            self.requested.append(size)
+            return super().read(size)
+
+    stream = Bounded(b"x" * (SUBTITLE_MAX_BYTES + 1))
+    upload = UploadFile(filename="big.srt", file=stream)
+    with pytest.raises(HTTPException):
+        asyncio.run(projects._stage_for_gate(UploadFile(filename="v.mp4", file=io.BytesIO(b"v")), srt_file=upload))
+    assert stream.requested == [SUBTITLE_MAX_BYTES + 1]
+
+
+def test_fresh_failure_keeps_cache_and_stamp(tmp_path, monkeypatch):
+    from backend.core import path_utils
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(path_utils, "get_project_directory", lambda _: tmp_path)
+    metadata = tmp_path / "metadata"
+    metadata.mkdir(parents=True)
+    video = _video(tmp_path / "raw" / "input.mp4")
+    from backend.services.studio import pipeline_resume
+    pipeline_resume.write_stamp(metadata, video=video, extra={"srt_origin": "attached_sibling"})
+    cached = metadata / "step4_titles.json"
+    cached.write_text('[{"id":"cached"}]', encoding="utf-8")
+    store.directory("p1").mkdir(parents=True, exist_ok=True)
+    store.write("p1", {"drafts": [], "events": [], "jobs": [], "analysis": {"status": "running"}, "output_variants": []})
+    monkeypatch.setattr(pipeline, "clear_progress", lambda *a: None)
+    monkeypatch.setattr(pipeline, "emit_progress", lambda *a, **k: None)
+    monkeypatch.setattr(simple_progress, "emit_progress", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline, "_plan_source_window", lambda _: None)
+    monkeypatch.setattr(preflight, "probe_material", lambda p: preflight.MaterialProbe(preflight.ProbeState.UNREADABLE, p))
+    adapter = pipeline.SimplePipelineAdapter("p1", "t1")
+    monkeypatch.setattr(adapter, "_prompt_files", lambda _: {})
+    result = asyncio.run(adapter.process_project_sync(str(video), "", clips_only=True, fresh=True))
+    assert result["status"] == "failed"
+    assert cached.exists()
+    assert pipeline_resume.read_stamp(metadata) is not None
+
+
+def test_fresh_cancellation_keeps_cache_and_stamp(tmp_path, monkeypatch):
+    from backend.core import path_utils
+    from backend.core import project_cancellation
+    from backend.core.project_cancellation import JobStopped
+
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(path_utils, "get_project_directory", lambda _: tmp_path)
+    metadata = tmp_path / "metadata"
+    metadata.mkdir(parents=True)
+    video = _video(tmp_path / "raw" / "input.mp4")
+    from backend.services.studio import pipeline_resume
+    pipeline_resume.write_stamp(metadata, video=video)
+    cached = metadata / "step4_titles.json"
+    cached.write_text('[{"id":"cached"}]', encoding="utf-8")
+    store.directory("p1").mkdir(parents=True, exist_ok=True)
+    store.write("p1", {"drafts": [], "events": [], "jobs": [], "analysis": {"status": "running"}, "output_variants": []})
+    monkeypatch.setattr(pipeline, "clear_progress", lambda *a: None)
+    monkeypatch.setattr(pipeline, "emit_progress", lambda *a, **k: None)
+    monkeypatch.setattr(simple_progress, "emit_progress", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline, "_plan_source_window", lambda _: None)
+    real_checkpoint = project_cancellation.checkpoint
+    calls = {"count": 0}
+    def cancel_at_second_check(*a, **k):
+        calls["count"] += 1
+        if calls["count"] == 2:
+            raise JobStopped()
+        return real_checkpoint(*a, **k)
+
+    monkeypatch.setattr(preflight, "probe_material", lambda p: preflight.MaterialProbe(preflight.ProbeState.READABLE, p, 60, True))
+    monkeypatch.setattr(preflight, "snapshot_settings", lambda: preflight.SettingsSnapshot("whisper_local", None, True, "subtitle", False))
+    monkeypatch.setattr(project_cancellation, "checkpoint", cancel_at_second_check)
+    adapter = pipeline.SimplePipelineAdapter("p1", "t1")
+    monkeypatch.setattr(adapter, "_prompt_files", lambda _: {})
+    monkeypatch.setattr(adapter, "_preflight_llm", lambda: None)
+    with pytest.raises(JobStopped):
+        asyncio.run(adapter.process_project_sync(str(video), "", clips_only=True, fresh=True))
+    assert cached.exists()
+    assert pipeline_resume.read_stamp(metadata) is not None
+
+
+def test_run_content_excludes_generated_srt_after_source_change(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
+    video = _video(tmp_path / "raw" / "input.mp4")
+    raw = tmp_path / "raw" / "input.srt"
+    raw.write_text(SRT, encoding="utf-8")
+    generated = tmp_path / "metadata" / "input.srt"
+    generated.parent.mkdir(parents=True)
+    generated.write_text(SRT, encoding="utf-8")
+    seen = {}
+    import backend.pipeline.runner as runner
+    monkeypatch.setattr(runner, "process_video_pipeline", lambda **kw: seen.update(kw) or {"success": True, "result": {"result": {"titled_clips": [{"id": "1"}]}}})
+    content_analysis.run_content("p1", video)
+    assert seen["input_srt_path"] == str(raw)
+
+
+def test_run_content_ignores_generated_srt_only_when_source_changed(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
+    video = _video(tmp_path / "raw" / "input.mp4")
+    generated = tmp_path / "metadata" / "input.srt"
+    generated.parent.mkdir(parents=True)
+    generated.write_text(SRT, encoding="utf-8")
+    from backend.services.studio import pipeline_resume
+    pipeline_resume.write_stamp(generated.parent, video=video, extra={"srt_origin": "asr"})
+    video.write_bytes(b"changed-video-fingerprint")
+    seen = {}
+    import backend.pipeline.runner as runner
+    monkeypatch.setattr(runner, "process_video_pipeline", lambda **kw: seen.update(kw) or {"success": True, "result": {"result": {"titled_clips": [{"id": "1"}]}}})
+    content_analysis.run_content("p1", video)
+    assert seen["input_srt_path"] is None
 
 
 def test_adapter_marks_explicit_subtitle_reuse_when_resume_does_not_skip(tmp_path, monkeypatch):

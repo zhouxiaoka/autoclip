@@ -33,12 +33,19 @@ async def _transcription_gate(video_path, srt_path) -> None:
 async def _stage_for_gate(video_file: UploadFile, *, srt_file: Optional[UploadFile] = None):
     """Run the import gate and return both the staged video and canonical subtitle bytes."""
     from backend.services.studio.subtitle_codec import (
+        SUBTITLE_MAX_BYTES,
         SubtitleTooLarge,
         SubtitleValidationError,
         normalize_subtitle_bytes,
     )
 
-    subtitle_bytes = await srt_file.read() if srt_file is not None else None
+    subtitle_bytes = (
+        await srt_file.read(SUBTITLE_MAX_BYTES + 1)
+        if srt_file is not None
+        else None
+    )
+    if subtitle_bytes is not None and len(subtitle_bytes) > SUBTITLE_MAX_BYTES:
+        raise HTTPException(422, "Subtitle file exceeds 2 MB after UTF-8 normalization")
     if subtitle_bytes is not None:
         try:
             subtitle_bytes = normalize_subtitle_bytes(subtitle_bytes)

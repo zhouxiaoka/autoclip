@@ -24,10 +24,13 @@ def test_sibling_subtitle_matches_case_insensitive_chinese_space_and_suffix(tmp_
         encoding="utf-8",
     )
 
-    assert source_resolver.sibling_subtitle(video) == subtitle
+    assert source_resolver.sibling_subtitle(video) is None  # web/server: no external scan
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setenv("AUTOCLIP_DESKTOP_MODE", "1")
+        assert source_resolver.sibling_subtitle(video) == subtitle
 
 
-def test_sibling_subtitle_ignores_symlink_pointing_outside_video_directory(tmp_path):
+def test_sibling_subtitle_directly_rejects_symlink_candidates(tmp_path, monkeypatch):
     source_dir = tmp_path / "source"
     outside_dir = tmp_path / "outside"
     source_dir.mkdir()
@@ -45,6 +48,7 @@ def test_sibling_subtitle_ignores_symlink_pointing_outside_video_directory(tmp_p
     except OSError as error:
         pytest.skip(f"symlink unavailable: {error}")
 
+    monkeypatch.setenv("AUTOCLIP_DESKTOP_MODE", "1")
     assert source_resolver.sibling_subtitle(video) is None
 
 
@@ -58,6 +62,7 @@ def test_external_sibling_subtitle_skips_asr_and_records_attached_sibling(
         "1\n00:00:00,000 --> 00:01:00,000\n有效的人声字幕。\n",
         encoding="utf-8",
     )
+    monkeypatch.setenv("AUTOCLIP_DESKTOP_MODE", "1")
     store.write(
         root.name,
         {
