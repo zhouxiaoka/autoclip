@@ -118,8 +118,10 @@ if plan.receipt.status == "enhanced":
   and 4 seconds between cuts. The model can abstain.
 - Inject a synchronous `llm_call(prompt, data, *, timeout_s)`. Apply the
   remaining timeout to transport, disable backups and retries, and return
-  a decision object, a JSON string, a Gemini candidates envelope or an
-  OpenAI-compatible chat completion (including DeepSeek). The legacy
+  a decision object, a JSON string, a Gemini candidates envelope,
+  a completed OpenAI Responses object or an OpenAI-compatible chat completion
+  (including DeepSeek). Responses must contain one completed assistant
+  message with text only. Tool output and partial streams are rejected. The legacy
   two-argument callback is supported. Only the configured provider adapter
   handles keys. Never send plate paths, frames or template code.
 - The caller waits at most the smallest of 25 seconds, budget_sec and

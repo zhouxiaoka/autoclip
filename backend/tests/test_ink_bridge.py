@@ -97,6 +97,40 @@ def test_providers(clip, fmt):
     assert output.receipt.phase == "prepare" and output.receipt.elapsed_ms >= 0
 
 
+@pytest.mark.parametrize(
+    "variant",
+    ["complete", "incomplete", "partial_message", "refusal", "tool", "multiple"],
+)
+def test_responses_single_completed_answer(clip, variant):
+    text = json.dumps(DECISION)
+    message = {
+        "type": "message",
+        "role": "assistant",
+        "status": "completed",
+        "content": [{"type": "output_text", "text": s} for s in (text[:20], text[20:])],
+    }
+    output = [{"type": "reasoning", "summary": []}, message]
+    body = {"object": "response", "status": "completed", "output": output}
+    if variant == "incomplete":
+        body["status"] = "incomplete"
+    elif variant == "partial_message":
+        message["status"] = "in_progress"
+    elif variant == "refusal":
+        message["content"].append({"type": "refusal", "refusal": "no"})
+    elif variant == "tool":
+        output.append({"type": "function_call"})
+    elif variant == "multiple":
+        output.append(message)
+
+    call = Mock(return_value=body)
+    plan = prepare_ink_cutaways(clip, None, call)
+    call.assert_called_once()
+    if variant == "complete":
+        assert plan.receipt.status == "enhanced" and plan.windows == ((20, 170),)
+    else:
+        assert not plan.windows and plan.receipt.reason == "schema_invalid"
+
+
 def test_clock_and_source_scenes(clip):
     clip.pop("shot_states")
     clip["base"].update(cues=[], fps_num=30000, fps_den=1001, frames=360)

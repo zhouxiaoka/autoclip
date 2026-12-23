@@ -37,7 +37,24 @@ def decision(response):
     require(isinstance(body, dict) and not body.get("error"), "invalid_response")
     if "scenes" in body:
         return body
-    if "candidates" in body:
+    if body.get("object") == "response":
+        # Responses can contain reasoning alongside the assistant answer.
+        # Do not mistake a partial JSON prefix, refusal or tool output for a plan.
+        require(
+            body.get("status") == "completed" and not body.get("incomplete_details"),
+            "incomplete",
+        )
+        (message,) = (item for item in body["output"] if item["type"] != "reasoning")
+        require(
+            message["type"] == "message"
+            and message["role"] == "assistant"
+            and message["status"] == "completed",
+            "invalid_message",
+        )
+        parts = message["content"]
+        require(all(p["type"] == "output_text" for p in parts), "non_text")
+        text = "".join(p["text"] for p in parts)
+    elif "candidates" in body:
         (candidate,) = body["candidates"]
         require(
             candidate.get("finishReason", candidate.get("finish_reason"))
