@@ -1,0 +1,52 @@
+{
+  "tag": "v1.8.2",
+  "version": "1.8.2",
+  "commit": "31ee27a9d752ef6a02c248ee32daed093fe361c5",
+  "build_run_id": 51277648789,
+  "verified_at": "2026-12-23T08:45:09Z",
+  "regressions": [
+    {
+      "id": "v182-gemini-live-e2e-podcast-dark-and-grok-r5",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified live Gemini E2E (gemini-3.5-flash-lite) end-to-end MP4 render using podcast_dark on official v1.8.2 macOS arm64 and Windows x64 packages (0 ffprobe decode errors), plus Grok Round 5 single-core solvers and official Provider E2E Gate workflow."
+    },
+    {
+      "id": "v182-pr1357-windows-watchdog-heartbeat-and-health",
+      "platforms": [
+        "windows-x64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1357 official Windows Session 2 live screening->analysis->render under concurrent /api/v1/health polling (133 HTTP 200 responses, 0 failures, max latency 189.3ms, 57 heartbeat sidecars, 0 watchdog health failures, 0 service restarts)."
+    },
+    {
+      "id": "v182-pr1330-real-desktop-external-browser-first-click",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1330 P0 external browser link first-click inside official installed Tauri windows on both macOS arm64 (Chrome) and Windows x64 Session 2 WebView2 (MSEdgeHTM): settings_model sponsor link, home_setup ModelGo CTA, and ChatGPT OAuth login button (plus chatgpt-copy-auth-link fallback)."
+    },
+    {
+      "id": "v182-pr1341-model-presets-and-pr1331-curtain-wall",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1341 updated defaults (OpenAI gpt-6-luna / gpt-transcribe / gpt-image-2.5-flare; Gemini gemini-3.8-flash / gemini-3.5-flash-lite with retired defaults removed), #1331 home style curtain wall (30 unique loaded offline posters), and style catalog parity (372/378 macOS, 350/393 Windows)."
+    },
+    {
+      "id": "v182-macos-notarization-quarantine-and-ui-visual-audit",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified official v1.8.2 Apple Developer ID notarized DMG stapling, spctl & codesign --deep --strict under real com.apple.quarantine without xattr -cr, clean first-import audit (0/0/0), 0 orphans on close, and visual screenshot audit."
+    }
+  ]
+}
