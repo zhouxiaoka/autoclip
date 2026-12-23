@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import tempfile
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
@@ -19,92 +20,119 @@ from .infographic import ASSET, Cut, Result, configured_director, direct
 ROOT = Path(__file__).resolve().parents[3] / "assets"
 # Palette and font roles of the host template. A model cannot inject styles,
 # font files, browser actions, shell arguments, or additional SDKs.
+# Background, text and accent follow each template's CSS/SVG. The display
+# role uses an installed equivalent when the catalog font is package-private.
 THEMES = {
-    "editorial_landscape": {
-        "paper": "#F7F4EC",
-        "ink": "#0B0D10",
-        "foil": "#E6C987",
-        "display": "Instrument Serif",
-        "body": "Inter Tight",
-    },
-    "editorial": {
-        "paper": "#F4EFE6",
-        "ink": "#171316",
-        "foil": "#F2D98C",
-        "display": "Instrument Serif",
-        "body": "Inter Tight",
-    },
+    "editorial": ("#171316", "#F4EFE6", "#F2D98C", "Instrument Serif"),
+    "editorial_landscape": ("#0B0D10", "#F7F4EC", "#E6C987", "Instrument Serif"),
+    "podcast_dark": ("#251511", "#FFF0CD", "#FFB951", "Anton"),
+    "dialogue_turns": ("#14141B", "#FFF8EF", "#FFAB82", "Inter Tight"),
+    "the_record": ("#560F22", "#FFF1DB", "#FFB89C", "Instrument Serif"),
+    "magazine_issue": ("#000000", "#F5F0E6", "#FDE68A", "Instrument Serif"),
+    "street": ("#000000", "#FFFFFF", "#D7FF3A", "Anton"),
+    "cinema": ("#19181A", "#ECEAE6", "#A6A29B", "Inter Tight"),
 }
+
+
+# Reserve the native subtitle band even when the host has no explicit
+# caption_safe_rect. The measured layer check still rejects title collisions.
+_BOTTOM_MARGIN = {
+    "editorial_landscape": 0.16,
+    "street": 0.32,
+    "podcast_dark": 0.34,
+    "dialogue_turns": 0.33,
+    "the_record": 0.33,
+    "magazine_issue": 0.30,
+}
+
+
+def default_design_tokens(template: str) -> dict:
+    bg, text, accent, display = THEMES[template]
+    data = {
+        "template_id": template,
+        "tokens_version": "1.0",
+        "palette": {"bg_primary": bg, "text_primary": text, "accent": accent},
+        "typography": {
+            "display_font": display,
+            "body_font": "Inter Tight",
+            "cjk_fallback": "Noto Sans SC",
+        },
+        "safe_margins": {
+            "top": 0.05,
+            "left": 0.065,
+            "right": 0.065,
+            "bottom": _BOTTOM_MARGIN.get(template, 0.26),
+        },
+    }
+    data["tokens_digest"] = hashlib.sha256(
+        json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    return data
 
 
 def _theme(template, portrait, tokens, safe):
     """Consume the v0.2 sidecar without sending assets or styles to the LLM."""
-    theme = dict(THEMES.get(template, {}))
-    margins = {}
-    if tokens is not None:
-        raw = dict(tokens)
-        digest = raw.pop("tokens_digest")
-        encoded = json.dumps(
-            raw,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
-        require(hashlib.sha256(encoded.encode()).hexdigest() == digest, "tokens_digest")
-        require(
-            raw["tokens_version"] == "1.0" and raw["template_id"] == template,
-            "wrong_template",
-        )
-        palette, fonts = raw["palette"], raw["typography"]
-        theme = {
-            "ink": palette["bg_primary"],
-            "paper": palette["text_primary"],
-            "foil": palette["accent"],
-            "display": fonts["display_font"],
-            "body": "Inter Tight"
-            if fonts["body_font"] == "Inter"
-            else fonts["body_font"],
-            "digest": digest,
-        }
-        require(
-            all(
-                re.fullmatch(r"#[0-9a-fA-F]{6}", theme[k])
-                for k in ("ink", "paper", "foil")
-            ),
-            "color",
-        )
-        require(
-            all(
-                theme[k] in ("Instrument Serif", "Inter Tight", "Anton")
-                for k in ("display", "body")
-            ),
-            "font",
-        )
+    if tokens is None:
+        tokens = default_design_tokens(template)
+    raw = dict(tokens)
+    digest = raw.pop("tokens_digest")
+    encoded = json.dumps(
+        raw,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
+    require(hashlib.sha256(encoded.encode()).hexdigest() == digest, "tokens_digest")
+    require(
+        raw["tokens_version"] == "1.0" and raw["template_id"] == template,
+        "wrong_template",
+    )
+    palette, fonts = raw["palette"], raw["typography"]
+    theme = {
+        "ink": palette["bg_primary"],
+        "paper": palette["text_primary"],
+        "foil": palette["accent"],
+        "display": fonts["display_font"],
+        "body": "Inter Tight" if fonts["body_font"] == "Inter" else fonts["body_font"],
+        "digest": digest,
+    }
+    require(
+        all(
+            re.fullmatch(r"#[0-9a-fA-F]{6}", theme[k]) for k in ("ink", "paper", "foil")
+        ),
+        "color",
+    )
+    require(
+        all(
+            theme[k] in ("Instrument Serif", "Inter Tight", "Anton")
+            for k in ("display", "body")
+        ),
+        "font",
+    )
 
-        # Tiny labels must remain visible even when a template supplies
-        # a very light secondary accent on a light background.
-        def luminance(color):
-            rgb = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
-            linear = [
-                c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb
-            ]
-            return sum(c * w for c, w in zip(linear, (0.2126, 0.7152, 0.0722))) + 0.05
+    # Tiny labels must remain visible even when a template supplies
+    # a very light secondary accent on a light background.
+    def luminance(color):
+        rgb = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        linear = [
+            c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb
+        ]
+        return sum(c * w for c, w in zip(linear, (0.2126, 0.7152, 0.0722))) + 0.05
 
-        bg = luminance(theme["ink"])
-        for role in ("paper", "foil"):
-            ratio = luminance(theme[role]) / bg
-            require(max(ratio, 1 / ratio) >= 3, "low_contrast")
-        margins = raw["safe_margins"]
-        require(
-            isinstance(margins, dict)
-            and all(
-                type(margins[k]) in (int, float) and 0 <= margins[k] <= 0.35
-                for k in ("left", "right", "top", "bottom")
-            ),
-            "margin",
-        )
-    require(bool(theme), "no_theme")
+    bg = luminance(theme["ink"])
+    for role in ("paper", "foil"):
+        ratio = luminance(theme[role]) / bg
+        require(max(ratio, 1 / ratio) >= 3, "low_contrast")
+    margins = raw["safe_margins"]
+    require(
+        isinstance(margins, dict)
+        and all(
+            type(margins[k]) in (int, float) and 0 <= margins[k] <= 0.35
+            for k in ("left", "right", "top", "bottom")
+        ),
+        "margin",
+    )
     limit = min(0.74 if portrait else 0.84, 1 - margins.get("bottom", 0))
     if safe is not None:
         limit = min(limit, Rect.model_validate(safe).y)
@@ -248,6 +276,11 @@ def prepare(
         director=director,
         enabled=True,
     )
+    return _materialize(result, theme, measure, folder)
+
+
+def _materialize(result: Result, theme: dict, measure, folder: Path) -> Prepared:
+    """Reuse a validated direction without another provider request."""
     if result.status != "planned":
         return Prepared(result.status)
     direction = result.direction
@@ -283,6 +316,8 @@ def prepare(
         require(len(intervals) == len(result.cuts), "partial_render")
     except Exception:  # noqa: BLE001 - optional runtime boundary
         for iv in intervals:
-            iv.video_path.unlink(missing_ok=True)
+            # A locked scratch file must not prevent returning the live plate.
+            with suppress(OSError):
+                iv.video_path.unlink(missing_ok=True)
         return Prepared("render_failed")
     return Prepared("prepared", tuple(intervals), exchange)

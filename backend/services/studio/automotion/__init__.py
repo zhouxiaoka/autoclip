@@ -56,10 +56,15 @@ __all__ = [
     "TextureKind",
     "ViolationItem",
     "WordTimestamp",
+    "prepare_ink_cutaways",
 ]
 
 
 def __getattr__(name: str) -> Any:
+    if name == "prepare_ink_cutaways":
+        from .ink_bridge import prepare_ink_cutaways
+
+        return prepare_ink_cutaways
     if name == "AutoMotionV11Engine":
         from backend.services.studio.automotion.v11.engine import AutoMotionV11Engine
 
