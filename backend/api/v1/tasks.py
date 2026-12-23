@@ -49,7 +49,7 @@ async def _enqueue_task(task, db: Session, *, gate_first: bool = True) -> dict:
 
 
 @router.get("/", response_model=List[TaskResponse])
-async def get_tasks(
+def get_tasks(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
     status: Optional[str] = Query(None),
@@ -62,12 +62,12 @@ async def get_tasks(
 
 
 @router.get("/project/{project_id}", response_model=List[TaskResponse])
-async def get_project_tasks(project_id: str, db: Session = Depends(get_db)):
+def get_project_tasks(project_id: str, db: Session = Depends(get_db)):
     return TaskService(db).get_tasks_by_project_id(project_id)
 
 
 @router.get("/{task_id}", response_model=TaskResponse)
-async def get_task(task_id: str, db: Session = Depends(get_db)):
+def get_task(task_id: str, db: Session = Depends(get_db)):
     task = TaskService(db).get_task_by_id(task_id)
     if not task:
         raise HTTPException(status_code=404, detail="任务不存在")
@@ -75,12 +75,12 @@ async def get_task(task_id: str, db: Session = Depends(get_db)):
 
 
 @router.post("/", response_model=TaskResponse)
-async def create_task(task_data: TaskCreate, db: Session = Depends(get_db)):
+def create_task(task_data: TaskCreate, db: Session = Depends(get_db)):
     return TaskService(db).create_task(task_data)
 
 
 @router.put("/{task_id}", response_model=TaskResponse)
-async def update_task(
+def update_task(
     task_id: str, task_data: TaskUpdate, db: Session = Depends(get_db)
 ):
     task = TaskService(db).update_task(task_id, task_data)
@@ -90,7 +90,7 @@ async def update_task(
 
 
 @router.delete("/{task_id}")
-async def delete_task(task_id: str, db: Session = Depends(get_db)):
+def delete_task(task_id: str, db: Session = Depends(get_db)):
     if not TaskService(db).delete_task(task_id):
         raise HTTPException(status_code=404, detail="任务不存在")
     return {"message": "任务删除成功"}
@@ -137,7 +137,7 @@ async def retry_task(task_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/{task_id}/status")
-async def get_task_status(task_id: str, db: Session = Depends(get_db)):
+def get_task_status(task_id: str, db: Session = Depends(get_db)):
     task = TaskService(db).get_task_by_id(task_id)
     if not task:
         raise HTTPException(status_code=404, detail="任务不存在")

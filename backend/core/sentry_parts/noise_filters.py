@@ -414,6 +414,8 @@ def before_send(event: dict, hint: Optional[dict] = None) -> Optional[dict]:
         CRASH_RSS_BUCKETS,
         CRASH_STAGES,
         CRASH_UPTIME_BUCKETS,
+        SHUTDOWN_KINDS,
+        _REDACT_PATTERNS,
     )
 
     allowed = {
@@ -452,6 +454,7 @@ def before_send(event: dict, hint: Optional[dict] = None) -> Optional[dict]:
         "crash_uptime_bucket": set(CRASH_UPTIME_BUCKETS),
         "crash_rss_bucket": set(CRASH_RSS_BUCKETS),
         "crash_disk_bucket": set(CRASH_DISK_BUCKETS),
+        "shutdown_kind": set(SHUTDOWN_KINDS),
         "restart_reason": {"crash"},
         "crash_recovery": {"true"},
         "crash_has_fault": {"true"},
@@ -479,6 +482,21 @@ def before_send(event: dict, hint: Optional[dict] = None) -> Optional[dict]:
             clean["level"] = "warning"
     if clean_tags:
         clean["tags"] = clean_tags
+    if clean_tags.get("crash_recovery") == "true":
+        raw_diag = (event.get("contexts") or {}).get("crash_diag")
+        if isinstance(raw_diag, dict):
+            safe_diag: dict[str, str] = {}
+            exit_hex = raw_diag.get("exit_hex")
+            if isinstance(exit_hex, str) and exit_hex.strip():
+                safe_diag["exit_hex"] = exit_hex.strip()[:32]
+            stderr_tail = raw_diag.get("stderr_tail")
+            if isinstance(stderr_tail, str) and stderr_tail.strip():
+                redacted = stderr_tail.strip()
+                for pattern, repl in _REDACT_PATTERNS:
+                    redacted = pattern.sub(repl, redacted)
+                safe_diag["stderr_tail"] = redacted[-600:]
+            if safe_diag:
+                clean["contexts"] = {"crash_diag": safe_diag}
     if clean_tags.get("area") == "studio" and clean_tags.get("error_code") in {
         "validation",
         "missing_resource",

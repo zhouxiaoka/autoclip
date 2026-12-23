@@ -204,7 +204,8 @@ pub(crate) fn probe_backend_health(port: u16, timeout: Duration) -> bool {
 }
 
 /// Check whether `<marker_dir>/<instance>.hb` was updated within `max_age` and reports
-/// active heavy media work (`stage == "render"` or `ffmpeg_children > 0`).
+/// active pipeline work (`screening` / `download` / `subtitle` / `analyze` / `render`)
+/// or live ffmpeg child processes. `idle`, unknown stages, and stale heartbeats return `false`.
 pub(crate) fn has_fresh_active_heartbeat(
     marker_dir: &std::path::Path,
     instance: &str,
@@ -241,7 +242,10 @@ pub(crate) fn has_fresh_active_heartbeat(
         .get("ffmpeg_children")
         .and_then(|v| v.as_u64())
         .unwrap_or(0);
-    stage == "render" || ffmpeg_children > 0
+    matches!(
+        stage,
+        "screening" | "download" | "subtitle" | "analyze" | "render"
+    ) || ffmpeg_children > 0
 }
 
 /// 1s, 2s, then 4s. `restarts_already` is how many relaunches already happened.
