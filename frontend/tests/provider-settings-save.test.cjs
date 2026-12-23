@@ -209,7 +209,7 @@ test('retesting a masked NVIDIA connection and saving preserves its stored key (
 
 test('catalog tests and first save use the chosen model, and saving never starts a trial (#619)', async () => {
   const state = { ...whisperSettings(), saved: false, connections: [], analysis: null }
-  const models = ['gpt-4o-mini', 'gpt-5-mini'].map(id => ({ id, analysis: true, capability: 'text' }))
+  const models = ['gpt-4o-mini', 'gpt-6-luna'].map(id => ({ id, analysis: true, capability: 'text' }))
   const calls = [], writes = []
   const render = settingsHook(state, {
     discover: async () => ({ source: 'live', models }),
@@ -224,12 +224,12 @@ test('catalog tests and first save use the chosen model, and saving never starts
   render().ensureCatalogProvider('openai', { api_key: 'fixture' })
   await new Promise(resolve => setImmediate(resolve))
   const { main } = render()
-  assert.equal(render().settings.analysis.model, 'gpt-5-mini')
+  assert.equal(render().settings.analysis.model, 'gpt-6-luna')
   for (const kind of ['quick', 'trial']) {
     await render().testCatalogProvider('openai', { base_url: main.base_url, api_key: main.api_key }, kind)
   }
   assert.equal((await render().save()).ok, true)
-  assert.deepEqual(calls, [['gpt-5-mini', 'quick'], ['gpt-5-mini', 'trial']])
+  assert.deepEqual(calls, [['gpt-6-luna', 'quick'], ['gpt-6-luna', 'trial']])
   render().update({ analysis: { ...render().settings.analysis, model: 'changed-model' } })
   assert.equal((await render().save()).ok, true)
   assert.equal(calls.length, 2, 'saving a selection makes no model request')

@@ -127,14 +127,18 @@
     },
     "openai": {
       "models": [
+        "gpt-transcribe",
+        "gpt-live-transcribe",
         "whisper-1",
         "gpt-4o-transcribe-diarize",
         "gpt-4o-transcribe",
         "gpt-4o-mini-transcribe"
       ],
-      "sync_models": ["whisper-1", "gpt-4o-transcribe-diarize"],
+      "sync_models": ["gpt-transcribe", "gpt-live-transcribe", "whisper-1", "gpt-4o-transcribe-diarize"],
       "adapter": "openai",
       "adapters": {
+        "gpt-transcribe": "openai",
+        "gpt-live-transcribe": "openai",
         "whisper-1": "openai",
         "gpt-4o-transcribe-diarize": "diarized"
       },
