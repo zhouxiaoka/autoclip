@@ -91,8 +91,8 @@ def test_case17_budget_seconds_scales_for_long_clips_and_honors_env(monkeypatch)
     monkeypatch.delenv("AUTOCLIP_TEMPLATE_BUDGET_SEC", raising=False)
     assert packaging_html.budget_seconds() == 90.0
     assert packaging_html.budget_seconds(20.0) == 90.0
-    assert packaging_html.budget_seconds(52.0) == 186.0
-    assert packaging_html.budget_seconds(200.0) == 240.0
+    assert packaging_html.budget_seconds(52.0) == 250.0
+    assert packaging_html.budget_seconds(200.0) == 300.0
 
     monkeypatch.setenv("AUTOCLIP_TEMPLATE_BUDGET_SEC", "45")
     assert packaging_html.budget_seconds(52.0) == 45.0

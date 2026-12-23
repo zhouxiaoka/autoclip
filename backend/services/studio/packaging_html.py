@@ -160,7 +160,7 @@ def budget_seconds(duration: float = 0.0) -> float:
     dur = max(0.0, float(duration or 0.0))
     if dur <= 20.0:
         return 90.0
-    return min(240.0, round(90.0 + (dur - 20.0) * 3.0, 1))
+    return min(300.0, round(90.0 + (dur - 20.0) * 5.0, 1))
 
 
 def overlay_cache_limit() -> int:
@@ -731,7 +731,7 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
         browser = await playwright.chromium.launch(**launch_kwargs())
         try:
             pages = []
-            target_pages = max(PAGES, 4) if frame_count >= 300 else PAGES
+            target_pages = max(PAGES, 6) if frame_count >= 600 else (max(PAGES, 4) if frame_count >= 300 else PAGES)
             page_count = min(target_pages, max(1, frame_count), max(2, os.cpu_count() or 2))
             for _ordinal in range(page_count):
                 page = await browser.new_page(viewport={'width': width, 'height': height}, device_scale_factor=1)
