@@ -114,6 +114,8 @@ def _template_supports_caption_only(template_id: str) -> bool:
 
 
 def _resolve_variant_template_id(variant: dict[str, Any], orig_job: dict[str, Any] | None, aspect: str) -> str:
+    from backend.services.studio.automotion import ink_render
+
     builtin_fallback = "editorial_landscape" if aspect == "landscape" else "editorial"
     candidate = str(variant.get("html_template") or "").strip()
     if not candidate and isinstance(orig_job, dict):
@@ -123,12 +125,16 @@ def _resolve_variant_template_id(variant: dict[str, Any], orig_job: dict[str, An
             candidate = t
     if not candidate or candidate in ("classic", "none"):
         return builtin_fallback
-    from backend.services.studio.templates import registry as template_registry
-
-    if template_registry.is_html_template(candidate) and not _template_supports_caption_only(candidate):
+    expected_aspect = "landscape" if candidate == "editorial_landscape" else "portrait"
+    if (
+        candidate not in ink_render.THEMES
+        or expected_aspect != aspect
+        or not _template_supports_caption_only(candidate)
+    ):
         logger.info(
-            "AutoMotion Beta: template %s lacks caption_only support; using built-in %s for enhanced copy",
+            "AutoMotion Beta: template %s is outside ink_render.THEMES or lacks caption_only (%s); using built-in %s for enhanced copy",
             candidate,
+            aspect,
             builtin_fallback,
         )
         return builtin_fallback
@@ -639,15 +645,9 @@ def _render_clean_layered_plate(
         }
         try:
             built = _build_filter(req, spec, None, None, None, draft.subtitle_style)
-            vf = built.get("vf") if isinstance(built, dict) else None
         except Exception:  # noqa: BLE001
-            vf = None
-        if not vf:
-            vf = (
-                f"scale={width}:{height}:force_original_aspect_ratio=increase,"
-                f"crop={width}:{height},setsar=1"
-            )
-        vf_full = f"{vf},fps={fps},format=yuv420p"
+            built = None
+
         cmd = [
             ffmpeg_bin,
             "-y",
@@ -660,21 +660,47 @@ def _render_clean_layered_plate(
             f"{duration:.6f}",
             "-i",
             str(video),
-            "-vf",
-            vf_full,
-            "-r",
-            str(fps),
-            "-vsync",
-            "cfr",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "veryfast",
-            "-crf",
-            "16",
-            "-pix_fmt",
-            "yuv420p",
         ]
+        if isinstance(built, tuple) and len(built) == 2 and built[0] and built[1]:
+            graph, last = built
+            cmd.extend(
+                [
+                    "-filter_complex",
+                    f"{graph};[{last}]fps={fps},format=yuv420p[plate_v]",
+                    "-map",
+                    "[plate_v]",
+                ]
+            )
+            if keep_audio:
+                cmd.extend(["-map", "0:a?"])
+        else:
+            if req.layout in ("fit", "keep"):
+                fallback_vf = (
+                    f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps={fps},format=yuv420p"
+                )
+            else:
+                fallback_vf = (
+                    f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+                    f"crop={width}:{height},setsar=1,fps={fps},format=yuv420p"
+                )
+            cmd.extend(["-vf", fallback_vf])
+        cmd.extend(
+            [
+                "-r",
+                str(fps),
+                "-vsync",
+                "cfr",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "16",
+                "-pix_fmt",
+                "yuv420p",
+            ]
+        )
         if keep_audio:
             cmd.extend(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"])
         else:
