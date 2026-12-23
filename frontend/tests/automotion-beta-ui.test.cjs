@@ -122,6 +122,12 @@ async function mountCard(props, {
     root.render(React.createElement(Card, props))
   })
 
+  const rerender = nextProps => {
+    act(() => {
+      root.render(React.createElement(Card, nextProps))
+    })
+  }
+
   const unmount = () => {
     act(() => { root.unmount() })
     global.window = prevWindow
@@ -131,7 +137,7 @@ async function mountCard(props, {
     win.close()
   }
 
-  return { container, tracked, toasts, downloadProps, unmount }
+  return { container, tracked, toasts, downloadProps, rerender, unmount }
 }
 
 const BASE_VARIANT = {
@@ -412,6 +418,14 @@ test('AutoMotion Beta: running state renders 3-layer nested Apple Intelligence a
   assert.doesNotMatch(css, /\.studio-automotion-halo__edge\s*\{[^}]*mask-composite/)
   assert.match(css, /\.studio-automotion-stage-pill\s*\{[^}]*pointer-events:\s*none/)
   assert.match(css, /backdrop-filter:\s*blur\(16px\)/)
+  assert.match(css, /@keyframes studio-am-halo-ignite/)
+  assert.match(css, /@keyframes studio-am-halo-exhale/)
+  assert.match(css, /@keyframes studio-am-halo-silent-exhale/)
+  assert.match(css, /@keyframes studio-am-sweep/)
+  assert.match(css, /@keyframes studio-am-complete-pill/)
+  assert.match(css, /@keyframes studio-am-stage-text-in/)
+  assert.match(css, /@keyframes studio-am-toggle-reveal/)
+  assert.match(css, /@keyframes studio-am-video-reveal/)
   assert.match(css, /prefers-reduced-motion:\s*reduce/)
 
   for (const [stage, expectedLabel] of [
@@ -445,6 +459,96 @@ test('AutoMotion Beta: running state renders 3-layer nested Apple Intelligence a
     } finally {
       running.unmount()
     }
+  }
+})
+
+test('AutoMotion Beta: 4-act lifecycle transitions (ignite -> stage pulse -> completion sweep reveal & silent exhale)', async () => {
+  // Act 1 -> Act 2 -> Act 3A: running (analyzing) -> running (designing) -> enhanced
+  const baseProps = {
+    projectId: 'proj-1',
+    draft: BASE_DRAFT,
+    job: BASE_JOB,
+    onRetry: () => {},
+    onProduce: () => {},
+  }
+  const reveal = await mountCard({
+    ...baseProps,
+    variant: {
+      ...BASE_VARIANT,
+      automotion_beta: { status: 'running', stage: 'analyzing', active_version: 'original', updated_at: 't1' },
+    },
+  })
+  try {
+    const halo = reveal.container.querySelector('[data-testid="automotion-halo"]')
+    assert.ok(halo.classList.contains('is-active'))
+    assert.equal(halo.getAttribute('data-automotion-phase'), 'running')
+
+    // Stage transition triggers gentle stage pulse
+    reveal.rerender({
+      ...baseProps,
+      variant: {
+        ...BASE_VARIANT,
+        automotion_beta: { status: 'running', stage: 'designing', active_version: 'original', updated_at: 't2' },
+      },
+    })
+    assert.ok(reveal.container.querySelector('[data-testid="automotion-halo"]').classList.contains('is-stage-pulsing'))
+    assert.equal(reveal.container.querySelector('[data-testid="automotion-stage-pill"]').getAttribute('data-automotion-stage'), 'designing')
+
+    // Transition running -> enhanced triggers Act 3A completion sweep + exhaling halo + complete pill + toggle reveal
+    reveal.rerender({
+      ...baseProps,
+      variant: {
+        ...BASE_VARIANT,
+        automotion_beta: {
+          status: 'enhanced',
+          active_version: 'enhanced',
+          enhanced_job_id: 'job-motion-1',
+          cutaway_count: 3,
+          updated_at: 't3',
+        },
+      },
+    })
+    const haloAfter = reveal.container.querySelector('[data-testid="automotion-halo"]')
+    assert.equal(haloAfter.getAttribute('data-automotion-phase'), 'celebrating')
+    assert.ok(haloAfter.classList.contains('is-exhaling'))
+    assert.ok(!haloAfter.classList.contains('is-silent-exhale'))
+    assert.ok(reveal.container.querySelector('[data-testid="automotion-sweep"]'), 'diagonal sweep overlay must render on completion')
+    const completePill = reveal.container.querySelector('[data-testid="automotion-complete-pill"]')
+    assert.ok(completePill, 'completion pill must render on enhanced reveal')
+    assert.ok(completePill.textContent.includes('automotion.beta.enhanced_ready'))
+    assert.ok(reveal.container.querySelector('.studio-variant-thumb.is-automotion-revealing'))
+    assert.ok(reveal.container.querySelector('[data-testid="automotion-version-toggle"].is-just-revealed'))
+  } finally {
+    reveal.unmount()
+  }
+
+  // Act 3B: running -> kept_live (trigger: 'auto') triggers silent exhale without sweep, complete pill, or error note
+  const silent = await mountCard({
+    ...baseProps,
+    variant: {
+      ...BASE_VARIANT,
+      automotion_beta: { status: 'running', trigger: 'auto', stage: 'analyzing', active_version: 'original', updated_at: 't1' },
+    },
+  })
+  try {
+    silent.rerender({
+      ...baseProps,
+      variant: {
+        ...BASE_VARIANT,
+        automotion_beta: { status: 'kept_live', trigger: 'auto', active_version: 'original', reason: 'kept_live', updated_at: 't2' },
+      },
+    })
+    const haloAfter = silent.container.querySelector('[data-testid="automotion-halo"]')
+    assert.equal(haloAfter.getAttribute('data-automotion-phase'), 'exhaling')
+    assert.ok(haloAfter.classList.contains('is-exhaling'))
+    assert.ok(haloAfter.classList.contains('is-silent-exhale'))
+    assert.ok(silent.container.querySelector('[data-testid="automotion-stage-pill-leaving"]'))
+    assert.equal(silent.container.querySelector('[data-testid="automotion-sweep"]'), null)
+    assert.equal(silent.container.querySelector('[data-testid="automotion-complete-pill"]'), null)
+    assert.equal(silent.container.querySelector('[data-testid="automotion-beta-note"]'), null)
+    assert.equal(silent.toasts.length, 0)
+  } finally {
+    silent.unmount()
   }
 })
 
@@ -488,6 +592,7 @@ test('pollWorkspace keeps polling while automotion_beta is running, and dual eve
     'automotion.beta.stage_analyzing',
     'automotion.beta.stage_designing',
     'automotion.beta.stage_rendering',
+    'automotion.beta.enhanced_ready',
     'automotion.beta.retry',
     'automotion.beta.version_group',
     'automotion.beta.version_original',
@@ -510,5 +615,6 @@ test('pollWorkspace keeps polling while automotion_beta is running, and dual eve
     for (const key of requiredKeys) {
       assert.ok(typeof dict[key] === 'string' && dict[key].trim().length > 0, `${file} missing ${key}`)
     }
+    assert.ok(dict['automotion.beta.enhanced_ready'].includes('{{count}}'), `${file} enhanced_ready must include {{count}}`)
   }
 })

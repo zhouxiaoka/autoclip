@@ -3362,6 +3362,7 @@
   "automotion.beta.stage_analyzing": "Szenen und Transkript werden analysiert…",
   "automotion.beta.stage_designing": "KI entwirft Bewegungsgrafiken…",
   "automotion.beta.stage_rendering": "Grafiken und Untertitel werden kombiniert…",
+  "automotion.beta.enhanced_ready": "{{count}} Bewegungsgrafiken hinzugefügt",
   "automotion.beta.missing_llm": "Konfiguriere zuerst ein KI-Modell für Bewegungsgrafiken.",
   "automotion.beta.configure_llm": "Konfigurieren",
   "automotion.beta.missing_framing": "Installiere zuerst die Personenerkennung, um Präsentationsfolien sicher zu schützen.",

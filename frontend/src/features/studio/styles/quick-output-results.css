@@ -351,66 +351,212 @@
   to { --am-aura-b: 140deg; }
 }
 
+@keyframes studio-am-halo-ignite {
+  0% {
+    opacity: 0;
+    transform: scale(1.035);
+    filter: brightness(1.35);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes studio-am-halo-exhale {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    filter: brightness(1.12);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.028);
+    filter: brightness(1);
+  }
+}
+
+@keyframes studio-am-halo-silent-exhale {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.018);
+  }
+}
+
+@keyframes studio-am-stage-pulse {
+  0% {
+    opacity: 0.78;
+    filter: blur(0.8px) brightness(1);
+  }
+  42% {
+    opacity: 1;
+    filter: blur(1.4px) brightness(1.42);
+  }
+  100% {
+    opacity: 0.78;
+    filter: blur(0.8px) brightness(1);
+  }
+}
+
 @keyframes studio-am-wash-breathe {
   0%, 100% {
-    opacity: 0.62;
-    transform: scale(0.992);
+    opacity: 0.48;
+    transform: scale(0.988);
   }
   50% {
     opacity: 1;
-    transform: scale(1.015);
+    transform: scale(1.018);
   }
 }
 
 @keyframes studio-am-ribbon-breathe {
   0%, 100% {
-    opacity: 0.45;
-    transform: scale(1.006);
+    opacity: 0.38;
+    transform: scale(1.008);
   }
   50% {
-    opacity: 0.88;
-    transform: scale(0.996);
+    opacity: 0.92;
+    transform: scale(0.994);
   }
 }
 
 @keyframes studio-am-card-ambient-light {
   0%, 100% {
     box-shadow:
-      0 0 0 1px rgba(188, 130, 243, 0.22),
-      0 10px 28px -10px rgba(141, 153, 255, 0.22),
-      0 4px 18px -6px rgba(255, 103, 120, 0.16);
+      0 0 0 1px rgba(188, 130, 243, 0.2),
+      0 8px 24px -10px rgba(141, 153, 255, 0.2),
+      0 4px 16px -6px rgba(255, 103, 120, 0.14);
   }
   50% {
     box-shadow:
-      0 0 0 1px rgba(188, 130, 243, 0.34),
-      0 14px 36px -8px rgba(86, 204, 242, 0.28),
-      0 6px 24px -4px rgba(255, 186, 113, 0.22);
+      0 0 0 1px rgba(188, 130, 243, 0.38),
+      0 16px 40px -8px rgba(86, 204, 242, 0.32),
+      0 6px 26px -4px rgba(255, 186, 113, 0.24);
   }
 }
 
 @keyframes studio-am-card-ambient-dark {
   0%, 100% {
     box-shadow:
-      0 0 0 1px rgba(188, 130, 243, 0.28),
-      0 12px 34px -8px rgba(141, 153, 255, 0.32),
-      0 4px 20px -4px rgba(255, 103, 120, 0.22);
+      0 0 0 1px rgba(188, 130, 243, 0.24),
+      0 10px 30px -8px rgba(141, 153, 255, 0.28),
+      0 4px 18px -4px rgba(255, 103, 120, 0.18);
   }
   50% {
     box-shadow:
-      0 0 0 1px rgba(198, 134, 255, 0.44),
-      0 16px 44px -6px rgba(86, 204, 242, 0.38),
-      0 6px 28px -2px rgba(255, 186, 113, 0.28);
+      0 0 0 1px rgba(198, 134, 255, 0.48),
+      0 18px 48px -6px rgba(86, 204, 242, 0.42),
+      0 8px 30px -2px rgba(255, 186, 113, 0.3);
   }
 }
 
 @keyframes studio-am-pill-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -4px) scale(0.96);
+    transform: translate(-50%, -10px) scale(0.92);
   }
   to {
     opacity: 1;
     transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes studio-am-pill-leave {
+  from {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -6px) scale(0.95);
+  }
+}
+
+@keyframes studio-am-complete-pill {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -10px) scale(0.92);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -8px) scale(0.96);
+  }
+}
+
+@keyframes studio-am-stage-text-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes studio-am-sweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(-115%, 0, 0);
+  }
+  18% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(115%, 0, 0);
+  }
+}
+
+@keyframes studio-am-video-reveal {
+  from {
+    opacity: 0.84;
+    transform: scale(1.008);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes studio-am-toggle-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes studio-am-seg-sheen {
+  0% {
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 0 rgba(188, 130, 243, 0);
+  }
+  40% {
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(188, 130, 243, 0.45), 0 0 14px -2px rgba(86, 204, 242, 0.45);
+  }
+  100% {
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 0 rgba(188, 130, 243, 0);
   }
 }
 
@@ -424,12 +570,12 @@
 }
 
 .studio-output-card.is-automotion-glowing {
-  animation: studio-am-card-ambient-light 4.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  animation: studio-am-card-ambient-light 3.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
   transition: box-shadow 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-theme='dark'] .studio-output-card.is-automotion-glowing {
-  animation: studio-am-card-ambient-dark 4.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  animation: studio-am-card-ambient-dark 3.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 
 .studio-automotion-halo {
@@ -440,11 +586,25 @@
   z-index: 3;
   overflow: hidden;
   opacity: 0;
+  will-change: opacity, transform, filter;
   transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .studio-automotion-halo.is-active {
   opacity: 1;
+  animation: studio-am-halo-ignite 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.studio-automotion-halo.is-exhaling {
+  animation: studio-am-halo-exhale 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
+
+.studio-automotion-halo.is-exhaling.is-silent-exhale {
+  animation: studio-am-halo-silent-exhale 0.75s ease-out both;
+}
+
+.studio-automotion-halo.is-stage-pulsing .studio-automotion-halo__edge {
+  animation: studio-am-stage-pulse 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Layer 1: Atmospheric Inward Wash — outer blur(22px) + breathing; inner 6px masked ring */
@@ -456,7 +616,7 @@
   filter: blur(22px);
   opacity: 0.62;
   will-change: opacity, transform;
-  animation: studio-am-wash-breathe 4.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  animation: studio-am-wash-breathe 3.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 
 [data-theme='dark'] .studio-automotion-halo__wash {
@@ -496,7 +656,7 @@
   filter: blur(10px);
   opacity: 0.55;
   will-change: opacity, transform;
-  animation: studio-am-ribbon-breathe 5.4s ease-in-out -1.8s infinite;
+  animation: studio-am-ribbon-breathe 4.6s ease-in-out -1.6s infinite;
 }
 
 [data-theme='dark'] .studio-automotion-halo__ribbon {
@@ -523,7 +683,7 @@
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
-  animation: studio-am-aura-ccw 10.5s linear infinite;
+  animation: studio-am-aura-ccw 8.5s linear infinite;
 }
 
 /* Layer 3: Featherweight Specular Edge — soft 0.8px filament hugging card corners */
@@ -560,6 +720,38 @@
   animation: studio-am-aura-cw 7.5s linear infinite;
 }
 
+/* Act 3A: Diagonal pearlescent sweep across video frame on enhanced completion */
+.studio-automotion-sweep {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 3;
+}
+
+.studio-automotion-sweep::before {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.22) 45%,
+    rgba(192, 132, 252, 0.28) 52%,
+    rgba(56, 189, 248, 0.22) 58%,
+    transparent 80%
+  );
+  mix-blend-mode: screen;
+  will-change: transform, opacity;
+  animation: studio-am-sweep 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.studio-variant-thumb.is-automotion-revealing .studio-variant-video {
+  animation: studio-am-video-reveal 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 /* Floating Liquid-Glass Stage Pill at top center of video frame */
 .studio-automotion-stage-pill {
   position: absolute;
@@ -584,7 +776,17 @@
   line-height: 1.25;
   pointer-events: none;
   white-space: nowrap;
-  animation: studio-am-pill-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: studio-am-pill-in 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+}
+
+.studio-automotion-stage-pill.is-complete {
+  border-color: rgba(255, 255, 255, 0.3);
+  box-shadow: 0 4px 20px rgba(141, 153, 255, 0.28), 0 2px 10px rgba(0, 0, 0, 0.16);
+  animation: studio-am-complete-pill 2.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.studio-automotion-stage-pill.is-leaving {
+  animation: studio-am-pill-leave 0.32s ease-out both;
 }
 
 .studio-automotion-stage-pill__dot {
@@ -597,21 +799,44 @@
   animation: studio-am-dot-pulse 2.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 
+.studio-automotion-stage-pill__dot.is-complete {
+  background: radial-gradient(circle at 35% 35%, #ffffff 0%, #f5b9ea 55%, #56ccf2 100%);
+  box-shadow: 0 0 12px rgba(245, 185, 234, 0.95);
+  animation: none;
+}
+
 .studio-automotion-stage-pill__text {
   overflow: hidden;
   text-overflow: ellipsis;
+  animation: studio-am-stage-text-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .studio-output-card.is-automotion-glowing,
+  .studio-automotion-halo.is-active,
+  .studio-automotion-halo.is-exhaling,
+  .studio-automotion-halo.is-stage-pulsing .studio-automotion-halo__edge,
   .studio-automotion-halo__wash,
   .studio-automotion-halo__wash-ring,
   .studio-automotion-halo__ribbon,
   .studio-automotion-halo__ribbon-ring,
   .studio-automotion-halo__edge-ring,
+  .studio-automotion-sweep::before,
+  .studio-variant-thumb.is-automotion-revealing .studio-variant-video,
   .studio-automotion-stage-pill,
-  .studio-automotion-stage-pill__dot {
+  .studio-automotion-stage-pill.is-complete,
+  .studio-automotion-stage-pill.is-leaving,
+  .studio-automotion-stage-pill__dot,
+  .studio-automotion-stage-pill__text,
+  .studio-automotion-toggle.is-just-revealed,
+  .studio-automotion-toggle.is-just-revealed .studio-automotion-seg.is-active {
     animation: none;
+  }
+
+  .studio-automotion-halo.is-exhaling,
+  .studio-automotion-stage-pill.is-leaving,
+  .studio-automotion-sweep {
+    opacity: 0;
   }
 }
 
@@ -636,6 +861,14 @@
   border-radius: 999px;
   background: var(--ac-bg);
   gap: 2px;
+}
+
+.studio-automotion-toggle.is-just-revealed {
+  animation: studio-am-toggle-reveal 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
+}
+
+.studio-automotion-toggle.is-just-revealed .studio-automotion-seg.is-active {
+  animation: studio-am-seg-sheen 0.95s ease-out 0.3s both;
 }
 
 .studio-automotion-seg {

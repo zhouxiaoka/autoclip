@@ -3362,6 +3362,7 @@
   "automotion.beta.stage_analyzing": "दृश्यों और संवाद का विश्लेषण हो रहा है…",
   "automotion.beta.stage_designing": "AI मोशन ग्राफिक्स डिज़ाइन कर रहा है…",
   "automotion.beta.stage_rendering": "ग्राफिक्स और उपशीर्षक संयोजित हो रहे हैं…",
+  "automotion.beta.enhanced_ready": "{{count}} मोशन विज़ुअल जोड़े गए",
   "automotion.beta.missing_llm": "मोशन ग्राफिक्स बनाने के लिए पहले AI मॉडल कॉन्फ़िगर करें।",
   "automotion.beta.configure_llm": "कॉन्फ़िगर करें",
   "automotion.beta.missing_framing": "प्रेज़ेंटेशन स्क्रीन को सुरक्षित रखने के लिए पहले फेस-फ्रेमिंग घटक इंस्टॉल करें।",

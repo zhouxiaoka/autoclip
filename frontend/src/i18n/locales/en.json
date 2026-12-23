@@ -3362,6 +3362,7 @@
   "automotion.beta.stage_analyzing": "Analyzing shots and transcript…",
   "automotion.beta.stage_designing": "AI is designing motion graphics…",
   "automotion.beta.stage_rendering": "Compositing graphics and captions…",
+  "automotion.beta.enhanced_ready": "Added {{count}} motion visuals",
   "automotion.beta.missing_llm": "Configure an AI model first to generate motion graphics.",
   "automotion.beta.configure_llm": "Configure",
   "automotion.beta.missing_framing": "Install the face-framing runtime first to safely avoid screen-share slides.",

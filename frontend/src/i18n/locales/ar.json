@@ -3362,6 +3362,7 @@
   "automotion.beta.stage_analyzing": "جارٍ تحليل اللقطات والنص…",
   "automotion.beta.stage_designing": "الذكاء الاصطناعي يصمّم الرسوم المتحركة…",
   "automotion.beta.stage_rendering": "جارٍ دمج الرسوم والترجمة…",
+  "automotion.beta.enhanced_ready": "تمت إضافة {{count}} رسوم متحركة",
   "automotion.beta.missing_llm": "يرجى إعداد نموذج ذكاء اصطناعي أولاً لإنشاء الرسوم المتحركة.",
   "automotion.beta.configure_llm": "الانتقال للإعداد",
   "automotion.beta.missing_framing": "يرجى تثبيت مكوّن التعرّف على الأشخاص أولاً لتجنب تغطية شرائح العرض.",

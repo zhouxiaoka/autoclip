@@ -3362,6 +3362,7 @@
   "automotion.beta.stage_analyzing": "장면과 대사를 분석 중…",
   "automotion.beta.stage_designing": "AI가 모션 그래픽을 디자인 중…",
   "automotion.beta.stage_rendering": "그래픽과 자막을 합성 중…",
+  "automotion.beta.enhanced_ready": "모션 그래픽 {{count}}개 추가됨",
   "automotion.beta.missing_llm": "모션 그래픽을 생성하려면 먼저 AI 모델을 설정해야 합니다.",
   "automotion.beta.configure_llm": "설정하기",
   "automotion.beta.missing_framing": "발표 화면을 안전하게 피하려면 먼저 인물 인식 구성 요소를 설치하세요.",

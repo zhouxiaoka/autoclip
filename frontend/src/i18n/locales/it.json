@@ -3362,6 +3362,7 @@
   "automotion.beta.stage_analyzing": "Analisi di scene e dialoghi…",
   "automotion.beta.stage_designing": "L'IA sta progettando la grafica animata…",
   "automotion.beta.stage_rendering": "Composizione di grafica e sottotitoli…",
+  "automotion.beta.enhanced_ready": "Aggiunti {{count}} elementi di grafica animata",
   "automotion.beta.missing_llm": "Configura prima un modello IA per generare grafica animata.",
   "automotion.beta.configure_llm": "Configura",
   "automotion.beta.missing_framing": "Installa prima il modulo di riconoscimento persone per evitare le slide.",
