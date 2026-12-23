@@ -1,0 +1,401 @@
+"""No provider, browser, host data or template installation needed."""
+
+import copy
+import json
+import time
+from dataclasses import replace
+from pathlib import Path
+from threading import Event
+from unittest.mock import Mock
+
+import pytest
+
+from backend.core.llm_degrade import single_attempt_cap_active
+from backend.services.studio.automotion import ink_render, prepare_ink_cutaways
+from backend.services.studio.composition_protocol import ProtectedRegion
+from backend.services.studio.framing_parts.shot_solver import ShotFramingState
+from backend.services.studio.models import PackagingCue, Scene
+
+SPEECH = ShotFramingState("solo", "medium", "speaking", "high", 0, 7)
+DECISION = {
+    "scenes": [
+        {
+            "window": "w0",
+            "kind": "metric",
+            "relation": "focus",
+            "axis": "horizontal",
+            "sweep": "inward",
+            "curvature": 0.1,
+            "emphasis": 0,
+            "reason": "Change",
+            "beats": [{"cue": "q1", "label": "最高增长30%"}],
+        }
+    ]
+}
+
+
+@pytest.fixture
+def clip():
+    base = json.loads(
+        (Path(__file__).parent / "fixtures/automotion/cutaway.json").read_text()
+    )["context"]
+    base.pop("shots")
+    base["cues"] = [
+        {"id": "q1", "start": 20, "end": 160, "text": "部分城市最高增长30%"}
+    ]
+    return {
+        "template_id": "editorial_landscape",
+        "template_digest": "a" * 64,
+        "base": base,
+        "shot_states": [SPEECH],
+        "llm_policy": {"allow_cloud_llm": True, "max_calls": 1, "timeout_s": 60},
+    }
+
+
+@pytest.mark.parametrize("fmt", ["google", "deepseek", "openai", "decoded"])
+def test_providers(clip, fmt):
+    calls = []
+    before = copy.deepcopy(clip)
+
+    def call(prompt, data, *, timeout_s):
+        assert single_attempt_cap_active() and 0 < timeout_s <= 25
+        assert "template_digest" not in data and "clip_title" not in data
+        calls.append(data["windows"])
+        text = json.dumps(DECISION, ensure_ascii=False)
+        if fmt == "decoded":
+            return DECISION
+        if fmt == "google":
+            return {
+                "candidates": [
+                    {
+                        "finishReason": "STOP",
+                        "content": {
+                            "parts": [
+                                {"thought": True, "text": "skip"},
+                                {"text": "```json\n" + text + "\n```"},
+                            ]
+                        },
+                    }
+                ]
+            }
+        if fmt == "deepseek":
+            return {
+                "choices": [{"message": {"content": "<think>omit</think>\n" + text}}]
+            }
+        return {
+            "choices": [
+                {
+                    "finish_reason": "stop",
+                    "message": {"content": [{"type": "text", "text": text}]},
+                }
+            ]
+        }
+
+    output = prepare_ink_cutaways(clip, None, call, 500)
+    assert output.receipt.status == "enhanced" and output.windows == ((20, 170),)
+    assert len(calls) == 1 and clip == before
+    assert output.receipt.phase == "prepare" and output.receipt.elapsed_ms >= 0
+
+
+def test_clock_and_source_scenes(clip):
+    clip.pop("shot_states")
+    clip["base"].update(cues=[], fps_num=30000, fps_den=1001, frames=360)
+    clip["scenes"] = [
+        Scene(
+            id="a",
+            start=16,
+            end=20,
+            framing_source="manual",
+            shot_states=[replace(SPEECH, shot_end=4).to_dict()],
+        ),
+        Scene(
+            id="b", start=8, end=16, shot_states=[replace(SPEECH, shot_end=8).to_dict()]
+        ),
+    ]
+    clip["source_cues"] = [
+        PackagingCue(start=9, end=13, text="今年最高增长30%"),
+        PackagingCue(start=17, end=19, text="不能使用"),
+    ]
+
+    def call(prompt, data):
+        assert data["windows"]["w0"]["cues"] == ("q1",)
+        return DECISION
+
+    out = prepare_ink_cutaways(clip, None, call)
+    assert out.windows == ((150, 299),)
+
+
+@pytest.mark.parametrize(
+    "kind",
+    ["slide_or_demo", "subject", "burned_caption", "nameplate_lower_third", "manual"],
+)
+def test_protection(clip, kind):
+    region = ProtectedRegion(
+        0.2,
+        0.3,
+        0.2,
+        0.2,
+        "face" if kind == "manual" else kind,
+        source="manual" if kind == "manual" else "framing_evidence",
+    )
+    clip["shot_states"] = [replace(SPEECH, protected_regions=(region,))]
+    call = Mock()
+    assert prepare_ink_cutaways(clip, None, call).receipt.status == "kept_live"
+    call.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"narrative_role": "demo_slide"},
+        {"narrative_role": "ppt"},
+        {"narrative_role": "screen_recording"},
+        {"narrative_role": "reaction"},
+        {"person_count": "none"},
+        {"speaker_confidence": "low"},
+        {"speaker_confidence": "unknown"},
+        {"manual": True},
+        {"protection_known": False},
+    ],
+)
+def test_live_only(clip, change):
+    clip["shot_states"] = [{**SPEECH.to_dict(), **change}]
+    call = Mock()
+    assert prepare_ink_cutaways(clip, None, call).receipt.status == "kept_live"
+    call.assert_not_called()
+
+
+def test_noninteger_protected_cut_and_detector_gap(clip):
+    clip["base"].update(
+        frames=350,
+        fps_num=25,
+        cues=[
+            {"id": "q1", "start": 20, "end": 121, "text": "最高增长30%"},
+            {"id": "q2", "start": 126, "end": 151, "text": "演示"},
+            {"id": "q3", "start": 170, "end": 180, "text": "缺失"},
+            {"id": "q4", "start": 200, "end": 310, "text": "回到实拍"},
+        ],
+    )
+    clip["shot_states"] = [
+        replace(SPEECH, shot_end=5.01),
+        replace(SPEECH, shot_start=5.01, shot_end=6.3, narrative_role="demo_slide"),
+        replace(SPEECH, shot_start=7.99, shot_end=14),
+    ]
+    seen = []
+
+    def call(prompt, data):
+        seen.extend(data["windows"].values())
+        return DECISION
+
+    out = prepare_ink_cutaways(clip, None, call)
+    assert out.windows == ((20, 125),)
+    assert [w["cues"] for w in seen] == [("q1",), ("q4",)]
+
+
+def test_policy_budget_and_explicit_drop(clip):
+    call = Mock(return_value=DECISION)
+    clip["budget"] = {
+        "min_live_lead_frames": 10,
+        "min_live_tail_frames": 60,
+        "max_cutaway_frames": 105,
+    }
+    assert prepare_ink_cutaways(clip, None, call).windows == ((20, 125),)
+    call.reset_mock()
+    clip["budget"]["min_cutaway_frames"] = 106
+    assert prepare_ink_cutaways(clip, None, call).receipt.reason == "no_window"
+    clip.pop("budget")
+    clip["llm_policy"]["allow_cloud_llm"] = False
+    assert prepare_ink_cutaways(clip, None, call).receipt.reason == "disabled"
+    clip["llm_policy"]["allow_cloud_llm"] = True
+    clip["base"]["stage"] = "packaged"
+    assert (
+        prepare_ink_cutaways(clip, None, call).receipt.reason
+        == "packaged_stage_preserved"
+    )
+    call.assert_not_called()
+
+
+def test_abstain_and_no_retry(clip):
+    assert (
+        prepare_ink_cutaways(clip, None, lambda *_: {"scenes": []}).receipt.reason
+        == "no_cutaway_needed"
+    )
+    call = Mock(side_effect=TypeError("private token"))
+    out = prepare_ink_cutaways(clip, None, call)
+    assert out.receipt.reason == "llm_error" and "private" not in repr(out)
+    call.assert_called_once()
+
+
+def test_timeout_does_not_wait_for_worker(clip, tmp_path):
+    started, release = Event(), Event()
+
+    def slow(*args, **kwargs):
+        started.set()
+        release.wait(3)
+        return DECISION
+
+    clip["llm_policy"]["timeout_s"] = 0.1
+    start = time.monotonic()
+    try:
+        out = prepare_ink_cutaways(clip, None, slow)
+        assert time.monotonic() - start < 0.7 and started.is_set()
+        assert out.receipt.status == "kept_live" and out.receipt.reason == "llm_timeout"
+        assert not out.render(folder=tmp_path, measure=None).intervals
+    finally:
+        release.set()
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '{"scenes":[],"scenes":[]}',
+        "not JSON",
+        "{}{}",
+        {"scenes": [], "code": "x"},
+        {
+            "choices": [
+                {
+                    "finish_reason": "length",
+                    "message": {"content": json.dumps(DECISION)},
+                }
+            ]
+        },
+        {
+            "candidates": [
+                {
+                    "finishReason": "SAFETY",
+                    "content": {"parts": [{"text": json.dumps(DECISION)}]},
+                }
+            ]
+        },
+    ],
+)
+def test_malformed_and_refused(clip, raw):
+    out = prepare_ink_cutaways(clip, None, lambda *_: raw)
+    assert not out.windows and out.receipt.reason == "schema_invalid"
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "editorial",
+        "editorial_landscape",
+        "podcast_dark",
+        "dialogue_turns",
+        "the_record",
+        "magazine_issue",
+        "street",
+        "cinema",
+    ],
+)
+def test_default_tokens_and_sidecar(clip, template):
+    if template != "editorial_landscape":
+        clip["base"].update(width=1080, height=1920, aspect="portrait")
+    clip["template_id"] = template
+    a = prepare_ink_cutaways(clip, None, lambda *_: DECISION)
+    tokens = ink_render.default_design_tokens(template)
+    b = prepare_ink_cutaways(clip, {"design_tokens": tokens}, lambda *_: DECISION)
+    assert (
+        a.windows
+        and a.windows == b.windows
+        and a.receipt.revision == b.receipt.revision
+    )
+    assert a.receipt.tokens_digest == tokens["tokens_digest"]
+    tokens["palette"]["accent"] = "#444444"
+    call = Mock()
+    assert (
+        prepare_ink_cutaways(clip, tokens, call).receipt.reason
+        == "invalid_design_tokens"
+    )
+    call.assert_not_called()
+
+
+def test_render_requires_real_measurement(clip, tmp_path, monkeypatch):
+    call = Mock(return_value=DECISION)
+    render = Mock()
+    monkeypatch.setattr(ink_render, "render", render)
+    clip["caption_safe_rect"] = {"x": 0.0, "y": 0.70, "w": 1.0, "h": 0.3}
+    out = prepare_ink_cutaways(clip, None, call)
+    assert (
+        out.render(folder=tmp_path, measure=lambda _: []).status == "unsafe_composition"
+    )
+    render.assert_not_called()
+    row = {
+        "start": 20,
+        "end": 170,
+        "occupied": {
+            "status": "reported",
+            "has_rendered_layers": True,
+            "rects": [
+                {
+                    "kind": "caption",
+                    "slot": "cap",
+                    "x": 0.1,
+                    "y": 0.71,
+                    "w": 0.7,
+                    "h": 0.1,
+                }
+            ],
+        },
+    }
+    prepared = out.render(folder=tmp_path, measure=lambda _: [row])
+    assert prepared.status == "prepared" and prepared.exchange.receipt is None
+    assert render.call_args.args[3]["limit"] == 0.70
+    call.assert_called_once()
+
+
+def test_automatic_safety_skips_unknown_gaps_and_preserves_frozen_inputs(clip):
+    clip["shot_states"] = [replace(SPEECH, shot_start=1, shot_end=3)]
+    call = Mock()
+    assert prepare_ink_cutaways(clip, None, call).receipt.reason == "no_window"
+    clip["shot_states"] = [SPEECH, SPEECH]
+    assert prepare_ink_cutaways(clip, None, call).receipt.reason == "invalid_context"
+    clip["shot_states"] = [SPEECH]
+    clip["protected_regions"] = [ProtectedRegion(0, 0, 1, 1, "slide_or_demo")]
+    assert not prepare_ink_cutaways(clip, None, call).windows
+    call.assert_not_called()
+
+
+def test_v02_context(clip):
+    raw = json.loads(
+        (Path(__file__).parent / "fixtures/automotion/cutaway.json").read_text()
+    )
+    clip.pop("shot_states")
+    clip["base"]["shots"] = raw["context"]["shots"]
+    clip["base"]["shots"][0]["speaker_confidence"] = "high"
+    result = prepare_ink_cutaways(clip, None, lambda *_: DECISION)
+    assert result.windows == ((20, 170),)
+    clip["base"]["shots"][0]["protection_known"] = False
+    assert not prepare_ink_cutaways(clip, None, lambda *_: DECISION).windows
+
+
+def test_no_spoiler_before_cited_cue(clip):
+    clip["base"]["cues"][0].update(start=150, end=195)
+    call = Mock()
+    assert prepare_ink_cutaways(clip, None, call).receipt.reason == "no_window"
+    call.assert_not_called()
+
+
+def test_provider_sdk_timeout_and_quota(clip):
+    class ReadTimeout(Exception):
+        pass
+
+    timeout = prepare_ink_cutaways(clip, None, Mock(side_effect=ReadTimeout()))
+    assert (
+        timeout.receipt.status == "kept_live"
+        and timeout.receipt.reason == "llm_timeout"
+    )
+    quota = prepare_ink_cutaways(
+        clip, None, Mock(side_effect=RuntimeError("insufficient_quota"))
+    )
+    assert quota.receipt.reason == "llm_quota_exceeded"
+    assert "insufficient_quota" not in json.dumps(quota.receipt.to_dict())
+
+
+def test_budget_zero_and_bounded_wait(clip):
+    call = Mock()
+    assert prepare_ink_cutaways(clip, None, call, 0).receipt.reason == "llm_timeout"
+    clip["llm_policy"]["max_calls"] = 0
+    assert prepare_ink_cutaways(clip, None, call).receipt.reason == "disabled"
+    call.assert_not_called()
