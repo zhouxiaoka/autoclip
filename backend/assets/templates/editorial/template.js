@@ -244,10 +244,21 @@
     return /[A-Za-z]/.test(sample) && !/[\u4e00-\u9fff]/.test(sample);
   }
 
+  function formatTc(sec) {
+    var total = Math.max(0, Math.round(Number(sec) || 0));
+    var mins = Math.floor(total / 60);
+    var secs = total % 60;
+    return mins + ":" + (secs < 10 ? "0" + secs : String(secs));
+  }
+
   function folioText() {
     var left = String(data.issue || "");
     var prefix = isEnglishClip() ? "CLIP " : "原片 ";
-    if (data.src_start_tc) left = left ? left + " · " + prefix + data.src_start_tc : prefix + data.src_start_tc;
+    var tc = String(data.src_start_tc || "").trim();
+    if ((!tc || tc === "0:00" || tc === "00:00") && Number(data.T) > 0) {
+      tc = formatTc(data.T);
+    }
+    if (tc) left = left ? left + " · " + prefix + tc : prefix + tc;
     return left;
   }
 

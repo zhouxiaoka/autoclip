@@ -828,6 +828,13 @@ def render_from_plan(
                         warn_msg = f"模板 {req_tpl} 已降级为 classic（原因: {raw_reason}）"
                     if warn_msg not in item_warnings:
                         item_warnings.append(warn_msg)
+                # Keep outputs[].render.warnings in sync with outputs[].warnings so callers
+                # inspecting render.warnings never miss downgrade/framing notices (Case 17).
+                render_warns = list(render_result.get("warnings") or [])
+                for w_msg in item_warnings:
+                    if w_msg not in render_warns:
+                        render_warns.append(w_msg)
+                render_result = {**render_result, "warnings": render_warns}
             for w_msg in item_warnings:
                 if w_msg not in top_warnings:
                     top_warnings.append(w_msg)

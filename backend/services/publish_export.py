@@ -170,12 +170,13 @@ def slice_srt(entries: Sequence[Dict[str, Any]], start: float, end: float, line_
             continue
         if t <= s:
             continue
-        text = str(e.get("text") or "").replace("\n", " ").strip()
+        from backend.services.studio.caption_layout import strip_non_speech_tags
+        text = strip_non_speech_tags(str(e.get("text") or "").replace("\n", " ").strip())
         if not text:
             continue
         secondary = ""
         if bilingual:
-            raw_sec = str(e.get("source_text") or e.get("original") or "").replace("\n", " ").strip()
+            raw_sec = strip_non_speech_tags(str(e.get("source_text") or e.get("original") or "").replace("\n", " ").strip())
             if raw_sec and raw_sec != text:
                 secondary = raw_sec
         words = e.get("words") if isinstance(e.get("words"), (list, tuple)) else None
