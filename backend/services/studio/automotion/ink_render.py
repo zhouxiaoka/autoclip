@@ -122,13 +122,16 @@ class Prepared:
 
 
 def render(cut: Cut, direction: Direction, path: Path, theme: dict):
-    from playwright.sync_api import sync_playwright
-
+    from backend.core.optional_deps import safe_import_optional
     from backend.services.studio.chromium_sandbox import install_sync_sandbox
     from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
     from .v11.html_overlay import _chromium_launch_kwargs
 
+    sync_playwright = safe_import_optional(
+        "playwright.sync_api", attr="sync_playwright", reason="automotion_ink"
+    )
+    require(sync_playwright is not None, "playwright_unavailable")
     ctx = direction.context
     frames = cut.window.end - cut.window.start
     fps = f"{ctx.fps_num}/{ctx.fps_den}"

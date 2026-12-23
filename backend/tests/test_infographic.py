@@ -189,6 +189,22 @@ def test_measure_before_render(job, monkeypatch, tmp_path):
     assert len(list(tmp_path.iterdir())) == 0
 
 
+def test_missing_playwright_keeps_live(job, monkeypatch, tmp_path):
+    from backend.core import optional_deps
+
+    load = Mock(return_value=None)
+    monkeypatch.setattr(optional_deps, "safe_import_optional", load)
+    row = {
+        "start": 20,
+        "end": 170,
+        "occupied": {"status": "reported", "has_rendered_layers": False, "rects": []},
+    }
+    result = ink.prepare(**job, measure=lambda _: [row], folder=tmp_path)
+    load.assert_any_call("playwright.sync_api", attr="sync_playwright", reason="automotion_ink")
+    assert result.status == "render_failed"
+    assert not result.intervals and not list(tmp_path.iterdir())
+
+
 def test_configured_model_no_failover(monkeypatch):
     from backend.core.llm_degrade import single_attempt_cap_active
     from backend.services.studio.intelligence_parts import json_and_text
