@@ -198,7 +198,7 @@ async def upload_files(
 
 
 @router.post("/", response_model=ProjectResponse)
-async def create_project(
+def create_project(
     project_data: ProjectCreate,
     project_service: ProjectService = Depends(get_project_service)
 ):
@@ -595,7 +595,7 @@ async def retry_processing(
 
 
 @router.get("/{project_id}/status")
-async def get_processing_status(
+def get_processing_status(
     project_id: str,
     project_service: ProjectService = Depends(get_project_service),
 ):
@@ -653,7 +653,7 @@ async def get_processing_status(
 
 
 @router.get("/{project_id}/logs")
-async def get_project_logs(
+def get_project_logs(
     project_id: str,
     lines: int = Query(50, ge=1, le=1000, description="Number of log lines to return"),
     project_service: ProjectService = Depends(get_project_service)
@@ -675,7 +675,7 @@ async def get_project_logs(
 
 
 @router.get("/{project_id}/import-status")
-async def get_import_status(
+def get_import_status(
     project_id: str,
     project_service: ProjectService = Depends(get_project_service)
 ):
@@ -776,7 +776,7 @@ def _resolve_within(root: Path, candidate: Path) -> Path | None:
 
 
 @router.get("/{project_id}/files/{filename}")
-async def get_project_file(
+def get_project_file(
     project_id: str,
     filename: str,
     project_service: ProjectService = Depends(get_project_service)
@@ -836,7 +836,7 @@ async def get_project_file(
 
 
 @router.get("/{project_id}/clips/{clip_id}")
-async def get_project_clip(
+def get_project_clip(
     project_id: str,
     clip_id: str,
     project_service: ProjectService = Depends(get_project_service)
@@ -908,7 +908,7 @@ async def get_project_clip(
 
 
 @router.get("/{project_id}/download")
-async def download_project_file(
+def download_project_file(
     project_id: str,
     clip_id: Optional[str] = Query(None, description="下载指定切片"),
     collection_id: Optional[str] = Query(None, description="下载指定合集"),
@@ -1005,13 +1005,13 @@ class ClipExportRequest(BaseModel):
 
 
 @router.get("/{project_id}/export-presets")
-async def list_export_presets(project_id: str):
+def list_export_presets(project_id: str):
     from backend.services.publish_export import list_presets
     return {"presets": list_presets()}
 
 
 @router.post("/{project_id}/clips/{clip_id}/export")
-async def start_clip_export(project_id: str, clip_id: str, body: ClipExportRequest = ClipExportRequest()):
+def start_clip_export(project_id: str, clip_id: str, body: ClipExportRequest = ClipExportRequest()):
     from backend.services.publish_export import ExportRequest, start_export, load_clip_meta
     try:
         load_clip_meta(project_id, clip_id)
@@ -1024,7 +1024,7 @@ async def start_clip_export(project_id: str, clip_id: str, body: ClipExportReque
 
 
 @router.get("/{project_id}/exports/{job_id}")
-async def get_clip_export_job(project_id: str, job_id: str):
+def get_clip_export_job(project_id: str, job_id: str):
     from backend.services.publish_export import get_export_job
     job = get_export_job(job_id)
     if not job or job.get("project_id") != project_id:
@@ -1033,7 +1033,7 @@ async def get_clip_export_job(project_id: str, job_id: str):
 
 
 @router.get("/{project_id}/exports/{job_id}/download")
-async def download_clip_export(project_id: str, job_id: str):
+def download_clip_export(project_id: str, job_id: str):
     from fastapi.responses import FileResponse
     from backend.services.publish_export import get_export_job
     job = get_export_job(job_id)

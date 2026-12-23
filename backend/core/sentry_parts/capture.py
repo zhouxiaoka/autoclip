@@ -207,10 +207,12 @@ def capture_crash_recovery(instance: str, fields: dict | None = None) -> str | N
     try:
         import sentry_sdk
         from backend.services.studio import run_heartbeat, shutdown_marker
-        from backend.services.studio.shutdown_marker import CRASH_EXITS, CRASH_STAGES, _root
+        from backend.services.studio.shutdown_marker import CRASH_EXITS, CRASH_STAGES, SHUTDOWN_KINDS, _root
 
         crash_exit = fields.get("crash_exit") if fields.get("crash_exit") in CRASH_EXITS else "unknown"
         crash_stage = fields.get("crash_stage") if fields.get("crash_stage") in CRASH_STAGES else "unknown"
+        raw_shutdown_kind = fields.get("shutdown_kind") or shutdown_marker.shutdown_kind(instance)
+        shutdown_kind = raw_shutdown_kind if raw_shutdown_kind in SHUTDOWN_KINDS else "unknown"
         phase = {
             "screening": "screening",
             "render": "render",
@@ -224,6 +226,7 @@ def capture_crash_recovery(instance: str, fields: dict | None = None) -> str | N
             "phase": phase,
             "crash_exit": crash_exit,
             "crash_stage": crash_stage,
+            "shutdown_kind": shutdown_kind,
             "restart_reason": "crash",
             "crash_recovery": "true",
         }
