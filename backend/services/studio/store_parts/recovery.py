@@ -84,6 +84,7 @@ def _report_crash_recovery(instance, data):
         return
     fields = {
         'restart_reason': 'crash',
+        'shutdown_kind': generation.get('shutdown_kind') or analysis.get('shutdown_kind'),
         'crash_exit': generation.get('crash_exit') or analysis.get('crash_exit') or 'unknown',
         'crash_stage': generation.get('crash_stage') or analysis.get('crash_stage') or 'unknown',
         'crash_uptime_bucket': generation.get('crash_uptime_bucket') or analysis.get('crash_uptime_bucket') or 'unknown',

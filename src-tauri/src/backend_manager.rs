@@ -1241,7 +1241,7 @@ impl BackendManager {
                     }
                     HealthFailureAction::WaitActiveWork => {
                         eprintln!(
-                            "后端正在活跃渲染（心跳新鲜），暂缓看门狗终止 ({}/{}): 端口 {}",
+                            "后端正在活跃处理（心跳新鲜，暂缓看门狗终止）({}/{}): 端口 {}",
                             health_state.consecutive_failures(),
                             MAX_ACTIVE_RENDER_HEALTH_FAILURES,
                             port

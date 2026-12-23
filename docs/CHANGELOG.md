@@ -9,6 +9,46 @@
 
 _（本周尚无改动）_
 
+## [1.8.2] - 2026-12-23
+
+### 要点
+
+#### English
+- **Single-Core Output Quality Architecture (`ShotFramingSolver`, `SpeechUnit`, `SelectionBudget`)**: introduces unified single-core shot framing (auto `fit` for two-shot, extreme close-up, Chinese slide, and corner PiP screencast demos; `crop` for solo close-ups without stale cross-shot position drift), sentence-level `SpeechUnit` subtitle boundaries (pre-cut dangling-word cleanup, English phrase-level paging, `[music]`/`[laughter]` noise-tag stripping), explicit multi-platform `SelectionBudget` scheduling, and unified `FrameCompositionProtocol`
+- **3x–8x Faster Dense-Animation Rendering & Packaging Parity**: adds adaptive dense-animation frame quantization (`podcast_dark` and continuous animated overlays speed up 3x–8x at SSIM `1.000000` with zero concurrency downgrade), dual top/bottom face + caption avoidance on `classic` opening hook cards, CLI standalone `title`/`hook` passthrough + fresh-data-dir catalog auto-sync, `editorial_landscape` English word spacing, and measured layered cutaway hooks (`#1329`, `#1332`, `#1333`, `#1336`, `#1338`–`#1340`, `#1342`, `#1346`, `#1355`, `#1356`)
+- **Welcome Conversion & Setup UX**: adds cached `setupNeeded` route state, a 24-poster deduplicated dual-row style curtain wall on the welcome screen, and fixes Gemini 409 / `reason=provider` / LM Studio setup blockers (`#1331`, `#1334`)
+- **Windows Stability & Issue Fixes (`#1330`, `#1341`, `PYTHON-FASTAPI-5Z` / `EG`)**: prevents false Rust watchdog kills across active `analyze/screening/subtitle/download/render` stages, caps `load_cv2` threads, offloads 18 sync DB routes off the event loop to keep `/health` responsive, persists `shutdown_kind`/`crash_diag`, retries Windows reserved-port `WinError 10013` binds (`#1357`), repairs Windows external browser login launch via Tauri ACL + native `open_external_url` fallback + WebView2 `window.open` fix (`#1330` / `#1354`), and replaces retired OpenAI/Gemini presets (`gpt-6-luna`, `gpt-image-2.5-flare`, `gpt-transcribe`, `gemini-3.5-flash-lite`) (`#1341` / `#1353`)
+
+#### 中文
+- **成片质量底座重构（`ShotFramingSolver` / `SpeechUnit` / `SelectionBudget`）**：落地单核取景求解器（双人全景、超近景、中文幻灯片与录屏角落画中画自动 `fit`，单人特写 `crop`，彻底消除跨镜头位置记忆误裁）、`SpeechUnit` 单核字幕边界协议（清理切口前孤词与 `[music]`/`[laughter]` 舞台噪声标签、英文短语级分页与句子级收口）、`SelectionBudget` 多平台并发选段调度及 `FrameCompositionProtocol` 统一几何协议
+- **模板包装对齐与密集动画渲染提速 3×–8×**：自适应密集动画帧量化将 `podcast_dark` 等连续动画模板耗时压降 3×–8×（`314.5s → 38.4s`、4 并发 zero 降级、SSIM `1.000000`）；新增 `classic` 开场钩子卡避额头/下巴与字幕的上下双避让；CLI 独立渲染透传 `title`/`hook` 并支持新数据目录自动同步 372 套远程目录；修复英文 `editorial_landscape` 单词粘连与角标断句（`#1329`、`#1332`、`#1333`、`#1336`、`#1338`–`#1340`、`#1342`、`#1346`、`#1355`、`#1356`）
+- **首屏转化与配置引导优化**：首页缓存 `setupNeeded` 状态并上线 24 张离线不重复海报的双排风格墙种草，消除 Gemini 409 / `reason=provider` / LM Studio 报错阻断（`#1331`、`#1334`）
+- **Windows 稳定性根治与公开 Issue 修复（`#1330`、`#1341`、`PYTHON-FASTAPI-5Z` / `EG`）**：Rust 看门狗放行全活跃阶段心跳、`load_cv2` 线程封顶、18 条同步 DB 路由改线程池防止 `/health` 饿死、透传 `shutdown_kind`/`crash_diag` 并重试 `WinError 10013` 保留端口冲突（`#1357`）；修复 Windows 桌面端外部浏览器拉起（Tauri ACL + 原生 `open_external_url` 兜底 + WebView2 `window.open()` 修复 + 21 语言复制登录链接，`#1330` / `#1354`）；替换已下线 OpenAI/Gemini 模型预设为 `gpt-6-luna` / `gpt-image-2.5-flare` / `gpt-transcribe` / `gemini-3.5-flash-lite`（`#1341` / `#1353`）；豁免与本仓零关联的 `Pillow 13.0.0` `ImageMath` CVE（`CVE-2026-137940`）
+
+### Fixes & Improvements
+
+- **Output Quality Engine & Render Speed (PR #1328, #1329, #1332, #1333, #1336, #1338, #1339, #1340, #1342, #1346, #1355, #1356)**:
+  - Unified framing (`ShotFramingSolver` with corner PiP demo detection), `SpeechUnit` sentence/phrase boundaries, `SelectionBudget`, `FrameCompositionProtocol`, measured layered cutaway hooks, per-PNG framerate/timebase declarations, and adaptive dense-animation quantization (`podcast_dark` up to 8.2x faster at SSIM 1.000000).
+  - Forwarded CLI standalone `title`/`hook` to HTML templates, auto-synced remote template catalogs on clean data dirs, fixed `classic` dual face/caption avoidance, and resolved `editorial_landscape` English word gluing & subtitle pacing.
+- **Home Conversion & Onboarding UX (PR #1331, #1334)**:
+  - Cached `setupNeeded` across route transitions, added a 24-card deduplicated welcome template curtain wall, and cleared Gemini 409 / `reason=provider` / LM Studio probe issues.
+- **Windows Resilience, External Auth & Model Presets (PR #1353, #1354, #1357; Issues #1330, #1341)**:
+  - Fixed `PYTHON-FASTAPI-5Z` watchdog kills and `PYTHON-FASTAPI-EG` `WinError 10013` port bind failures by tracking active pipeline stage heartbeats, capping `load_cv2` threads, moving 18 sync DB handlers to threadpools, persisting `shutdown_kind`/`crash_diag`, and retrying transient Windows port collisions (`#1357`).
+  - Repaired external browser OAuth/login opening on Windows desktop with Tauri ACL permissions, native `open_external_url`, WebView2 `window.open` handling, and 21-locale copy-link fallback (Fixes `#1330`, PR `#1354`).
+  - Upgraded deprecated OpenAI/Gemini model presets to `gpt-6-luna`, `gpt-image-2.5-flare`, `gpt-transcribe`, and `gemini-3.5-flash-lite` (Fixes `#1341`, PR `#1353`).
+  - Added scoped `pip-audit` ignore for `Pillow 13.0.0` `CVE-2026-137940` (`PIL.ImageMath` integer overflow, zero `ImageMath` usage across codebase) until upstream patched Pillow ships.
+
+### 修复与改进
+
+- **单核质量底座、包装一致性与渲染提速（PR #1328、#1329、#1332、#1333、#1336、#1338–#1340、#1342、#1346、#1355、#1356）**：
+  - 统一 `ShotFramingSolver`（含角落画中画识别）、`SpeechUnit` 字幕边界、`SelectionBudget` 预算调度、`FrameCompositionProtocol` 协议、多帧覆盖时基声明及密集动画自适应量化提速。
+  - 打通 CLI `title`/`hook` 透传与新数据目录自动同步、修复 `classic` 开场卡双避让与英文 `editorial_landscape` 粘连。
+- **首屏转化与配置流程（PR #1331、#1334）**：
+  - 上线双排 24 海报模板墙与 `setupNeeded` 路由缓存，解决 Gemini 409 / LM Studio 错误码映射问题。
+- **Windows 稳定性、外部浏览器拉起与模型预设升级（PR #1353、#1354、#1357；Issue #1330、#1341）**：
+  - 修复 Windows 看门狗误杀（`PYTHON-FASTAPI-5Z`）与保留端口绑定冲突（`PYTHON-FASTAPI-EG` / `WinError 10013`），加固 `/health` 心跳并发与 `crash_diag` 诊断留存（`#1357`）。
+  - 修复 Windows 外部浏览器拉起与 WebView2 `window.open()` 失效并补齐 21 语言复制链接兜底（修复 `#1330` / `#1354`）；替换已下线模型预设为 `gpt-6-luna`、`gpt-image-2.5-flare`、`gpt-transcribe`、`gemini-3.5-flash-lite`（修复 `#1341` / `#1353`）；为暂无上游修复版本的 `Pillow 13.0.0` `CVE-2026-137940` 添加定向 `pip-audit` 豁免。
+
 ## [1.8.1] - 2026-12-21
 
 ### 要点
@@ -1461,7 +1501,8 @@ _（本周尚无改动）_
 
 ### 链接
 
-- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.1...HEAD
+- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.2...HEAD
+- [1.8.2]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.1...v1.8.2
 - [1.8.1]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.0...v1.8.1
 - [1.8.0]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.9...v1.8.0
 - [1.7.9]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.8...v1.7.9

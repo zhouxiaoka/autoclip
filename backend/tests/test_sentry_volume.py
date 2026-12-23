@@ -91,7 +91,6 @@ print(json.dumps({'same': same, 'total': len(received),
 
 def test_i650_polling_endpoints_report_once_per_process(tmp_path):
     out = _run(tmp_path, r'''
-import asyncio
 from unittest.mock import Mock
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -102,7 +101,7 @@ broken = Mock()
 broken.get.side_effect = RuntimeError('db locked /Users/private/project')
 for _ in range(100):
     try:
-        asyncio.run(projects.get_processing_status('p1', project_service=broken))
+        projects.get_processing_status('p1', project_service=broken)
     except Exception:
         pass
 status_events = [e for e in received if 'get_processing_status' in functions(e)]
