@@ -410,6 +410,22 @@ def test_zernio_future_schedule_stays_scheduled(isolated_data_dir: Path):
     assert zernio.get_post_status("post_1", config=cfg, session=sess)["status"] == "scheduled"
 
 
+def test_zernio_schedule_within_a_minute_can_still_be_cancelled(isolated_data_dir: Path, monkeypatch):
+    from backend.services import publish_records
+
+    zernio.save_config("sk_live_status")
+    now = datetime.now(UTC)
+    due = (now + timedelta(seconds=40)).isoformat()
+    zernio._write_record("p1", {
+        "request_id": "zernio_post_1", "provider": "zernio", "post_id": "post_1", "platforms": ["youtube"],
+        "scheduled_date": due, "status": "scheduled",
+    })
+    post = {"id": "post_1", "status": "scheduled", "scheduledFor": due, "createdAt": now.isoformat(), "platforms": []}
+    monkeypatch.setattr(zernio.requests, "Session", lambda: _RecordingSession([_FakeResp(200, post)]))
+    synced = publish_records.sync_records(project_id="p1", record_ids=["zernio_post_1"])
+    assert synced["records"][0]["status"] == "scheduled"
+
+
 def test_zernio_instant_publish_is_not_a_schedule_when_the_local_clock_is_slow(isolated_data_dir: Path):
     cfg = zernio.save_config("sk_live_status")
     server_now = (datetime.now(UTC) + timedelta(minutes=30)).isoformat()
@@ -465,15 +481,97 @@ def test_zernio_retry_waits_for_the_first_request_to_finish(isolated_data_dir: P
     assert len({key for path, key, _ in sess.sent if path == "/posts"}) == 1
 
 
-def test_zernio_retry_stops_waiting_after_a_limit(isolated_data_dir: Path, monkeypatch, exported_clip):
+@pytest.mark.parametrize(("lookup", "post_id"), [
+    (_FakeResp(200, {"data": [{"id": "post_1", "status": "publishing"}]}), "post_1"),
+    (_FakeResp(200, {"data": []}), None),
+    (_error(503, "temporarily_unavailable", "Try again."), None),
+])
+def test_zernio_retry_stops_waiting_after_a_limit(isolated_data_dir: Path, monkeypatch, exported_clip, lookup, post_id):
     waits: list[float] = []
     monkeypatch.setattr(zernio.time, "sleep", waits.append)
     sess = _FlakySession([
-        _accounts_page(_account("acc_yt", "youtube")), *_upload_responses(), *[_still_running() for _ in range(50)],
+        _accounts_page(_account("acc_yt", "youtube")), *_upload_responses(), *[_still_running() for _ in range(1 + zernio._IN_FLIGHT_MAX_WAITS)], lookup,
     ], flaky={"/posts"})
-    with pytest.raises(zernio.ZernioError, match="still in progress"):
-        _publish_youtube(sess)
+    if post_id is None:
+        with pytest.raises(zernio.ZernioError, match="尚未确认") as failure:
+            _publish_youtube(sess)
+        assert failure.value.status_code == 409
+    else:
+        assert _publish_youtube(sess)["post_id"] == post_id
     assert len(waits) == zernio._IN_FLIGHT_MAX_WAITS
+    creates = [(key, body) for path, key, body in sess.sent if path == "/posts"]
+    assert {body["externalId"] for _, body in creates} == {key for key, _ in creates}
+    assert sess.calls[-1]["params"]["externalId"] == creates[0][0]
+
+
+class _BrokenAnswers(_RecordingSession):
+    """Fails each POST to /posts in turn: an exception is raised, a response is returned."""
+
+    def __init__(self, answers: list, lookup: _FakeResp):
+        super().__init__([_accounts_page(_account("acc_yt", "youtube")), *_upload_responses(), lookup])
+        self.answers = list(answers)
+        self.keys: list[str] = []
+
+    def post(self, url, **kw):
+        if not url.endswith("/posts"):
+            return super().post(url, **kw)
+        self.keys.append(kw["headers"]["Idempotency-Key"])
+        assert kw["json"]["externalId"] == self.keys[-1]
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+_LOST = zernio.requests.exceptions
+
+
+@pytest.mark.parametrize("answers", [
+    [_LOST.ReadTimeout("lost"), _LOST.ReadTimeout("lost")],
+    [_LOST.ChunkedEncodingError("cut"), _LOST.ConnectionError("reset")],
+    [_LOST.ReadTimeout("lost"), _error(503, "temporarily_unavailable", "Try again.")],
+    [_error(502, "platform_api_error", "Bad gateway")],
+    [_LOST.ReadTimeout("lost"), _error(429, "rate_limited", "Too many requests.")],
+    [
+        _LOST.ReadTimeout("lost"),
+        _error(409, "idempotency_conflict", "Still in progress."),
+        _error(429, "rate_limited", "Too many requests."),
+    ],
+])
+def test_zernio_publish_without_a_clear_answer_looks_for_the_post(
+    isolated_data_dir: Path, monkeypatch, exported_clip, answers,
+):
+    monkeypatch.setattr(zernio, "_retry_after_seconds", lambda resp: 0)
+    found = _BrokenAnswers(answers, _FakeResp(200, {"data": [{"id": "post_1", "status": "publishing"}]}))
+    result = _publish_youtube(found)
+    assert (result["post_id"], result["status"]) == ("post_1", "submitted")
+    assert found.answers == [] and found.calls[-1]["params"]["externalId"] == found.keys[0]
+    assert len(set(found.keys)) == 1
+
+    with pytest.raises(zernio.ZernioError, match="尚未确认"):
+        _publish_youtube(_BrokenAnswers(answers, _FakeResp(200, {"data": []})))
+
+
+def test_zernio_job_shows_why_a_found_post_failed(isolated_data_dir: Path, monkeypatch, exported_clip):
+    zernio.save_config("sk_live_flow")
+    leg = {
+        "platform": "youtube", "status": "failed", "platformPostUrl": None,
+        "error": {"message": "YouTube refused the video.", "category": "platform", "source": "youtube"},
+    }
+    lookup = _FakeResp(200, {"data": [{"id": "post_1", "status": "failed", "platforms": [leg]}]})
+    sess = _BrokenAnswers([_LOST.ReadTimeout("lost"), _LOST.ReadTimeout("lost")], lookup)
+    monkeypatch.setattr(zernio.requests, "Session", lambda: sess)
+    zernio._run_job("job_1", zernio.ZernioPublishRequest(project_id="p1", clip_id="c1", platforms=["youtube"]))
+    job = zernio._read_job("job_1")
+    assert (job["status"], job["post_id"], job["error"]) == ("failed", "post_1", "YouTube refused the video.")
+
+
+def test_zernio_clear_refusal_is_not_looked_up(isolated_data_dir: Path, exported_clip):
+    sess = _BrokenAnswers([_error(400, "invalid_request", "Video is too long.")], _FakeResp(200, {"data": []}))
+    with pytest.raises(zernio.ZernioError, match="Video is too long") as failure:
+        _publish_youtube(sess)
+    assert "尚未确认" not in str(failure.value)
+    assert sess.calls[-1]["method"] == "POST"
 
 
 def test_zernio_publish_without_an_answer_is_a_zernio_error(isolated_data_dir: Path, exported_clip):
@@ -482,6 +580,11 @@ def test_zernio_publish_without_an_answer_is_a_zernio_error(isolated_data_dir: P
             if url.endswith("/posts"):
                 raise zernio.requests.exceptions.ReadTimeout("no answer")
             return super().post(url, **kw)
+
+        def get(self, url, **kw):
+            if url.endswith("/posts"):
+                raise zernio.requests.exceptions.ReadTimeout("no answer")
+            return super().get(url, **kw)
 
     with pytest.raises(zernio.ZernioError, match="no answer"):
         _publish_youtube(_DeadPosts([_accounts_page(_account("acc_yt", "youtube")), *_upload_responses()]))

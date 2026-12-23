@@ -215,11 +215,18 @@ def _write_headers(config: ZernioConfig) -> dict[str, str]:
     }
 
 
-def _post_with_retry(http: requests.Session, url: str, *, what: str, **kwargs: Any) -> requests.Response:
-    """网络中断时用同一个请求（含同一个 Idempotency-Key）重试一次，Zernio 不会重复执行。"""
+def _post_with_retry(http: requests.Session, url: str, *, what: str, **kwargs: Any) -> tuple[requests.Response, bool]:
+    """网络中断时用同一个请求（含同一个 Idempotency-Key）重试一次，Zernio 不会重复执行。
+
+    第二个返回值表示第一次请求没有收到响应：此时重试的拒绝不能说明第一次请求的结果。
+    """
     try:
-        return http.post(url, **kwargs)
-    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
+        return http.post(url, **kwargs), False
+    except (
+        requests.exceptions.Timeout,
+        requests.exceptions.ConnectionError,
+        requests.exceptions.ChunkedEncodingError,
+    ) as exc:
         logger.warning("%s没有收到响应，使用同一请求重试: %s", what, type(exc).__name__)
     except requests.exceptions.RequestException as exc:
         raise ZernioError(f"{what}失败，请检查网络后重试: {exc}") from None
@@ -230,9 +237,9 @@ def _post_with_retry(http: requests.Session, url: str, *, what: str, **kwargs: A
                 break
             time.sleep(_retry_after_seconds(resp))
             resp = http.post(url, **kwargs)
-        return resp
+        return resp, True
     except requests.exceptions.RequestException as exc:
-        raise ZernioError(f"{what}网络超时或连接失败，请检查网络后重试: {exc}") from None
+        raise ZernioError(f"{what}网络超时或连接失败，请检查网络: {exc}") from None
 
 
 def _first_request_still_running(resp: requests.Response) -> bool:
@@ -244,6 +251,52 @@ def _first_request_still_running(resp: requests.Response) -> bool:
     except (ValueError, AttributeError):
         return False
     return isinstance(error, dict) and error.get("code") == "idempotency_conflict"
+
+
+def _submit_post(http: requests.Session, cfg: ZernioConfig, payload: dict[str, Any]) -> Any:
+    headers = _write_headers(cfg)
+    submission_id = headers["Idempotency-Key"]
+    resp: requests.Response | None = None
+    first_answer_lost = True
+    try:
+        resp, first_answer_lost = _post_with_retry(
+            http,
+            f"{cfg.base_url}/posts",
+            what="Zernio 提交发布",
+            headers=headers,
+            json={**payload, "externalId": submission_id},
+            timeout=(15, 60),
+        )
+        return _raise_for_response(resp, "Zernio 提交发布")
+    except ZernioError as exc:
+        if not first_answer_lost and resp is not None and resp.status_code < 500:
+            raise
+        # 没有收到明确结果时帖子可能已经创建；直接判为失败会让用户重新发布，造成重复
+        post = _find_submitted_post(http, cfg, submission_id)
+        if post is None:
+            raise ZernioError(
+                "Zernio 尚未确认本次提交的结果，帖子稍后仍可能发布。"
+                f"请先在 Zernio 后台确认，再决定是否重新发布，以免重复。（{exc}）",
+                exc.status_code,
+                exc.payload,
+            ) from None
+        return post
+
+
+def _find_submitted_post(http: requests.Session, cfg: ZernioConfig, submission_id: str) -> dict[str, Any] | None:
+    try:
+        resp = http.get(
+            f"{cfg.base_url}/posts",
+            headers=_headers(cfg),
+            params={"externalId": submission_id, "sort": "created-desc", "limit": 1},
+            timeout=30,
+        )
+        payload = _raise_for_response(resp, "查询 Zernio 提交结果")
+    except (requests.exceptions.RequestException, ZernioError) as exc:
+        logger.warning("无法确认 Zernio 提交结果: %s", type(exc).__name__)
+        return None
+    rows = payload.get("data") if isinstance(payload, dict) else None
+    return rows[0] if isinstance(rows, list) and rows and isinstance(rows[0], dict) else None
 
 
 def _retry_after_seconds(resp: requests.Response) -> float:
@@ -497,7 +550,7 @@ def _upload_presigned_video(
     cfg: ZernioConfig,
     video_path: Path,
 ) -> str:
-    presign_resp = _post_with_retry(
+    presign_resp, _ = _post_with_retry(
         http,
         f"{cfg.base_url}/media/uploads",
         what="申请 Zernio 上传地址",
@@ -539,7 +592,7 @@ def _upload_presigned_video(
             f"上传视频到 Zernio 存储失败（HTTP {put_resp.status_code}）: {(put_resp.text or '')[:300]}",
             put_resp.status_code,
         )
-    complete_resp = _post_with_retry(
+    complete_resp, _ = _post_with_retry(
         http,
         f"{cfg.base_url}/media/uploads/{quote(upload_id, safe='')}/complete",
         what="确认 Zernio 视频上传",
@@ -685,15 +738,7 @@ def publish_clip(
     else:
         payload["publishNow"] = True
 
-    resp = _post_with_retry(
-        http,
-        f"{cfg.base_url}/posts",
-        what="Zernio 提交发布",
-        headers=_write_headers(cfg),
-        json=payload,
-        timeout=(15, 60),
-    )
-    data = _raise_for_response(resp, "Zernio 提交发布")
+    data = _submit_post(http, cfg, payload)
     if not isinstance(data, dict):
         raise ZernioError("Zernio 提交发布返回格式异常，缺少帖子编号（post_id）。")
     post_id = str(data.get("id") or "").strip()
@@ -759,22 +804,24 @@ def publish_clip(
     return out
 
 
-def _overall_status(post: dict[str, Any]) -> str:
+def _overall_status(post: dict[str, Any], *, scheduled: bool) -> str:
     """立即发布的帖子在 v2 中会先排队（scheduled）再发布（publishing），本地统一记为 submitted 才会继续同步。"""
     raw_status = str(post.get("status") or "processing").lower()
     if raw_status == "published":
         return "completed"
     if raw_status == "publishing":
         return "submitted"
-    if raw_status == "scheduled" and _is_due(post):
+    if raw_status == "scheduled" and _is_due(post, scheduled=scheduled):
         return "submitted"
     return raw_status
 
 
-def _is_due(post: dict[str, Any]) -> bool:
+def _is_due(post: dict[str, Any], *, scheduled: bool) -> bool:
     due_at = _parse_utc(post.get("scheduledFor"))
     if due_at is None:
         return False
+    if scheduled:
+        return due_at <= datetime.now(UTC)
     # 立即发布的 scheduledFor 等于创建时间；与服务器时间比较，本机时钟偏慢时也不会误判为未来排期
     created_at = _parse_utc(post.get("createdAt"))
     return due_at <= datetime.now(UTC) or (created_at is not None and due_at <= created_at + timedelta(minutes=1))
@@ -793,7 +840,10 @@ def get_post_status(
     config: ZernioConfig | None = None,
     session: requests.Session | None = None,
     project_id: str | None = None,
+    *,
+    scheduled: bool = False,
 ) -> dict[str, Any]:
+    """scheduled 表示本地记录是定时排期，而不是立即发布。"""
     cfg = _require(config)
     resp = (session or requests.Session()).get(
         f"{cfg.base_url}/posts/{post_id}",
@@ -814,7 +864,7 @@ def get_post_status(
         data = {}
     raw_status = str(data.get("status") or "processing").lower()
     results = _parse_post_results(data)
-    status = _overall_status(data)
+    status = _overall_status(data, scheduled=scheduled)
     final = raw_status in _FINAL_POST_STATUSES or (
         bool(results) and all(r.get("status") in ("completed", "failed", "scheduled", "skipped") for r in results)
     )
@@ -901,6 +951,8 @@ def _run_job(job_id: str, req: ZernioPublishRequest) -> None:
             results=result.get("results") or [],
             result=result,
         )
+        if result["status"] == "failed":
+            job["error"] = next((r["error"] for r in job["results"] if r.get("error")), "Zernio 发布失败")[:500]
         if result.get("warning"):
             job["warning"] = result["warning"]
         _remember_job(job, suppress_disk_error=True)

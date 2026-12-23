@@ -148,7 +148,7 @@ def test_unified_records_global_list_sync_retry_cancel_and_batch_schedule(tmp_pa
     )
     monkeypatch.setattr(
         "backend.services.zernio_publisher.get_post_status",
-        lambda post_id: {"status": "completed", "results": [{"platform": "youtube", "success": True, "url": "https://youtu.be/xyz"}]},
+        lambda post_id, scheduled: {"status": "completed", "results": [{"platform": "youtube", "success": True, "url": "https://youtu.be/xyz"}]},
     )
     sync_res = rec_svc.sync_records()
     assert sync_res["synced_count"] == 2
