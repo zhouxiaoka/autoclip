@@ -80,4 +80,4 @@ def test_readiness_report_exposes_vision_available_and_cloud_asr_candidate(monke
     assert rep['cloud_asr_candidate'] is not None
     assert rep['cloud_asr_candidate']['connection_id'] == 'c-openai'
     assert rep['cloud_asr_candidate']['provider'] == 'openai'
-    assert rep['cloud_asr_candidate']['model'] == 'whisper-1'
+    assert rep['cloud_asr_candidate']['model'] == 'gpt-transcribe'

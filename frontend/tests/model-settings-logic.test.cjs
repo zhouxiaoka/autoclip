@@ -180,11 +180,11 @@ test('B2: legacy analysis switching keeps explicit vision and cover even on the 
 })
 
 test('a cached live list fills the recommendation immediately when switching provider', () => {
-  const lists = { b: { models: [{ id: 'gpt-5-mini', capability: 'multimodal', analysis: true }, { id: 'dall-e-3', image: true }], source: 'live', preview: false } }
+  const lists = { b: { models: [{ id: 'gpt-6-luna', capability: 'multimodal', analysis: true }, { id: 'gpt-image-2.5-flare', image: true }], source: 'live', preview: false } }
   const result = logic.chooseProvider({ ...fresh(), connections: [conn('a', 'dashscope'), conn('b', 'openai', { has_key: true })] }, 'analysis', 'openai', lists, true)
-  assert.equal(result.settings.analysis.model, 'gpt-5-mini')
+  assert.equal(result.settings.analysis.model, 'gpt-6-luna')
   assert.equal(result.settings.cover_enabled, true)
-  assert.equal(result.settings.cover.model, 'dall-e-3')
+  assert.equal(result.settings.cover.model, 'gpt-image-2.5-flare')
 })
 
 for (const entry of ['legacy', 'catalog']) {
@@ -194,7 +194,7 @@ for (const entry of ['legacy', 'catalog']) {
       const view = loadTs('providerCatalogView.ts', { './modelSettingsLogic': logic, './providers': providers, '../../i18n': i18n })
       const connections = [conn('old', 'dashscope', { has_key: true }), conn('new', 'openai', { has_key: true })]
       const oldLists = { old: { models, source: 'live', preview: false } }
-      const newModels = [{ id: 'gpt-5-mini', capability: 'multimodal', analysis: true }, { id: 'dall-e-3', image: true }]
+      const newModels = [{ id: 'gpt-6-luna', capability: 'multimodal', analysis: true }, { id: 'gpt-image-2.5-flare', image: true }]
       const lists = cached ? { ...oldLists, new: { models: newModels, source: 'live', preview: false } } : oldLists
       for (const source of ['preset', undefined]) {
         for (const enabled of [true, false]) {
@@ -221,7 +221,7 @@ for (const entry of ['legacy', 'catalog']) {
           assert.equal(saved.cover_enabled, enabled)
           assert.equal(saved.cover_follows_analysis, follow)
           if (follow) {
-            assert.deepEqual(plain(saved.cover), { connection_id: 'new', model: 'dall-e-3', capability: 'auto', model_source: 'preset' })
+            assert.deepEqual(plain(saved.cover), { connection_id: 'new', model: 'gpt-image-2.5-flare', capability: 'auto', model_source: 'preset' })
           } else {
             assert.deepEqual(plain(saved.cover), plain(state.cover))
           }

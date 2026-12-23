@@ -148,7 +148,7 @@ def _assert_reload_pins(tmp_path, monkeypatch, http_manager, change_during_retry
     if change_during_retry:
         assert hits == [
             ("openai.test", "gpt-5-mini"), ("openai.test", "gpt-5-mini"),
-            ("openai.test", "gpt-4o-mini"),
+            ("openai.test", "gpt-6-luna"),
         ]
         assert manager.settings["model_name"] == "qwen-plus"
         assert manager.call_with_retry("next run") == "ok"

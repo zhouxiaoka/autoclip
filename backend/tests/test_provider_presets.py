@@ -107,7 +107,7 @@ def test_existing_product_defaults_are_preserved():
     assert provider_presets.get_provider("infistar").candidates["asr"] == ()
     assert "asr" not in provider_presets.get_provider("api88").capabilities
     assert "asr" not in provider_presets.get_provider("infistar").capabilities
-    assert provider_presets.get_provider("openai").candidates["asr"] == ("whisper-1",)
+    assert provider_presets.get_provider("openai").candidates["asr"] == ("gpt-transcribe", "gpt-live-transcribe", "whisper-1")
     assert dashscope.docs_url == "https://bailian.console.aliyun.com/"
     assert dashscope.referral == "https://www.aliyun.com/benefit?userCode=qmyj6jch"
     assert dashscope.sponsor is None
