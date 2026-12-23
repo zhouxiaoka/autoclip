@@ -190,8 +190,11 @@ def test_measure_before_render(job, monkeypatch, tmp_path):
 
 
 def test_missing_playwright_keeps_live(job, monkeypatch, tmp_path):
-    from backend.core import optional_deps
+    from importlib import import_module
 
+    # A previous optional-runtime test can restore sys.modules but leave a
+    # stale package attribute. Patch the same module that render() imports.
+    optional_deps = import_module("backend.core.optional_deps")
     load = Mock(return_value=None)
     monkeypatch.setattr(optional_deps, "safe_import_optional", load)
     row = {
