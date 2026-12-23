@@ -447,6 +447,35 @@ def test_zernio_lost_answers_are_retried_with_the_same_key(isolated_data_dir: Pa
     assert sess.sent[4][1] and sess.sent[4][1] != sess.sent[0][1]
 
 
+def _still_running() -> _FakeResp:
+    resp = _error(409, "idempotency_conflict", "A request with this Idempotency-Key is still in progress.")
+    resp.headers = {"Retry-After": "2"}
+    return resp
+
+
+def test_zernio_retry_waits_for_the_first_request_to_finish(isolated_data_dir: Path, monkeypatch, exported_clip):
+    waits: list[float] = []
+    monkeypatch.setattr(zernio.time, "sleep", waits.append)
+    sess = _FlakySession([
+        _accounts_page(_account("acc_yt", "youtube")), *_upload_responses(),
+        _still_running(), _still_running(), _FakeResp(202, {"id": "post_1", "status": "scheduled"}),
+    ], flaky={"/posts"})
+    assert _publish_youtube(sess)["post_id"] == "post_1"
+    assert waits == [2.0, 2.0]
+    assert len({key for path, key, _ in sess.sent if path == "/posts"}) == 1
+
+
+def test_zernio_retry_stops_waiting_after_a_limit(isolated_data_dir: Path, monkeypatch, exported_clip):
+    waits: list[float] = []
+    monkeypatch.setattr(zernio.time, "sleep", waits.append)
+    sess = _FlakySession([
+        _accounts_page(_account("acc_yt", "youtube")), *_upload_responses(), *[_still_running() for _ in range(50)],
+    ], flaky={"/posts"})
+    with pytest.raises(zernio.ZernioError, match="still in progress"):
+        _publish_youtube(sess)
+    assert len(waits) == zernio._IN_FLIGHT_MAX_WAITS
+
+
 def test_zernio_publish_without_an_answer_is_a_zernio_error(isolated_data_dir: Path, exported_clip):
     class _DeadPosts(_RecordingSession):
         def post(self, url, **kw):

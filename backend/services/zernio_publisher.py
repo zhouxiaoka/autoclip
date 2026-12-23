@@ -24,6 +24,7 @@ import json
 import logging
 import os
 import threading
+import time
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
@@ -89,6 +90,7 @@ _OUTBOUND_PLATFORM_MAP: dict[str, str] = {
 }
 
 _IN_FLIGHT_PLATFORM_STATUSES = {"processing", "uploading"}
+_IN_FLIGHT_MAX_WAITS = 12
 _FINAL_POST_STATUSES = {"published", "completed", "failed", "partial", "cancelled", "not_found"}
 
 
@@ -215,15 +217,41 @@ def _write_headers(config: ZernioConfig) -> dict[str, str]:
 
 def _post_with_retry(http: requests.Session, url: str, *, what: str, **kwargs: Any) -> requests.Response:
     """网络中断时用同一个请求（含同一个 Idempotency-Key）重试一次，Zernio 不会重复执行。"""
-    for attempt in range(2):
-        try:
-            return http.post(url, **kwargs)
-        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
-            if attempt == 1:
-                raise ZernioError(f"{what}网络超时或连接失败，请检查网络后重试: {exc}") from None
-        except requests.exceptions.RequestException as exc:
-            raise ZernioError(f"{what}失败，请检查网络后重试: {exc}") from None
-    raise AssertionError("unreachable")
+    try:
+        return http.post(url, **kwargs)
+    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
+        logger.warning("%s没有收到响应，使用同一请求重试: %s", what, type(exc).__name__)
+    except requests.exceptions.RequestException as exc:
+        raise ZernioError(f"{what}失败，请检查网络后重试: {exc}") from None
+    try:
+        resp = http.post(url, **kwargs)
+        for _ in range(_IN_FLIGHT_MAX_WAITS):
+            if not _first_request_still_running(resp):
+                break
+            time.sleep(_retry_after_seconds(resp))
+            resp = http.post(url, **kwargs)
+        return resp
+    except requests.exceptions.RequestException as exc:
+        raise ZernioError(f"{what}网络超时或连接失败，请检查网络后重试: {exc}") from None
+
+
+def _first_request_still_running(resp: requests.Response) -> bool:
+    """第一次请求仍在 Zernio 处理中时返回 409；此时判为失败会让用户重试并重复发布，应等待其结果。"""
+    if resp.status_code != 409:
+        return False
+    try:
+        error = resp.json().get("error")
+    except (ValueError, AttributeError):
+        return False
+    return isinstance(error, dict) and error.get("code") == "idempotency_conflict"
+
+
+def _retry_after_seconds(resp: requests.Response) -> float:
+    try:
+        seconds = float(resp.headers.get("Retry-After") or 5)
+    except ValueError:
+        seconds = 5.0
+    return min(max(seconds, 1.0), 10.0)
 
 
 def _require(config: ZernioConfig | None) -> ZernioConfig:
