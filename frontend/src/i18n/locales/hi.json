@@ -2628,6 +2628,8 @@
   "settings.providers.chatgpt_subscription.connected_as": "कनेक्टेड: {{account}}",
   "settings.providers.chatgpt_subscription.waiting_browser": "ब्राउज़र में ChatGPT अनुमति की प्रतीक्षा हो रही है…",
   "settings.providers.chatgpt_subscription.reopen_browser": "साइन-इन पेज फिर खोलें",
+  "settings.providers.chatgpt_subscription.copy_link": "साइन-इन लिंक कॉपी करें",
+  "settings.providers.chatgpt_subscription.link_copied": "साइन-इन लिंक कॉपी हो गया",
   "settings.providers.chatgpt_subscription.session_expired": "आपका ChatGPT सत्र समाप्त या रद्द हो गया है। कृपया फिर से साइन इन करें।",
   "settings.providers.chatgpt_subscription.desktop_only": "ChatGPT से साइन इन केवल डेस्कटॉप ऐप में उपलब्ध है।",
   "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT साइन-इन पूरा नहीं हो सका। नेटवर्क जांचें और पुनः प्रयास करें।",

@@ -2628,6 +2628,8 @@
   "settings.providers.chatgpt_subscription.connected_as": "Terhubung: {{account}}",
   "settings.providers.chatgpt_subscription.waiting_browser": "Menunggu otorisasi ChatGPT di browser Anda…",
   "settings.providers.chatgpt_subscription.reopen_browser": "Buka ulang halaman masuk",
+  "settings.providers.chatgpt_subscription.copy_link": "Salin tautan masuk",
+  "settings.providers.chatgpt_subscription.link_copied": "Tautan masuk disalin",
   "settings.providers.chatgpt_subscription.session_expired": "Sesi ChatGPT Anda berakhir atau dicabut. Silakan masuk kembali.",
   "settings.providers.chatgpt_subscription.desktop_only": "Masuk dengan ChatGPT hanya tersedia di aplikasi desktop.",
   "settings.providers.chatgpt_subscription.sign_in_failed": "Gagal masuk ke ChatGPT. Periksa jaringan Anda dan coba lagi.",
