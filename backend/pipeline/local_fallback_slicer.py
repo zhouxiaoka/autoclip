@@ -28,7 +28,7 @@ from .quality import DurationProfile, profile_from_srt, to_seconds, to_srt_time
 logger = logging.getLogger(__name__)
 
 PAUSE_BOUNDARY_SEC = 1.2
-_SENTENCE_END_RE = re.compile(r'[。！？?!\.\u2026]\s*$')
+_SENTENCE_END_RE = re.compile(r'[。！？؟۔।॥?!\.\u2026]\s*$')
 _HOOK_SIGNAL_RE = re.compile(
     r'[?？!！]|\d+(?:[%％万亿kKmMbB]|年|倍|个|分钟|小时)'
     r'|其实|关键|核心|为什么|但是|然而|真相|秘密|一定|千万|建议|总结'

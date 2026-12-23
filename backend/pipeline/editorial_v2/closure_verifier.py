@@ -56,7 +56,7 @@ _MIN_INNER_VALLEY_SEC = 0.18
 _DEFAULT_OVERLAP_DROP_RATIO = 0.35
 
 _CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff]")
-_SENTENCE_BOUNDARY_RE = re.compile(r"(?:[.?!][\"'”」』]*\s+|[。？！][\"'”」』]*\s*)")
+_SENTENCE_BOUNDARY_RE = re.compile(r"(?:[.?!][\"'”」』]*\s+|[。？！؟۔।॥][\"'”」』]*\s*)")
 _JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
 
 CLOSURE_VERIFY_PROMPT = """You are a senior video editor verifying candidate clip boundaries for narrative completeness.

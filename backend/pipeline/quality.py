@@ -299,14 +299,14 @@ def _extend_start_to_min(end: float, start_i: int, cues: List[_Cue], min_sec: fl
     return start, i
 
 
-_QUALITY_TERMINAL_END_RE = re.compile(r'[.!。！…」』"”]\s*$')
+_QUALITY_TERMINAL_END_RE = re.compile(r'[.!。！۔।॥…」』"”]\s*$')
 _QUALITY_DANGLING_CUE_RE = re.compile(
     r'(?:\b(?:and|or|but|so|because|to|the|a|an|of|for|with|in|on|at|from|that|which|like|your|our|their)\s*(?:\.{2,}|…|[,;:\-—])?$'
     r'|(?:因为|所以|但是|不过|而且|如果|虽然|或者|以及|并且|把|被|跟|和|与|成为一个|开始写这个剧)\s*[，、…—\-]*$)',
     re.IGNORECASE,
 )
 _QUALITY_QUESTION_CUE_RE = re.compile(
-    r'(?:[?？]\s*$|^(?:>>\s*)?(?:do|does|did|are|is|was|were|can|could|would|will|what|why|how|when|where|who|which)\s+(?:you|we|they|it|do|does|did|is|are)\b|哪一(?:年|个|天)|为什么|怎么(?:看|样|办))',
+    r'(?:[?？؟]\s*$|^(?:>>\s*)?(?:do|does|did|are|is|was|were|can|could|would|will|what|why|how|when|where|who|which)\s+(?:you|we|they|it|do|does|did|is|are)\b|哪一(?:年|个|天)|为什么|怎么(?:看|样|办))',
     re.IGNORECASE,
 )
 

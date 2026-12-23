@@ -26,10 +26,10 @@ from backend.pipeline.editorial_v2.discourse_rules import (
 
 logger = logging.getLogger(__name__)
 
-TERMINAL = re.compile(r'[.?!。？！…」』"”]\s*$')
-INNER_END = re.compile(r'[.?!。？！…]+["”」』]?(?=\s|$)|[。？！]')
-PUNCT = re.compile(r'[.,?!。，？！、]')
-QUESTION = re.compile(r'(\?|？|ですか|ますか|でしょうか|吗|呢)["”」』]?\s*$')
+TERMINAL = re.compile(r'[.?!。？！…؟۔।॥」』"”]\s*$')
+INNER_END = re.compile(r'[.?!。？！…؟۔।॥]+["”」』]?(?=\s|$)|[。？！؟۔।॥]')
+PUNCT = re.compile(r'[.,?!。，？！、،؟۔।॥]')
+QUESTION = re.compile(r'(\?|？|؟|ですか|ますか|でしょうか|吗|呢)["”」』]?\s*$')
 # Japanese ASR has no punctuation: polite sentence-final forms still mark a finished sentence.
 JA_END = re.compile(r'(です|ます|ました|でした|ございます|ません|でしょう|ですね|ますね|ですよ|ますよ)\s*$')
 COLD_OPEN_CONNECTOR = re.compile(
@@ -439,7 +439,7 @@ def _later_ends(rows: list[Row], row: int, offset: int, limit: float):
         if ends_sentence(rows, i, None) and (i > row or offset < len(text)):
             offsets.append(len(text))
         for o in offsets:
-            if re.search(r'[?？]["”」』]?\s*$', text[:o]) or (o == len(text) and QUESTION.search(text)):
+            if re.search(r'[?？؟]["”」』]?\s*$', text[:o]) or (o == len(text) and QUESTION.search(text)):
                 return
             yield i, o, _time_at(rows[i], o)
 
@@ -486,7 +486,7 @@ def _snap_end(
         for s, e in gaps:  # the passage ends in a long pause just after: keep it whole
             if pause[0] < s <= pause[0] + PARAGRAPH_REACH and e - s >= PARAGRAPH_SEC:
                 rows_before = [r for r in rows[end_row:] if r[0] < s]
-                if rows_before and abs(rows_before[-1][1] - s) <= 0.6 and not any(r[2].lstrip().startswith('>>') or QUESTION.search(r[2]) or re.search(r'[?？]', r[2]) for r in rows_before[1:]):
+                if rows_before and abs(rows_before[-1][1] - s) <= 0.6 and not any(r[2].lstrip().startswith('>>') or QUESTION.search(r[2]) or re.search(r'[?？؟]', r[2]) for r in rows_before[1:]):
                     pause = (s, e)
                 break
     return pause[0] + min(0.3, (pause[1] - pause[0]) / 2)

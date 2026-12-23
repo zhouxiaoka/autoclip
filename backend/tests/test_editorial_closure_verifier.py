@@ -11,6 +11,7 @@ import pytest
 
 from backend.pipeline.editorial_v2.closure_verifier import (
     _run_batched_llm_verification,
+    _split_sentence_spans,
     resolve_non_overlapping_spans,
     rollback_trailing_leak,
     snap_to_voice_valleys,
@@ -139,6 +140,15 @@ def _make_aligned(
 # ---------------------------------------------------------------------------
 # 1. shift_to_answer: Rescue 45s Sam-Altman-style host preamble (2013-2058s -> 2044-2115s)
 # ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("first, second", [
+    ("متى اتخذت هذا القرار؟", "قبل عامين."),
+    ("اسی لیے میں نے نوکری چھوڑ دی۔", "یہ مشکل تھا۔"),
+    ("इसी वजह से मैंने नौकरी छोड़ी।", "यह मुश्किल था।"),
+])
+def test_sentence_spans_split_at_arabic_urdu_and_hindi_marks(first: str, second: str) -> None:
+    assert [span[2] for span in _split_sentence_spans(f"{first} {second}")] == [first, second]
+
 
 def test_shift_to_answer_rescues_sam_altman_host_preamble() -> None:
     rows_spec = [

@@ -11,7 +11,7 @@ import re
 
 SLACK_S = 0.08
 GAP_S = 0.6
-_FINAL = re.compile(r'[。！？!?…]$|\.$')
+_FINAL = re.compile(r'[。！？!?؟۔।॥…]$|\.$')
 
 
 def _sentence_final(text: str) -> bool:
