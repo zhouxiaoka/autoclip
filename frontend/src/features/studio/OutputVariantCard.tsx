@@ -155,7 +155,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
     }
   }
   const autoTriggerSilent = autoMotion?.trigger === 'auto'
-    && (autoMotion.status === 'kept_live' || autoMotion.status === 'fallback')
+    && (autoMotion.status === 'kept_live' || autoMotion.status === 'fallback' || autoMotion.status === 'failed')
   const showAutoMotionTrigger = completed && !!variant.render_job_id && !hasEnhancedVideo && !autoMotionRunning && autoMotion?.status !== 'kept_live'
   const showAutoMotionNote = completed && !autoMotionRunning && !autoTriggerSilent && (autoMotion?.status === 'kept_live' || autoMotion?.status === 'fallback' || autoMotion?.status === 'failed')
   const runningStageLabel = autoMotion?.stage === 'analyzing'

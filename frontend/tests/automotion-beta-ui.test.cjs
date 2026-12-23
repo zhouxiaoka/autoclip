@@ -374,8 +374,8 @@ test('AutoMotion Beta: kept_live shows calm note without duplicate toast; precis
     timedOut.unmount()
   }
 
-  // 5. trigger: 'auto' + kept_live / fallback stays 100% silent (no note, no toast)
-  for (const status of ['kept_live', 'fallback']) {
+  // 5. trigger: 'auto' + kept_live / fallback / failed stays 100% silent (no note, no toast)
+  for (const status of ['kept_live', 'fallback', 'failed']) {
     const autoSilent = await mountCard({
       projectId: 'proj-1',
       variant: {
