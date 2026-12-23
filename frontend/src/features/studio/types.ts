@@ -158,6 +158,16 @@ export interface RenderJob {
   preview_timeline?: ExportPreviewSpan[]
   qa?: QaReport | null
 }
+export interface AutoMotionBetaState {
+  status: 'idle' | 'running' | 'enhanced' | 'kept_live' | 'fallback' | 'failed'
+  active_version: 'original' | 'enhanced'
+  enhanced_job_id?: string | null
+  reason?: string | null
+  cutaway_count?: number
+  elapsed_ms?: number
+  template_id?: string | null
+  updated_at?: string | null
+}
 export interface OutputVariant {
   id: string; draft_id: string; draft_revision: number; strategy_id: string; strategy_version: number
   branding: { outro_enabled: boolean; outro_version: string }
@@ -172,6 +182,7 @@ export interface OutputVariant {
   cover?: 'design' | 'ai' | null
   cover_job?: { job_id: string; status: 'queued' | 'running' | 'completed' | 'failed'; error?: string } | null
   qa?: QaReport | null
+  automotion_beta?: AutoMotionBetaState | null
 }
 export interface PostCopy { title: string; description: string; tags: string[]; language?: AudienceLanguage | null }
 export interface GenerationState {

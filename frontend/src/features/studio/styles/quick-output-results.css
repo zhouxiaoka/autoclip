@@ -269,3 +269,109 @@
   }
 }
 
+.studio-automotion-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.studio-automotion-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--ac-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ac-ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color var(--ac-t-short) var(--ac-ease-out), background-color var(--ac-t-short) var(--ac-ease-out), opacity var(--ac-t-short) var(--ac-ease-out);
+}
+
+.studio-automotion-trigger:hover:not(:disabled) {
+  border-color: var(--ac-ink);
+  background: var(--ac-bg);
+}
+
+.studio-automotion-trigger:disabled,
+.studio-automotion-trigger.is-running {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.studio-automotion-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--ac-line);
+  color: var(--ac-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.studio-automotion-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--ac-line);
+  border-radius: 999px;
+  background: var(--ac-bg);
+  gap: 2px;
+}
+
+.studio-automotion-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ac-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color var(--ac-t-short) var(--ac-ease-out), color var(--ac-t-short) var(--ac-ease-out);
+}
+
+.studio-automotion-seg:hover:not(:disabled):not(.is-active) {
+  color: var(--ac-ink);
+}
+
+.studio-automotion-seg.is-active {
+  background: var(--ac-card);
+  color: var(--ac-ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.studio-automotion-seg:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.studio-automotion-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--ac-bg);
+  color: var(--ac-muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.studio-automotion-note {
+  margin-top: 6px;
+}
+

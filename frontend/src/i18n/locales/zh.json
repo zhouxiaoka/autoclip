@@ -3344,5 +3344,17 @@
   "diagnostics.optin.submit": "提交诊断",
   "diagnostics.optin.dismiss": "暂不发送（保持关闭）",
   "diagnostics.optin.saved": "已按你的选择开启诊断。",
-  "studio.more_platform.create": "制作该版本"
+  "studio.more_platform.create": "制作该版本",
+  "automotion.beta.cta": "加动态图解",
+  "automotion.beta.badge": "Beta",
+  "automotion.beta.running": "正在生成动态图解…",
+  "automotion.beta.retry": "重新生成动态图解",
+  "automotion.beta.version_group": "成片版本切换",
+  "automotion.beta.version_original": "原片",
+  "automotion.beta.version_enhanced": "动态图解",
+  "automotion.beta.kept_live": "当前片段画面信息已足够完整，已为您保留原片",
+  "automotion.beta.fallback": "本次未生成图解，已保留原片",
+  "automotion.beta.missing_runtime": "尚未安装动态图解渲染组件，已保留原片",
+  "automotion.beta.install_runtime": "去设置安装",
+  "automotion.beta.switch_failed": "切换版本失败，请稍后重试"
 }

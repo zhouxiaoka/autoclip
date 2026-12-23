@@ -2176,6 +2176,100 @@
           "description": "Surface where Configure API Key CTA was clicked."
         }
       }
+    },
+    "automotion_beta_requested": {
+      "status": "keep",
+      "domain": "studio",
+      "required": [
+        "source_surface"
+      ],
+      "properties": {
+        "aspect": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "portrait",
+            "landscape",
+            "original"
+          ],
+          "description": "Output aspect ratio of the variant."
+        },
+        "template_id": {
+          "type": "string",
+          "description": "Active template slug for the output variant."
+        },
+        "source_surface": {
+          "type": "string",
+          "enum": [
+            "output_variant_card"
+          ],
+          "description": "UI surface from which AutoMotion Beta was triggered."
+        }
+      }
+    },
+    "automotion_beta_finished": {
+      "status": "keep",
+      "domain": "studio",
+      "required": [
+        "outcome"
+      ],
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "enhanced",
+            "kept_live",
+            "fallback",
+            "failed"
+          ],
+          "description": "Terminal outcome of an AutoMotion Beta run."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Structured enum reason when kept_live, fallback, or failed."
+        },
+        "cutaway_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of animated cutaway segments generated."
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Wall-clock duration of AutoMotion generation in milliseconds."
+        },
+        "aspect": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "portrait",
+            "landscape",
+            "original"
+          ],
+          "description": "Output aspect ratio of the variant."
+        },
+        "template_id": {
+          "type": "string",
+          "description": "Template slug used for the AutoMotion run."
+        }
+      }
+    },
+    "automotion_beta_version_switched": {
+      "status": "keep",
+      "domain": "studio",
+      "required": [
+        "version"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "enum": [
+            "original",
+            "enhanced"
+          ],
+          "description": "Version selected by the user on the output variant card."
+        }
+      }
     }
   }
 }

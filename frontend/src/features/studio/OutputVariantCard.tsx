@@ -1,11 +1,16 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
-import { Btn, Icon, fmtDuration } from '../../ui'
-import { trackOutputPlayed, type VariantProperties } from '../../analytics/studio'
+import { acToast, Btn, Icon, fmtDuration } from '../../ui'
+import {
+  trackAutoMotionRequested,
+  trackAutoMotionVersionSwitched,
+  trackOutputPlayed,
+  type VariantProperties,
+} from '../../analytics/studio'
 import StudioDownloadLink from './StudioDownloadLink'
 import OutputFeedback from './OutputFeedback'
-import { Draft, OutputVariant, RenderJob, languages } from './types'
+import { AutoMotionBetaState, Draft, OutputVariant, RenderJob, languages } from './types'
 import { exportPoster, studioApi } from './api'
 import { outputAnalytics, studioPublishPreviewPath } from './outputVariantPublish'
 import { markRatingAsked, markStarPrompted, shouldAskRating, shouldAskStar } from './outputShare'
@@ -38,18 +43,37 @@ function variantAspectLabel(variant: OutputVariant, draft?: Draft, job?: RenderJ
   return t('原画幅')
 }
 
-export default function OutputVariantCard({ projectId, variant, draft, job, onRetry, onProduce, onViewed, recommendation, billable }: { projectId: string; variant: OutputVariant; draft?: Draft; job?: RenderJob; onRetry: () => void; onProduce: () => void; onViewed?: () => void; recommendation?: { recommended_template?: VariantProperties['recommended_template']; accepted_recommendation?: boolean }; billable?: boolean }) {
+export default function OutputVariantCard({ projectId, variant, draft, job, onRetry, onProduce, onViewed, onRefresh, recommendation, billable }: { projectId: string; variant: OutputVariant; draft?: Draft; job?: RenderJob; onRetry: () => void; onProduce: () => void; onViewed?: () => void; onRefresh?: () => void; recommendation?: { recommended_template?: VariantProperties['recommended_template']; accepted_recommendation?: boolean }; billable?: boolean }) {
   const navigate = useNavigate()
   const post = variant.post
   const [feedbackMode, setFeedbackMode] = useState<'post_download' | 'card_dislike' | 'star_prompt' | null>(null)
   const [feedbackSent, setFeedbackSent] = useState(false)
+  const [localAutoMotion, setLocalAutoMotion] = useState<AutoMotionBetaState | null>(variant.automotion_beta ?? null)
+  const [autoMotionBusy, setAutoMotionBusy] = useState(false)
+  const [switchingVersion, setSwitchingVersion] = useState(false)
   const playedRef = useRef(false)
+  const serverAutoMotionKey = variant.automotion_beta
+    ? `${variant.automotion_beta.status}:${variant.automotion_beta.active_version}:${variant.automotion_beta.enhanced_job_id || ''}:${variant.automotion_beta.updated_at || ''}`
+    : ''
+  const lastServerAutoMotionKeyRef = useRef(serverAutoMotionKey)
+  useEffect(() => {
+    if (serverAutoMotionKey !== lastServerAutoMotionKeyRef.current) {
+      lastServerAutoMotionKeyRef.current = serverAutoMotionKey
+      setLocalAutoMotion(variant.automotion_beta ?? null)
+    }
+  }, [serverAutoMotionKey, variant.automotion_beta])
+
   const packaging = draft?.packaging
   const analytics = outputAnalytics(variant, draft, job, recommendation)
   const completed = variant.status === 'completed' && job?.status === 'completed'
   const hasOutro = completed && job.result?.outro_applied === true
   const failed = variant.status === 'failed'
   const onDemand = variant.status === 'on_demand'
+  const autoMotion = localAutoMotion ?? variant.automotion_beta ?? null
+  const autoMotionRunning = autoMotionBusy || autoMotion?.status === 'running'
+  const hasEnhancedVideo = Boolean(completed && autoMotion?.status === 'enhanced' && autoMotion.enhanced_job_id)
+  const showingEnhanced = Boolean(hasEnhancedVideo && autoMotion?.active_version === 'enhanced')
+  const activeJobId = showingEnhanced ? (autoMotion?.enhanced_job_id || variant.render_job_id) : variant.render_job_id
   const duration = job?.result?.duration ?? (draft ? draft.scenes.reduce((sum, scene) => sum + scene.end - scene.start, 0) : 0)
   const title = post?.title || draft?.title || t('正在准备成片')
   const aspect = variantAspectLabel(variant, draft, job)
@@ -75,11 +99,134 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
   const toggleDislike = () => {
     setFeedbackMode(prev => (prev === 'card_dislike' ? null : 'card_dislike'))
   }
+  const handleTriggerAutoMotion = async () => {
+    if (!completed || !variant.render_job_id || autoMotionRunning) return
+    setAutoMotionBusy(true)
+    setLocalAutoMotion(prev => ({
+      ...(prev || { active_version: 'original' }),
+      status: 'running',
+      active_version: prev?.active_version === 'enhanced' ? 'enhanced' : 'original',
+    }))
+    const variantAspect = draft?.aspect
+      || (PORTRAIT_STRATEGIES.has(variant.strategy_id)
+        ? 'portrait'
+        : LANDSCAPE_STRATEGIES.has(variant.strategy_id)
+          ? 'landscape'
+          : 'original')
+    trackAutoMotionRequested(projectId, {
+      aspect: variantAspect,
+      template_id: analytics.template,
+      source_surface: 'output_variant_card',
+    })
+    try {
+      const res = await studioApi.triggerAutoMotion(projectId, variant.id)
+      if (res?.automotion_beta) {
+        setLocalAutoMotion(res.automotion_beta)
+        if (res.automotion_beta.status === 'kept_live' && typeof acToast?.info === 'function') {
+          acToast.info(t('automotion.beta.kept_live'))
+        }
+      }
+      onRefresh?.()
+    } catch {
+      setLocalAutoMotion({ status: 'failed', active_version: 'original', reason: 'request_failed' })
+      if (typeof acToast?.warning === 'function') {
+        acToast.warning(t('automotion.beta.fallback'))
+      }
+    } finally {
+      setAutoMotionBusy(false)
+    }
+  }
+  const handleSwitchVersion = async (nextVersion: 'original' | 'enhanced') => {
+    if (!hasEnhancedVideo || switchingVersion || autoMotion?.active_version === nextVersion) return
+    const previous = autoMotion
+    setSwitchingVersion(true)
+    setLocalAutoMotion(prev => (prev ? { ...prev, active_version: nextVersion } : prev))
+    trackAutoMotionVersionSwitched(projectId, nextVersion)
+    try {
+      const res = await studioApi.switchAutoMotionVersion(projectId, variant.id, nextVersion)
+      if (res?.automotion_beta) {
+        setLocalAutoMotion(res.automotion_beta)
+      }
+      onRefresh?.()
+    } catch {
+      setLocalAutoMotion(previous)
+      if (typeof acToast?.warning === 'function') {
+        acToast.warning(t('automotion.beta.switch_failed'))
+      }
+    } finally {
+      setSwitchingVersion(false)
+    }
+  }
+  const showAutoMotionTrigger = completed && !!variant.render_job_id && !hasEnhancedVideo && autoMotion?.status !== 'kept_live'
+  const showAutoMotionNote = completed && (autoMotion?.status === 'kept_live' || autoMotion?.status === 'fallback' || autoMotion?.status === 'failed')
+
   return <article className="ac-card studio-output-card" aria-label={title}>
-    <div className="studio-variant-thumb" title={productionDetails}>{completed && variant.render_job_id ? <video className="studio-variant-video" aria-label={t('播放成片')} onPlay={() => { if (!playedRef.current) { playedRef.current = true; trackOutputPlayed(projectId, analytics) } onViewed?.() }} controls preload="metadata" poster={variant.cover ? studioApi.variantCover(projectId, variant.id) : exportPoster(projectId, job)} src={studioApi.video(projectId, variant.render_job_id)}/> : <div className="ac-variant-skel-wrap" aria-hidden="true" />}<span className="ac-tag ac-tag--tl">{(() => { const lbl = variant.strategy_id && variant.strategy_id !== 'original' ? platformLabel(variant.strategy_id) : ''; return !lbl || lbl === t('所选平台') ? aspect : lbl })()}</span>{duration > 0 && <span className="ac-tag ac-tag--br">{fmtDuration(duration)}</span>}{!completed && <span className="ac-tag studio-output-progress" role="status">{failed ? t('生成失败') : onDemand ? t('备选片段 · 需要时再生成') : variant.status === 'preparing' ? t('正在准备取景与包装') : job?.status === 'running' ? t('正在生成') : t('排队生成中')}</span>}</div>
+    <div className="studio-variant-thumb" title={productionDetails}>{completed && activeJobId ? <video key={activeJobId} className="studio-variant-video" aria-label={t('播放成片')} onPlay={() => { if (!playedRef.current) { playedRef.current = true; trackOutputPlayed(projectId, analytics) } onViewed?.() }} controls preload="metadata" poster={variant.cover ? studioApi.variantCover(projectId, variant.id) : exportPoster(projectId, job)} src={studioApi.video(projectId, activeJobId)}/> : <div className="ac-variant-skel-wrap" aria-hidden="true" />}<span className="ac-tag ac-tag--tl">{(() => { const lbl = variant.strategy_id && variant.strategy_id !== 'original' ? platformLabel(variant.strategy_id) : ''; return !lbl || lbl === t('所选平台') ? aspect : lbl })()}</span>{duration > 0 && <span className="ac-tag ac-tag--br">{fmtDuration(duration)}</span>}{!completed && <span className="ac-tag studio-output-progress" role="status">{failed ? t('生成失败') : onDemand ? t('备选片段 · 需要时再生成') : variant.status === 'preparing' ? t('正在准备取景与包装') : job?.status === 'running' ? t('正在生成') : t('排队生成中')}</span>}</div>
     <div className="ac-card-body">
       <h2 className="ac-card-title">{title}</h2>
       {metaLine && <p className="studio-result-meta">{metaLine}</p>}
+      {hasEnhancedVideo && (
+        <div className="studio-automotion-bar">
+          <div className="studio-automotion-toggle" role="group" aria-label={t('automotion.beta.version_group')} data-testid="automotion-version-toggle">
+            <button
+              type="button"
+              className={`studio-automotion-seg${!showingEnhanced ? ' is-active' : ''}`}
+              aria-pressed={!showingEnhanced}
+              disabled={switchingVersion}
+              data-testid="automotion-version-original"
+              onClick={() => void handleSwitchVersion('original')}
+            >
+              {t('automotion.beta.version_original')}
+            </button>
+            <button
+              type="button"
+              className={`studio-automotion-seg${showingEnhanced ? ' is-active' : ''}`}
+              aria-pressed={showingEnhanced}
+              disabled={switchingVersion}
+              data-testid="automotion-version-enhanced"
+              onClick={() => void handleSwitchVersion('enhanced')}
+            >
+              <span>✨ {t('automotion.beta.version_enhanced')}</span>
+              {(autoMotion?.cutaway_count ?? 0) > 0 && (
+                <span className="studio-automotion-count">{autoMotion?.cutaway_count}</span>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+      {showAutoMotionTrigger && (
+        <div className="studio-automotion-bar">
+          <button
+            type="button"
+            className={`studio-automotion-trigger${autoMotionRunning ? ' is-running' : ''}`}
+            disabled={autoMotionRunning}
+            data-testid="automotion-beta-btn"
+            data-automotion-status={autoMotionRunning ? 'running' : (autoMotion?.status || 'idle')}
+            onClick={() => void handleTriggerAutoMotion()}
+          >
+            <span>
+              {autoMotionRunning
+                ? t('automotion.beta.running')
+                : autoMotion?.status === 'fallback' || autoMotion?.status === 'failed'
+                  ? `✨ ${t('automotion.beta.retry')}`
+                  : `✨ ${t('automotion.beta.cta')}`}
+            </span>
+            <span className="studio-automotion-pill">{t('automotion.beta.badge')}</span>
+          </button>
+        </div>
+      )}
+      {showAutoMotionNote && (
+        <p className="studio-output-hint studio-automotion-note" role="status" data-testid="automotion-beta-note">
+          {autoMotion?.status === 'kept_live'
+            ? t('automotion.beta.kept_live')
+            : autoMotion?.reason === 'missing_packaging_runtime'
+              ? <>
+                  {t('automotion.beta.missing_runtime')}{' · '}
+                  <Link className="ac-link" to="/settings?section=packaging">{t('automotion.beta.install_runtime')}</Link>
+                </>
+              : t('automotion.beta.fallback')}
+        </p>
+      )}
       {hasOutro && <p className="studio-output-hint">
         {t('包含 Made with AutoClip 片尾')}{' · '}
         <Link className="ac-link" to="/settings?section=outro">{t('设置')}</Link>
@@ -90,11 +237,11 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
       {failed && <p className="studio-output-hint studio-error">{(() => { const step = failureStep('render', null, variant.error_code); const text = readableFailure(variant.error || job?.error, variant.error_code); return step ? `${t(step)}：${t(text)}` : t(text) })()}</p>}
       {failed && billable && <p className="studio-billing">{t(BILLING_GUIDANCE)}</p>}
       <div className="ac-card-foot"><div className={`ac-card-actions${hasEdit ? ' ac-card-actions--with-edit' : ''}`}>
-        {completed && variant.render_job_id && <StudioDownloadLink className="studio-output-download" projectId={projectId} jobId={variant.render_job_id} draftId={draft?.id || job?.draft_id} onSaved={downloaded} variant={analytics}/>}
-        {completed && variant.render_job_id
-          ? <Btn size="sm" onClick={() => navigate(studioPublishPreviewPath(projectId, job.draft_id, job.job_id, variant.id))}>{t('发布')}</Btn>
+        {completed && activeJobId && <StudioDownloadLink className="studio-output-download" projectId={projectId} jobId={activeJobId} draftId={draft?.id || job?.draft_id} onSaved={downloaded} variant={analytics}/>}
+        {completed && activeJobId
+          ? <Btn size="sm" onClick={() => navigate(studioPublishPreviewPath(projectId, job.draft_id, activeJobId, variant.id))}>{t('发布')}</Btn>
           : draft && <Btn variant="text" onClick={() => navigate(`/project/${projectId}/studio/${draft.id}?variant=${encodeURIComponent(variant.id)}`)}>{t('预览与修改')}</Btn>}
-        {hasEdit && <Btn size="sm" className="studio-card-edit-btn" title={t('编辑')} aria-label={`${t('编辑')} · ${title}`} onClick={() => navigate(`/project/${projectId}/studio/${draft.id}?variant=${encodeURIComponent(variant.id)}&export=${encodeURIComponent(variant.render_job_id!)}`)}><Icon.Edit size={14} /><span>{t('编辑')}</span></Btn>}
+        {hasEdit && <Btn size="sm" className="studio-card-edit-btn" title={t('编辑')} aria-label={`${t('编辑')} · ${title}`} onClick={() => navigate(`/project/${projectId}/studio/${draft.id}?variant=${encodeURIComponent(variant.id)}&export=${encodeURIComponent(activeJobId!)}`)}><Icon.Edit size={14} /><span>{t('编辑')}</span></Btn>}
         {completed && variant.render_job_id && <Btn size="sm" variant="text" className={`studio-card-dislike-btn${feedbackMode === 'card_dislike' ? ' is-active' : ''}${feedbackSent ? ' is-sent' : ''}`} title={t('效果不好？点此反馈')} aria-label={`${t('效果不好？点此反馈')} · ${title}`} aria-pressed={feedbackMode === 'card_dislike'} onClick={toggleDislike}><Icon.ThumbsDown size={15} /></Btn>}
         {failed && <Btn variant="text" onClick={onRetry}>{t('重试这条')}</Btn>}
         {onDemand && <Btn variant="text" onClick={onProduce}>{t('生成这条')}</Btn>}

@@ -3344,5 +3344,17 @@
   "diagnostics.optin.submit": "डायग्नोस्टिक्स भेजें",
   "diagnostics.optin.dismiss": "अभी नहीं (बंद रखें)",
   "diagnostics.optin.saved": "डायग्नोस्टिक्स प्राथमिकता सहेजी गई।",
-  "studio.more_platform.create": "यह संस्करण बनाएँ"
+  "studio.more_platform.create": "यह संस्करण बनाएँ",
+  "automotion.beta.cta": "मोशन ग्राफिक्स जोड़ें",
+  "automotion.beta.badge": "Beta",
+  "automotion.beta.running": "मोशन ग्राफिक्स बन रहे हैं…",
+  "automotion.beta.retry": "फिर से प्रयास करें",
+  "automotion.beta.version_group": "संस्करण बदलें",
+  "automotion.beta.version_original": "मूल",
+  "automotion.beta.version_enhanced": "मोशन ग्राफिक्स",
+  "automotion.beta.kept_live": "इस क्लिप के दृश्य पहले से पर्याप्त हैं — मूल संस्करण रखा गया।",
+  "automotion.beta.fallback": "इस बार ग्राफिक्स नहीं बने; मूल संस्करण रखा गया।",
+  "automotion.beta.missing_runtime": "रेंडरिंग घटक अभी इंस्टॉल नहीं है; मूल संस्करण रखा गया।",
+  "automotion.beta.install_runtime": "सेटिंग्स में इंस्टॉल करें",
+  "automotion.beta.switch_failed": "संस्करण नहीं बदला जा सका। कृपया फिर प्रयास करें।"
 }

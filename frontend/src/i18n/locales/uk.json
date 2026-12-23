@@ -3344,5 +3344,17 @@
   "diagnostics.optin.submit": "Надіслати діагностику",
   "diagnostics.optin.dismiss": "Не надсилати (залишити вимк.)",
   "diagnostics.optin.saved": "Налаштування діагностики збережено.",
-  "studio.more_platform.create": "Створити версію"
+  "studio.more_platform.create": "Створити версію",
+  "automotion.beta.cta": "Додати інфографіку",
+  "automotion.beta.badge": "Beta",
+  "automotion.beta.running": "Створюємо динамічну інфографіку…",
+  "automotion.beta.retry": "Повторити",
+  "automotion.beta.version_group": "Перемикання версії",
+  "automotion.beta.version_original": "Оригінал",
+  "automotion.beta.version_enhanced": "Інфографіка",
+  "automotion.beta.kept_live": "Кадр уже достатньо інформативний — залишили оригінал.",
+  "automotion.beta.fallback": "Цього разу графіку не створено — залишили оригінал.",
+  "automotion.beta.missing_runtime": "Компонент рендерингу не встановлено — залишили оригінал.",
+  "automotion.beta.install_runtime": "Встановити в налаштуваннях",
+  "automotion.beta.switch_failed": "Не вдалося перемкнути версію. Спробуйте ще раз."
 }
