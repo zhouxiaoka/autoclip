@@ -374,7 +374,11 @@ def _fail_generation(project_id, error, started, skipped, attempt_id=None, run_i
 
 def _sync_variant_status(project_id, job_id, status, error=None):
     _j = jobs_facade()
+    generation_just_completed = False
+
     def update(data):
+        nonlocal generation_just_completed
+        prev_gen_status = (data.get('generation') or {}).get('status') if isinstance(data.get('generation'), dict) else None
         changed = False
         if status in ('completed', 'failed'):
             for job in data.get('jobs', []):
@@ -393,8 +397,16 @@ def _sync_variant_status(project_id, job_id, status, error=None):
                 changed = True
         if changed:
             _j._finish_generation(data)
+            new_gen_status = (data.get('generation') or {}).get('status') if isinstance(data.get('generation'), dict) else None
+            if new_gen_status == 'completed' and prev_gen_status != 'completed':
+                generation_just_completed = True
     _j.store.change(project_id, update)
     _j.sync_project_completion(project_id)
+    if generation_just_completed:
+        try:
+            _j.schedule_progressive_automotion(project_id)
+        except Exception as exc:  # noqa: BLE001 - progressive AutoMotion must never affect delivered originals
+            logger.debug('Progressive AutoMotion dispatch skipped on %s (%s)', project_id, type(exc).__name__)
 
 
 def _finish_generation(data):

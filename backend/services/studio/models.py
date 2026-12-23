@@ -568,6 +568,15 @@ class ImportOptions(BaseModel):
     branding: BrandingOptions = Field(default_factory=BrandingOptions)
     source_window: SourceWindow | None = None
     skip_transcription: bool = False
+    auto_motion_mode: Literal['top1', 'all', 'off'] | None = None
+
+    @field_validator('auto_motion_mode', mode='before')
+    @classmethod
+    def _norm_auto_motion_mode(cls, value):
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        from backend.services.automotion_settings import normalize_auto_motion_mode
+        return normalize_auto_motion_mode(value)
 
     @field_validator('language', mode='before')
     @classmethod

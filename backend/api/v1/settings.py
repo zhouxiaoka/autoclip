@@ -82,7 +82,7 @@ _register_subscription_routes(router)
 _register_probe_routes(router)
 
 from backend.services import ai_model_settings as ai_models
-from backend.services import labs_settings, output_branding, output_captions
+from backend.services import automotion_settings, labs_settings, output_branding, output_captions
 
 
 @router.get('/output-branding')
@@ -116,6 +116,16 @@ def get_labs_settings():
 @router.put('/labs')
 def set_labs_settings(body: labs_settings.LabsSettings):
     return labs_settings.save_settings(body)
+
+
+@router.get('/automotion')
+def get_automotion_settings():
+    return automotion_settings.load_settings()
+
+
+@router.put('/automotion')
+def set_automotion_settings(body: automotion_settings.AutoMotionSettings):
+    return automotion_settings.save_settings(body)
 
 
 @router.get('/ai-models')
