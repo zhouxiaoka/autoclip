@@ -534,11 +534,27 @@ def _encode_draft(
                             pass
                         elif effective_hook and i == 0 and draft.title_style in r.title_art.STYLES:
                             artwork = folder / 'title-art.png'
-                            artwork.write_bytes(r.title_art.png_bytes(effective_hook, draft.title_style, w, h, **r.title_art.options_for(draft)))
+                            title_opts = r.title_art.options_for(draft)
+                            # Avoid covering the speaker's face when classic burn_hook uses default top placement.
+                            if draft.aspect == 'portrait' and abs(float(title_opts.get('y', 0.12)) - 0.12) < 1e-4:
+                                opening_bands = [
+                                    pt.face_band
+                                    for pt in (scene.crop_track or [])
+                                    if getattr(pt, 'face_band', None) and float(getattr(pt, 'start', 0.0)) < 4.0
+                                ]
+                                if opening_bands:
+                                    f_top = min(float(b[0]) for b in opening_bands)
+                                    f_bot = max(float(b[1]) for b in opening_bands)
+                                    if f_top < 0.31 and f_bot > 0.10:
+                                        title_opts = {
+                                            **title_opts,
+                                            'y': max(0.04, f_top - 0.18) if f_top >= 0.24 else min(0.62, max(0.54, f_bot + 0.04)),
+                                        }
+                            artwork.write_bytes(r.title_art.png_bytes(effective_hook, draft.title_style, w, h, **title_opts))
                             if draft.title_style == 'frosted':
                                 from backend.services.studio.title_materials import backdrop_png
                                 backdrop = folder / 'backdrop.png'
-                                backdrop.write_bytes(backdrop_png(effective_hook, draft.title_style, w, h, **r.title_art.options_for(draft)))
+                                backdrop.write_bytes(backdrop_png(effective_hook, draft.title_style, w, h, **title_opts))
                         cmd = [r.get_ffmpeg_path(), '-v', 'error', *r.render_limits.input_args(), '-ss', str(scene.start), '-i', str(video)]
                         if scene_overlay:
                             # Overlay is a sparse-VFR ffv1 movie. -noaccurate_seek keeps the hold

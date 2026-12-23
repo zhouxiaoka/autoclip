@@ -42,11 +42,48 @@ _FUNCTION = frozenset({
 })
 _SPEAKER_MARK = re.compile(r'^(?:>>\s*)+')
 _FILLER = re.compile(r'(?i)(?<![A-Za-z])(?:uh+|um+|erm)(?![A-Za-z])')
+# Non-speech stage/sound cues injected by YouTube/ASR auto-captions (Case 18).
+# Scoped strictly to known sound/stage descriptors so normal brackets like [0] or [AI] stay intact.
+_NON_SPEECH_EN_TERMS = (
+    r'music(?:\s+playing)?|(?:upbeat|soft|dramatic|background|intro|outro|slow|loud|instrumental)\s+music|'
+    r'laughter|laughing|laughs|(?:audience\s+)?applause|applauding|cheering|cheers|'
+    r'inaudible|unintelligible|silence|silent|sighs?|sighing|crosstalk|overtalking|'
+    r'coughs?|coughing|clapping|chuckles?|chuckling|snickers?|gasps?|groans?|'
+    r'screaming|screams?|cheering\s+and\s+applause|applause\s+and\s+cheering|'
+    r'sound\s+effects?|sfx|beep(?:ing)?|bleep(?:ed|ing)?|static|panting|breathing|'
+    r'clearing\s+throat|throat\s+clearing|sniffling|yawning|foreign(?:\s+language)?|'
+    r'speaking\s+foreign\s+language|bell\s+rings?|phone\s+rings?|door\s+(?:opens|closes)'
+)
+_NON_SPEECH_ZH_TERMS = (
+    r'音乐|背景音乐|片头音乐|片尾音乐|笑声|大笑|轻笑|掌声|鼓掌|欢呼|欢呼声|'
+    r'叹气|咳嗽|沉默|静音|杂音|音效|听不清|无法听清|嘘声|口哨声'
+)
+_NON_SPEECH_BRACKET_RE = re.compile(
+    rf'(?i)(?:\[\s*(?:{_NON_SPEECH_EN_TERMS}|{_NON_SPEECH_ZH_TERMS})\s*\]'
+    rf'|\(\s*(?:{_NON_SPEECH_EN_TERMS}|{_NON_SPEECH_ZH_TERMS})\s*\)'
+    rf'|（\s*(?:{_NON_SPEECH_EN_TERMS}|{_NON_SPEECH_ZH_TERMS})\s*）'
+    rf'|【\s*(?:{_NON_SPEECH_EN_TERMS}|{_NON_SPEECH_ZH_TERMS})\s*】)'
+)
+_MUSICAL_NOTE_RE = re.compile(r'[♪♫🎵🎶][^♪♫🎵🎶]{0,40}[♪♫🎵🎶]|[♪♫🎵🎶]+')
+
+
+def strip_non_speech_tags(text: str) -> str:
+    """Remove auto-caption non-speech stage cues ([music], [laughter], ♪, [音乐]) while keeping normal text."""
+    if not text:
+        return ''
+    cleaned = _NON_SPEECH_BRACKET_RE.sub(' ', text)
+    cleaned = _MUSICAL_NOTE_RE.sub(' ', cleaned)
+    cleaned = re.sub(r'[ \t]+', ' ', cleaned)
+    cleaned = re.sub(r'\s+([，。！？、；：,.!?;:،؛؟۔])', r'\1', cleaned).strip()
+    if not _SPEAKER_MARK.sub('', cleaned).strip():
+        return ''
+    return cleaned
 
 
 def display_text(text: str) -> str:
-    """Caption text as burned. Speaker turns stay in the transcript; fillers are not words."""
+    """Caption text as burned. Speaker turns stay in the transcript; fillers and stage cues are not words."""
     cleaned = _SPEAKER_MARK.sub('', text or '')
+    cleaned = strip_non_speech_tags(cleaned)
     cleaned = _FILLER.sub(' ', cleaned)
     cleaned = re.sub(r'[ \t]+', ' ', cleaned)
     cleaned = re.sub(r'\s+([，。！？、；：,.!?;:،؛؟۔])', r'\1', cleaned)
