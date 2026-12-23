@@ -530,26 +530,15 @@ def _encode_draft(
                         clip_path = folder / f'{i}.mkv'
                         artwork = None
                         backdrop = None
+                        hook_y = 0.12
+                        if effective_hook and i == 0 and not scene_overlay:
+                            from backend.services.studio.titles import safe_portrait_hook_y
+                            hook_y = safe_portrait_hook_y(draft, scene)
                         if scene_overlay:
                             pass
                         elif effective_hook and i == 0 and draft.title_style in r.title_art.STYLES:
                             artwork = folder / 'title-art.png'
-                            title_opts = r.title_art.options_for(draft)
-                            # Avoid covering the speaker's face when classic burn_hook uses default top placement.
-                            if draft.aspect == 'portrait' and abs(float(title_opts.get('y', 0.12)) - 0.12) < 1e-4:
-                                opening_bands = [
-                                    pt.face_band
-                                    for pt in (scene.crop_track or [])
-                                    if getattr(pt, 'face_band', None) and float(getattr(pt, 'start', 0.0)) < 4.0
-                                ]
-                                if opening_bands:
-                                    f_top = min(float(b[0]) for b in opening_bands)
-                                    f_bot = max(float(b[1]) for b in opening_bands)
-                                    if f_top < 0.31 and f_bot > 0.10:
-                                        title_opts = {
-                                            **title_opts,
-                                            'y': max(0.04, f_top - 0.18) if f_top >= 0.24 else min(0.62, max(0.54, f_bot + 0.04)),
-                                        }
+                            title_opts = {**r.title_art.options_for(draft), 'y': hook_y}
                             artwork.write_bytes(r.title_art.png_bytes(effective_hook, draft.title_style, w, h, **title_opts))
                             if draft.title_style == 'frosted':
                                 from backend.services.studio.title_materials import backdrop_png
@@ -613,8 +602,13 @@ def _encode_draft(
                                 graph += f";[1:v]format=rgba[titleart];[{last}][titleart]overlay=x='{x}':y='{y}':enable='lt(t,4)':shortest=1[styled]"
                                 last = 'styled'
                             elif effective_hook and i == 0 and not scene_overlay and draft.title_style != 'plain':
-                                titles, last = r.template_filters(effective_hook, draft.title_style, w, h, folder, font, last, scene.end - scene.start)
+                                titles, last = r.template_filters(
+                                    effective_hook, draft.title_style, w, h, folder, font, last,
+                                    scene.end - scene.start, y_ratio=hook_y,
+                                )
                                 graph += ';' + ';'.join(titles)
+                            elif effective_hook and i == 0 and not scene_overlay and draft.title_style == 'plain' and abs(hook_y - 0.12) >= 1e-4:
+                                graph = graph.replace(':y=h*0.12:', f':y=h*{hook_y:.4f}:')
                             cmd += ['-map', f'[{last}]']
                         else:
                             cmd += ['-map', '0:v:0']
