@@ -3356,5 +3356,14 @@
   "automotion.beta.fallback": "В этот раз графика не создана — оставили оригинал.",
   "automotion.beta.missing_runtime": "Компонент рендеринга не установлен — оставили оригинал.",
   "automotion.beta.install_runtime": "Установить в настройках",
-  "automotion.beta.switch_failed": "Не удалось переключить версию. Попробуйте снова."
+  "automotion.beta.switch_failed": "Не удалось переключить версию. Попробуйте снова.",
+  "automotion.beta.keeps_original": "Оригинал сохранится",
+  "automotion.beta.tooltip": "Создаёт дополнительную версию с AI-инфографикой, сохраняя оригинал для переключения и сравнения.",
+  "automotion.beta.stage_analyzing": "Анализируем кадры и речь…",
+  "automotion.beta.stage_designing": "ИИ проектирует динамическую графику…",
+  "automotion.beta.stage_rendering": "Собираем графику и субтитры…",
+  "automotion.beta.missing_llm": "Сначала настройте ИИ-модель для создания инфографики.",
+  "automotion.beta.configure_llm": "Настроить",
+  "automotion.beta.missing_framing": "Сначала установите модуль распознавания лиц, чтобы не перекрывать слайды.",
+  "automotion.beta.timeout": "Превышено время ожидания ИИ; оригинал сохранён. Попробуйте позже."
 }

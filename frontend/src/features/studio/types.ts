@@ -161,6 +161,8 @@ export interface RenderJob {
 export interface AutoMotionBetaState {
   status: 'idle' | 'running' | 'enhanced' | 'kept_live' | 'fallback' | 'failed'
   active_version: 'original' | 'enhanced'
+  stage?: 'analyzing' | 'designing' | 'rendering' | ''
+  trigger?: 'auto' | 'manual'
   enhanced_job_id?: string | null
   reason?: string | null
   cutaway_count?: number

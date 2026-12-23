@@ -279,28 +279,239 @@
 .studio-automotion-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+  padding: 7px 11px;
   border: 1px solid var(--ac-line);
-  border-radius: 999px;
-  background: transparent;
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-bg);
   color: var(--ac-ink);
   font-size: 12px;
   font-weight: 500;
-  line-height: 1.2;
+  line-height: 1.25;
   cursor: pointer;
   transition: border-color var(--ac-t-short) var(--ac-ease-out), background-color var(--ac-t-short) var(--ac-ease-out), opacity var(--ac-t-short) var(--ac-ease-out);
 }
 
+.studio-automotion-trigger__main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.studio-automotion-trigger__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-automotion-trigger__meta {
+  flex-shrink: 0;
+  color: var(--ac-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
 .studio-automotion-trigger:hover:not(:disabled) {
   border-color: var(--ac-ink);
-  background: var(--ac-bg);
+  background: var(--ac-card);
 }
 
 .studio-automotion-trigger:disabled,
 .studio-automotion-trigger.is-running {
   cursor: wait;
-  opacity: 0.65;
+  opacity: 0.78;
+}
+
+/* Apple Intelligence Luminous Edge Halo (AutoMotion Beta running state) */
+@property --am-halo-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes studio-am-halo-rotate {
+  from { --am-halo-angle: 0deg; }
+  to { --am-halo-angle: 360deg; }
+}
+
+@keyframes studio-am-halo-spin-fallback {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+@keyframes studio-am-halo-breathe {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 1; }
+}
+
+@keyframes studio-am-dot-pulse {
+  0%, 100% { opacity: 0.72; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.18); }
+}
+
+.studio-output-card.is-automotion-glowing {
+  box-shadow:
+    0 0 0 1px rgba(192, 132, 252, 0.24),
+    0 10px 28px -10px rgba(99, 102, 241, 0.22),
+    0 4px 16px -6px rgba(255, 46, 147, 0.16);
+  transition: box-shadow 0.45s ease;
+}
+
+[data-theme='dark'] .studio-output-card.is-automotion-glowing {
+  box-shadow:
+    0 0 0 1px rgba(192, 132, 252, 0.36),
+    0 12px 34px -8px rgba(99, 102, 241, 0.36),
+    0 4px 20px -4px rgba(255, 46, 147, 0.26);
+}
+
+.studio-variant-thumb.is-automotion-glowing {
+  box-shadow:
+    0 0 22px -4px rgba(192, 132, 252, 0.32),
+    0 0 12px -4px rgba(56, 189, 248, 0.24);
+}
+
+.studio-automotion-halo {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+  overflow: hidden;
+}
+
+.studio-automotion-halo.is-active {
+  opacity: 1;
+}
+
+/* Layer 1: Inner Edge Bloom — luminous glow diffusing inward along the 4 edges, center 100% clear */
+.studio-automotion-halo__bloom {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 14px;
+  pointer-events: none;
+  filter: blur(13px);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: studio-am-halo-breathe 3.2s ease-in-out infinite;
+}
+
+.studio-automotion-halo__bloom::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 220%;
+  height: 220%;
+  background: conic-gradient(
+    from var(--am-halo-angle, 0deg),
+    #ff2e93 0deg,
+    #ff8a3d 60deg,
+    #ffd166 120deg,
+    #38bdf8 185deg,
+    #6366f1 245deg,
+    #c084fc 305deg,
+    #ff2e93 360deg
+  );
+  animation:
+    studio-am-halo-rotate 4.5s linear infinite,
+    studio-am-halo-spin-fallback 9s linear infinite;
+}
+
+/* Layer 2: Crisp 2.25px Rim hugging the video card corners */
+.studio-automotion-halo__rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 2.25px;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.studio-automotion-halo__rim::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 220%;
+  height: 220%;
+  background: conic-gradient(
+    from var(--am-halo-angle, 0deg),
+    #ff2e93 0deg,
+    #ff8a3d 60deg,
+    #ffd166 120deg,
+    #38bdf8 185deg,
+    #6366f1 245deg,
+    #c084fc 305deg,
+    #ff2e93 360deg
+  );
+  animation:
+    studio-am-halo-rotate 4.5s linear infinite,
+    studio-am-halo-spin-fallback 9s linear infinite;
+}
+
+/* Floating Liquid-Glass Stage Pill at top center of video frame */
+.studio-automotion-stage-pill {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: calc(100% - 24px);
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(15, 17, 23, 0.62);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.studio-automotion-stage-pill__dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ff2e93, #ffd166, #38bdf8);
+  box-shadow: 0 0 8px rgba(192, 132, 252, 0.85);
+  animation: studio-am-dot-pulse 1.8s ease-in-out infinite;
+}
+
+.studio-automotion-stage-pill__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-automotion-halo__bloom,
+  .studio-automotion-halo__bloom::before,
+  .studio-automotion-halo__rim::before,
+  .studio-automotion-stage-pill__dot {
+    animation: none;
+  }
+  .studio-automotion-halo__bloom::before,
+  .studio-automotion-halo__rim::before {
+    transform: translate(-50%, -50%);
+  }
 }
 
 .studio-automotion-pill {

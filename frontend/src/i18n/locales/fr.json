@@ -3356,5 +3356,14 @@
   "automotion.beta.fallback": "Aucun graphique généré cette fois ; la version originale est conservée.",
   "automotion.beta.missing_runtime": "Composant de rendu non installé ; la version originale est conservée.",
   "automotion.beta.install_runtime": "Installer dans Paramètres",
-  "automotion.beta.switch_failed": "Impossible de changer de version. Veuillez réessayer."
+  "automotion.beta.switch_failed": "Impossible de changer de version. Veuillez réessayer.",
+  "automotion.beta.keeps_original": "Original conservé",
+  "automotion.beta.tooltip": "Génère une version supplémentaire avec graphiques animés IA tout en conservant l'original pour comparer à tout moment.",
+  "automotion.beta.stage_analyzing": "Analyse des plans et du texte…",
+  "automotion.beta.stage_designing": "L'IA conçoit les graphiques animés…",
+  "automotion.beta.stage_rendering": "Assemblage des graphiques et sous-titres…",
+  "automotion.beta.missing_llm": "Configurez d'abord un modèle IA pour générer des graphiques animés.",
+  "automotion.beta.configure_llm": "Configurer",
+  "automotion.beta.missing_framing": "Installez d'abord le module de détection de visage pour préserver les écrans de présentation.",
+  "automotion.beta.timeout": "Délai d'attente IA dépassé ; original conservé. Vous pouvez réessayer."
 }

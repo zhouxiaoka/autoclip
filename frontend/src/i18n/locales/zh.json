@@ -3356,5 +3356,14 @@
   "automotion.beta.fallback": "本次未生成图解，已保留原片",
   "automotion.beta.missing_runtime": "尚未安装动态图解渲染组件，已保留原片",
   "automotion.beta.install_runtime": "去设置安装",
-  "automotion.beta.switch_failed": "切换版本失败，请稍后重试"
+  "automotion.beta.switch_failed": "切换版本失败，请稍后重试",
+  "automotion.beta.keeps_original": "保留原片",
+  "automotion.beta.tooltip": "基于原片额外生成含 AI 动态图解的版本，原片完整保留，随时切换对比",
+  "automotion.beta.stage_analyzing": "正在分析镜头与台词…",
+  "automotion.beta.stage_designing": "AI 正在设计动态图解…",
+  "automotion.beta.stage_rendering": "正在合成图解与字幕…",
+  "automotion.beta.missing_llm": "需先配置 AI 模型才能生成动态图解",
+  "automotion.beta.configure_llm": "前往配置",
+  "automotion.beta.missing_framing": "需先安装人物识别组件以安全避开演示画面",
+  "automotion.beta.timeout": "AI 响应超时，已保留原片，可稍后重试"
 }

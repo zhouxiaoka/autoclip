@@ -3356,5 +3356,14 @@
   "automotion.beta.fallback": "لم يتم إنشاء رسوم هذه المرة؛ تم الاحتفاظ بالنسخة الأصلية.",
   "automotion.beta.missing_runtime": "مكوّن التصيير غير مثبّت بعد؛ تم الاحتفاظ بالنسخة الأصلية.",
   "automotion.beta.install_runtime": "التثبيت من الإعدادات",
-  "automotion.beta.switch_failed": "تعذّر تبديل الإصدار. يرجى المحاولة مجدداً."
+  "automotion.beta.switch_failed": "تعذّر تبديل الإصدار. يرجى المحاولة مجدداً.",
+  "automotion.beta.keeps_original": "يحفظ الأصلي",
+  "automotion.beta.tooltip": "ينشئ نسخة إضافية برسوم متحركة بالذكاء الاصطناعي مع الحفاظ على النسخة الأصلية للمقارنة في أي وقت.",
+  "automotion.beta.stage_analyzing": "جارٍ تحليل اللقطات والنص…",
+  "automotion.beta.stage_designing": "الذكاء الاصطناعي يصمّم الرسوم المتحركة…",
+  "automotion.beta.stage_rendering": "جارٍ دمج الرسوم والترجمة…",
+  "automotion.beta.missing_llm": "يرجى إعداد نموذج ذكاء اصطناعي أولاً لإنشاء الرسوم المتحركة.",
+  "automotion.beta.configure_llm": "الانتقال للإعداد",
+  "automotion.beta.missing_framing": "يرجى تثبيت مكوّن التعرّف على الأشخاص أولاً لتجنب تغطية شرائح العرض.",
+  "automotion.beta.timeout": "انتهت مهلة استجابة الذكاء الاصطناعي؛ تم حفظ الأصلي ويمكنك إعادة المحاولة."
 }

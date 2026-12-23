@@ -53,7 +53,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
   const [switchingVersion, setSwitchingVersion] = useState(false)
   const playedRef = useRef(false)
   const serverAutoMotionKey = variant.automotion_beta
-    ? `${variant.automotion_beta.status}:${variant.automotion_beta.active_version}:${variant.automotion_beta.enhanced_job_id || ''}:${variant.automotion_beta.updated_at || ''}`
+    ? `${variant.automotion_beta.status}:${variant.automotion_beta.stage || ''}:${variant.automotion_beta.active_version}:${variant.automotion_beta.enhanced_job_id || ''}:${variant.automotion_beta.reason || ''}:${variant.automotion_beta.updated_at || ''}`
     : ''
   const lastServerAutoMotionKeyRef = useRef(serverAutoMotionKey)
   useEffect(() => {
@@ -122,9 +122,6 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
       const res = await studioApi.triggerAutoMotion(projectId, variant.id)
       if (res?.automotion_beta) {
         setLocalAutoMotion(res.automotion_beta)
-        if (res.automotion_beta.status === 'kept_live' && typeof acToast?.info === 'function') {
-          acToast.info(t('automotion.beta.kept_live'))
-        }
       }
       onRefresh?.()
     } catch {
@@ -157,11 +154,48 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
       setSwitchingVersion(false)
     }
   }
-  const showAutoMotionTrigger = completed && !!variant.render_job_id && !hasEnhancedVideo && autoMotion?.status !== 'kept_live'
-  const showAutoMotionNote = completed && (autoMotion?.status === 'kept_live' || autoMotion?.status === 'fallback' || autoMotion?.status === 'failed')
+  const autoTriggerSilent = autoMotion?.trigger === 'auto'
+    && (autoMotion.status === 'kept_live' || autoMotion.status === 'fallback' || autoMotion.status === 'failed')
+  const showAutoMotionTrigger = completed && !!variant.render_job_id && !hasEnhancedVideo && !autoMotionRunning && autoMotion?.status !== 'kept_live'
+  const showAutoMotionNote = completed && !autoMotionRunning && !autoTriggerSilent && (autoMotion?.status === 'kept_live' || autoMotion?.status === 'fallback' || autoMotion?.status === 'failed')
+  const runningStageLabel = autoMotion?.stage === 'analyzing'
+    ? t('automotion.beta.stage_analyzing')
+    : autoMotion?.stage === 'designing'
+      ? t('automotion.beta.stage_designing')
+      : autoMotion?.stage === 'rendering'
+        ? t('automotion.beta.stage_rendering')
+        : t('automotion.beta.running')
 
-  return <article className="ac-card studio-output-card" aria-label={title}>
-    <div className="studio-variant-thumb" title={productionDetails}>{completed && activeJobId ? <video className="studio-variant-video" key={activeJobId} aria-label={t('播放成片')} onPlay={() => { if (!playedRef.current) { playedRef.current = true; trackOutputPlayed(projectId, analytics) } onViewed?.() }} controls preload="metadata" poster={variant.cover ? studioApi.variantCover(projectId, variant.id) : exportPoster(projectId, job)} src={studioApi.video(projectId, activeJobId)}/> : <div className="ac-variant-skel-wrap" aria-hidden="true" />}<span className="ac-tag ac-tag--tl">{(() => { const lbl = variant.strategy_id && variant.strategy_id !== 'original' ? platformLabel(variant.strategy_id) : ''; return !lbl || lbl === t('所选平台') ? aspect : lbl })()}</span>{duration > 0 && <span className="ac-tag ac-tag--br">{fmtDuration(duration)}</span>}{!completed && <span className="ac-tag studio-output-progress" role="status">{failed ? t('生成失败') : onDemand ? t('备选片段 · 需要时再生成') : variant.status === 'preparing' ? t('正在准备取景与包装') : job?.status === 'running' ? t('正在生成') : t('排队生成中')}</span>}</div>
+  return <article className={`ac-card studio-output-card${completed && autoMotionRunning ? ' is-automotion-glowing' : ''}`} aria-label={title}>
+    <div className={`studio-variant-thumb${completed && autoMotionRunning ? ' is-automotion-glowing' : ''}`} title={productionDetails}>
+      {completed && activeJobId ? <video className="studio-variant-video" key={activeJobId} aria-label={t('播放成片')} onPlay={() => { if (!playedRef.current) { playedRef.current = true; trackOutputPlayed(projectId, analytics) } onViewed?.() }} controls preload="metadata" poster={variant.cover ? studioApi.variantCover(projectId, variant.id) : exportPoster(projectId, job)} src={studioApi.video(projectId, activeJobId)}/> : <div className="ac-variant-skel-wrap" aria-hidden="true" />}
+      {completed && (
+        <div
+          className={`studio-automotion-halo${autoMotionRunning ? ' is-active' : ''}`}
+          aria-hidden="true"
+          data-testid="automotion-halo"
+          data-automotion-glowing={autoMotionRunning ? 'true' : 'false'}
+        >
+          <span className="studio-automotion-halo__bloom" />
+          <span className="studio-automotion-halo__rim" />
+        </div>
+      )}
+      {completed && autoMotionRunning && (
+        <div
+          className="studio-automotion-stage-pill"
+          role="status"
+          aria-live="polite"
+          data-testid="automotion-stage-pill"
+          data-automotion-stage={autoMotion?.stage || 'running'}
+        >
+          <span className="studio-automotion-stage-pill__dot" aria-hidden="true" />
+          <span className="studio-automotion-stage-pill__text">✨ {runningStageLabel}</span>
+        </div>
+      )}
+      {!autoMotionRunning && <span className="ac-tag ac-tag--tl">{(() => { const lbl = variant.strategy_id && variant.strategy_id !== 'original' ? platformLabel(variant.strategy_id) : ''; return !lbl || lbl === t('所选平台') ? aspect : lbl })()}</span>}
+      {duration > 0 && <span className="ac-tag ac-tag--br">{fmtDuration(duration)}</span>}
+      {!completed && <span className="ac-tag studio-output-progress" role="status">{failed ? t('生成失败') : onDemand ? t('备选片段 · 需要时再生成') : variant.status === 'preparing' ? t('正在准备取景与包装') : job?.status === 'running' ? t('正在生成') : t('排队生成中')}</span>}
+    </div>
     <div className="ac-card-body">
       <h2 className="ac-card-title">{title}</h2>
       {metaLine && <p className="studio-result-meta">{metaLine}</p>}
@@ -198,20 +232,21 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
         <div className="studio-automotion-bar">
           <button
             type="button"
-            className={`studio-automotion-trigger${autoMotionRunning ? ' is-running' : ''}`}
-            disabled={autoMotionRunning}
+            className="studio-automotion-trigger"
+            title={t('automotion.beta.tooltip')}
             data-testid="automotion-beta-btn"
-            data-automotion-status={autoMotionRunning ? 'running' : (autoMotion?.status || 'idle')}
+            data-automotion-status={autoMotion?.status || 'idle'}
             onClick={() => void handleTriggerAutoMotion()}
           >
-            <span>
-              {autoMotionRunning
-                ? t('automotion.beta.running')
-                : autoMotion?.status === 'fallback' || autoMotion?.status === 'failed'
+            <span className="studio-automotion-trigger__main">
+              <span className="studio-automotion-trigger__label">
+                {autoMotion?.status === 'fallback' || autoMotion?.status === 'failed'
                   ? `✨ ${t('automotion.beta.retry')}`
                   : `✨ ${t('automotion.beta.cta')}`}
+              </span>
+              <span className="studio-automotion-pill">{t('automotion.beta.badge')}</span>
             </span>
-            <span className="studio-automotion-pill">{t('automotion.beta.badge')}</span>
+            <span className="studio-automotion-trigger__meta">{t('automotion.beta.keeps_original')}</span>
           </button>
         </div>
       )}
@@ -219,12 +254,24 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
         <p className="studio-output-hint studio-automotion-note" role="status" data-testid="automotion-beta-note">
           {autoMotion?.status === 'kept_live'
             ? t('automotion.beta.kept_live')
-            : autoMotion?.reason === 'missing_packaging_runtime'
+            : autoMotion?.reason === 'llm_not_configured'
               ? <>
-                  {t('automotion.beta.missing_runtime')}{' · '}
-                  <Link className="ac-link" to="/settings?section=packaging">{t('automotion.beta.install_runtime')}</Link>
+                  {t('automotion.beta.missing_llm')}{' · '}
+                  <Link className="ac-link" to="/settings?section=ai">{t('automotion.beta.configure_llm')}</Link>
                 </>
-              : t('automotion.beta.fallback')}
+              : autoMotion?.reason === 'missing_packaging_runtime'
+                ? <>
+                    {t('automotion.beta.missing_runtime')}{' · '}
+                    <Link className="ac-link" to="/settings?section=app">{t('automotion.beta.install_runtime')}</Link>
+                  </>
+                : autoMotion?.reason === 'missing_framing_runtime'
+                  ? <>
+                      {t('automotion.beta.missing_framing')}{' · '}
+                      <Link className="ac-link" to="/settings?section=app">{t('automotion.beta.install_runtime')}</Link>
+                    </>
+                  : autoMotion?.reason === 'llm_timeout'
+                    ? t('automotion.beta.timeout')
+                    : t('automotion.beta.fallback')}
         </p>
       )}
       {hasOutro && <p className="studio-output-hint">

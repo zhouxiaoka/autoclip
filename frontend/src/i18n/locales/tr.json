@@ -3356,5 +3356,14 @@
   "automotion.beta.fallback": "Bu sefer grafik oluşturulamadı; orijinal sürüm korundu.",
   "automotion.beta.missing_runtime": "Render bileşeni henüz kurulu değil; orijinal sürüm korundu.",
   "automotion.beta.install_runtime": "Ayarlar'dan kur",
-  "automotion.beta.switch_failed": "Sürüm değiştirilemedi. Lütfen tekrar deneyin."
+  "automotion.beta.switch_failed": "Sürüm değiştirilemedi. Lütfen tekrar deneyin.",
+  "automotion.beta.keeps_original": "Orijinali korur",
+  "automotion.beta.tooltip": "Orijinal videoyu koruyarak yapay zeka destekli hareketli grafikli ek bir sürüm üretir; dilediğinizde karşılaştırabilirsiniz.",
+  "automotion.beta.stage_analyzing": "Sahneler ve konuşma analiz ediliyor…",
+  "automotion.beta.stage_designing": "Yapay zeka hareketli grafikleri tasarlıyor…",
+  "automotion.beta.stage_rendering": "Grafikler ve altyazılar birleştiriliyor…",
+  "automotion.beta.missing_llm": "Hareketli grafik oluşturmak için önce bir yapay zeka modeli yapılandırın.",
+  "automotion.beta.configure_llm": "Yapılandır",
+  "automotion.beta.missing_framing": "Sunum ekranlarını güvenle korumak için önce kişi algılama bileşenini kurun.",
+  "automotion.beta.timeout": "Yapay zeka yanıtı zaman aşımına uğradı; orijinal korundu. Tekrar deneyebilirsiniz."
 }

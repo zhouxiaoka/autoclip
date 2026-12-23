@@ -3356,5 +3356,14 @@
   "automotion.beta.fallback": "Dit keer geen graphics gemaakt; origineel behouden.",
   "automotion.beta.missing_runtime": "Rendercomponent nog niet geïnstalleerd; origineel behouden.",
   "automotion.beta.install_runtime": "Installeren in Instellingen",
-  "automotion.beta.switch_failed": "Kan versie niet wisselen. Probeer het opnieuw."
+  "automotion.beta.switch_failed": "Kan versie niet wisselen. Probeer het opnieuw.",
+  "automotion.beta.keeps_original": "Behoudt origineel",
+  "automotion.beta.tooltip": "Maakt een extra versie met AI-graphics terwijl het origineel behouden blijft om te vergelijken.",
+  "automotion.beta.stage_analyzing": "Beelden en tekst analyseren…",
+  "automotion.beta.stage_designing": "AI ontwerpt bewegende graphics…",
+  "automotion.beta.stage_rendering": "Graphics en ondertitels samenvoegen…",
+  "automotion.beta.missing_llm": "Configureer eerst een AI-model om bewegende graphics te maken.",
+  "automotion.beta.configure_llm": "Configureren",
+  "automotion.beta.missing_framing": "Installeer eerst de gezichtsherkenning om presentatieschermen veilig te vermijden.",
+  "automotion.beta.timeout": "AI-time-out; origineel behouden. Je kunt later opnieuw proberen."
 }
