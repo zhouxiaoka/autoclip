@@ -133,7 +133,11 @@ class WindowBudget(Record):
     min_gap_frames: int = Field(default=0, ge=0)
 
 
-def _windows(c: Context, budget: WindowBudget | None = None) -> dict[str, Window]:
+def _windows(
+    c: Context,
+    budget: WindowBudget | None = None,
+    context_only: frozenset[str] = frozenset(),
+) -> dict[str, Window]:
     strict = budget is not None
     budget = budget or WindowBudget()
     rate = Fraction(c.fps_num, c.fps_den)
@@ -151,7 +155,7 @@ def _windows(c: Context, budget: WindowBudget | None = None) -> dict[str, Window
         if hi - lo < minimum:
             continue
         for q in c.cues:
-            if q.end <= lo or q.start >= hi:
+            if q.id in context_only or q.end <= lo or q.start >= hi:
                 continue
             # A generated title must not reveal a later topic ahead of its
             # speech, even if a new shot follows immediately.
@@ -159,7 +163,9 @@ def _windows(c: Context, budget: WindowBudget | None = None) -> dict[str, Window
                 continue
             start = max(lo, min(q.start, hi - minimum))
             end = min(hi, start + target)
-            ids = tuple(t.id for t in c.cues if start <= t.start < end)
+            # Do not join two non-adjacent quotes across a missing fragment.
+            span = (t.id for t in c.cues if start <= t.start < end)
+            ids = tuple(itertools.takewhile(lambda key: key not in context_only, span))
             if ids:
                 out[f"w{len(out)}"] = Window(shot.id, start, end, ids)
     return out
@@ -199,7 +205,14 @@ _NUMBER = re.compile(
 )
 
 
-def _check_quote(label, text, previous, cue_text):
+def _has_number(label: str) -> bool:
+    # A leading lexical compound can contain 一. Keep its suffix under the
+    # same numeric check, and never match across word boundaries (系统一年).
+    value = re.sub(r"^[统統唯]一(?=[一-鿿])", "", label)
+    return bool(_NUMBER.search(value))
+
+
+def _check_quote(label, text, previous, cue_text, *, following=""):
     found = re.search(
         r"(?<![a-z0-9.,$£€])" + re.escape(label) + r"(?![a-z0-9%]|[.,]\d)",
         text,
@@ -213,8 +226,9 @@ def _check_quote(label, text, previous, cue_text):
         ),
         "missing_negation",
     )
-    if _NUMBER.search(label):
-        after_text = text[found.end() :].lstrip()
+    if _has_number(label):
+        # Context may veto a quote, never extend the quotable span.
+        after_text = (text[found.end() :] + " " + following).lstrip()
         require(
             not re.search(
                 r"(?:\b(?:up to|about|nearly|over|around|at most|at least|less than|more than|roughly|under|almost)|(?:最多|最少|至多|至少|约|近|最高|最低|超过|不到|高达)(?:增长|下降|达到)?|[+<>=−~%-])$",
@@ -233,7 +247,7 @@ def _check_quote(label, text, previous, cue_text):
     return found
 
 
-def _compile(scene, windows, cues, prior):
+def _compile(scene, windows, cues, prior, following):
     w = windows[scene.window]
     count = len(scene.beats)
     legal = {
@@ -247,17 +261,24 @@ def _compile(scene, windows, cues, prior):
         if scene.relation == "focus":
             require(scene.emphasis == count - 1, "metric_context_first")
         for b in scene.beats[-1:] if scene.relation == "focus" else scene.beats:
-            require(_NUMBER.search(b.label), "missing_metric")
+            require(_has_number(b.label), "missing_metric")
     labels = set()
     onsets = []
     for i, b in enumerate(scene.beats):
         pos = w.cues.index(b.cue)
-        text = " ".join(_norm(cues[q].text) for q in w.cues[pos : pos + 2])
+        span = w.cues[pos : pos + 2]
+        text = " ".join(_norm(cues[q].text) for q in span)
         label = _norm(b.label)
         _compact(b, cues[b.cue].text)
         require(label and label not in labels, "repetition")
         labels.add(label)
-        _check_quote(label, text, prior.get(b.cue, ""), cues[b.cue].text)
+        _check_quote(
+            label,
+            text,
+            prior.get(b.cue, ""),
+            cues[b.cue].text,
+            following=following.get(span[-1], ""),
+        )
         q = cues[b.cue]
         require(not i or q.start >= cues[scene.beats[i - 1].cue].start, "reverse_time")
         onset = (q.start - w.start) / (w.end - w.start)
@@ -327,6 +348,7 @@ def direct(
     director: Callable[[str, dict], dict] = configured_director,
     enabled=False,
     budget: WindowBudget | None = None,
+    context_only: frozenset[str] = frozenset(),
 ) -> Result:
     """One optional request. Preflight all host inputs before sharing any cues."""
     if enabled is not True:
@@ -363,7 +385,7 @@ def direct(
             len(c.cues) <= 256 and sum(len(q.text) for q in c.cues) <= 16000, "too_long"
         )
         require(all(a.start <= b.start for a, b in zip(c.cues, c.cues[1:])), "unsorted")
-        windows = _windows(c, budget)
+        windows = _windows(c, budget, context_only)
         if not windows:
             return Result("no_window")
     except (ValueError, StopIteration, TypeError):
@@ -374,7 +396,9 @@ def direct(
             name for name, w in windows.items() if w.start * c.fps_den <= 5 * c.fps_num
         ],
         "transcript": {
-            q.id: [round(q.start * c.fps_den / c.fps_num, 2), q.text] for q in c.cues
+            q.id: [round(q.start * c.fps_den / c.fps_num, 2), q.text]
+            for q in c.cues
+            if q.id not in context_only
         },
         "windows": {
             name: {
@@ -398,8 +422,9 @@ def direct(
         decisions = Decision.model_validate(raw)
         cues = {q.id: q for q in c.cues}
         prior = {q.id: prev.text for prev, q in zip(c.cues, c.cues[1:])}
+        following = {q.id: _norm(nxt.text) for q, nxt in zip(c.cues, c.cues[1:])}
         cuts = sorted(
-            (_compile(s, windows, cues, prior) for s in decisions.scenes),
+            (_compile(s, windows, cues, prior, following) for s in decisions.scenes),
             key=lambda cut: cut.window.start,
         )
         if not cuts:
@@ -430,7 +455,7 @@ def direct(
             topic = Beat(cue=lead.cue, label=lead.label, detail="")
             _compact(topic, cues[lead.cue].text)
             text = " ".join(_norm(cues[q].text) for q in w.cues[:2])
-            require(not _NUMBER.search(topic.label), "bad_topic")
+            require(not _has_number(topic.label), "bad_topic")
             hit = _check_quote(
                 _norm(topic.label), text, prior.get(lead.cue, ""), cues[lead.cue].text
             )

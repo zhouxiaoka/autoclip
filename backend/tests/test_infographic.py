@@ -190,8 +190,11 @@ def test_measure_before_render(job, monkeypatch, tmp_path):
 
 
 def test_missing_playwright_keeps_live(job, monkeypatch, tmp_path):
-    from backend.core import optional_deps
+    from importlib import import_module
 
+    # A previous optional-runtime test can restore sys.modules but leave a
+    # stale package attribute. Patch the same module that render() imports.
+    optional_deps = import_module("backend.core.optional_deps")
     load = Mock(return_value=None)
     monkeypatch.setattr(optional_deps, "safe_import_optional", load)
     row = {
@@ -300,6 +303,8 @@ def test_opening_binds_to_later_evidence(job):
         ("These are not guaranteed returns.", "guaranteed returns", "invalid_design"),
         ("These are guaranteed returns.", "guaranteed returns", "planned"),
         ("总计十万", "十万", "invalid_design"),
+        ("系统一年节省多少？", "系统一年", "invalid_design"),
+        ("统一平台十万个用户", "统一平台十万", "invalid_design"),
         ("The count was ten.", "ten", "invalid_design"),
     ],
 )
@@ -444,3 +449,17 @@ def test_cross_cue_qualifier_cannot_be_dropped(job, prefix, value):
     assert am.direct(**job).status == "invalid_design"
     job["context"]["cues"][0]["text"] = "The actual number is"
     assert am.direct(**job).status == "planned"
+
+
+@pytest.mark.parametrize("topic", ["统一平台", "統一標準", "唯一入口"])
+def test_opening_mandarin_noun(job, topic):
+    raw = _opening_job(job)
+    job["context"]["cues"][0]["text"] = topic + "带来哪些变化？"
+    raw["opening"]["label"] = topic
+    assert am.direct(**job).status == "planned"
+
+    # Test the metric on its own, independent of the repeated-topic guard.
+    del raw["opening"]
+    raw["scenes"][0]["beats"][1]["label"] = topic
+    job["context"]["cues"][-1]["text"] = topic
+    assert am.direct(**job).status == "invalid_design"
