@@ -1368,6 +1368,25 @@ def schedule_progressive_automotion(
     except Exception:  # noqa: BLE001
         return False
 
+    # Fast zero-DB, zero-subprocess check: must have source video and at least one real MP4 on disk.
+    try:
+        src = _j.source(project_id)
+        if src is None or not Path(src).is_file():
+            return False
+    except Exception:  # noqa: BLE001
+        return False
+
+    studio_out = _j.store.directory(project_id) / "output" / "studio"
+    has_rendered_mp4 = any(
+        isinstance(v, dict)
+        and v.get("status") == "completed"
+        and str(v.get("render_job_id") or "").strip()
+        and (studio_out / f"{str(v.get('render_job_id')).strip()}.mp4").is_file()
+        for v in (data.get("output_variants") or [])
+    )
+    if not has_rendered_mp4:
+        return False
+
     mode = _project_auto_motion_mode(project_id, data, mode_override=mode_override)
     if mode == "off":
         return False
@@ -1378,14 +1397,6 @@ def schedule_progressive_automotion(
     if isinstance(gen, dict) and mode == "top1" and gen.get("automotion_auto_dispatched"):
         return False
     already_queued = set(gen.get("automotion_auto_queued_ids") or []) if isinstance(gen, dict) else set()
-
-    # Verify source video exists.
-    try:
-        src = _j.source(project_id)
-        if src is None or not Path(src).is_file():
-            return False
-    except Exception:  # noqa: BLE001
-        return False
 
     # Zero-cost silent preflight BEFORE touching any variant state.
     if not _is_llm_ready() or not _is_packaging_runtime_ready():

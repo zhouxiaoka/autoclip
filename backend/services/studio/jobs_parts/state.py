@@ -398,11 +398,22 @@ def _sync_variant_status(project_id, job_id, status, error=None):
         if changed:
             _j._finish_generation(data)
             new_gen_status = (data.get('generation') or {}).get('status') if isinstance(data.get('generation'), dict) else None
-            if status == 'completed' and (
-                (new_gen_status == 'completed' and prev_gen_status != 'completed')
-                or new_gen_status == 'completed'
-            ):
-                should_schedule_automotion = True
+            if status == 'completed' and new_gen_status == 'completed':
+                # Fast zero-DB, zero-subprocess pre-filter: only offload to the background executor
+                # when at least one completed variant actually has a rendered MP4 on disk.
+                studio_out = _j.store.directory(project_id) / 'output' / 'studio'
+                for v in data.get('output_variants') or []:
+                    if not isinstance(v, dict) or v.get('status') != 'completed':
+                        continue
+                    rjid = str(v.get('render_job_id') or '').strip()
+                    if not rjid:
+                        continue
+                    am = v.get('automotion_beta')
+                    if isinstance(am, dict) and am.get('status') in ('running', 'enhanced'):
+                        continue
+                    if (studio_out / f'{rjid}.mp4').is_file():
+                        should_schedule_automotion = True
+                        break
     _j.store.change(project_id, update)
     _j.sync_project_completion(project_id)
     if should_schedule_automotion:
