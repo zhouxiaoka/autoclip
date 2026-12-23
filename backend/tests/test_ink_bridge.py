@@ -399,3 +399,51 @@ def test_budget_zero_and_bounded_wait(clip):
     clip["llm_policy"]["max_calls"] = 0
     assert prepare_ink_cutaways(clip, None, call).receipt.reason == "disabled"
     call.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("template", "caption_top"),
+    [
+        ("street", 1318),
+        ("podcast_dark", 1282),
+        ("dialogue_turns", 1300),
+        ("the_record", 1300),
+        ("magazine_issue", 1350),
+    ],
+)
+def test_native_caption_band_does_not_authorize_a_hook(
+    clip, template, caption_top, tmp_path, monkeypatch
+):
+    clip["base"].update(width=1080, height=1920, aspect="portrait")
+    clip["template_id"] = template
+    out = prepare_ink_cutaways(clip, None, lambda *_: DECISION)
+    paint = Mock()
+    monkeypatch.setattr(ink_render, "render", paint)
+    rects = [
+        {
+            "kind": "caption",
+            "slot": "caption",
+            "x": 0.03,
+            "y": caption_top / 1920,
+            "w": 0.94,
+            "h": 0.1,
+        }
+    ]
+
+    def measure(_):
+        yield {
+            "start": 20,
+            "end": 170,
+            "occupied": {
+                "status": "reported",
+                "has_rendered_layers": True,
+                "rects": rects,
+            },
+        }
+
+    assert out.render(folder=tmp_path, measure=measure).status == "prepared"
+    rects.append(
+        {"kind": "title", "slot": "hook", "x": 0.06, "y": 0.1, "w": 0.88, "h": 0.1}
+    )
+    assert out.render(folder=tmp_path, measure=measure).status == "unsafe_composition"
+    paint.assert_called_once()
