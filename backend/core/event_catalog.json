@@ -2176,6 +2176,86 @@
           "description": "Surface where Configure API Key CTA was clicked."
         }
       }
+    },
+    "automotion_beta_requested": {
+      "status": "keep",
+      "domain": "studio",
+      "required": [
+        "template_id"
+      ],
+      "properties": {
+        "template_id": {
+          "type": "string",
+          "description": "Resolved template slug for AutoMotion Beta request."
+        }
+      }
+    },
+    "automotion_beta_finished": {
+      "status": "keep",
+      "domain": "studio",
+      "required": [
+        "outcome",
+        "reason",
+        "cutaway_count",
+        "duration_ms",
+        "aspect",
+        "template_id"
+      ],
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "enhanced",
+            "kept_live",
+            "fallback",
+            "failed"
+          ],
+          "description": "Terminal AutoMotion Beta worker outcome."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Machine reason code for the terminal AutoMotion Beta outcome."
+        },
+        "cutaway_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of cutaway intervals applied in the enhanced render."
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "End-to-end AutoMotion Beta job duration in milliseconds."
+        },
+        "aspect": {
+          "type": "string",
+          "enum": [
+            "portrait",
+            "landscape"
+          ],
+          "description": "Canvas aspect of the enhanced output variant."
+        },
+        "template_id": {
+          "type": "string",
+          "description": "Resolved template slug used for AutoMotion Beta."
+        }
+      }
+    },
+    "automotion_beta_version_switched": {
+      "status": "keep",
+      "domain": "studio",
+      "required": [
+        "version"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "enum": [
+            "original",
+            "enhanced"
+          ],
+          "description": "Version selected by the user for an output variant."
+        }
+      }
     }
   }
 }

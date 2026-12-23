@@ -152,6 +152,10 @@ def extract_exact_frames(fill: dict | None, frame_count: int, fps: int) -> froze
         _add_frame(number.get('start_frame'))
         _add_frame(number.get('end_frame'))
         _add_frame(number.get('hold_frame'))
+    for iv in fill.get('automotion_intervals') or []:
+        if isinstance(iv, dict):
+            _add_frame(iv.get('start_frame'))
+            _add_frame(iv.get('end_frame'))
     return frozenset(exact)
 
 
@@ -768,6 +772,37 @@ def _write_holds(frames: list[dict], folder: Path) -> list[tuple[Path, int]]:
 _capture_out_dir: contextvars.ContextVar[Path | None] = contextvars.ContextVar('ac_overlay_out_dir', default=None)
 
 
+def _automotion_state_for_frame(intervals: list[dict], index: int) -> dict | None:
+    """Return `caption_only` directive when `index` falls in a half-open cutaway interval."""
+    for iv in intervals:
+        if iv['start_frame'] <= index < iv['end_frame']:
+            return {
+                'mode': 'caption_only',
+                'caption_safe_rect': iv.get('caption_safe_rect'),
+            }
+    return None
+
+
+def _normalize_automotion_intervals(raw_intervals) -> list[dict]:
+    out: list[dict] = []
+    for iv in raw_intervals or []:
+        if not isinstance(iv, dict):
+            continue
+        try:
+            start = int(iv['start_frame'])
+            end = int(iv['end_frame'])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if end > start:
+            out.append({
+                'start_frame': start,
+                'end_frame': end,
+                'caption_safe_rect': iv.get('caption_safe_rect'),
+            })
+    out.sort(key=lambda item: (item['start_frame'], item['end_frame']))
+    return out
+
+
 async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: int, *, entry: str = 'index.html') -> list[dict]:
     from backend.core.optional_deps import safe_import_optional
 
@@ -856,7 +891,17 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
                 }''')
                 pages.append(page)
 
+            am_intervals = _normalize_automotion_intervals(effective_fill.get('automotion_intervals'))
+            page_am_state: list[dict | None] = [None] * len(pages)
+
             async def render(ordinal, seconds):
+                if am_intervals:
+                    frame_idx = int(round(seconds * fps))
+                    desired = _automotion_state_for_frame(am_intervals, frame_idx)
+                    if desired != page_am_state[ordinal]:
+                        updated_fill = {**effective_fill, 'automotion': desired} if desired is not None else {k: v for k, v in effective_fill.items() if k != 'automotion'}
+                        await pages[ordinal].evaluate('(fill) => window.setData(fill)', updated_fill)
+                        page_am_state[ordinal] = desired
                 digest = await pages[ordinal].evaluate('(t) => window.renderFrame(t)', seconds)
                 return digest
 
@@ -936,7 +981,211 @@ def load_project_transcript(project_id: str):
         return None
 
 
-def prepare_overlay(project_id: str, template: str, packaging, duration: float, *, features: dict | None, safe_area: str = 'xiaohongshu', capture=None, clock=None, scenes=None, word_timing=None, creator_pack_overrides: dict | None = None, entry: str = 'index.html', strip_caption_punctuation=False, subtitle_mode: str | None = None, caption_appearance=None, canvas_size: tuple[int, int] | None = None) -> OverlayJob:
+_SLOT_KIND_MAP = {
+    'subtitle': 'caption',
+    'source': 'caption',
+    'caption': 'caption',
+    'cap': 'caption',
+    'hook': 'title',
+    'kicker': 'title',
+    'title': 'title',
+    'lower-third': 'title',
+    'header': 'title',
+    'gloss': 'badge',
+    'badge': 'badge',
+    'tag': 'badge',
+    'credit': 'decoration',
+    'folio': 'decoration',
+    'progress': 'decoration',
+    'bar': 'decoration',
+    'scrim': 'decoration',
+}
+_VALID_SLOT_KINDS = frozenset(('caption', 'title', 'badge', 'decoration', 'unknown'))
+
+
+def _normalize_occupied_rect(rect: dict, width: int, height: int) -> dict | None:
+    """Normalize a pixel or already-normalized occupied rect to director.Slot coordinates."""
+    if not isinstance(rect, dict):
+        return None
+    try:
+        x = float(rect['x'])
+        y = float(rect['y'])
+        w = float(rect['w'])
+        h = float(rect['h'])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if w <= 0 or h <= 0 or width <= 0 or height <= 0:
+        return None
+    if max(abs(x), abs(y), abs(w), abs(h)) > 1.5:
+        x /= width
+        y /= height
+        w /= width
+        h /= height
+    x0 = max(0.0, min(1.0, x))
+    y0 = max(0.0, min(1.0, y))
+    x1 = max(x0, min(1.0, x + w))
+    y1 = max(y0, min(1.0, y + h))
+    if x1 <= x0 or y1 <= y0:
+        return None
+    slot_name = str(rect.get('slot') or 'layer').strip() or 'layer'
+    raw_kind = str(rect.get('kind') or '').strip()
+    kind = raw_kind if raw_kind in _VALID_SLOT_KINDS else _SLOT_KIND_MAP.get(slot_name.lower(), 'unknown')
+    return {
+        'kind': kind,
+        'slot': slot_name,
+        'x': round(x0, 6),
+        'y': round(y0, 6),
+        'w': round(x1 - x0, 6),
+        'h': round(y1 - y0, 6),
+    }
+
+
+async def _playwright_measure_occupancy(
+    template: str,
+    fill: dict,
+    windows: list[tuple[int, int]],
+    *,
+    fps: int = 30,
+    caption_safe_rect: dict | None = None,
+    entry: str = 'index.html',
+) -> list[dict]:
+    """Measure normalized `occupiedRects` in `caption_only` mode across half-open windows."""
+    from backend.core.optional_deps import safe_import_optional
+
+    async_playwright = safe_import_optional('playwright.async_api', attr='async_playwright', reason='html_packaging_measure')
+    if async_playwright is None:
+        raise OverlayEncodeError('playwright_unavailable')
+
+    from backend.services.packaging_runtime import launch_kwargs
+    from backend.services.studio.chromium_sandbox import install_async_sandbox
+    from backend.services.studio.templates.registry import ASSET_ROOT, get, resolve_dir
+    from backend.services.studio.templates.user_vars import resolved_vars
+
+    spec = get(template)
+    canvas = fill.get('canvas') if isinstance(fill, dict) else None
+    if (
+        isinstance(canvas, dict)
+        and isinstance(canvas.get('width'), int)
+        and isinstance(canvas.get('height'), int)
+        and canvas['width'] > 0
+        and canvas['height'] > 0
+    ):
+        width, height = int(canvas['width']), int(canvas['height'])
+    else:
+        width, height = spec.canvas.overlay_px
+
+    effective_fill = dict(fill)
+    if spec.variables and 'vars' not in effective_fill:
+        effective_fill['vars'] = resolved_vars(spec)
+    effective_fill['automotion'] = {
+        'mode': 'caption_only',
+        'caption_safe_rect': caption_safe_rect,
+    }
+
+    template_dir = resolve_dir(template).resolve()
+    page_url = (template_dir / entry).as_uri()
+    shared_dir = (ASSET_ROOT / '_shared').resolve()
+    sandbox_roots = [template_dir, shared_dir]
+
+    async def _fallback_shared(route):
+        url = str(getattr(route.request, 'url', '') or '')
+        if not url.lower().startswith('file://'):
+            await route.fallback()
+            return
+        name = url.rsplit('/_shared/', 1)[-1].split('?', 1)[0].split('#', 1)[0]
+        cand = (shared_dir / name).resolve()
+        if '/' not in name and '\\' not in name and cand.parent == shared_dir and cand.is_file():
+            ctype = 'text/css' if name.endswith('.css') else 'application/javascript'
+            await route.fulfill(body=cand.read_bytes(), content_type=ctype)
+        else:
+            await route.fallback()
+
+    spans: list[dict] = []
+    async with async_playwright() as playwright:
+        browser = await playwright.chromium.launch(**launch_kwargs())
+        try:
+            page = await browser.new_page(viewport={'width': width, 'height': height}, device_scale_factor=1)
+            await install_async_sandbox(page, sandbox_roots)
+            await page.route('**/_shared/*', _fallback_shared)
+            await page.goto(page_url)
+            await page.evaluate('(payload) => window.setData(payload)', effective_fill)
+            await page.evaluate('async () => { if (document.fonts) await document.fonts.ready; }')
+
+            for win_start, win_end in sorted((int(a), int(b)) for a, b in windows if int(b) > int(a)):
+                # Build contiguous half-open sub-spans splitting at cue boundaries inside [win_start, win_end).
+                cuts = {win_start, win_end}
+                for moment in effective_fill.get('moments') or []:
+                    if not isinstance(moment, dict):
+                        continue
+                    for key in ('t0', 't1'):
+                        try:
+                            f_idx = int(round(float(moment[key]) * fps))
+                        except (KeyError, TypeError, ValueError):
+                            continue
+                        if win_start < f_idx < win_end:
+                            cuts.add(f_idx)
+                ordered = sorted(cuts)
+                for a, b in zip(ordered, ordered[1:]):
+                    sample_frames = sorted({a, (a + b) // 2, b - 1})
+                    union_rects: list[dict] = []
+                    seen_keys: set[tuple[float, float, float, float]] = set()
+                    for f_idx in sample_frames:
+                        t_sec = f_idx / fps
+                        await page.evaluate('(t) => window.renderFrame(t)', t_sec)
+                        raw_rects = await page.evaluate(
+                            '(t) => (typeof window.occupiedRects === "function" ? window.occupiedRects(t) : [])',
+                            t_sec,
+                        )
+                        for raw in raw_rects or []:
+                            norm = _normalize_occupied_rect(raw, width, height)
+                            if norm is None:
+                                continue
+                            key = (norm['x'], norm['y'], norm['w'], norm['h'])
+                            if key not in seen_keys:
+                                seen_keys.add(key)
+                                union_rects.append(norm)
+                    spans.append({
+                        'start': a,
+                        'end': b,
+                        'occupied': {
+                            'status': 'reported',
+                            'has_rendered_layers': bool(union_rects),
+                            'rects': union_rects,
+                        },
+                    })
+        finally:
+            try:
+                await browser.close()
+            except Exception:  # noqa: BLE001
+                pass
+    return spans
+
+
+def measure_template_occupancy(
+    template: str,
+    fill: dict,
+    windows: list[tuple[int, int]],
+    *,
+    fps: int = 30,
+    caption_safe_rect: dict | None = None,
+    entry: str = 'index.html',
+) -> list[dict]:
+    """Synchronously measure normalized `occupiedRects` in `caption_only` mode for AutoMotion."""
+    if not windows:
+        return []
+    return _run_capture_coro(
+        _playwright_measure_occupancy(
+            template,
+            fill,
+            windows,
+            fps=fps,
+            caption_safe_rect=caption_safe_rect,
+            entry=entry,
+        )
+    )
+
+
+def prepare_overlay(project_id: str, template: str, packaging, duration: float, *, features: dict | None, safe_area: str = 'xiaohongshu', capture=None, clock=None, scenes=None, word_timing=None, creator_pack_overrides: dict | None = None, entry: str = 'index.html', strip_caption_punctuation=False, subtitle_mode: str | None = None, caption_appearance=None, canvas_size: tuple[int, int] | None = None, automotion_intervals: list[dict] | tuple[dict, ...] | None = None) -> OverlayJob:
     """Capture the overlay, or return a classic result. This does not raise.
 
     ``capture(frame_count, fps)`` is the test seam. Without it, Playwright runs
@@ -979,6 +1228,11 @@ def prepare_overlay(project_id: str, template: str, packaging, duration: float, 
             **fill,
             'canvas': {'width': cw, 'height': ch},
             'aspect': 'landscape' if cw > ch else 'portrait',
+        }
+    if automotion_intervals:
+        fill = {
+            **fill,
+            'automotion_intervals': _normalize_automotion_intervals(automotion_intervals),
         }
     dest = (
         overlay_cache_path(project_id, template, fill, frames=frames, entry=entry)
