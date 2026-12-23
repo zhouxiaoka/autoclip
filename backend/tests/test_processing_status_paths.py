@@ -1,6 +1,5 @@
 """Processing-status path: project dirs must not depend on cwd, and expected HTTP errors stay expected."""
 
-import asyncio
 import logging
 from pathlib import Path
 from unittest.mock import Mock
@@ -55,7 +54,7 @@ def test_status_404_is_not_rewritten(caplog):
 
     with caplog.at_level(logging.ERROR):
         with pytest.raises(HTTPException) as exc:
-            asyncio.run(get_processing_status("missing", project_service))
+            get_processing_status("missing", project_service)
 
     assert exc.value.status_code == 404
     assert not any("获取处理状态失败" in record.message for record in caplog.records)
@@ -67,7 +66,7 @@ def test_status_unexpected_error_still_reports_and_returns_500(caplog):
 
     with caplog.at_level(logging.ERROR):
         with pytest.raises(HTTPException) as exc:
-            asyncio.run(get_processing_status("project-1", project_service))
+            get_processing_status("project-1", project_service)
 
     assert exc.value.status_code == 500
     assert any("获取处理状态失败" in record.message for record in caplog.records)
@@ -90,7 +89,7 @@ def test_status_handles_string_display_label_in_current_step():
     project_service = Mock()
     project_service.get.return_value = project
 
-    result = asyncio.run(get_processing_status("project-1", project_service))
+    result = get_processing_status("project-1", project_service)
 
     assert result["status"] == "running"
     assert result["current_step"] == 0
