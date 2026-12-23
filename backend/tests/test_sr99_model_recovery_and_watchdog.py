@@ -47,9 +47,9 @@ def _fake_manager(catalog: str, base_url: str, invoke_fn):
 @pytest.mark.parametrize(
     ("catalog", "base_url", "failed_model", "expected_alt"),
     [
-        ("openai", "https://api.openai.com/v1", "gpt-5-mini", "gpt-4o-mini"),
+        ("openai", "https://api.openai.com/v1", "gpt-5-mini", "gpt-6-luna"),
         ("seed", "https://ark.cn-beijing.volces.com/api/v3", "deepseek-v4-1-flash-260910", "doubao-seed-2-1-lite-260915"),
-        ("gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-3.8-flash", "gemini-2.5-flash"),
+        ("gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-3.8-flash", "gemini-3.5-flash-lite"),
     ],
 )
 def test_retry_missing_text_model_recovers_official_presets_when_models_list_unavailable(

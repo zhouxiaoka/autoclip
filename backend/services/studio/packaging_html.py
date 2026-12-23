@@ -141,16 +141,26 @@ async def capture_changed(
     return [frame for group in groups for frame in group]
 
 
-def budget_seconds() -> float:
-    """Per-clip overlay budget. ``AUTOCLIP_TEMPLATE_BUDGET_SEC`` overrides the 90s default."""
-    raw = os.getenv('AUTOCLIP_TEMPLATE_BUDGET_SEC', '90').strip()
-    try:
-        value = float(raw)
-    except ValueError:
+def budget_seconds(duration: float = 0.0) -> float:
+    """Per-clip overlay budget. ``AUTOCLIP_TEMPLATE_BUDGET_SEC`` overrides the default.
+
+    Base budget is 90s for clips <= 30s; longer continuous-animation clips (e.g. 52s
+    podcast_dark dial needle) scale smoothly up to 240s so published remote templates
+    do not silently downgrade to classic on normal hardware.
+    """
+    env_raw = os.getenv('AUTOCLIP_TEMPLATE_BUDGET_SEC', '').strip()
+    if env_raw:
+        try:
+            value = float(env_raw)
+        except ValueError:
+            return 90.0
+        if 1 <= value <= 600:
+            return value
         return 90.0
-    if value < 1 or value > 600:
+    dur = max(0.0, float(duration or 0.0))
+    if dur <= 20.0:
         return 90.0
-    return value
+    return min(300.0, round(90.0 + (dur - 20.0) * 5.0, 1))
 
 
 def overlay_cache_limit() -> int:
@@ -520,7 +530,7 @@ def report_overlay_failure(error: BaseException) -> None:
 
 
 def ffv1_args() -> list[str]:
-    return ['-c:v', 'ffv1', '-level', '3', '-pix_fmt', 'yuva444p']
+    return ['-c:v', 'ffv1', '-level', '3', '-slices', '4', '-pix_fmt', 'yuva444p']
 
 
 def concat_quote(path: Path | str) -> str:
@@ -721,7 +731,9 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
         browser = await playwright.chromium.launch(**launch_kwargs())
         try:
             pages = []
-            for _ordinal in range(min(PAGES, max(1, frame_count))):
+            target_pages = max(PAGES, 6) if frame_count >= 600 else (max(PAGES, 4) if frame_count >= 300 else PAGES)
+            page_count = min(target_pages, max(1, frame_count), max(2, os.cpu_count() or 2))
+            for _ordinal in range(page_count):
                 page = await browser.new_page(viewport={'width': width, 'height': height}, device_scale_factor=1)
                 await install_async_sandbox(page, sandbox_roots)
                 await page.route('**/_shared/*', _fallback_shared)
@@ -765,7 +777,7 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
                     return target
                 return await pages[ordinal].screenshot(omit_background=True, type='png')
 
-            return await capture_changed(frame_count, fps, render, shoot, out_dir=out_dir)
+            return await capture_changed(frame_count, fps, render, shoot, pages=page_count, out_dir=out_dir)
         finally:
             try:
                 await browser.close()
@@ -887,7 +899,7 @@ def prepare_overlay(project_id: str, template: str, packaging, duration: float, 
     dest.unlink(missing_ok=True)
     now = clock or time.monotonic
     budget_started = now()
-    budget = budget_seconds()
+    budget = budget_seconds(duration)
 
     def remaining() -> float:
         return budget - (now() - budget_started)

@@ -2628,6 +2628,8 @@
   "settings.providers.chatgpt_subscription.connected_as": "Подключено: {{account}}",
   "settings.providers.chatgpt_subscription.waiting_browser": "Ожидание авторизации ChatGPT в браузере…",
   "settings.providers.chatgpt_subscription.reopen_browser": "Открыть страницу входа снова",
+  "settings.providers.chatgpt_subscription.copy_link": "Копировать ссылку входа",
+  "settings.providers.chatgpt_subscription.link_copied": "Ссылка входа скопирована",
   "settings.providers.chatgpt_subscription.session_expired": "Сессия ChatGPT истекла или отозвана. Войдите снова.",
   "settings.providers.chatgpt_subscription.desktop_only": "Вход через ChatGPT доступен только в настольном приложении.",
   "settings.providers.chatgpt_subscription.sign_in_failed": "Не удалось выполнить вход. Проверьте сеть и попробуйте снова.",

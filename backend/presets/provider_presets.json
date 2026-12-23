@@ -128,10 +128,12 @@
         "language"
       ],
       "docs_url": "https://chatgpt.com/#settings/ConnectedApps",
-      "default_model": "gpt-5",
+      "default_model": "gpt-6.1-terra",
       "catalog": [
-        "gpt-5",
-        "gpt-5-mini"
+        "gpt-6.1-terra",
+        "gpt-6-luna",
+        "gpt-5.6-terra",
+        "gpt-5.6-luna"
       ],
       "legacy_ui": false,
       "api_key_setting": "chatgpt_subscription_oauth",
@@ -140,8 +142,9 @@
       "kind": "preset",
       "candidates": {
         "analysis": [
-          "gpt-5",
-          "gpt-5-mini"
+          "gpt-6.1-terra",
+          "gpt-6-luna",
+          "gpt-5.6-luna"
         ],
         "vision": [],
         "asr": [],
@@ -696,19 +699,20 @@
         "image"
       ],
       "docs_url": "https://platform.openai.com/api-keys",
-      "default_model": "gpt-5-mini",
+      "default_model": "gpt-6-luna",
       "catalog": [
+        "gpt-6-luna",
+        "gpt-6.1-terra",
+        "gpt-6.1-sol",
         "gpt-5.6-sol",
         "gpt-5.6-terra",
         "gpt-5.6-luna",
         "gpt-5.4",
-        "gpt-5.4-mini",
-        "gpt-5",
-        "gpt-5-mini",
-        "gpt-5-nano"
+        "gpt-5.4-mini"
       ],
       "catalog_image": [
-        "gpt-image-1"
+        "gpt-image-2.5-flare",
+        "gpt-image-2"
       ],
       "legacy_ui": true,
       "api_key_setting": "openai_api_key",
@@ -717,20 +721,24 @@
       "kind": "preset",
       "candidates": {
         "analysis": [
-          "gpt-5-mini",
-          "gpt-4o-mini"
+          "gpt-6-luna",
+          "gpt-6.1-terra",
+          "gpt-5.6-luna",
+          "gpt-5.4-mini"
         ],
         "vision": [
-          "gpt-5-mini",
-          "gpt-4o-mini"
+          "gpt-6-luna",
+          "gpt-6.1-terra",
+          "gpt-5.6-luna",
+          "gpt-5.4-mini"
         ],
         "image": [
           "gpt-image-2.5-flare",
-          "gpt-image-2",
-          "gpt-image-1",
-          "dall-e-3"
+          "gpt-image-2"
         ],
         "asr": [
+          "gpt-transcribe",
+          "gpt-live-transcribe",
           "whisper-1"
         ]
       },
@@ -753,8 +761,7 @@
         "gemini-3.5-flash",
         "gemini-3.5-flash-lite",
         "gemini-3.1-pro-preview",
-        "gemini-3-flash-preview",
-        "gemini-2.5-flash"
+        "gemini-3-flash-preview"
       ],
       "legacy_ui": true,
       "api_key_setting": "gemini_api_key",
@@ -764,11 +771,11 @@
       "candidates": {
         "analysis": [
           "gemini-3.8-flash",
-          "gemini-2.5-flash"
+          "gemini-3.5-flash-lite"
         ],
         "vision": [
           "gemini-3.8-flash",
-          "gemini-2.5-flash"
+          "gemini-3.5-flash-lite"
         ],
         "asr": [],
         "image": []

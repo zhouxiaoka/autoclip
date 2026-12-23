@@ -2628,6 +2628,8 @@
   "settings.providers.chatgpt_subscription.connected_as": "接続済み: {{account}}",
   "settings.providers.chatgpt_subscription.waiting_browser": "ブラウザでの ChatGPT 認証を待機しています…",
   "settings.providers.chatgpt_subscription.reopen_browser": "認証ページを再度開く",
+  "settings.providers.chatgpt_subscription.copy_link": "ログインリンクをコピー",
+  "settings.providers.chatgpt_subscription.link_copied": "ログインリンクをコピーしました",
   "settings.providers.chatgpt_subscription.session_expired": "ChatGPT セッションが期限切れまたは取り消されました。再サインインしてください。",
   "settings.providers.chatgpt_subscription.desktop_only": "ChatGPT サブスクリプション連携はデスクトップ版専用です（OS の資格情報ストアが必要）。",
   "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT サインインを完了できませんでした。ネットワークを確認して再試行してください。",

@@ -2628,6 +2628,8 @@
   "settings.providers.chatgpt_subscription.connected_as": "Verbunden: {{account}}",
   "settings.providers.chatgpt_subscription.waiting_browser": "Warte auf ChatGPT-Autorisierung im Browser…",
   "settings.providers.chatgpt_subscription.reopen_browser": "Anmeldeseite erneut öffnen",
+  "settings.providers.chatgpt_subscription.copy_link": "Anmeldelink kopieren",
+  "settings.providers.chatgpt_subscription.link_copied": "Anmeldelink kopiert",
   "settings.providers.chatgpt_subscription.session_expired": "Deine ChatGPT-Sitzung ist abgelaufen oder wurde widerrufen. Bitte erneut anmelden.",
   "settings.providers.chatgpt_subscription.desktop_only": "Die Anmeldung mit ChatGPT ist nur in der Desktop-App verfügbar.",
   "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT-Anmeldung fehlgeschlagen. Prüfe dein Netzwerk und versuche es erneut.",

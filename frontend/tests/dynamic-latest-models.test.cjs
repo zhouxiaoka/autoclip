@@ -85,25 +85,24 @@ test('Claude tier-first releases promote newer versions while compact YYYYMMDD s
 test('Missing curated max model does not lower threshold and curated image picks stay enabled', () => {
   const gemConn = { id: 'gem', name: 'Google Gemini', provider: 'gemini', catalog_provider_id: 'gemini', base_url: '', has_key: true }
   const gemModels = [
-    { id: 'gemini-2.5-flash', analysis: true, capability: 'multimodal', kind: 'language' },
+    { id: 'gemini-3.5-flash-lite', analysis: true, capability: 'multimodal', kind: 'language' },
     { id: 'gemini-3.7-flash', analysis: true, capability: 'multimodal', kind: 'language' },
   ]
   const gemVisible = vis.recommendedModelIds({ ...baseSettings, connections: [gemConn] }, gemConn, gemModels)
-  assert.equal(gemVisible[0], 'gemini-2.5-flash')
+  assert.equal(gemVisible[0], 'gemini-3.5-flash-lite')
   assert.equal(gemVisible.includes('gemini-3.7-flash'), false)
 
   const oaiConn = { id: 'oai', name: 'OpenAI', provider: 'openai', catalog_provider_id: 'openai', base_url: '', has_key: true }
   const oaiModels = [
-    { id: 'gpt-5-mini', analysis: true, capability: 'multimodal', kind: 'language' },
+    { id: 'gpt-6-luna', analysis: true, capability: 'multimodal', kind: 'language' },
     { id: 'gpt-image-2.5', image: true, kind: 'image' },
     { id: 'gpt-image-2.5-mini', image: true, kind: 'image' },
-    { id: 'gpt-image-1', image: true, kind: 'image' },
-    { id: 'dall-e-3', image: true, kind: 'image' },
+    { id: 'gpt-image-2', image: true, kind: 'image' },
     { id: 'gpt-image-2.6-flare', image: true, kind: 'image' },
   ]
   const oaiVisible = vis.recommendedModelIds({ ...baseSettings, connections: [oaiConn] }, oaiConn, oaiModels)
   assert.ok(oaiVisible.includes('gpt-image-2.6-flare'))
-  assert.ok(oaiVisible.includes('dall-e-3'))
+  assert.ok(oaiVisible.includes('gpt-image-2'))
 })
 
 test('Per-family comparison prevents cross-family false promotion on multi-family aggregators', () => {

@@ -245,14 +245,42 @@ def _encode_draft(
             else:
                 overlay_grade = overlay_spec.base.grade or ''
                 overlay_packaging = draft.packaging
+                layout_spec = overlay_spec.effective_caption_layout() if overlay_spec else None
+                burns_header = bool(layout_spec and layout_spec.burn_cover_title)
                 if overlay_packaging is None:
-                    # Standalone drafts already translated these rows for the editor's language.
-                    # Feed those same timed captions to HTML. Keep the classic fallback intact.
+                    # Standalone / zero-key drafts have no LLM packaging. Feed timed captions
+                    # AND draft title/hook fields so burn_cover_title templates (editorial_landscape
+                    # lower-third, remote magazine/card headers) render their header slots cleanly.
                     from backend.services.studio.packaging import draft_lines
+                    raw_title = (draft.title or '').strip()
+                    raw_hook = (draft.hook or '').strip()
+                    title_lines = [line.strip() for line in raw_title.splitlines() if line.strip()][:2]
+                    if not title_lines and raw_hook:
+                        title_lines = [line.strip() for line in raw_hook.splitlines() if line.strip()][:2]
+                    deck_line = raw_hook if (burns_header and raw_hook and raw_hook != raw_title) else ''
                     overlay_packaging = {
-                        'captions_enabled': draft.subtitles, 'audience_language': draft.language,
+                        'captions_enabled': draft.subtitles,
+                        'audience_language': draft.language,
                         'cues': draft_lines(entries, [scene.model_dump() for scene in draft.scenes]),
+                        'title': raw_title,
+                        'title_lines': title_lines,
+                        'hook': raw_hook,
+                        'deck': deck_line,
+                        'title_enabled': bool(title_lines or raw_hook),
                     }
+                if burns_header:
+                    raw_lines = (
+                        overlay_packaging.get('title_lines')
+                        if isinstance(overlay_packaging, dict)
+                        else getattr(overlay_packaging, 'title_lines', None)
+                    ) or []
+                    has_header_title = any(str(line or '').strip() for line in raw_lines)
+                    if not has_header_title:
+                        warn_missing_title = (
+                            f'模板 {html_template} 包含标题区，但当前方案未提供 title/hook，标题区已留空'
+                        )
+                        if warn_missing_title not in warnings:
+                            warnings.append(warn_missing_title)
                 effective_cp_overrides = draft.creator_pack
                 if isinstance(effective_cp_overrides, dict) and effective_cp_overrides.get('camera_mode') == 'separate':
                     safe_cam = r._resolve_project_camera_path(project_id, effective_cp_overrides.get('camera_path'))
@@ -506,11 +534,27 @@ def _encode_draft(
                             pass
                         elif effective_hook and i == 0 and draft.title_style in r.title_art.STYLES:
                             artwork = folder / 'title-art.png'
-                            artwork.write_bytes(r.title_art.png_bytes(effective_hook, draft.title_style, w, h, **r.title_art.options_for(draft)))
+                            title_opts = r.title_art.options_for(draft)
+                            # Avoid covering the speaker's face when classic burn_hook uses default top placement.
+                            if draft.aspect == 'portrait' and abs(float(title_opts.get('y', 0.12)) - 0.12) < 1e-4:
+                                opening_bands = [
+                                    pt.face_band
+                                    for pt in (scene.crop_track or [])
+                                    if getattr(pt, 'face_band', None) and float(getattr(pt, 'start', 0.0)) < 4.0
+                                ]
+                                if opening_bands:
+                                    f_top = min(float(b[0]) for b in opening_bands)
+                                    f_bot = max(float(b[1]) for b in opening_bands)
+                                    if f_top < 0.31 and f_bot > 0.10:
+                                        title_opts = {
+                                            **title_opts,
+                                            'y': max(0.04, f_top - 0.18) if f_top >= 0.24 else min(0.62, max(0.54, f_bot + 0.04)),
+                                        }
+                            artwork.write_bytes(r.title_art.png_bytes(effective_hook, draft.title_style, w, h, **title_opts))
                             if draft.title_style == 'frosted':
                                 from backend.services.studio.title_materials import backdrop_png
                                 backdrop = folder / 'backdrop.png'
-                                backdrop.write_bytes(backdrop_png(effective_hook, draft.title_style, w, h, **r.title_art.options_for(draft)))
+                                backdrop.write_bytes(backdrop_png(effective_hook, draft.title_style, w, h, **title_opts))
                         cmd = [r.get_ffmpeg_path(), '-v', 'error', *r.render_limits.input_args(), '-ss', str(scene.start), '-i', str(video)]
                         if scene_overlay:
                             # Overlay is a sparse-VFR ffv1 movie. -noaccurate_seek keeps the hold

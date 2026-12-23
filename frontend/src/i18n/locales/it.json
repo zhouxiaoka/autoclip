@@ -2628,6 +2628,8 @@
   "settings.providers.chatgpt_subscription.connected_as": "Connesso: {{account}}",
   "settings.providers.chatgpt_subscription.waiting_browser": "In attesa di autorizzazione ChatGPT nel browser…",
   "settings.providers.chatgpt_subscription.reopen_browser": "Riapri pagina di accesso",
+  "settings.providers.chatgpt_subscription.copy_link": "Copia link di accesso",
+  "settings.providers.chatgpt_subscription.link_copied": "Link di accesso copiato",
   "settings.providers.chatgpt_subscription.session_expired": "La sessione ChatGPT è scaduta o revocata. Accedi nuovamente.",
   "settings.providers.chatgpt_subscription.desktop_only": "L'accesso con ChatGPT è disponibile solo nell'app desktop.",
   "settings.providers.chatgpt_subscription.sign_in_failed": "Accesso a ChatGPT non completato. Controlla la rete e riprova.",

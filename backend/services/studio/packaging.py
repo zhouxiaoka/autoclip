@@ -305,10 +305,10 @@ def draft_lines(entries: list[dict[str, Any]], scenes: list[dict[str, Any]]) -> 
     for scene in scenes:
         for entry in entries:
             start, end = to_seconds(entry['start_time']), to_seconds(entry['end_time'])
-            text = str(entry.get('text') or '').strip()
+            from backend.services.studio.caption_layout import strip_non_speech_tags, timed_screens, width
+            text = strip_non_speech_tags(str(entry.get('text') or '').strip())
             if not text or end <= scene['start'] or start >= scene['end']:
                 continue
-            from backend.services.studio.caption_layout import timed_screens, width
             from backend.services.studio.speech_unit import trim_cue_to_window
             words = entry.get('words') if isinstance(entry.get('words'), (list, tuple)) else None
             if words and (start < scene['start'] or end > scene['end']):

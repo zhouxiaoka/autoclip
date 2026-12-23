@@ -2628,6 +2628,8 @@
   "settings.providers.chatgpt_subscription.connected_as": "Verbonden: {{account}}",
   "settings.providers.chatgpt_subscription.waiting_browser": "Wachten op ChatGPT-autorisatie in je browser…",
   "settings.providers.chatgpt_subscription.reopen_browser": "Inlogpagina opnieuw openen",
+  "settings.providers.chatgpt_subscription.copy_link": "Inloglink kopiëren",
+  "settings.providers.chatgpt_subscription.link_copied": "Inloglink gekopieerd",
   "settings.providers.chatgpt_subscription.session_expired": "Je ChatGPT-sessie is verlopen of ingetrokken. Log opnieuw in.",
   "settings.providers.chatgpt_subscription.desktop_only": "Inloggen met ChatGPT is alleen beschikbaar in de desktop-app.",
   "settings.providers.chatgpt_subscription.sign_in_failed": "Inloggen met ChatGPT is niet gelukt. Controleer je netwerk en probeer opnieuw.",

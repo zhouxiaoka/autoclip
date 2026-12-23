@@ -2628,6 +2628,8 @@
   "settings.providers.chatgpt_subscription.connected_as": "Bağlandı: {{account}}",
   "settings.providers.chatgpt_subscription.waiting_browser": "Tarayıcınızda ChatGPT yetkilendirmesi bekleniyor…",
   "settings.providers.chatgpt_subscription.reopen_browser": "Giriş sayfasını yeniden aç",
+  "settings.providers.chatgpt_subscription.copy_link": "Giriş bağlantısını kopyala",
+  "settings.providers.chatgpt_subscription.link_copied": "Giriş bağlantısı kopyalandı",
   "settings.providers.chatgpt_subscription.session_expired": "ChatGPT oturumunuz sona erdi veya iptal edildi. Lütfen tekrar giriş yapın.",
   "settings.providers.chatgpt_subscription.desktop_only": "ChatGPT ile giriş yalnızca masaüstü uygulamasında kullanılabilir.",
   "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT girişi tamamlanamadı. Ağınızı kontrol edip tekrar deneyin.",

@@ -187,6 +187,52 @@ def normalize_protected_regions(samples: list[dict[str, Any]]) -> tuple[dict[str
     return tuple(out)
 
 
+def _is_corner_pip_demo(
+    samples: list[dict[str, Any]],
+    regions: tuple[dict[str, Any], ...],
+) -> bool:
+    """True when a single small face sits in a corner PiP bubble over a screen/UI demo.
+
+    Preserves normal solo interviews/keynotes where the speaker is centered/upper-frame
+    or fills a normal medium/closeup proportion; triggers only when a small face sits
+    pinned near a left/right corner (bottom or top) alongside screen/UI structure.
+    """
+    pip_votes = 0
+    face_frames = 0
+    region_frames = 0
+    face_ws: list[float] = []
+    face_bots: list[float] = []
+    for sample in samples:
+        if sample.get("regions"):
+            region_frames += 1
+        visible = list(sample.get("frontal") or []) + list(sample.get("turned") or [])
+        if len(visible) != 1:
+            continue
+        face_frames += 1
+        f = visible[0]
+        cx = float(f.get("x", 0.5))
+        w = float(f.get("w", 0.0))
+        top = float(f.get("top", 0.0))
+        bottom = float(f.get("bottom", 0.0))
+        cy = 0.5 * (top + bottom)
+        face_ws.append(w)
+        face_bots.append(bottom)
+        in_side_margin = cx <= 0.28 or cx >= 0.72
+        in_bottom_corner = cy >= 0.58 or bottom >= 0.76
+        in_top_corner = cy <= 0.25 and top <= 0.15
+        is_small_pip = w <= 0.13 and (bottom - top) <= 0.26
+        if in_side_margin and (in_bottom_corner or in_top_corner) and is_small_pip:
+            pip_votes += 1
+    if face_frames == 0 or pip_votes * 2 < face_frames:
+        return False
+    has_screen_ui = bool(regions) or (region_frames * 3 >= max(1, len(samples)))
+    if has_screen_ui:
+        return True
+    med_w = float(statistics.median(face_ws))
+    med_bot = float(statistics.median(face_bots))
+    return med_w <= 0.10 and med_bot >= 0.74
+
+
 def classify_shot_state(
     samples: list[dict[str, Any]],
     shot_start: float,
@@ -286,6 +332,9 @@ def classify_shot_state(
     if person_count == "none":
         narrative_role: NarrativeRole = "demo_slide" if regions else "establishing"
         speaker_confidence: SpeakerConfidence = "unknown"
+    elif person_count == "solo" and _is_corner_pip_demo(dict_samples, regions):
+        narrative_role = "demo_slide"
+        speaker_confidence = "low"
     elif talking_samples == 0:
         if person_count == "solo" and active_speaker is not None:
             narrative_role = "reaction"

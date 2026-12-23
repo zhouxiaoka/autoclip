@@ -48,7 +48,7 @@ def adapter(provider, model):
         if provider == "openai":
             if model == "gpt-4o-transcribe-diarize":
                 return "diarized"
-            if model == "whisper-1":
+            if model in {"whisper-1", "gpt-transcribe", "gpt-live-transcribe"}:
                 return "openai"
             return None
         if spec.get("adapter") and model in (spec.get("models") or []) and model not in (spec.get("unsupported_models") or []):
@@ -60,7 +60,7 @@ def adapter(provider, model):
     if provider in {"infistar", "compatible"}:
         if model == "gpt-4o-transcribe-diarize":
             return "diarized"
-        if model == "whisper-1" or (provider == "compatible" and model not in openai_unsupported):
+        if model in {"whisper-1", "gpt-transcribe", "gpt-live-transcribe"} or (provider == "compatible" and model not in openai_unsupported):
             return "openai"
     return None
 

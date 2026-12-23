@@ -219,16 +219,31 @@ def coalesce_latin_clauses(cleaned: str, limit: float) -> list[str]:
 
     Prevents commas like ``"For me, I would say..."`` or ``"Like, there's a huge..."``
     from creating 1-2 word orphan screens when the combined phrase fits the budget.
+    Preserves internal ``?`` and ``!`` on non-final sentences so two adjacent sentences
+    in one SRT row never lose their boundary punctuation.
     """
-    # Split on hard sentence punctuation first (. ! ?), preserving natural sentence breaks.
-    sentences = [s.strip() for s in _HARD_SENTENCE_SPLIT_RE.split(cleaned) if s.strip()]
-    if not sentences:
+    # Split on hard sentence punctuation (. ! ?), preserving internal ? / ! on non-final sentences.
+    raw_sentences = [
+        m.group(0).strip()
+        for m in re.finditer(r"[^。！？!?]+[。！？!?]*", cleaned)
+        if m.group(0).strip()
+    ]
+    if not raw_sentences:
         return [cleaned] if cleaned.strip() else []
 
     out: list[str] = []
-    for sentence in sentences:
-        if width(sentence) <= limit + 1e-6:
-            out.append(sentence)
+    for idx, raw_sent in enumerate(raw_sentences):
+        is_last = idx == len(raw_sentences) - 1
+        trail_mark = ""
+        if not is_last:
+            m_mark = re.search(r"[!?！？]+$", raw_sent)
+            if m_mark:
+                trail_mark = m_mark.group(0)[0]
+        sentence = raw_sent.rstrip("。！？!?").strip()
+        if not sentence:
+            continue
+        if width(sentence + trail_mark) <= limit + 1e-6:
+            out.append(sentence + trail_mark)
             continue
         clauses = [c.strip() for c in re.split(r"[,;:]+", sentence) if c.strip()]
         if not clauses:
@@ -251,6 +266,8 @@ def coalesce_latin_clauses(cleaned: str, limit: float) -> list[str]:
                 merged[-1] = combined
             else:
                 merged.append(clause)
+        if trail_mark and merged:
+            merged[-1] = merged[-1] + trail_mark
         out.extend(merged)
     return out
 
@@ -266,11 +283,13 @@ def rebalance_latin_pieces(pieces: list[str], limit: float) -> list[str]:
     if len(items) <= 1:
         return items
 
-    # Pass 1: merge consecutive pieces that strictly fit within the budget.
+    # Pass 1: merge consecutive pieces only when at least one side is a short fragment (<= 3 words)
+    # so two complete sentences (>= 4 words each) are never glued together without punctuation.
     merged: list[str] = [items[0]]
     for piece in items[1:]:
         combined = _join_latin(merged[-1], piece)
-        if width(combined) <= limit + 1e-6:
+        short_side = min(len(merged[-1].split()), len(piece.split())) <= 3
+        if short_side and width(combined) <= limit + 1e-6:
             merged[-1] = combined
         else:
             merged.append(piece)
