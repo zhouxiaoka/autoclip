@@ -875,6 +875,18 @@
     "studio_local_preview_setup_clicked": {
       "status": "keep",
       "domain": "studio"
+    },
+    "automotion_beta_requested": {
+      "status": "keep",
+      "domain": "studio"
+    },
+    "automotion_beta_finished": {
+      "status": "keep",
+      "domain": "studio"
+    },
+    "automotion_beta_version_switched": {
+      "status": "keep",
+      "domain": "studio"
     }
   }
 }

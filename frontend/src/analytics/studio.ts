@@ -163,6 +163,26 @@ export function trackOutputPlayed(projectId: string, properties: VariantProperti
   captureBusinessEvent('studio_output_played', safeStudioProperties({ ...workflow.context(projectId), ...properties }))
 }
 
+/** User clicked the opt-in AutoMotion Beta button on a completed output variant card. */
+export function trackAutoMotionRequested(
+  projectId: string,
+  properties: { aspect?: string; template_id?: string; source_surface?: 'output_variant_card' } = {},
+) {
+  captureBusinessEvent('automotion_beta_requested', safeStudioProperties({
+    ...workflow.context(projectId),
+    source_surface: 'output_variant_card',
+    ...properties,
+  }))
+}
+
+/** User toggled between Original and AutoMotion Enhanced versions on an output variant card. */
+export function trackAutoMotionVersionSwitched(projectId: string, version: 'original' | 'enhanced') {
+  captureBusinessEvent('automotion_beta_version_switched', safeStudioProperties({
+    ...workflow.context(projectId),
+    version,
+  }))
+}
+
 export const OUTPUT_ISSUE_TAGS = ['text_overlap', 'cover_text', 'bad_crop', 'bad_selection', 'audio_sync'] as const
 export type OutputIssueTag = (typeof OUTPUT_ISSUE_TAGS)[number]
 

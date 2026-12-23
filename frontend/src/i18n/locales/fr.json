@@ -3344,5 +3344,17 @@
   "diagnostics.optin.submit": "Envoyer le diagnostic",
   "diagnostics.optin.dismiss": "Pas maintenant (laisser désactivé)",
   "diagnostics.optin.saved": "Préférence de diagnostic enregistrée.",
-  "studio.more_platform.create": "Créer cette version"
+  "studio.more_platform.create": "Créer cette version",
+  "automotion.beta.cta": "Ajouter des graphiques animés",
+  "automotion.beta.badge": "Beta",
+  "automotion.beta.running": "Génération des graphiques animés…",
+  "automotion.beta.retry": "Réessayer",
+  "automotion.beta.version_group": "Changer de version",
+  "automotion.beta.version_original": "Original",
+  "automotion.beta.version_enhanced": "Graphiques animés",
+  "automotion.beta.kept_live": "L'image est déjà suffisamment riche : la version originale a été conservée.",
+  "automotion.beta.fallback": "Aucun graphique généré cette fois ; la version originale est conservée.",
+  "automotion.beta.missing_runtime": "Composant de rendu non installé ; la version originale est conservée.",
+  "automotion.beta.install_runtime": "Installer dans Paramètres",
+  "automotion.beta.switch_failed": "Impossible de changer de version. Veuillez réessayer."
 }

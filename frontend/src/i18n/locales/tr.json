@@ -3344,5 +3344,17 @@
   "diagnostics.optin.submit": "Tanılamayı gönder",
   "diagnostics.optin.dismiss": "Şimdi değil (kapalı tut)",
   "diagnostics.optin.saved": "Tanılama tercihi kaydedildi.",
-  "studio.more_platform.create": "Sürümü oluştur"
+  "studio.more_platform.create": "Sürümü oluştur",
+  "automotion.beta.cta": "Hareketli grafik ekle",
+  "automotion.beta.badge": "Beta",
+  "automotion.beta.running": "Hareketli grafikler oluşturuluyor…",
+  "automotion.beta.retry": "Tekrar dene",
+  "automotion.beta.version_group": "Sürüm değiştir",
+  "automotion.beta.version_original": "Orijinal",
+  "automotion.beta.version_enhanced": "Hareketli grafik",
+  "automotion.beta.kept_live": "Görüntü zaten yeterince zengin; orijinal sürüm korundu.",
+  "automotion.beta.fallback": "Bu sefer grafik oluşturulamadı; orijinal sürüm korundu.",
+  "automotion.beta.missing_runtime": "Render bileşeni henüz kurulu değil; orijinal sürüm korundu.",
+  "automotion.beta.install_runtime": "Ayarlar'dan kur",
+  "automotion.beta.switch_failed": "Sürüm değiştirilemedi. Lütfen tekrar deneyin."
 }

@@ -9,7 +9,8 @@ const { renderToStaticMarkup } = require('react-dom/server')
 const { loadTs } = require('./load-ts.cjs')
 
 test('completed variants render the immutable output video directly',()=>{
- assert.match(card,/studioApi\.video\(projectId, variant\.render_job_id\)/)
+ assert.match(card,/const activeJobId = showingEnhanced \? \(autoMotion\?\.enhanced_job_id \|\| variant\.render_job_id\) : variant\.render_job_id/)
+ assert.match(card,/studioApi\.video\(projectId, activeJobId\)/)
  assert.match(card,/<video className="studio-variant-video"/)
 })
 
@@ -60,7 +61,7 @@ test('completed variants publish their own file and only bilibili variants go st
  const helper=fs.readFileSync(path.join(__dirname,'../src/features/studio/outputVariantPublish.ts'),'utf8')
  const page=fs.readFileSync(path.join(__dirname,'../src/pages/PublishClipPage.tsx'),'utf8')
  const exec=fs.readFileSync(path.join(__dirname,'../src/features/publish/usePublishExecution.ts'),'utf8')
- assert.match(card,/studioPublishPreviewPath\(projectId, job.draft_id, job.job_id, variant.id\)/)
+ assert.match(card,/studioPublishPreviewPath\(projectId, job\.draft_id, activeJobId, variant\.id\)/)
  assert.match(helper,/new URLSearchParams\(\{ variant: variant.id, strategy: variant.strategy_id \}\)/)
  assert.match(helper,/strategy'\) === 'bilibili' \? id : undefined/)
  assert.match(page,/const variantTarget = outputVariantPublishTarget\(search\)/)

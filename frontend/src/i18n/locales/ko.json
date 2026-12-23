@@ -3344,5 +3344,17 @@
   "diagnostics.optin.submit": "진단 제출",
   "diagnostics.optin.dismiss": "나중에(꺼짐 유지)",
   "diagnostics.optin.saved": "진단 설정이 저장되었습니다.",
-  "studio.more_platform.create": "이 버전 만들기"
+  "studio.more_platform.create": "이 버전 만들기",
+  "automotion.beta.cta": "모션 그래픽 추가",
+  "automotion.beta.badge": "Beta",
+  "automotion.beta.running": "모션 그래픽 생성 중…",
+  "automotion.beta.retry": "모션 그래픽 다시 시도",
+  "automotion.beta.version_group": "출력 버전 전환",
+  "automotion.beta.version_original": "원본",
+  "automotion.beta.version_enhanced": "모션 그래픽",
+  "automotion.beta.kept_live": "현재 클립의 화면 정보가 충분하여 원본 영상을 유지했습니다.",
+  "automotion.beta.fallback": "이번에는 도해를 생성하지 않아 원본을 유지했습니다.",
+  "automotion.beta.missing_runtime": "렌더링 구성 요소가 설치되지 않아 원본을 유지했습니다.",
+  "automotion.beta.install_runtime": "설정에서 설치",
+  "automotion.beta.switch_failed": "버전 전환에 실패했습니다. 잠시 후 다시 시도해 주세요."
 }

@@ -3344,5 +3344,17 @@
   "diagnostics.optin.submit": "Diagnostiek verzenden",
   "diagnostics.optin.dismiss": "Niet nu (uit laten)",
   "diagnostics.optin.saved": "Diagnostiekvoorkeur opgeslagen.",
-  "studio.more_platform.create": "Versie maken"
+  "studio.more_platform.create": "Versie maken",
+  "automotion.beta.cta": "Bewegende graphics toevoegen",
+  "automotion.beta.badge": "Beta",
+  "automotion.beta.running": "Bewegende graphics worden gemaakt…",
+  "automotion.beta.retry": "Opnieuw proberen",
+  "automotion.beta.version_group": "Versie wisselen",
+  "automotion.beta.version_original": "Origineel",
+  "automotion.beta.version_enhanced": "Bewegende graphics",
+  "automotion.beta.kept_live": "De beelden zijn al rijk genoeg — origineel behouden.",
+  "automotion.beta.fallback": "Dit keer geen graphics gemaakt; origineel behouden.",
+  "automotion.beta.missing_runtime": "Rendercomponent nog niet geïnstalleerd; origineel behouden.",
+  "automotion.beta.install_runtime": "Installeren in Instellingen",
+  "automotion.beta.switch_failed": "Kan versie niet wisselen. Probeer het opnieuw."
 }
