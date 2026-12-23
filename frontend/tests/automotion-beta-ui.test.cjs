@@ -200,11 +200,11 @@ test('AutoMotion Beta: idle card triggers POST, emits requested telemetry, and e
     assert.equal(tracked[0][1], 'proj-1')
     assert.equal(tracked[0][2].source_surface, 'output_variant_card')
 
-    // Running state activates Apple Intelligence Luminous Edge Halo + floating liquid-glass stage pill,
+    // Running state activates full-card Apple Intelligence Luminous Aura + floating liquid-glass stage pill,
     // and hides the bottom disabled button while keeping original video playable & downloadable
-    const halo = container.querySelector('[data-testid="automotion-halo"]')
+    const halo = container.querySelector('.studio-output-card.is-automotion-glowing > [data-testid="automotion-halo"]')
+    assert.ok(halo, 'halo must mount directly on .studio-output-card so all 4 corners glow seamlessly')
     assert.equal(halo.getAttribute('data-automotion-glowing'), 'true')
-    assert.ok(container.querySelector('.studio-variant-thumb.is-automotion-glowing'))
     const pill = container.querySelector('[data-testid="automotion-stage-pill"]')
     assert.ok(pill, 'floating stage pill must render during running state')
     assert.equal(container.querySelector('[data-testid="automotion-beta-btn"]'), null, 'bottom trigger button hides during running')
@@ -398,13 +398,20 @@ test('AutoMotion Beta: kept_live shows calm note without duplicate toast; precis
   }
 })
 
-test('AutoMotion Beta: running state renders Apple Intelligence Luminous Edge Halo + floating 3-stage pill without blocking video', async () => {
+test('AutoMotion Beta: running state renders 3-layer nested Apple Intelligence aura on full card without blur+mask clipping bug', async () => {
   const css = fs.readFileSync(path.join(srcRoot, 'features/studio/styles/quick-output-results.css'), 'utf8')
   assert.match(css, /\.studio-automotion-trigger\s*\{[^}]*width:\s*100%/)
-  assert.match(css, /@property --am-halo-angle/)
+  assert.match(css, /@property --am-aura-a/)
+  assert.match(css, /@property --am-aura-b/)
   assert.match(css, /\.studio-automotion-halo\s*\{[^}]*pointer-events:\s*none/)
+  assert.match(css, /\.studio-automotion-halo__wash\s*\{[^}]*filter:\s*blur\(22px\)/)
+  assert.doesNotMatch(css, /\.studio-automotion-halo__wash\s*\{[^}]*mask-composite/)
+  assert.match(css, /\.studio-automotion-halo__ribbon\s*\{[^}]*filter:\s*blur\(10px\)/)
+  assert.doesNotMatch(css, /\.studio-automotion-halo__ribbon\s*\{[^}]*mask-composite/)
+  assert.match(css, /\.studio-automotion-halo__edge\s*\{[^}]*filter:\s*blur\(0\.8px\)/)
+  assert.doesNotMatch(css, /\.studio-automotion-halo__edge\s*\{[^}]*mask-composite/)
   assert.match(css, /\.studio-automotion-stage-pill\s*\{[^}]*pointer-events:\s*none/)
-  assert.match(css, /backdrop-filter:\s*blur\(12px\)/)
+  assert.match(css, /backdrop-filter:\s*blur\(16px\)/)
   assert.match(css, /prefers-reduced-motion:\s*reduce/)
 
   for (const [stage, expectedLabel] of [
@@ -425,9 +432,12 @@ test('AutoMotion Beta: running state renders Apple Intelligence Luminous Edge Ha
       onProduce: () => {},
     })
     try {
-      assert.ok(running.container.querySelector('.studio-output-card.is-automotion-glowing'))
-      assert.ok(running.container.querySelector('.studio-variant-thumb.is-automotion-glowing'))
-      assert.equal(running.container.querySelector('[data-testid="automotion-halo"]').getAttribute('data-automotion-glowing'), 'true')
+      const halo = running.container.querySelector('.studio-output-card.is-automotion-glowing > [data-testid="automotion-halo"]')
+      assert.ok(halo, 'halo must be direct child of .studio-output-card')
+      assert.equal(halo.getAttribute('data-automotion-glowing'), 'true')
+      assert.ok(halo.querySelector('.studio-automotion-halo__wash > .studio-automotion-halo__wash-ring'))
+      assert.ok(halo.querySelector('.studio-automotion-halo__ribbon > .studio-automotion-halo__ribbon-ring'))
+      assert.ok(halo.querySelector('.studio-automotion-halo__edge > .studio-automotion-halo__edge-ring'))
       const pill = running.container.querySelector('[data-testid="automotion-stage-pill"]')
       assert.ok(pill, 'floating stage pill must render while running')
       assert.ok(pill.textContent.includes(expectedLabel), `stage=${stage} should show ${expectedLabel}`)

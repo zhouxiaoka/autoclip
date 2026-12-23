@@ -168,19 +168,26 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
         : t('automotion.beta.running')
 
   return <article className={`ac-card studio-output-card${completed && autoMotionRunning ? ' is-automotion-glowing' : ''}`} aria-label={title}>
-    <div className={`studio-variant-thumb${completed && autoMotionRunning ? ' is-automotion-glowing' : ''}`} title={productionDetails}>
+    {completed && (
+      <div
+        className={`studio-automotion-halo${autoMotionRunning ? ' is-active' : ''}`}
+        aria-hidden="true"
+        data-testid="automotion-halo"
+        data-automotion-glowing={autoMotionRunning ? 'true' : 'false'}
+      >
+        <span className="studio-automotion-halo__wash">
+          <span className="studio-automotion-halo__wash-ring" />
+        </span>
+        <span className="studio-automotion-halo__ribbon">
+          <span className="studio-automotion-halo__ribbon-ring" />
+        </span>
+        <span className="studio-automotion-halo__edge">
+          <span className="studio-automotion-halo__edge-ring" />
+        </span>
+      </div>
+    )}
+    <div className="studio-variant-thumb" title={productionDetails}>
       {completed && activeJobId ? <video className="studio-variant-video" key={activeJobId} aria-label={t('播放成片')} onPlay={() => { if (!playedRef.current) { playedRef.current = true; trackOutputPlayed(projectId, analytics) } onViewed?.() }} controls preload="metadata" poster={variant.cover ? studioApi.variantCover(projectId, variant.id) : exportPoster(projectId, job)} src={studioApi.video(projectId, activeJobId)}/> : <div className="ac-variant-skel-wrap" aria-hidden="true" />}
-      {completed && (
-        <div
-          className={`studio-automotion-halo${autoMotionRunning ? ' is-active' : ''}`}
-          aria-hidden="true"
-          data-testid="automotion-halo"
-          data-automotion-glowing={autoMotionRunning ? 'true' : 'false'}
-        >
-          <span className="studio-automotion-halo__bloom" />
-          <span className="studio-automotion-halo__rim" />
-        </div>
-      )}
       {completed && autoMotionRunning && (
         <div
           className="studio-automotion-stage-pill"

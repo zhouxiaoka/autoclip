@@ -325,52 +325,111 @@
   opacity: 0.78;
 }
 
-/* Apple Intelligence Luminous Edge Halo (AutoMotion Beta running state) */
-@property --am-halo-angle {
+/* True Apple Intelligence Luminous Aura (AutoMotion Beta running state)
+ * Mounted on the full .studio-output-card so all 4 rounded corners breathe as one.
+ * Graphics rule: NEVER combine filter:blur() and mask-composite on the same element;
+ * outer wrapper applies Gaussian blur & organic breathing while inner ring masks the hole. */
+@property --am-aura-a {
   syntax: '<angle>';
   initial-value: 0deg;
   inherits: false;
 }
 
-@keyframes studio-am-halo-rotate {
-  from { --am-halo-angle: 0deg; }
-  to { --am-halo-angle: 360deg; }
+@property --am-aura-b {
+  syntax: '<angle>';
+  initial-value: 140deg;
+  inherits: false;
 }
 
-@keyframes studio-am-halo-spin-fallback {
-  from { transform: translate(-50%, -50%) rotate(0deg); }
-  to { transform: translate(-50%, -50%) rotate(360deg); }
+@keyframes studio-am-aura-cw {
+  from { --am-aura-a: 0deg; }
+  to { --am-aura-a: 360deg; }
 }
 
-@keyframes studio-am-halo-breathe {
-  0%, 100% { opacity: 0.78; }
-  50% { opacity: 1; }
+@keyframes studio-am-aura-ccw {
+  from { --am-aura-b: 500deg; }
+  to { --am-aura-b: 140deg; }
+}
+
+@keyframes studio-am-wash-breathe {
+  0%, 100% {
+    opacity: 0.62;
+    transform: scale(0.992);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.015);
+  }
+}
+
+@keyframes studio-am-ribbon-breathe {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1.006);
+  }
+  50% {
+    opacity: 0.88;
+    transform: scale(0.996);
+  }
+}
+
+@keyframes studio-am-card-ambient-light {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px rgba(188, 130, 243, 0.22),
+      0 10px 28px -10px rgba(141, 153, 255, 0.22),
+      0 4px 18px -6px rgba(255, 103, 120, 0.16);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(188, 130, 243, 0.34),
+      0 14px 36px -8px rgba(86, 204, 242, 0.28),
+      0 6px 24px -4px rgba(255, 186, 113, 0.22);
+  }
+}
+
+@keyframes studio-am-card-ambient-dark {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px rgba(188, 130, 243, 0.28),
+      0 12px 34px -8px rgba(141, 153, 255, 0.32),
+      0 4px 20px -4px rgba(255, 103, 120, 0.22);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(198, 134, 255, 0.44),
+      0 16px 44px -6px rgba(86, 204, 242, 0.38),
+      0 6px 28px -2px rgba(255, 186, 113, 0.28);
+  }
+}
+
+@keyframes studio-am-pill-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
 }
 
 @keyframes studio-am-dot-pulse {
-  0%, 100% { opacity: 0.72; transform: scale(0.92); }
-  50% { opacity: 1; transform: scale(1.18); }
+  0%, 100% { opacity: 0.68; transform: scale(0.88); }
+  50% { opacity: 1; transform: scale(1.22); }
+}
+
+.studio-output-card {
+  position: relative;
 }
 
 .studio-output-card.is-automotion-glowing {
-  box-shadow:
-    0 0 0 1px rgba(192, 132, 252, 0.24),
-    0 10px 28px -10px rgba(99, 102, 241, 0.22),
-    0 4px 16px -6px rgba(255, 46, 147, 0.16);
-  transition: box-shadow 0.45s ease;
+  animation: studio-am-card-ambient-light 4.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  transition: box-shadow 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-theme='dark'] .studio-output-card.is-automotion-glowing {
-  box-shadow:
-    0 0 0 1px rgba(192, 132, 252, 0.36),
-    0 12px 34px -8px rgba(99, 102, 241, 0.36),
-    0 4px 20px -4px rgba(255, 46, 147, 0.26);
-}
-
-.studio-variant-thumb.is-automotion-glowing {
-  box-shadow:
-    0 0 22px -4px rgba(192, 132, 252, 0.32),
-    0 0 12px -4px rgba(56, 189, 248, 0.24);
+  animation: studio-am-card-ambient-dark 4.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 
 .studio-automotion-halo {
@@ -378,86 +437,127 @@
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  z-index: 2;
-  opacity: 0;
-  transition: opacity 0.45s ease;
+  z-index: 3;
   overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .studio-automotion-halo.is-active {
   opacity: 1;
 }
 
-/* Layer 1: Inner Edge Bloom — luminous glow diffusing inward along the 4 edges, center 100% clear */
-.studio-automotion-halo__bloom {
+/* Layer 1: Atmospheric Inward Wash — outer blur(22px) + breathing; inner 6px masked ring */
+.studio-automotion-halo__wash {
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  pointer-events: none;
+  filter: blur(22px);
+  opacity: 0.62;
+  will-change: opacity, transform;
+  animation: studio-am-wash-breathe 4.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+[data-theme='dark'] .studio-automotion-halo__wash {
+  mix-blend-mode: screen;
+}
+
+.studio-automotion-halo__wash-ring {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 14px;
+  padding: 6px;
   pointer-events: none;
-  filter: blur(13px);
+  background: conic-gradient(
+    from var(--am-aura-a, 0deg),
+    #ff6778 0deg,
+    #ffba71 52deg,
+    #f5b9ea 104deg,
+    #bc82f3 158deg,
+    #8d99ff 212deg,
+    #56ccf2 266deg,
+    #c686ff 316deg,
+    #ff6778 360deg
+  );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
-  animation: studio-am-halo-breathe 3.2s ease-in-out infinite;
+  animation: studio-am-aura-cw 7.5s linear infinite;
 }
 
-.studio-automotion-halo__bloom::before {
-  content: '';
+/* Layer 2: Counter-Drifting Liquid Ribbon — outer blur(10px) + phase-offset breathing; inner 3.5px ring */
+.studio-automotion-halo__ribbon {
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 220%;
-  height: 220%;
-  background: conic-gradient(
-    from var(--am-halo-angle, 0deg),
-    #ff2e93 0deg,
-    #ff8a3d 60deg,
-    #ffd166 120deg,
-    #38bdf8 185deg,
-    #6366f1 245deg,
-    #c084fc 305deg,
-    #ff2e93 360deg
-  );
-  animation:
-    studio-am-halo-rotate 4.5s linear infinite,
-    studio-am-halo-spin-fallback 9s linear infinite;
+  inset: -2px;
+  border-radius: inherit;
+  pointer-events: none;
+  filter: blur(10px);
+  opacity: 0.55;
+  will-change: opacity, transform;
+  animation: studio-am-ribbon-breathe 5.4s ease-in-out -1.8s infinite;
 }
 
-/* Layer 2: Crisp 2.25px Rim hugging the video card corners */
-.studio-automotion-halo__rim {
+[data-theme='dark'] .studio-automotion-halo__ribbon {
+  mix-blend-mode: screen;
+}
+
+.studio-automotion-halo__ribbon-ring {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 2.25px;
+  padding: 3.5px;
   pointer-events: none;
+  background: conic-gradient(
+    from var(--am-aura-b, 140deg),
+    #56ccf2 0deg,
+    #c686ff 60deg,
+    #ff6778 122deg,
+    #ffba71 180deg,
+    #f5b9ea 238deg,
+    #bc82f3 298deg,
+    #56ccf2 360deg
+  );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
+  animation: studio-am-aura-ccw 10.5s linear infinite;
 }
 
-.studio-automotion-halo__rim::before {
-  content: '';
+/* Layer 3: Featherweight Specular Edge — soft 0.8px filament hugging card corners */
+.studio-automotion-halo__edge {
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 220%;
-  height: 220%;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  filter: blur(0.8px);
+  opacity: 0.78;
+}
+
+.studio-automotion-halo__edge-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
   background: conic-gradient(
-    from var(--am-halo-angle, 0deg),
-    #ff2e93 0deg,
-    #ff8a3d 60deg,
-    #ffd166 120deg,
-    #38bdf8 185deg,
-    #6366f1 245deg,
-    #c084fc 305deg,
-    #ff2e93 360deg
+    from var(--am-aura-a, 0deg),
+    #ff6778 0deg,
+    #ffba71 52deg,
+    #f5b9ea 104deg,
+    #bc82f3 158deg,
+    #8d99ff 212deg,
+    #56ccf2 266deg,
+    #c686ff 316deg,
+    #ff6778 360deg
   );
-  animation:
-    studio-am-halo-rotate 4.5s linear infinite,
-    studio-am-halo-spin-fallback 9s linear infinite;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: studio-am-aura-cw 7.5s linear infinite;
 }
 
 /* Floating Liquid-Glass Stage Pill at top center of video frame */
@@ -471,19 +571,20 @@
   align-items: center;
   gap: 7px;
   max-width: calc(100% - 24px);
-  padding: 5px 11px;
+  padding: 5px 12px;
   border-radius: 999px;
-  background: rgba(15, 17, 23, 0.62);
-  backdrop-filter: blur(12px) saturate(160%);
-  -webkit-backdrop-filter: blur(12px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  background: rgba(18, 20, 28, 0.48);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
   color: #ffffff;
   font-size: 11.5px;
   font-weight: 500;
   line-height: 1.25;
   pointer-events: none;
   white-space: nowrap;
+  animation: studio-am-pill-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .studio-automotion-stage-pill__dot {
@@ -491,9 +592,9 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #ff2e93, #ffd166, #38bdf8);
-  box-shadow: 0 0 8px rgba(192, 132, 252, 0.85);
-  animation: studio-am-dot-pulse 1.8s ease-in-out infinite;
+  background: linear-gradient(135deg, #ff6778, #ffba71, #56ccf2);
+  box-shadow: 0 0 10px rgba(188, 130, 243, 0.85);
+  animation: studio-am-dot-pulse 2.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 
 .studio-automotion-stage-pill__text {
@@ -502,15 +603,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .studio-automotion-halo__bloom,
-  .studio-automotion-halo__bloom::before,
-  .studio-automotion-halo__rim::before,
+  .studio-output-card.is-automotion-glowing,
+  .studio-automotion-halo__wash,
+  .studio-automotion-halo__wash-ring,
+  .studio-automotion-halo__ribbon,
+  .studio-automotion-halo__ribbon-ring,
+  .studio-automotion-halo__edge-ring,
+  .studio-automotion-stage-pill,
   .studio-automotion-stage-pill__dot {
     animation: none;
-  }
-  .studio-automotion-halo__bloom::before,
-  .studio-automotion-halo__rim::before {
-    transform: translate(-50%, -50%);
   }
 }
 
