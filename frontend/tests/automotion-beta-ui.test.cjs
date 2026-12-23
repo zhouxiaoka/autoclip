@@ -354,12 +354,12 @@ test('AutoMotion Beta: kept_live shows calm note without duplicate toast; precis
     }
   }
 
-  // 4. llm_timeout -> timeout copy + retry button
+  // 4. Real backend timeout shape: status='kept_live' + reason='llm_timeout' -> shows timeout copy + keeps retry button
   const timedOut = await mountCard({
     projectId: 'proj-1',
     variant: {
       ...BASE_VARIANT,
-      automotion_beta: { status: 'fallback', active_version: 'original', reason: 'llm_timeout' },
+      automotion_beta: { status: 'kept_live', active_version: 'original', reason: 'llm_timeout' },
     },
     draft: BASE_DRAFT,
     job: BASE_JOB,
@@ -369,7 +369,9 @@ test('AutoMotion Beta: kept_live shows calm note without duplicate toast; precis
   try {
     const note = timedOut.container.querySelector('[data-testid="automotion-beta-note"]')
     assert.equal(note.textContent, 'automotion.beta.timeout')
-    assert.ok(timedOut.container.querySelector('[data-testid="automotion-beta-btn"]'))
+    const retryBtn = timedOut.container.querySelector('[data-testid="automotion-beta-btn"]')
+    assert.ok(retryBtn, 'llm_timeout must keep retry button visible even when status is kept_live')
+    assert.ok(retryBtn.textContent.includes('automotion.beta.retry'))
   } finally {
     timedOut.unmount()
   }

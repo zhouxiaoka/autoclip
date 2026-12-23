@@ -154,9 +154,10 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
       setSwitchingVersion(false)
     }
   }
+  const timedOutKeptLive = autoMotion?.status === 'kept_live' && autoMotion?.reason === 'llm_timeout'
   const autoTriggerSilent = autoMotion?.trigger === 'auto'
     && (autoMotion.status === 'kept_live' || autoMotion.status === 'fallback' || autoMotion.status === 'failed')
-  const showAutoMotionTrigger = completed && !!variant.render_job_id && !hasEnhancedVideo && !autoMotionRunning && autoMotion?.status !== 'kept_live'
+  const showAutoMotionTrigger = completed && !!variant.render_job_id && !hasEnhancedVideo && !autoMotionRunning && (autoMotion?.status !== 'kept_live' || timedOutKeptLive)
   const showAutoMotionNote = completed && !autoMotionRunning && !autoTriggerSilent && (autoMotion?.status === 'kept_live' || autoMotion?.status === 'fallback' || autoMotion?.status === 'failed')
   const runningStageLabel = autoMotion?.stage === 'analyzing'
     ? t('automotion.beta.stage_analyzing')
@@ -240,7 +241,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
           >
             <span className="studio-automotion-trigger__main">
               <span className="studio-automotion-trigger__label">
-                {autoMotion?.status === 'fallback' || autoMotion?.status === 'failed'
+                {autoMotion?.status === 'fallback' || autoMotion?.status === 'failed' || timedOutKeptLive
                   ? `✨ ${t('automotion.beta.retry')}`
                   : `✨ ${t('automotion.beta.cta')}`}
               </span>
@@ -252,25 +253,25 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
       )}
       {showAutoMotionNote && (
         <p className="studio-output-hint studio-automotion-note" role="status" data-testid="automotion-beta-note">
-          {autoMotion?.status === 'kept_live'
-            ? t('automotion.beta.kept_live')
-            : autoMotion?.reason === 'llm_not_configured'
-              ? <>
-                  {t('automotion.beta.missing_llm')}{' · '}
-                  <Link className="ac-link" to="/settings?section=ai">{t('automotion.beta.configure_llm')}</Link>
-                </>
-              : autoMotion?.reason === 'missing_packaging_runtime'
+          {autoMotion?.reason === 'llm_timeout'
+            ? t('automotion.beta.timeout')
+            : autoMotion?.status === 'kept_live'
+              ? t('automotion.beta.kept_live')
+              : autoMotion?.reason === 'llm_not_configured'
                 ? <>
-                    {t('automotion.beta.missing_runtime')}{' · '}
-                    <Link className="ac-link" to="/settings?section=app">{t('automotion.beta.install_runtime')}</Link>
+                    {t('automotion.beta.missing_llm')}{' · '}
+                    <Link className="ac-link" to="/settings?section=ai">{t('automotion.beta.configure_llm')}</Link>
                   </>
-                : autoMotion?.reason === 'missing_framing_runtime'
+                : autoMotion?.reason === 'missing_packaging_runtime'
                   ? <>
-                      {t('automotion.beta.missing_framing')}{' · '}
+                      {t('automotion.beta.missing_runtime')}{' · '}
                       <Link className="ac-link" to="/settings?section=app">{t('automotion.beta.install_runtime')}</Link>
                     </>
-                  : autoMotion?.reason === 'llm_timeout'
-                    ? t('automotion.beta.timeout')
+                  : autoMotion?.reason === 'missing_framing_runtime'
+                    ? <>
+                        {t('automotion.beta.missing_framing')}{' · '}
+                        <Link className="ac-link" to="/settings?section=app">{t('automotion.beta.install_runtime')}</Link>
+                      </>
                     : t('automotion.beta.fallback')}
         </p>
       )}
