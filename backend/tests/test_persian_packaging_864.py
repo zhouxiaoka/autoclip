@@ -185,7 +185,7 @@ def test_persian_publish_guards_allow_fa_audience_and_block_en_audience(tmp_path
         text = '{"job_id":"j1"}'
 
         def json(self):
-            return {'job_id': 'j1', 'post': {'_id': 'z1', 'status': 'published'}}
+            return {'job_id': 'j1', 'id': 'z1', 'status': 'published'}
 
     class _FakeSession:
         def post(self, *a, **kw):

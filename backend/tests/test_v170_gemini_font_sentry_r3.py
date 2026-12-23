@@ -190,7 +190,7 @@ def test_zernio_presigned_upload_retries_connect_timeout_and_wraps_as_zernio_err
 
     class _TransientThenOkHttp:
         def post(self, *args, **kwargs):
-            return _FakeResp(200, {"uploadUrl": "https://storage.example/up", "publicUrl": "https://cdn.example/clip.mp4"})
+            return _FakeResp(200, {"id": "upl_1", "uploadUrl": "https://storage.example/up", "url": "https://cdn.example/clip.mp4"})
 
         def put(self, *args, **kwargs):
             nonlocal put_attempts
@@ -205,7 +205,7 @@ def test_zernio_presigned_upload_retries_connect_timeout_and_wraps_as_zernio_err
 
     class _AlwaysTimeoutHttp:
         def post(self, *args, **kwargs):
-            return _FakeResp(200, {"uploadUrl": "https://storage.example/up", "publicUrl": "https://cdn.example/clip.mp4"})
+            return _FakeResp(200, {"id": "upl_1", "uploadUrl": "https://storage.example/up", "url": "https://cdn.example/clip.mp4"})
 
         def put(self, *args, **kwargs):
             raise requests.exceptions.ConnectTimeout("persistent timeout")
