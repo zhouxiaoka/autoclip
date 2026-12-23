@@ -247,7 +247,7 @@ autoclip outputs PROJECT_ID --export-kits
 ```
 
 <details>
-<summary>离线 Wheel、源码安装与 MCPB 打包</summary>
+<summary>離線 Wheel、原始碼安裝與 MCPB 打包</summary>
 
 ```bash
 # Install from a downloaded CLI/MCP release ZIP wheel
@@ -261,7 +261,7 @@ python -m pip install --no-deps .
 
 離線安裝 `.whl` 時請保留原始檔名（不要改短或重新命名，否則 `pip` 會報 `Invalid wheel filename`）。
 
-如需本地构建 MCPB 包而不发布，运行 `python scripts/pack_mcpb.py`（不自动执行 `smithery mcp publish`）。
+如需在本機建置 MCPB 套件而不發布，請執行 `python scripts/pack_mcpb.py`（不會自動執行 `smithery mcp publish`）。
 
 </details>
 

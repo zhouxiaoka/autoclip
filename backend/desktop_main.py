@@ -50,6 +50,26 @@ def _is_loopback_self_pipe_error(exc: BaseException) -> bool:
     return False
 
 
+def _bind_ephemeral_listen_socket(host: str, *, attempts: int = 8, backlog: int = 128) -> socket.socket:
+    """Bind and listen on an OS-assigned ephemeral port, retrying Windows WinError 10013/10048 collisions."""
+    last_error: OSError | None = None
+    for _ in range(max(1, attempts)):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind((host, 0))
+            sock.listen(backlog)
+            return sock
+        except OSError as error:
+            last_error = error
+            try:
+                sock.close()
+            except OSError:
+                pass
+    assert last_error is not None
+    raise last_error
+
+
 def _run_uvicorn_with_loop_fallback(server, sockets, logger) -> None:
     """Run uvicorn.Server with Windows self-pipe loopback retry and SelectorEventLoopPolicy fallback (PYTHON-FASTAPI-97)."""
     backoffs = (0.35, 0.8)
@@ -138,10 +158,7 @@ class DesktopServiceManager:
     def _start_fastapi_server(self):
         """启动FastAPI服务器"""
         try:
-            server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            server_socket.bind((self.config.host, 0))
-            server_socket.listen(128)
+            server_socket = _bind_ephemeral_listen_socket(self.config.host)
             self.actual_port = server_socket.getsockname()[1]
 
             config = uvicorn.Config(

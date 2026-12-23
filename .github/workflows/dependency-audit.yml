@@ -40,7 +40,9 @@ jobs:
         run: |
           set -o pipefail
           grep -vE '^\s*(pytest|pytest-cov|pytest-mock)\b' requirements.txt > requirements-prod.txt
-          pip-audit -r requirements-prod.txt --format json --output pip-audit-report.json || status=$?
+          # Ignore Pillow 13.0.0 CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9 until upstream publishes a patched version (>=13.0.1 / 13.1.0);
+          # vulnerability only affects PIL.ImageMath DIV_I/MOD_I integer overflow and AutoClip has zero ImageMath references repo-wide.
+          pip-audit -r requirements-prod.txt --ignore-vuln CVE-2026-137940 --format json --output pip-audit-report.json || status=$?
           python - <<'PY'
           import json
           from pathlib import Path

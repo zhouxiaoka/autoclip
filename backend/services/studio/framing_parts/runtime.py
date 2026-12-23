@@ -231,6 +231,10 @@ def load_cv2() -> Any | None:
                 f._cv2, f._cv2_error = None, f"unsupported_cv2_version:{ver}"
                 logger.warning("人物识别组件检测到不兼容的 OpenCV %s (>= 5.0)，需自动重装 4.x", ver)
                 return None
+            try:
+                cv2.setNumThreads(min(2, max(1, (os.cpu_count() or 2) // 2)))
+            except Exception:  # noqa: BLE001 - best-effort thread cap; never fail cv2 load
+                pass
             f._cv2, f._cv2_error = cv2, ""
         except Exception as error:  # noqa: BLE001 - ImportError, OSError from a broken wheel, ...
             _purge_modules(before)

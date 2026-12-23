@@ -82,13 +82,76 @@ def title_font(text, fallback):
     return found
 
 
-def template_filters(hook, style, w, h, folder, fallback, last, duration):
+def _estimated_card_height_frac(draft, default_frac: float = 0.18) -> float:
+    """Estimate vertical height fraction of a portrait opening hook card/title."""
+    hook = str(getattr(draft, 'hook', '') or '').strip()
+    style = str(getattr(draft, 'title_style', 'card') or 'card')
+    if not hook:
+        return default_frac
+    try:
+        lines, size = fit_title_layout(hook, style if style in ('card', 'impact') else 'card', 1080, 1920)
+        gap = round(size * 1.17)
+        pad = round(1080 * 0.04) if style == 'card' else 0
+        height_px = gap * len(lines) + pad * 2
+        return max(0.10, min(0.26, height_px / 1920.0))
+    except Exception:  # noqa: BLE001
+        return default_frac
+
+
+def safe_portrait_hook_y(
+    draft,
+    scene,
+    *,
+    default_y: float = 0.12,
+    card_height_frac: float | None = None,
+    subtitle_safe_top: float = 0.75,
+) -> float:
+    """Compute a portrait opening-hook Y ratio that avoids both the speaker's face/forehead
+    and the bottom subtitle band.
+
+    Applies uniformly to ``title_art.STYLES``, ``template_filters`` (``card``/``impact``),
+    and ``plain`` drawtext when ``draft.title_y`` is still at its untouched default (``0.12``).
+    Accounts for forehead/hair above YuNet's brow-to-chin ``face_band`` via ``head_top = max(0, f_top - 0.10)``.
+    """
+    raw_y = float(getattr(draft, 'title_y', default_y) if getattr(draft, 'title_y', None) is not None else default_y)
+    if getattr(draft, 'aspect', None) != 'portrait' or abs(raw_y - default_y) >= 1e-4:
+        return raw_y
+    track = getattr(scene, 'crop_track', None) or []
+    opening_bands = []
+    clear_bottoms = []
+    for pt in track:
+        band = pt.get('face_band') if isinstance(pt, dict) else getattr(pt, 'face_band', None)
+        clear = pt.get('clear_y') if isinstance(pt, dict) else getattr(pt, 'clear_y', None)
+        start = pt.get('start', 0.0) if isinstance(pt, dict) else getattr(pt, 'start', 0.0)
+        if float(start or 0.0) < 4.0:
+            if band and len(band) >= 2:
+                opening_bands.append((float(band[0]), float(band[1])))
+            if clear and len(clear) >= 2 and float(clear[1]) < 0.99:
+                clear_bottoms.append(float(clear[1]))
+    if not opening_bands:
+        return raw_y
+    card_h = float(card_height_frac) if card_height_frac is not None else _estimated_card_height_frac(draft)
+    sub_top = min([subtitle_safe_top, *(cb - 0.015 for cb in clear_bottoms)]) if clear_bottoms else subtitle_safe_top
+    f_top = min(b[0] for b in opening_bands)
+    f_bot = max(b[1] for b in opening_bands)
+    head_top = max(0.0, f_top - 0.10)
+    if default_y < f_bot and (default_y + card_h) > head_top:
+        if head_top >= card_h + 0.06:
+            return max(0.04, round(head_top - card_h - 0.02, 4))
+        # Place below the face while strictly staying above the bottom subtitle safe top.
+        max_below_y = max(0.48, round(sub_top - card_h - 0.015, 4))
+        desired_below_y = round(f_bot + 0.03, 4)
+        return min(max_below_y, max(0.52, desired_below_y))
+    return raw_y
+
+
+def template_filters(hook, style, w, h, folder, fallback, last, duration, *, y_ratio: float = 0.12):
     lines, size = fit_title_layout(hook, style, w, h)
     font = title_font(hook, fallback)
     end = min(4, duration)
     enable = f"between(t,0,{end})"
     parts = []
-    y = round(h * .12)
+    y = round(h * y_ratio)
     gap = round(size * 1.17)
     if style == 'card':
         pad = round(w * .04)
