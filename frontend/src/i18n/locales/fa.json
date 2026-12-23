@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "برای ساخت گرافیک متحرک ابتدا یک مدل هوش مصنوعی پیکربندی کنید.",
   "automotion.beta.configure_llm": "پیکربندی",
   "automotion.beta.missing_framing": "برای پوشش ندادن اسلایدها ابتدا مؤلفه تشخیص چهره را نصب کنید.",
-  "automotion.beta.timeout": "مهلت پاسخ هوش مصنوعی تمام شد؛ نسخه اصلی حفظ شد و می‌توانید دوباره تلاش کنید."
+  "automotion.beta.timeout": "مهلت پاسخ هوش مصنوعی تمام شد؛ نسخه اصلی حفظ شد و می‌توانید دوباره تلاش کنید.",
+  "automotion.mode.title": "گرافیک متحرک خودکار",
+  "automotion.mode.top1": "برترین ۱",
+  "automotion.mode.all": "همه کلیپ‌ها",
+  "automotion.mode.off": "خاموش",
+  "automotion.mode.hint_top1": "پس از اتمام خروجی، به‌صورت خودکار بهترین کلیپ گفتاری را با گرافیک متحرک تقویت می‌کند.",
+  "automotion.mode.hint_all": "پس از خروجی، همه کلیپ‌های گفتاری را به ترتیب در پس‌زمینه تقویت می‌کند.",
+  "automotion.mode.hint_off": "فقط هنگام کلیک دستی در صفحه پروژه ساخته شود.",
+  "automotion.mode.saved": "تنظیم گرافیک متحرک خودکار ذخیره شد"
 }

@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "모션 그래픽을 생성하려면 먼저 AI 모델을 설정해야 합니다.",
   "automotion.beta.configure_llm": "설정하기",
   "automotion.beta.missing_framing": "발표 화면을 안전하게 피하려면 먼저 인물 인식 구성 요소를 설치하세요.",
-  "automotion.beta.timeout": "AI 응답 시간이 초과되어 원본을 유지했습니다. 잠시 후 다시 시도하세요."
+  "automotion.beta.timeout": "AI 응답 시간이 초과되어 원본을 유지했습니다. 잠시 후 다시 시도하세요.",
+  "automotion.mode.title": "모션 그래픽 자동 강화",
+  "automotion.mode.top1": "추천 Top 1",
+  "automotion.mode.all": "전체 클립",
+  "automotion.mode.off": "끄기",
+  "automotion.mode.hint_top1": "원본 완성 후 가장 적합한 1개 클립에 자동으로 모션 그래픽을 추가합니다.",
+  "automotion.mode.hint_all": "원본 완성 후 백그라운드에서 모든 토크 클립에 순차적으로 추가합니다.",
+  "automotion.mode.hint_off": "상세 페이지에서 수동으로 클릭할 때만 생성합니다.",
+  "automotion.mode.saved": "모션 그래픽 자동 강화 설정이 저장되었습니다"
 }

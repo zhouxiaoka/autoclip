@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "मोशन ग्राफिक्स बनाने के लिए पहले AI मॉडल कॉन्फ़िगर करें।",
   "automotion.beta.configure_llm": "कॉन्फ़िगर करें",
   "automotion.beta.missing_framing": "प्रेज़ेंटेशन स्क्रीन को सुरक्षित रखने के लिए पहले फेस-फ्रेमिंग घटक इंस्टॉल करें।",
-  "automotion.beta.timeout": "AI प्रतिक्रिया का समय समाप्त हो गया; मूल सुरक्षित है। बाद में फिर प्रयास करें।"
+  "automotion.beta.timeout": "AI प्रतिक्रिया का समय समाप्त हो गया; मूल सुरक्षित है। बाद में फिर प्रयास करें।",
+  "automotion.mode.title": "ऑटो मोशन ग्राफिक्स",
+  "automotion.mode.top1": "टॉप 1",
+  "automotion.mode.all": "सभी क्लिप",
+  "automotion.mode.off": "बंद",
+  "automotion.mode.hint_top1": "एक्सपोर्ट पूरा होने के बाद सबसे उपयुक्त टॉकिंग-हेड क्लिप में अपने-आप ग्राफिक्स जोड़ता है।",
+  "automotion.mode.hint_all": "एक्सपोर्ट के बाद बैकग्राउंड में सभी टॉकिंग-हेड क्लिप में क्रम से जोड़ता है।",
+  "automotion.mode.hint_off": "केवल प्रोजेक्ट पेज पर मैन्युअल क्लिक करने पर बनाएँ।",
+  "automotion.mode.saved": "ऑटो मोशन ग्राफिक्स प्राथमिकता सहेजी गई"
 }

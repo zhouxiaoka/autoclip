@@ -825,6 +825,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       body.append('features', JSON.stringify(features))
       if (options.aspect) body.append('aspect', options.aspect)
       if (options.duration) body.append('duration', String(options.duration))
+      if (options.auto_motion_mode) body.append('auto_motion_mode', options.auto_motion_mode)
       const windowChoice = sourceWindowOverride.current !== undefined ? sourceWindowOverride.current : options.source_window
       if (windowChoice && typeof windowChoice.end === 'number') {
         body.append('source_window_start', String(windowChoice.start ?? 0))

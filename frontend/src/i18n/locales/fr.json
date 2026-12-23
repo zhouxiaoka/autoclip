@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "Configurez d'abord un modèle IA pour générer des graphiques animés.",
   "automotion.beta.configure_llm": "Configurer",
   "automotion.beta.missing_framing": "Installez d'abord le module de détection de visage pour préserver les écrans de présentation.",
-  "automotion.beta.timeout": "Délai d'attente IA dépassé ; original conservé. Vous pouvez réessayer."
+  "automotion.beta.timeout": "Délai d'attente IA dépassé ; original conservé. Vous pouvez réessayer.",
+  "automotion.mode.title": "Graphiques animés auto",
+  "automotion.mode.top1": "Top 1",
+  "automotion.mode.all": "Tous les clips",
+  "automotion.mode.off": "Désactivé",
+  "automotion.mode.hint_top1": "Enrichit automatiquement le meilleur extrait face caméra après l'export.",
+  "automotion.mode.hint_all": "Enrichit séquentiellement tous les extraits face caméra en arrière-plan.",
+  "automotion.mode.hint_off": "Générer uniquement sur clic manuel dans la page du projet.",
+  "automotion.mode.saved": "Préférence de graphiques animés enregistrée"
 }

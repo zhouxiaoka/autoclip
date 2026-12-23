@@ -3365,5 +3365,13 @@
   "automotion.beta.missing_llm": "需先配置 AI 模型才能生成动态图解",
   "automotion.beta.configure_llm": "前往配置",
   "automotion.beta.missing_framing": "需先安装人物识别组件以安全避开演示画面",
-  "automotion.beta.timeout": "AI 响应超时，已保留原片，可稍后重试"
+  "automotion.beta.timeout": "AI 响应超时，已保留原片，可稍后重试",
+  "automotion.mode.title": "动态图解自动增强",
+  "automotion.mode.top1": "精选 Top 1",
+  "automotion.mode.all": "全部片段",
+  "automotion.mode.off": "关闭",
+  "automotion.mode.hint_top1": "原片出完后自动为最适合的一条口播补充动态图解",
+  "automotion.mode.hint_all": "原片出完后在后台依次为所有口播片段补充",
+  "automotion.mode.hint_off": "仅在详情页手动点击时生成",
+  "automotion.mode.saved": "已更新动态图解自动增强偏好"
 }

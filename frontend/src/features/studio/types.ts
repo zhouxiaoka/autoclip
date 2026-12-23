@@ -158,6 +158,7 @@ export interface RenderJob {
   preview_timeline?: ExportPreviewSpan[]
   qa?: QaReport | null
 }
+export type AutoMotionMode = 'top1' | 'all' | 'off'
 export interface AutoMotionBetaState {
   status: 'idle' | 'running' | 'enhanced' | 'kept_live' | 'fallback' | 'failed'
   active_version: 'original' | 'enhanced'
@@ -270,6 +271,7 @@ export interface ImportOptions {
   motion_skin?: 'kinetic_frameless' | 'warm_paper_collage' | 'swiss_editorial'
   source_window?: SourceWindow | null
   skip_transcription?: boolean
+  auto_motion_mode?: AutoMotionMode
 }
 
 /** T2: first-success devices are nudged to process only the first 30 minutes. */

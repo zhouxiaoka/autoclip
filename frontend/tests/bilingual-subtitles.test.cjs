@@ -106,7 +106,17 @@ test('ImportPreferences hides bilingual switch for default source language and r
       },
     },
     '../../i18n': { default: { language: 'zh' }, t: s => s },
-    '../../ui': { Row: ({ label, children }) => h('div', null, h('span', null, label), children) },
+    '../../ui': {
+      acToast: { success: () => {} },
+      Row: ({ label, children }) => h('div', null, h('span', null, label), children),
+      Segmented: () => null,
+    },
+    '../../services/api': {
+      settingsApi: {
+        getAutoMotion: async () => ({ auto_motion_mode: 'top1' }),
+        setAutoMotion: async () => ({ auto_motion_mode: 'top1' }),
+      },
+    },
     './types': { goalLabels: { auto: 'AI 自动匹配', content: '内容切片' } },
     './outputLanguages': { useOutputLanguages: () => [{ code: 'zh', native_name: '简体中文' }, { code: 'en', native_name: 'English' }] },
   }).default
