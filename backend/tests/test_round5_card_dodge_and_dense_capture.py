@@ -37,7 +37,8 @@ def test_safe_portrait_hook_y_dodges_forehead_and_passes_to_card_template(tmp_pa
         title_style="card",
     )
     safe_y = titles.safe_portrait_hook_y(draft, scene)
-    assert safe_y >= 0.56 and safe_y <= 0.64, f"expected card below chin, got y={safe_y}"
+    card_h = titles._estimated_card_height_frac(draft)
+    assert safe_y >= 0.50 and safe_y + card_h <= 0.75, f"expected card below face and above subtitles, got y={safe_y} h={card_h}"
 
     parts, last = titles.template_filters(
         draft.hook, "card", 1080, 1920, tmp_path, None, "base", 10.0, y_ratio=safe_y,
@@ -69,6 +70,7 @@ def test_safe_portrait_hook_y_places_above_head_when_top_margin_is_clear():
     assert titles.safe_portrait_hook_y(draft, scene) == 0.12
 
     # Slightly higher face (brow at 0.35 -> head_top = 0.25 overlaps 0.12..0.30, yet head_top >= 0.24)
+    draft_tall = draft.model_copy(update={"hook": "400,000 viewers and a 99% Polymarket call"})
     scene2 = Scene(
         id="s2",
         start=0.0,
@@ -76,7 +78,7 @@ def test_safe_portrait_hook_y_places_above_head_when_top_margin_is_clear():
         crop_x=0.5,
         crop_track=[CropPoint(start=0.0, crop_x=0.5, mode="crop", face_band=(0.35, 0.65))],
     )
-    safe_y = titles.safe_portrait_hook_y(draft, scene2)
+    safe_y = titles.safe_portrait_hook_y(draft_tall, scene2)
     assert safe_y < 0.12 and safe_y >= 0.04
 
 
