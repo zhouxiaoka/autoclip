@@ -3356,5 +3356,14 @@
   "automotion.beta.fallback": "Nenhum gráfico foi gerado desta vez; a versão original foi mantida.",
   "automotion.beta.missing_runtime": "Componente de renderização não instalado; versão original mantida.",
   "automotion.beta.install_runtime": "Instalar em Configurações",
-  "automotion.beta.switch_failed": "Não foi possível alternar a versão. Tente novamente."
+  "automotion.beta.switch_failed": "Não foi possível alternar a versão. Tente novamente.",
+  "automotion.beta.keeps_original": "Mantém original",
+  "automotion.beta.tooltip": "Gera uma versão extra com gráficos animados por IA mantendo o original intacto para comparar quando quiser.",
+  "automotion.beta.stage_analyzing": "Analisando cenas e falas…",
+  "automotion.beta.stage_designing": "A IA está desenhando os gráficos animados…",
+  "automotion.beta.stage_rendering": "Compondo gráficos e legendas…",
+  "automotion.beta.missing_llm": "Configure primeiro um modelo de IA para gerar gráficos animados.",
+  "automotion.beta.configure_llm": "Configurar",
+  "automotion.beta.missing_framing": "Instale primeiro o módulo de detecção de pessoas para evitar slides.",
+  "automotion.beta.timeout": "Tempo limite da IA atingido; original mantido. Tente novamente mais tarde."
 }

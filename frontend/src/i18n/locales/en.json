@@ -3356,5 +3356,14 @@
   "automotion.beta.fallback": "No motion graphics generated this time; kept the original cut.",
   "automotion.beta.missing_runtime": "Packaging runtime is not installed yet; kept the original cut.",
   "automotion.beta.install_runtime": "Install in Settings",
-  "automotion.beta.switch_failed": "Could not switch version. Please try again."
+  "automotion.beta.switch_failed": "Could not switch version. Please try again.",
+  "automotion.beta.keeps_original": "Keeps original",
+  "automotion.beta.tooltip": "Generates an extra AI motion-graphics cut while keeping your original intact to compare anytime.",
+  "automotion.beta.stage_analyzing": "Analyzing shots and transcript…",
+  "automotion.beta.stage_designing": "AI is designing motion graphics…",
+  "automotion.beta.stage_rendering": "Compositing graphics and captions…",
+  "automotion.beta.missing_llm": "Configure an AI model first to generate motion graphics.",
+  "automotion.beta.configure_llm": "Configure",
+  "automotion.beta.missing_framing": "Install the face-framing runtime first to safely avoid screen-share slides.",
+  "automotion.beta.timeout": "AI request timed out; original kept. You can retry anytime."
 }

@@ -200,10 +200,14 @@ test('AutoMotion Beta: idle card triggers POST, emits requested telemetry, and e
     assert.equal(tracked[0][1], 'proj-1')
     assert.equal(tracked[0][2].source_surface, 'output_variant_card')
 
-    const runningBtn = container.querySelector('[data-testid="automotion-beta-btn"]')
-    assert.equal(runningBtn.disabled, true)
-    assert.equal(runningBtn.getAttribute('data-automotion-status'), 'running')
-    // Original video stays playable & downloadable while running
+    // Running state activates Apple Intelligence Luminous Edge Halo + floating liquid-glass stage pill,
+    // and hides the bottom disabled button while keeping original video playable & downloadable
+    const halo = container.querySelector('[data-testid="automotion-halo"]')
+    assert.equal(halo.getAttribute('data-automotion-glowing'), 'true')
+    assert.ok(container.querySelector('.studio-variant-thumb.is-automotion-glowing'))
+    const pill = container.querySelector('[data-testid="automotion-stage-pill"]')
+    assert.ok(pill, 'floating stage pill must render during running state')
+    assert.equal(container.querySelector('[data-testid="automotion-beta-btn"]'), null, 'bottom trigger button hides during running')
     assert.ok(container.querySelector('video').getAttribute('src').includes('/exports/job-orig-1/video'))
   } finally {
     unmount()
@@ -269,36 +273,44 @@ test('AutoMotion Beta: enhanced variant switches player & download jobId cleanly
   }
 })
 
-test('AutoMotion Beta: kept_live shows calm note without retry; missing_packaging_runtime shows Settings guide and retry', async () => {
-  const kept = await mountCard({
-    projectId: 'proj-1',
-    variant: {
-      ...BASE_VARIANT,
-      automotion_beta: { status: 'kept_live', active_version: 'original' },
+test('AutoMotion Beta: kept_live shows calm note without duplicate toast; precise reason codes route to real SettingsPage sections', async () => {
+  // 1. Trigger returning kept_live shows inline note and does NOT fire duplicate toast
+  const keptTrigger = await mountCard(
+    {
+      projectId: 'proj-1',
+      variant: { ...BASE_VARIANT },
+      draft: BASE_DRAFT,
+      job: BASE_JOB,
+      onRetry: () => {},
+      onProduce: () => {},
     },
-    draft: BASE_DRAFT,
-    job: BASE_JOB,
-    onRetry: () => {},
-    onProduce: () => {},
-  })
+    {
+      triggerAutoMotion: async (_pid, vid) => ({
+        variant_id: vid,
+        automotion_beta: { status: 'kept_live', active_version: 'original' },
+      }),
+    },
+  )
   try {
-    const note = kept.container.querySelector('[data-testid="automotion-beta-note"]')
+    const btn = keptTrigger.container.querySelector('[data-testid="automotion-beta-btn"]')
+    assert.equal(btn.getAttribute('title'), 'automotion.beta.tooltip')
+    assert.ok(btn.textContent.includes('automotion.beta.keeps_original'))
+    await act(async () => { btn.click() })
+    const note = keptTrigger.container.querySelector('[data-testid="automotion-beta-note"]')
     assert.ok(note)
     assert.equal(note.textContent, 'automotion.beta.kept_live')
-    assert.equal(kept.container.querySelector('[data-testid="automotion-beta-btn"]'), null)
+    assert.equal(keptTrigger.container.querySelector('[data-testid="automotion-beta-btn"]'), null)
+    assert.equal(keptTrigger.toasts.length, 0, 'inline kept_live note must not also emit duplicate toast')
   } finally {
-    kept.unmount()
+    keptTrigger.unmount()
   }
 
-  const missing = await mountCard({
+  // 2. llm_not_configured -> /settings?section=ai
+  const missingLlm = await mountCard({
     projectId: 'proj-1',
     variant: {
       ...BASE_VARIANT,
-      automotion_beta: {
-        status: 'fallback',
-        active_version: 'original',
-        reason: 'missing_packaging_runtime',
-      },
+      automotion_beta: { status: 'fallback', active_version: 'original', reason: 'llm_not_configured' },
     },
     draft: BASE_DRAFT,
     job: BASE_JOB,
@@ -306,12 +318,121 @@ test('AutoMotion Beta: kept_live shows calm note without retry; missing_packagin
     onProduce: () => {},
   })
   try {
-    const note = missing.container.querySelector('[data-testid="automotion-beta-note"]')
-    assert.ok(note)
-    assert.ok(note.querySelector('a[href="/settings?section=packaging"]'))
-    assert.ok(missing.container.querySelector('[data-testid="automotion-beta-btn"]'))
+    const note = missingLlm.container.querySelector('[data-testid="automotion-beta-note"]')
+    assert.ok(note.textContent.includes('automotion.beta.missing_llm'))
+    const link = note.querySelector('a[href="/settings?section=ai"]')
+    assert.ok(link, 'llm_not_configured must link to /settings?section=ai')
+    assert.equal(link.textContent, 'automotion.beta.configure_llm')
+    assert.ok(missingLlm.container.querySelector('[data-testid="automotion-beta-btn"]'))
   } finally {
-    missing.unmount()
+    missingLlm.unmount()
+  }
+
+  // 3. missing_packaging_runtime & missing_framing_runtime -> /settings?section=app
+  for (const [reason, expectedCopy] of [
+    ['missing_packaging_runtime', 'automotion.beta.missing_runtime'],
+    ['missing_framing_runtime', 'automotion.beta.missing_framing'],
+  ]) {
+    const missing = await mountCard({
+      projectId: 'proj-1',
+      variant: {
+        ...BASE_VARIANT,
+        automotion_beta: { status: 'fallback', active_version: 'original', reason },
+      },
+      draft: BASE_DRAFT,
+      job: BASE_JOB,
+      onRetry: () => {},
+      onProduce: () => {},
+    })
+    try {
+      const note = missing.container.querySelector('[data-testid="automotion-beta-note"]')
+      assert.ok(note.textContent.includes(expectedCopy), `${reason} copy mismatch`)
+      assert.ok(note.querySelector('a[href="/settings?section=app"]'), `${reason} must link to /settings?section=app`)
+      assert.ok(missing.container.querySelector('[data-testid="automotion-beta-btn"]'))
+    } finally {
+      missing.unmount()
+    }
+  }
+
+  // 4. llm_timeout -> timeout copy + retry button
+  const timedOut = await mountCard({
+    projectId: 'proj-1',
+    variant: {
+      ...BASE_VARIANT,
+      automotion_beta: { status: 'fallback', active_version: 'original', reason: 'llm_timeout' },
+    },
+    draft: BASE_DRAFT,
+    job: BASE_JOB,
+    onRetry: () => {},
+    onProduce: () => {},
+  })
+  try {
+    const note = timedOut.container.querySelector('[data-testid="automotion-beta-note"]')
+    assert.equal(note.textContent, 'automotion.beta.timeout')
+    assert.ok(timedOut.container.querySelector('[data-testid="automotion-beta-btn"]'))
+  } finally {
+    timedOut.unmount()
+  }
+
+  // 5. trigger: 'auto' + kept_live / fallback stays 100% silent (no note, no toast)
+  for (const status of ['kept_live', 'fallback']) {
+    const autoSilent = await mountCard({
+      projectId: 'proj-1',
+      variant: {
+        ...BASE_VARIANT,
+        automotion_beta: { status, trigger: 'auto', active_version: 'original', reason: 'kept_live' },
+      },
+      draft: BASE_DRAFT,
+      job: BASE_JOB,
+      onRetry: () => {},
+      onProduce: () => {},
+    })
+    try {
+      assert.equal(autoSilent.container.querySelector('[data-testid="automotion-beta-note"]'), null, `auto ${status} must stay silent`)
+      assert.equal(autoSilent.toasts.length, 0)
+    } finally {
+      autoSilent.unmount()
+    }
+  }
+})
+
+test('AutoMotion Beta: running state renders Apple Intelligence Luminous Edge Halo + floating 3-stage pill without blocking video', async () => {
+  const css = fs.readFileSync(path.join(srcRoot, 'features/studio/styles/quick-output-results.css'), 'utf8')
+  assert.match(css, /\.studio-automotion-trigger\s*\{[^}]*width:\s*100%/)
+  assert.match(css, /@property --am-halo-angle/)
+  assert.match(css, /\.studio-automotion-halo\s*\{[^}]*pointer-events:\s*none/)
+  assert.match(css, /\.studio-automotion-stage-pill\s*\{[^}]*pointer-events:\s*none/)
+  assert.match(css, /backdrop-filter:\s*blur\(12px\)/)
+  assert.match(css, /prefers-reduced-motion:\s*reduce/)
+
+  for (const [stage, expectedLabel] of [
+    ['analyzing', 'automotion.beta.stage_analyzing'],
+    ['designing', 'automotion.beta.stage_designing'],
+    ['rendering', 'automotion.beta.stage_rendering'],
+    ['', 'automotion.beta.running'],
+  ]) {
+    const running = await mountCard({
+      projectId: 'proj-1',
+      variant: {
+        ...BASE_VARIANT,
+        automotion_beta: { status: 'running', active_version: 'original', stage },
+      },
+      draft: BASE_DRAFT,
+      job: BASE_JOB,
+      onRetry: () => {},
+      onProduce: () => {},
+    })
+    try {
+      assert.ok(running.container.querySelector('.studio-output-card.is-automotion-glowing'))
+      assert.ok(running.container.querySelector('.studio-variant-thumb.is-automotion-glowing'))
+      assert.equal(running.container.querySelector('[data-testid="automotion-halo"]').getAttribute('data-automotion-glowing'), 'true')
+      const pill = running.container.querySelector('[data-testid="automotion-stage-pill"]')
+      assert.ok(pill, 'floating stage pill must render while running')
+      assert.ok(pill.textContent.includes(expectedLabel), `stage=${stage} should show ${expectedLabel}`)
+      assert.equal(running.container.querySelector('[data-testid="automotion-beta-btn"]'), null, 'bottom button hidden while halo is active')
+    } finally {
+      running.unmount()
+    }
   }
 })
 
@@ -349,14 +470,23 @@ test('pollWorkspace keeps polling while automotion_beta is running, and dual eve
   const requiredKeys = [
     'automotion.beta.cta',
     'automotion.beta.badge',
+    'automotion.beta.keeps_original',
+    'automotion.beta.tooltip',
     'automotion.beta.running',
+    'automotion.beta.stage_analyzing',
+    'automotion.beta.stage_designing',
+    'automotion.beta.stage_rendering',
     'automotion.beta.retry',
     'automotion.beta.version_group',
     'automotion.beta.version_original',
     'automotion.beta.version_enhanced',
     'automotion.beta.kept_live',
     'automotion.beta.fallback',
+    'automotion.beta.missing_llm',
+    'automotion.beta.configure_llm',
     'automotion.beta.missing_runtime',
+    'automotion.beta.missing_framing',
+    'automotion.beta.timeout',
     'automotion.beta.install_runtime',
     'automotion.beta.switch_failed',
   ]

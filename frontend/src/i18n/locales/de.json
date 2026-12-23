@@ -3356,5 +3356,14 @@
   "automotion.beta.fallback": "Diesmal wurden keine Grafiken erstellt; Original beibehalten.",
   "automotion.beta.missing_runtime": "Rendering-Komponente noch nicht installiert; Original beibehalten.",
   "automotion.beta.install_runtime": "In Einstellungen installieren",
-  "automotion.beta.switch_failed": "Versionswechsel fehlgeschlagen. Bitte erneut versuchen."
+  "automotion.beta.switch_failed": "Versionswechsel fehlgeschlagen. Bitte erneut versuchen.",
+  "automotion.beta.keeps_original": "Original bleibt",
+  "automotion.beta.tooltip": "Erstellt eine zusätzliche Version mit KI-Bewegungsgrafiken und behält das Original zum jederzeitigen Vergleich.",
+  "automotion.beta.stage_analyzing": "Szenen und Transkript werden analysiert…",
+  "automotion.beta.stage_designing": "KI entwirft Bewegungsgrafiken…",
+  "automotion.beta.stage_rendering": "Grafiken und Untertitel werden kombiniert…",
+  "automotion.beta.missing_llm": "Konfiguriere zuerst ein KI-Modell für Bewegungsgrafiken.",
+  "automotion.beta.configure_llm": "Konfigurieren",
+  "automotion.beta.missing_framing": "Installiere zuerst die Personenerkennung, um Präsentationsfolien sicher zu schützen.",
+  "automotion.beta.timeout": "KI-Zeitüberschreitung; Original beibehalten. Du kannst es erneut versuchen."
 }

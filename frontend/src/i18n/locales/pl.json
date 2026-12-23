@@ -3356,5 +3356,14 @@
   "automotion.beta.fallback": "Tym razem nie wygenerowano grafik; zachowano oryginał.",
   "automotion.beta.missing_runtime": "Brak komponentu renderowania; zachowano oryginał.",
   "automotion.beta.install_runtime": "Zainstaluj w Ustawieniach",
-  "automotion.beta.switch_failed": "Nie udało się przełączyć wersji. Spróbuj ponownie."
+  "automotion.beta.switch_failed": "Nie udało się przełączyć wersji. Spróbuj ponownie.",
+  "automotion.beta.keeps_original": "Zachowuje oryginał",
+  "automotion.beta.tooltip": "Tworzy dodatkową wersję z animowanymi grafikami AI, zachowując oryginał do porównania w każdej chwili.",
+  "automotion.beta.stage_analyzing": "Analizowanie ujęć i transkrypcji…",
+  "automotion.beta.stage_designing": "AI projektuje animowane grafiki…",
+  "automotion.beta.stage_rendering": "Łączenie grafik i napisów…",
+  "automotion.beta.missing_llm": "Najpierw skonfiguruj model AI, aby generować animowane grafiki.",
+  "automotion.beta.configure_llm": "Skonfiguruj",
+  "automotion.beta.missing_framing": "Najpierw zainstaluj moduł wykrywania osób, aby bezpiecznie omijać slajdy.",
+  "automotion.beta.timeout": "Przekroczono czas odpowiedzi AI; zachowano oryginał. Spróbuj ponownie."
 }

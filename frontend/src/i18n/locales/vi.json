@@ -3356,5 +3356,14 @@
   "automotion.beta.fallback": "Lần này chưa tạo được đồ họa; đã giữ nguyên bản gốc.",
   "automotion.beta.missing_runtime": "Chưa cài thành phần kết xuất; đã giữ nguyên bản gốc.",
   "automotion.beta.install_runtime": "Cài trong Cài đặt",
-  "automotion.beta.switch_failed": "Không thể chuyển phiên bản. Vui lòng thử lại."
+  "automotion.beta.switch_failed": "Không thể chuyển phiên bản. Vui lòng thử lại.",
+  "automotion.beta.keeps_original": "Giữ bản gốc",
+  "automotion.beta.tooltip": "Tạo thêm phiên bản có đồ họa động AI trong khi giữ nguyên bản gốc để đối chiếu bất cứ lúc nào.",
+  "automotion.beta.stage_analyzing": "Đang phân tích cảnh quay và lời thoại…",
+  "automotion.beta.stage_designing": "AI đang thiết kế đồ họa động…",
+  "automotion.beta.stage_rendering": "Đang ghép đồ họa và phụ đề…",
+  "automotion.beta.missing_llm": "Vui lòng cấu hình mô hình AI trước để tạo đồ họa động.",
+  "automotion.beta.configure_llm": "Đi tới cấu hình",
+  "automotion.beta.missing_framing": "Cần cài đặt thành phần nhận diện khuôn mặt trước để tránh che màn hình trình chiếu.",
+  "automotion.beta.timeout": "AI phản hồi quá thời gian; đã giữ bản gốc. Bạn có thể thử lại sau."
 }

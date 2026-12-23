@@ -3356,5 +3356,14 @@
   "automotion.beta.fallback": "今回は図解を生成できませんでした。オリジナル版を保持しています。",
   "automotion.beta.missing_runtime": "描画コンポーネントが未インストールのため、オリジナル版を保持しました。",
   "automotion.beta.install_runtime": "設定でインストール",
-  "automotion.beta.switch_failed": "バージョンの切り替えに失敗しました。もう一度お試しください。"
+  "automotion.beta.switch_failed": "バージョンの切り替えに失敗しました。もう一度お試しください。",
+  "automotion.beta.keeps_original": "元動画を保持",
+  "automotion.beta.tooltip": "元動画をそのまま残したまま AI モーショングラフィックス版を追加生成し、いつでも切り替え比較できます。",
+  "automotion.beta.stage_analyzing": "映像とセリフを解析中…",
+  "automotion.beta.stage_designing": "AI がモーショングラフィックスを設計中…",
+  "automotion.beta.stage_rendering": "図解と字幕を合成中…",
+  "automotion.beta.missing_llm": "モーショングラフィックスを生成するには、先に AI モデルを設定してください。",
+  "automotion.beta.configure_llm": "設定へ",
+  "automotion.beta.missing_framing": "プレゼン画面を安全に避けるため、先に人物認識コンポーネントをインストールしてください。",
+  "automotion.beta.timeout": "AI の応答がタイムアウトしました。元動画を保持しています。後ほど再試行できます。"
 }

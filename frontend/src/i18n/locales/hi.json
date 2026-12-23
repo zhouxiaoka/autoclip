@@ -3356,5 +3356,14 @@
   "automotion.beta.fallback": "इस बार ग्राफिक्स नहीं बने; मूल संस्करण रखा गया।",
   "automotion.beta.missing_runtime": "रेंडरिंग घटक अभी इंस्टॉल नहीं है; मूल संस्करण रखा गया।",
   "automotion.beta.install_runtime": "सेटिंग्स में इंस्टॉल करें",
-  "automotion.beta.switch_failed": "संस्करण नहीं बदला जा सका। कृपया फिर प्रयास करें।"
+  "automotion.beta.switch_failed": "संस्करण नहीं बदला जा सका। कृपया फिर प्रयास करें।",
+  "automotion.beta.keeps_original": "मूल सुरक्षित रहेगा",
+  "automotion.beta.tooltip": "मूल वीडियो को सुरक्षित रखते हुए AI मोशन ग्राफिक्स वाला अतिरिक्त संस्करण बनाता है, जिसे आप कभी भी तुलना कर सकते हैं।",
+  "automotion.beta.stage_analyzing": "दृश्यों और संवाद का विश्लेषण हो रहा है…",
+  "automotion.beta.stage_designing": "AI मोशन ग्राफिक्स डिज़ाइन कर रहा है…",
+  "automotion.beta.stage_rendering": "ग्राफिक्स और उपशीर्षक संयोजित हो रहे हैं…",
+  "automotion.beta.missing_llm": "मोशन ग्राफिक्स बनाने के लिए पहले AI मॉडल कॉन्फ़िगर करें।",
+  "automotion.beta.configure_llm": "कॉन्फ़िगर करें",
+  "automotion.beta.missing_framing": "प्रेज़ेंटेशन स्क्रीन को सुरक्षित रखने के लिए पहले फेस-फ्रेमिंग घटक इंस्टॉल करें।",
+  "automotion.beta.timeout": "AI प्रतिक्रिया का समय समाप्त हो गया; मूल सुरक्षित है। बाद में फिर प्रयास करें।"
 }

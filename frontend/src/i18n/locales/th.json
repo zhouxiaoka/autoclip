@@ -3356,5 +3356,14 @@
   "automotion.beta.fallback": "ครั้งนี้ไม่ได้สร้างกราฟิก คงเวอร์ชันต้นฉบับไว้",
   "automotion.beta.missing_runtime": "ยังไม่ได้ติดตั้งคอมโพเนนต์เรนเดอร์ คงเวอร์ชันต้นฉบับไว้",
   "automotion.beta.install_runtime": "ติดตั้งในการตั้งค่า",
-  "automotion.beta.switch_failed": "สลับเวอร์ชันไม่สำเร็จ โปรดลองอีกครั้ง"
+  "automotion.beta.switch_failed": "สลับเวอร์ชันไม่สำเร็จ โปรดลองอีกครั้ง",
+  "automotion.beta.keeps_original": "เก็บต้นฉบับไว้",
+  "automotion.beta.tooltip": "สร้างเวอร์ชันเพิ่มเติมที่มีกราฟิกเคลื่อนไหว AI โดยยังคงต้นฉบับไว้ครบถ้วนและสลับเปรียบเทียบได้ตลอดเวลา",
+  "automotion.beta.stage_analyzing": "กำลังวิเคราะห์ภาพและบทพูด…",
+  "automotion.beta.stage_designing": "AI กำลังออกแบบกราฟิกเคลื่อนไหว…",
+  "automotion.beta.stage_rendering": "กำลังรวมกราฟิกและคำบรรยาย…",
+  "automotion.beta.missing_llm": "โปรดตั้งค่าโมเดล AI ก่อนเพื่อสร้างกราฟิกเคลื่อนไหว",
+  "automotion.beta.configure_llm": "ไปตั้งค่า",
+  "automotion.beta.missing_framing": "โปรดติดตั้งคอมโพเนนต์ตรวจจับบุคคลก่อนเพื่อหลีกเลี่ยงหน้าจอพรีเซนต์อย่างปลอดภัย",
+  "automotion.beta.timeout": "AI ตอบสนองหมดเวลา คงต้นฉบับไว้แล้ว สามารถลองใหม่ได้ภายหลัง"
 }

@@ -3356,5 +3356,14 @@
   "automotion.beta.fallback": "Tidak ada grafik yang dibuat kali ini; versi asli dipertahankan.",
   "automotion.beta.missing_runtime": "Komponen render belum terpasang; versi asli dipertahankan.",
   "automotion.beta.install_runtime": "Pasang di Pengaturan",
-  "automotion.beta.switch_failed": "Gagal mengganti versi. Silakan coba lagi."
+  "automotion.beta.switch_failed": "Gagal mengganti versi. Silakan coba lagi.",
+  "automotion.beta.keeps_original": "Asli tetap aman",
+  "automotion.beta.tooltip": "Membuat versi tambahan berisi grafik gerak AI sambil menjaga versi asli tetap utuh untuk dibandingkan kapan saja.",
+  "automotion.beta.stage_analyzing": "Menganalisis adegan dan transkrip…",
+  "automotion.beta.stage_designing": "AI sedang merancang grafik gerak…",
+  "automotion.beta.stage_rendering": "Menggabungkan grafik dan takarir…",
+  "automotion.beta.missing_llm": "Konfigurasikan model AI terlebih dahulu untuk membuat grafik gerak.",
+  "automotion.beta.configure_llm": "Konfigurasi",
+  "automotion.beta.missing_framing": "Pasang komponen deteksi wajah terlebih dahulu agar aman dari layar presentasi.",
+  "automotion.beta.timeout": "Waktu respons AI habis; versi asli dipertahankan. Coba lagi nanti."
 }

@@ -3356,5 +3356,14 @@
   "automotion.beta.fallback": "Цього разу графіку не створено — залишили оригінал.",
   "automotion.beta.missing_runtime": "Компонент рендерингу не встановлено — залишили оригінал.",
   "automotion.beta.install_runtime": "Встановити в налаштуваннях",
-  "automotion.beta.switch_failed": "Не вдалося перемкнути версію. Спробуйте ще раз."
+  "automotion.beta.switch_failed": "Не вдалося перемкнути версію. Спробуйте ще раз.",
+  "automotion.beta.keeps_original": "Оригінал збережеться",
+  "automotion.beta.tooltip": "Створює додаткову версію з AI-інфографікою, залишаючи оригінал для перемикання та порівняння.",
+  "automotion.beta.stage_analyzing": "Аналізуємо кадри та мовлення…",
+  "automotion.beta.stage_designing": "ШІ проєктує динамічну графіку…",
+  "automotion.beta.stage_rendering": "Збираємо графіку та субтитри…",
+  "automotion.beta.missing_llm": "Спочатку налаштуйте ШІ-модель для створення інфографіки.",
+  "automotion.beta.configure_llm": "Налаштувати",
+  "automotion.beta.missing_framing": "Спочатку встановіть модуль розпізнавання облич, щоб не перекривати слайди.",
+  "automotion.beta.timeout": "Час очікування ШІ вичерпано; оригінал збережено. Спробуйте пізніше."
 }
