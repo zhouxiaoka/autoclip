@@ -500,6 +500,7 @@ async def import_visual(
             workflow_mode=workflow_mode,
             motion_skin=motion_skin,
             branding={"outro_enabled": brand_outro_enabled},
+            auto_motion_mode=auto_motion_mode,
         )
         snapshot = None
         if features and len(features) <= 4000:

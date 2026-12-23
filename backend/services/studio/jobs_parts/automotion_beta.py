@@ -1374,8 +1374,10 @@ def schedule_progressive_automotion(
 
     # Never duplicate dispatch for the same completed generation.
     gen = data.get("generation") if isinstance(data.get("generation"), dict) else None
-    if isinstance(gen, dict) and gen.get("automotion_auto_dispatched"):
+    expected_created_at = gen.get("created_at") if isinstance(gen, dict) else None
+    if isinstance(gen, dict) and mode == "top1" and gen.get("automotion_auto_dispatched"):
         return False
+    already_queued = set(gen.get("automotion_auto_queued_ids") or []) if isinstance(gen, dict) else set()
 
     # Verify source video exists.
     try:
@@ -1402,23 +1404,38 @@ def schedule_progressive_automotion(
         if needs_framing and not framing_ready:
             continue
         vid = str(item["variant"].get("id") or "").strip()
-        if vid:
+        if vid and vid not in already_queued:
             ready_ids.append(vid)
     if not ready_ids:
         return False
 
-    # Atomically claim dispatch flag on studio.json so concurrent completions cannot double-schedule.
+    # Atomically claim dispatch flag on the exact same generation (created_at guard).
     claimed = False
 
     def _claim(d):
         nonlocal claimed
         g = d.get("generation")
         if isinstance(g, dict):
-            if g.get("automotion_auto_dispatched"):
+            if g.get("created_at") != expected_created_at:
                 return
+            if mode == "top1" and g.get("automotion_auto_dispatched"):
+                return
+            queued = list(g.get("automotion_auto_queued_ids") or [])
+            new_ids = [vid for vid in ready_ids if vid not in queued]
+            if not new_ids:
+                return
+            queued.extend(new_ids)
+            g["automotion_auto_queued_ids"] = queued
             g["automotion_auto_dispatched"] = True
+            ready_ids[:] = new_ids
         else:
-            d["generation"] = {"status": "completed", "automotion_auto_dispatched": True}
+            if expected_created_at is not None:
+                return
+            d["generation"] = {
+                "status": "completed",
+                "automotion_auto_dispatched": True,
+                "automotion_auto_queued_ids": list(ready_ids),
+            }
         claimed = True
 
     _j.store.change(project_id, _claim)
@@ -1445,93 +1462,123 @@ def _run_progressive_automotion_batch(
 ) -> None:
     """Serially execute AutoMotion enhancement for queued variants (strict concurrency=1)."""
     _j = jobs_facade()
-    for variant_id in variant_ids:
-        # Check cancellation & project existence between every clip.
-        try:
-            project_cancellation.checkpoint(project_id)
-            if not (_j.store.directory(project_id) / "metadata" / "studio.json").is_file():
-                return
-        except (
-            project_cancellation.JobStopped,
-            project_cancellation.ProjectDeleted,
-            project_cancellation.ServiceRestarted,
-        ):
-            return
-        except Exception:  # noqa: BLE001
-            return
-
-        run_token = uuid.uuid4().hex
-        claimed_template = ""
-        should_run = False
-
-        def _claim_variant(data):
-            nonlocal claimed_template, should_run
+    with project_cancellation.bind(project_id):
+        for variant_id in variant_ids:
+            # Check cancellation & project existence between every clip.
             try:
-                variant, orig_job, draft_dict = _find_variant_and_draft(data, variant_id)
+                project_cancellation.checkpoint(project_id)
+                if not (_j.store.directory(project_id) / "metadata" / "studio.json").is_file():
+                    return
+            except (
+                project_cancellation.JobStopped,
+                project_cancellation.ProjectDeleted,
+                project_cancellation.ServiceRestarted,
+            ):
+                return
             except Exception:  # noqa: BLE001
                 return
-            existing = variant.get("automotion_beta")
-            if isinstance(existing, dict) and existing.get("status") in ("running", "enhanced"):
+
+            run_token = uuid.uuid4().hex
+            claimed_template = ""
+            should_run = False
+
+            def _claim_variant(data):
+                nonlocal claimed_template, should_run
+                try:
+                    variant, orig_job, draft_dict = _find_variant_and_draft(data, variant_id)
+                except Exception:  # noqa: BLE001
+                    return
+                existing = variant.get("automotion_beta")
+                if isinstance(existing, dict) and existing.get("status") in ("running", "enhanced"):
+                    return
+                aspect = str(draft_dict.get("aspect") or variant.get("aspect") or "portrait")
+                if aspect not in ("portrait", "landscape"):
+                    res = orig_job.get("result") or {}
+                    aspect = "landscape" if int(res.get("width") or 0) > int(res.get("height") or 0) else "portrait"
+                claimed_template = _resolve_variant_template_id(variant, orig_job, aspect)
+                prev_enhanced = existing.get("enhanced_job_id") if isinstance(existing, dict) else None
+                variant["automotion_beta"] = {
+                    "status": "running",
+                    "stage": "analyzing",
+                    "trigger": "auto",
+                    "active_version": "original",
+                    "enhanced_job_id": prev_enhanced,
+                    "reason": "",
+                    "cutaway_count": 0,
+                    "elapsed_ms": 0,
+                    "template_id": claimed_template,
+                    "prepare_receipt": {},
+                    "export_receipt": {},
+                    "updated_at": _j.store.now(),
+                    "instance": _j.store.INSTANCE,
+                    "_run_token": run_token,
+                }
+                should_run = True
+
+            try:
+                _j.store.change(project_id, _claim_variant)
+            except Exception:  # noqa: BLE001 - project may have been deleted
                 return
-            aspect = str(draft_dict.get("aspect") or variant.get("aspect") or "portrait")
-            if aspect not in ("portrait", "landscape"):
-                res = orig_job.get("result") or {}
-                aspect = "landscape" if int(res.get("width") or 0) > int(res.get("height") or 0) else "portrait"
-            claimed_template = _resolve_variant_template_id(variant, orig_job, aspect)
-            prev_enhanced = existing.get("enhanced_job_id") if isinstance(existing, dict) else None
-            variant["automotion_beta"] = {
-                "status": "running",
-                "stage": "analyzing",
-                "trigger": "auto",
-                "active_version": "original",
-                "enhanced_job_id": prev_enhanced,
-                "reason": "",
-                "cutaway_count": 0,
-                "elapsed_ms": 0,
-                "template_id": claimed_template,
-                "prepare_receipt": {},
-                "export_receipt": {},
-                "updated_at": _j.store.now(),
-                "instance": _j.store.INSTANCE,
-                "_run_token": run_token,
-            }
-            should_run = True
+            if not should_run:
+                continue
 
-        try:
-            _j.store.change(project_id, _claim_variant)
-        except Exception:  # noqa: BLE001 - project may have been deleted
-            return
-        if not should_run:
-            continue
-
-        _emit_beta_event(
-            "automotion_beta_requested",
-            {
-                "source_surface": "output_variant_card",
-                "template_id": claimed_template,
-                "trigger": "auto",
-                "auto_motion_mode": mode,
-            },
-        )
-        try:
-            _j._run_automotion_beta_job(
-                project_id,
-                variant_id,
-                run_token,
-                trigger="auto",
-                auto_motion_mode=mode,
+            _emit_beta_event(
+                "automotion_beta_requested",
+                {
+                    "source_surface": "output_variant_card",
+                    "template_id": claimed_template,
+                    "trigger": "auto",
+                    "auto_motion_mode": mode,
+                },
             )
-        except (
-            project_cancellation.JobStopped,
-            project_cancellation.ProjectDeleted,
-            project_cancellation.ServiceRestarted,
-        ):
-            return
-        except Exception as exc:  # noqa: BLE001 - isolate single-clip failure
-            logger.debug(
-                "Progressive AutoMotion skipped failed variant %s/%s (%s)",
-                project_id,
-                variant_id,
-                type(exc).__name__,
-            )
-            continue
+            try:
+                _j._run_automotion_beta_job(
+                    project_id,
+                    variant_id,
+                    run_token,
+                    trigger="auto",
+                    auto_motion_mode=mode,
+                )
+            except (
+                project_cancellation.JobStopped,
+                project_cancellation.ProjectDeleted,
+                project_cancellation.ServiceRestarted,
+            ):
+                _settle_automotion_beta(
+                    project_id,
+                    variant_id,
+                    run_token,
+                    status="fallback",
+                    active_version="original",
+                    reason="cancelled",
+                    cutaway_count=0,
+                    elapsed_ms=0,
+                    template_id=claimed_template,
+                    prepare_receipt={},
+                    export_receipt={},
+                    trigger="auto",
+                )
+                return
+            except Exception as exc:  # noqa: BLE001 - isolate single-clip failure & avoid stuck running
+                logger.debug(
+                    "Progressive AutoMotion skipped failed variant %s/%s (%s)",
+                    project_id,
+                    variant_id,
+                    type(exc).__name__,
+                )
+                with suppress(Exception):
+                    _settle_automotion_beta(
+                        project_id,
+                        variant_id,
+                        run_token,
+                        status="fallback",
+                        active_version="original",
+                        reason="automotion_failed",
+                        cutaway_count=0,
+                        elapsed_ms=0,
+                        template_id=claimed_template,
+                        prepare_receipt={},
+                        export_receipt={},
+                        trigger="auto",
+                    )
+                continue

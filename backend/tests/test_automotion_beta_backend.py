@@ -1000,3 +1000,28 @@ def test_ink_bridge_does_not_misclassify_typeerror_with_timeout_text_as_llm_time
     am = store.read(pid)["output_variants"][0]["automotion_beta"]
     assert am["status"] == "fallback"
     assert am["reason"] == "llm_error"
+
+
+def test_single_shot_llm_call_real_openai_sdk_empty_sse_200_never_retries_under_single_attempt_cap(monkeypatch):
+    """Empty HTTP 200 SSE stream must NOT trigger a second non-streaming POST under single_attempt_cap."""
+    import httpx
+
+    from backend.core import llm_usage
+    from backend.core.job_budget import bound_clip_job
+
+    seen_requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_requests.append(request)
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=b"data: [DONE]\n\n")
+
+    mgr, http_client = _build_real_openai_compat_manager(handler)
+    monkeypatch.setattr("backend.core.llm_manager.get_llm_manager", lambda: mgr)
+    try:
+        call = ab._make_single_shot_llm_call()
+        with bound_clip_job(30.0), llm_usage.timed("render"):
+            out = call("Direct one scene", {"windows": {}}, timeout_s=25.0)
+        assert out == ""
+        assert len(seen_requests) == 1
+    finally:
+        http_client.close()

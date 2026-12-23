@@ -435,7 +435,8 @@ class OpenAIProvider(LLMProvider):
             # but immediately close an empty SSE stream in <500ms. Retry once non-streaming
             # while keeping the corrected payload and job deadline watchdog intact.
             if (
-                effective_payload.get("stream") is True
+                not single_attempt
+                and effective_payload.get("stream") is True
                 and not (collected.content or "").strip()
                 and collected.finish_reason not in ("length", "content_filter")
             ):

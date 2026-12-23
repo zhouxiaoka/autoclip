@@ -358,3 +358,114 @@ def test_event_catalog_parity_with_trigger_and_auto_motion_mode():
         )
         == []
     )
+
+
+def test_batch_exception_settles_running_variant_to_fallback_instead_of_leaving_stuck(tmp_path, monkeypatch):
+    """If a variant worker raises unexpectedly, it must be settled to fallback (trigger=auto, stage='') so it never stays stuck in running."""
+    pid, _out = _setup_multi_variant_project(tmp_path, monkeypatch)
+
+    def boom(project_id, variant_id, run_token, *, trigger="manual", auto_motion_mode=None):
+        if variant_id == "v1-demo":
+            raise RuntimeError("unexpected_crash")
+        ab._settle_automotion_beta(
+            project_id,
+            variant_id,
+            run_token,
+            status="kept_live",
+            active_version="original",
+            reason="no_cutaway_needed",
+            cutaway_count=0,
+            elapsed_ms=5,
+            template_id="editorial",
+            prepare_receipt={},
+            export_receipt={},
+            trigger=trigger,
+        )
+
+    monkeypatch.setattr(jobs, "_run_automotion_beta_job", boom)
+    ab._run_progressive_automotion_batch(pid, ("v1-demo", "v2-best"), "all")
+
+    variants = {v["id"]: v for v in store.read(pid)["output_variants"]}
+    assert variants["v1-demo"]["automotion_beta"]["status"] == "fallback"
+    assert variants["v1-demo"]["automotion_beta"]["trigger"] == "auto"
+    assert variants["v1-demo"]["automotion_beta"]["stage"] == ""
+    assert variants["v1-demo"]["automotion_beta"]["active_version"] == "original"
+    assert variants["v2-best"]["automotion_beta"]["status"] == "kept_live"
+
+
+def test_sync_variant_status_offloads_progressive_schedule_to_dedicated_executor(tmp_path, monkeypatch):
+    """_sync_variant_status must submit schedule_progressive_automotion asynchronously onto automotion_auto_executor."""
+    pid, _out = _setup_multi_variant_project(tmp_path, monkeypatch)
+    # Mark v3 as running and generation as rendering so finishing v3 transitions generation -> completed
+    def prep(d):
+        d["generation"]["status"] = "rendering"
+        d["output_variants"][2]["status"] = "running"
+
+    store.change(pid, prep)
+
+    submitted = []
+    monkeypatch.setattr(
+        jobs,
+        "automotion_auto_executor",
+        SimpleNamespace(submit=lambda fn, *args, **kw: submitted.append((fn, args))),
+    )
+    monkeypatch.setattr(jobs, "sync_project_completion", lambda _pid: None)
+
+    jobs._sync_variant_status(pid, "orig-job-3", "completed")
+    assert any(fn is jobs.schedule_progressive_automotion and args == (pid,) for fn, args in submitted)
+
+
+def test_all_mode_queues_later_on_demand_variant_without_rerunning_previous_or_cross_generation(tmp_path, monkeypatch):
+    """In `all` mode, newly completed on-demand variants enter the queue; stale created_at cannot claim a newer generation."""
+    pid, out_dir = _setup_multi_variant_project(tmp_path, monkeypatch)
+    automotion_settings.save_settings({"auto_motion_mode": "all"})
+    store.change(pid, lambda d: d["generation"].__setitem__("created_at", "2026-12-23T10:00:00Z"))
+
+    submitted: list[tuple] = []
+    monkeypatch.setattr(
+        jobs,
+        "automotion_auto_executor",
+        SimpleNamespace(submit=lambda fn, *args, **kw: submitted.append(args)),
+    )
+
+    assert ab.schedule_progressive_automotion(pid) is True
+    assert submitted[-1][1] == ("v1-demo", "v2-best", "v3-second")
+
+    # Add a 4th on-demand variant completed in the same generation -> only v4-extra is queued!
+    (out_dir / "orig-job-4.mp4").write_bytes(b"original-v4")
+    d4 = Draft(
+        id="d4",
+        title="On-demand clip",
+        aspect="portrait",
+        language="zh",
+        subtitles=True,
+        scenes=[Scene(id="s4", start=0.0, end=12.0, shot_states=[_speaking_state()])],
+    )
+
+    def add_v4(d):
+        d["drafts"].append(d4.model_dump())
+        d["jobs"].append(
+            {
+                "job_id": "orig-job-4",
+                "draft_id": "d4",
+                "status": "completed",
+                "snapshot": d4.model_dump(),
+                "result": {"title": "On-demand clip", "duration": 12.0, "width": 1080, "height": 1920},
+            }
+        )
+        d["output_variants"].append(
+            {
+                "id": "v4-extra",
+                "draft_id": "d4",
+                "strategy_id": "xiaohongshu",
+                "aspect": "portrait",
+                "status": "completed",
+                "render_job_id": "orig-job-4",
+                "html_template": "editorial",
+                "score": 88.0,
+            }
+        )
+
+    store.change(pid, add_v4)
+    assert ab.schedule_progressive_automotion(pid) is True
+    assert submitted[-1][1] == ("v4-extra",)
