@@ -2628,6 +2628,8 @@
   "settings.providers.chatgpt_subscription.connected_as": "Connected: {{account}}",
   "settings.providers.chatgpt_subscription.waiting_browser": "Waiting for ChatGPT authorization in your browser…",
   "settings.providers.chatgpt_subscription.reopen_browser": "Reopen sign-in page",
+  "settings.providers.chatgpt_subscription.copy_link": "Copy sign-in link",
+  "settings.providers.chatgpt_subscription.link_copied": "Sign-in link copied",
   "settings.providers.chatgpt_subscription.session_expired": "Your ChatGPT session expired or was revoked. Please sign in again.",
   "settings.providers.chatgpt_subscription.desktop_only": "Sign in with ChatGPT is available in the desktop app only (requires OS credential store).",
   "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT sign-in did not complete. Check your network and try again.",

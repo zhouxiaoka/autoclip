@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { t } from '../../i18n'
-import { Btn, Icon, StatusDot } from '../../ui'
-import { openExternalLink } from '../../utils/externalLinks'
+import { acToast, Btn, Icon, StatusDot } from '../../ui'
+import { copyTextToClipboard, openExternalLink } from '../../utils/externalLinks'
 import { buildApiUrl } from '../../utils/apiConfig'
 import type {
   ChatGPTSubscriptionPollResult,
@@ -47,9 +47,11 @@ export default function SubscriptionProviderDetail({
   const [status, setStatus] = useState<ChatGPTSubscriptionStatus | null>(connection.oauth_status || null)
   const [attemptId, setAttemptId] = useState<string | null>(null)
   const [authUrl, setAuthUrl] = useState<string>('')
+  const [copiedLink, setCopiedLink] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>('')
   const pollTimer = useRef<number | null>(null)
+  const copyTimer = useRef<number | null>(null)
   const pollGen = useRef(0)
   const alive = useRef(true)
 
@@ -58,6 +60,13 @@ export default function SubscriptionProviderDetail({
     if (pollTimer.current !== null) {
       window.clearTimeout(pollTimer.current)
       pollTimer.current = null
+    }
+  }
+
+  const clearCopyTimer = () => {
+    if (copyTimer.current !== null) {
+      window.clearTimeout(copyTimer.current)
+      copyTimer.current = null
     }
   }
 
@@ -76,6 +85,7 @@ export default function SubscriptionProviderDetail({
     return () => {
       alive.current = false
       clearPoll()
+      clearCopyTimer()
     }
   }, [connectionId])
 
@@ -157,8 +167,10 @@ export default function SubscriptionProviderDetail({
   const cancelSignIn = async () => {
     const active = attemptId
     clearPoll()
+    clearCopyTimer()
     setAttemptId(null)
     setAuthUrl('')
+    setCopiedLink(false)
     setBusy(false)
     if (active) {
       try {
@@ -194,6 +206,28 @@ export default function SubscriptionProviderDetail({
     }
   }
 
+  const copyAuthLink = async () => {
+    if (!authUrl) return
+    const ok = typeof copyTextToClipboard === 'function'
+      ? await copyTextToClipboard(authUrl)
+      : await navigator.clipboard?.writeText(authUrl).then(() => true, () => false)
+    if (!alive.current) return
+    if (ok) {
+      setCopiedLink(true)
+      clearCopyTimer()
+      copyTimer.current = window.setTimeout(() => {
+        if (alive.current) setCopiedLink(false)
+      }, 2500)
+      if (typeof acToast?.success === 'function') {
+        acToast.success(t('settings.providers.chatgpt_subscription.link_copied'))
+      }
+      return
+    }
+    if (typeof acToast?.warning === 'function') {
+      acToast.warning(t('请手动访问:{{value1}}', { value1: authUrl }), 8)
+    }
+  }
+
   const unsupported = status !== null && !status.supported
   const connected = Boolean(status?.connected && !status.needs_reauth)
   const needsReauth = Boolean(status?.needs_reauth)
@@ -211,10 +245,22 @@ export default function SubscriptionProviderDetail({
           <p className="ac-note">{t('settings.providers.chatgpt_subscription.waiting_browser')}</p>
           <div className="ac-provider-test-row">
             {authUrl && (
-              <Btn size="sm" variant="default" onClick={() => openExternalLink(authUrl)}>
-                {t('settings.providers.chatgpt_subscription.reopen_browser')}
-                <Icon.External size={12} />
-              </Btn>
+              <>
+                <Btn size="sm" variant="default" onClick={() => void openExternalLink(authUrl)}>
+                  {t('settings.providers.chatgpt_subscription.reopen_browser')}
+                  <Icon.External size={12} />
+                </Btn>
+                <Btn
+                  size="sm"
+                  variant="default"
+                  data-testid="chatgpt-copy-auth-link"
+                  onClick={() => void copyAuthLink()}
+                >
+                  {copiedLink
+                    ? t('settings.providers.chatgpt_subscription.link_copied')
+                    : t('settings.providers.chatgpt_subscription.copy_link')}
+                </Btn>
+              </>
             )}
             <Btn size="sm" variant="text" onClick={() => void cancelSignIn()}>
               {t('取消')}

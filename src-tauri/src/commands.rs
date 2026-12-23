@@ -167,6 +167,66 @@ pub async fn reveal_in_folder(app: AppHandle, path: String) -> Result<(), String
     .map_err(|e| format!("打开文件夹失败: {e}"))?
 }
 
+/// Strictly validate an external URL before handing it to the OS default browser.
+/// Only allows `http://`, `https://`, and `mailto:` schemes; rejects local paths,
+/// control characters, oversized strings, and executable/script schemes.
+fn validate_external_url(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 8192 {
+        return Err("invalid_external_url".to_string());
+    }
+    if trimmed.chars().any(|ch| ch.is_control()) {
+        return Err("invalid_external_url_control_chars".to_string());
+    }
+    let parsed = reqwest::Url::parse(trimmed).map_err(|_| "invalid_external_url".to_string())?;
+    match parsed.scheme() {
+        "http" | "https" => {
+            if parsed.host_str().unwrap_or("").is_empty() {
+                return Err("invalid_external_url_host".to_string());
+            }
+            Ok(trimmed.to_string())
+        }
+        "mailto" => Ok(trimmed.to_string()),
+        _ => Err("unsupported_external_url_scheme".to_string()),
+    }
+}
+
+/// Native fallback opener for external browser URLs (used when plugin-shell open fails,
+/// e.g. on Windows WebView2 where window.open silently returns null).
+#[tauri::command]
+pub async fn open_external_url(url: String) -> Result<(), String> {
+    let validated = validate_external_url(&url)?;
+    tokio::task::spawn_blocking(move || {
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            std::process::Command::new("rundll32")
+                .args(["url.dll,FileProtocolHandler", &validated])
+                .creation_flags(CREATE_NO_WINDOW)
+                .spawn()
+                .map_err(|e| format!("open_external_url_failed: {e}"))?;
+        }
+        #[cfg(target_os = "macos")]
+        {
+            std::process::Command::new("open")
+                .arg(&validated)
+                .spawn()
+                .map_err(|e| format!("open_external_url_failed: {e}"))?;
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            std::process::Command::new("xdg-open")
+                .arg(&validated)
+                .spawn()
+                .map_err(|e| format!("open_external_url_failed: {e}"))?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("open_external_url_join_failed: {e}"))?
+}
+
 fn allowed_reveal_roots(app: &AppHandle) -> Vec<PathBuf> {
     let mut roots = Vec::new();
     if let Ok(prefs) = export_preferences_path(app) {
@@ -713,6 +773,33 @@ mod download_tests {
         assert!(validate_reveal_path_in_roots(outside_file.to_str().unwrap(), &[allowed.clone()]).is_err());
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn validate_external_url_allows_only_safe_web_and_mailto_schemes() {
+        use super::validate_external_url;
+        assert_eq!(
+            validate_external_url("https://chatgpt.com/#settings/ConnectedApps").unwrap(),
+            "https://chatgpt.com/#settings/ConnectedApps"
+        );
+        let oauth = "https://auth.openai.com/oauth/authorize?client_id=abc&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fcb&state=xyz#login";
+        assert_eq!(validate_external_url(oauth).unwrap(), oauth);
+        assert_eq!(
+            validate_external_url("http://127.0.0.1:8000/docs").unwrap(),
+            "http://127.0.0.1:8000/docs"
+        );
+        assert_eq!(
+            validate_external_url("mailto:support@autoclip.app").unwrap(),
+            "mailto:support@autoclip.app"
+        );
+
+        assert!(validate_external_url("").is_err());
+        assert!(validate_external_url("file:///C:/Windows/System32/calc.exe").is_err());
+        assert!(validate_external_url("javascript:alert(1)").is_err());
+        assert!(validate_external_url("C:\\Windows\\System32\\cmd.exe").is_err());
+        assert!(validate_external_url("https://example.com/\r\nSet-Cookie: a=b").is_err());
+        assert!(validate_external_url("https://").is_err());
+        assert!(validate_external_url("ftp://example.com/file.zip").is_err());
     }
 }
 

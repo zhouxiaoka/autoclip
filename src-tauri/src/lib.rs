@@ -100,6 +100,7 @@ pub fn run() {
             choose_export_directory,
             reset_export_directory,
             reveal_in_folder,
+            open_external_url,
             take_pending_deep_links
         ])
         .manage(BackendManager::new())

@@ -2628,6 +2628,8 @@
   "settings.providers.chatgpt_subscription.connected_as": "متصل: {{account}}",
   "settings.providers.chatgpt_subscription.waiting_browser": "بانتظار تفويض ChatGPT في المتصفح…",
   "settings.providers.chatgpt_subscription.reopen_browser": "إعادة فتح صفحة تسجيل الدخول",
+  "settings.providers.chatgpt_subscription.copy_link": "نسخ رابط تسجيل الدخول",
+  "settings.providers.chatgpt_subscription.link_copied": "تم نسخ رابط تسجيل الدخول",
   "settings.providers.chatgpt_subscription.session_expired": "انتهت جلسة ChatGPT أو تم إلغاؤها. يرجى تسجيل الدخول مرة أخرى.",
   "settings.providers.chatgpt_subscription.desktop_only": "تسجيل الدخول عبر ChatGPT متاح فقط في تطبيق سطح المكتب.",
   "settings.providers.chatgpt_subscription.sign_in_failed": "تعذر إكمال تسجيل الدخول إلى ChatGPT. تحقق من الشبكة وحاول مجدداً.",

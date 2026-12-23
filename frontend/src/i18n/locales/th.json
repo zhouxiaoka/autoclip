@@ -2628,6 +2628,8 @@
   "settings.providers.chatgpt_subscription.connected_as": "เชื่อมต่อแล้ว: {{account}}",
   "settings.providers.chatgpt_subscription.waiting_browser": "กำลังรอการยืนยัน ChatGPT ในเบราว์เซอร์ของคุณ…",
   "settings.providers.chatgpt_subscription.reopen_browser": "เปิดหน้าเข้าสู่ระบบอีกครั้ง",
+  "settings.providers.chatgpt_subscription.copy_link": "คัดลอกลิงก์เข้าสู่ระบบ",
+  "settings.providers.chatgpt_subscription.link_copied": "คัดลอกลิงก์เข้าสู่ระบบแล้ว",
   "settings.providers.chatgpt_subscription.session_expired": "เซสชัน ChatGPT หมดอายุหรือถูกเพิกถอน กรุณาเข้าสู่ระบบใหม่",
   "settings.providers.chatgpt_subscription.desktop_only": "การเข้าสู่ระบบด้วย ChatGPT รองรับเฉพาะแอปเดสก์ท็อปเท่านั้น",
   "settings.providers.chatgpt_subscription.sign_in_failed": "เข้าสู่ระบบ ChatGPT ไม่สำเร็จ กรุณาตรวจสอบเครือข่ายแล้วลองใหม่",

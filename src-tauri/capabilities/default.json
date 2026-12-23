@@ -61,14 +61,8 @@
         }
       ]
     },
-    {
-      "identifier": "shell:default",
-      "allow": [
-        {
-          "cmd": "open"
-        }
-      ]
-    },
+    "shell:default",
+    "shell:allow-open",
     "updater:default",
     "process:default",
     "deep-link:default",
