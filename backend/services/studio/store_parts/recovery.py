@@ -209,6 +209,7 @@ def recover(project_id: str, *, defer_auto_resume_terminal: bool = False):
         if isinstance(am_beta, dict) and am_beta.get('status') == 'running' and am_beta.get('instance') != s.INSTANCE:
             am_beta.update(
                 status='fallback',
+                stage='',
                 active_version='original',
                 reason='service_restarted',
                 updated_at=s.now(),

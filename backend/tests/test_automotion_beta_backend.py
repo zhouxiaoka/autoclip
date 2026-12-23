@@ -45,6 +45,9 @@ def _setup_studio_project(
     cues: list[dict] | None = None,
 ):
     monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(ab, "_is_llm_ready", lambda: True)
+    monkeypatch.setattr(ab, "_is_packaging_runtime_ready", lambda: True)
+    monkeypatch.setattr(ab, "_is_framing_runtime_ready", lambda: True)
     proj_dir = store.directory(project_id)
     (proj_dir / "raw").mkdir(parents=True, exist_ok=True)
     (proj_dir / "metadata").mkdir(parents=True, exist_ok=True)
@@ -463,10 +466,223 @@ def test_startup_recovery_clears_stale_running_automotion_beta(tmp_path, monkeyp
     recovered = store.recover(pid)
     am = recovered["output_variants"][0]["automotion_beta"]
     assert am["status"] == "fallback"
+    assert am["stage"] == ""
     assert am["active_version"] == "original"
     assert am["reason"] == "service_restarted"
     assert "instance" not in am
     assert "_run_token" not in am
+
+
+def test_preflight_llm_not_configured_returns_precise_reason_with_zero_llm_calls(tmp_path, monkeypatch):
+    """Unconfigured text LLM must fail fast with reason='llm_not_configured' and zero LLM spend."""
+    pid, vid, _orig_job_id, orig_mp4, _video = _setup_studio_project(tmp_path, monkeypatch)
+    fake_mgr = SimpleNamespace(_snapshot_call_route=lambda: SimpleNamespace(provider=None))
+    monkeypatch.setattr("backend.core.llm_manager.get_llm_manager", lambda: fake_mgr)
+    # Restore real _is_llm_ready so we test the actual provider check
+    monkeypatch.setattr(
+        ab,
+        "_is_llm_ready",
+        lambda: fake_mgr._snapshot_call_route().provider is not None,
+    )
+    called = []
+    monkeypatch.setattr(ab, "_make_single_shot_llm_call", lambda: lambda *a, **k: called.append(1))
+
+    run_token = "run-preflight-llm"
+    store.change(
+        pid,
+        lambda d: d["output_variants"][0].__setitem__(
+            "automotion_beta",
+            {"status": "running", "stage": "analyzing", "active_version": "original", "instance": store.INSTANCE, "_run_token": run_token},
+        ),
+    )
+    ab._run_automotion_beta_job(pid, vid, run_token)
+
+    am = store.read(pid)["output_variants"][0]["automotion_beta"]
+    assert called == []
+    assert am["status"] == "fallback"
+    assert am["reason"] == "llm_not_configured"
+    assert am["stage"] == ""
+    assert am["active_version"] == "original"
+    assert orig_mp4.read_bytes() == b"original-final-mp4-bytes"
+
+
+def test_preflight_missing_packaging_runtime_returns_precise_reason_with_zero_llm_calls(tmp_path, monkeypatch):
+    """Missing Chromium/Playwright runtime must fail fast with reason='missing_packaging_runtime' and zero LLM spend."""
+    pid, vid, _orig_job_id, orig_mp4, _video = _setup_studio_project(tmp_path, monkeypatch)
+    monkeypatch.setattr(ab, "_is_packaging_runtime_ready", lambda: False)
+    called = []
+    monkeypatch.setattr(ab, "_make_single_shot_llm_call", lambda: lambda *a, **k: called.append(1))
+
+    run_token = "run-preflight-pkg"
+    store.change(
+        pid,
+        lambda d: d["output_variants"][0].__setitem__(
+            "automotion_beta",
+            {"status": "running", "stage": "analyzing", "active_version": "original", "instance": store.INSTANCE, "_run_token": run_token},
+        ),
+    )
+    ab._run_automotion_beta_job(pid, vid, run_token)
+
+    am = store.read(pid)["output_variants"][0]["automotion_beta"]
+    assert called == []
+    assert am["status"] == "fallback"
+    assert am["reason"] == "missing_packaging_runtime"
+    assert am["stage"] == ""
+    assert am["active_version"] == "original"
+    assert orig_mp4.read_bytes() == b"original-final-mp4-bytes"
+
+
+def test_preflight_missing_framing_runtime_when_no_shot_states_returns_precise_reason(tmp_path, monkeypatch):
+    """When scenes lack shot_states and framing detector is missing, fail fast with reason='missing_framing_runtime'."""
+    pid, vid, _orig_job_id, orig_mp4, _video = _setup_studio_project(
+        tmp_path, monkeypatch, shot_states=[]
+    )
+    monkeypatch.setattr(ab, "_is_framing_runtime_ready", lambda: False)
+    called = []
+    monkeypatch.setattr(ab, "_make_single_shot_llm_call", lambda: lambda *a, **k: called.append(1))
+
+    run_token = "run-preflight-framing"
+    store.change(
+        pid,
+        lambda d: d["output_variants"][0].__setitem__(
+            "automotion_beta",
+            {"status": "running", "stage": "analyzing", "active_version": "original", "instance": store.INSTANCE, "_run_token": run_token},
+        ),
+    )
+    ab._run_automotion_beta_job(pid, vid, run_token)
+
+    am = store.read(pid)["output_variants"][0]["automotion_beta"]
+    assert called == []
+    assert am["status"] == "fallback"
+    assert am["reason"] == "missing_framing_runtime"
+    assert am["stage"] == ""
+    assert am["active_version"] == "original"
+    assert orig_mp4.read_bytes() == b"original-final-mp4-bytes"
+
+
+def test_legacy_remote_or_classic_template_falls_back_to_builtin_editorial_preserving_original(tmp_path, monkeypatch):
+    """classic or legacy HTML templates lacking caption_only auto-switch to built-in editorial/editorial_landscape."""
+    # 1. Classic portrait -> editorial; classic landscape -> editorial_landscape
+    assert ab._resolve_variant_template_id({"html_template": "classic"}, None, "portrait") == "editorial"
+    assert ab._resolve_variant_template_id({"html_template": "classic"}, None, "landscape") == "editorial_landscape"
+
+    # 2. Installed remote template WITHOUT caption_only -> built-in editorial
+    legacy_dir = tmp_path / "legacy_remote"
+    legacy_dir.mkdir()
+    (legacy_dir / "template.js").write_text("window.renderFrame = function(t){ return 'x'; };", encoding="utf-8")
+
+    # 3. Installed remote template WITH caption_only -> preserved
+    modern_dir = tmp_path / "modern_remote"
+    modern_dir.mkdir()
+    (modern_dir / "template.js").write_text(
+        "window.renderFrame = function(t){ return data.automotion && data.automotion.mode === 'caption_only' ? 'co' : 'x'; };",
+        encoding="utf-8",
+    )
+
+    from backend.services.studio.templates import registry as template_registry
+
+    monkeypatch.setattr(
+        template_registry,
+        "is_html_template",
+        lambda tid: tid in ("editorial", "editorial_landscape", "legacy_remote", "modern_remote"),
+    )
+    monkeypatch.setattr(
+        template_registry,
+        "resolve_dir",
+        lambda tid: legacy_dir if tid == "legacy_remote" else modern_dir,
+    )
+
+    assert ab._resolve_variant_template_id({"html_template": "legacy_remote"}, None, "portrait") == "editorial"
+    assert ab._resolve_variant_template_id({"html_template": "legacy_remote"}, None, "landscape") == "editorial_landscape"
+    assert ab._resolve_variant_template_id({"html_template": "modern_remote"}, None, "portrait") == "modern_remote"
+
+
+def test_stage_progression_analyzing_designing_rendering_and_clear_on_settle(tmp_path, monkeypatch):
+    """Verify request sets stage='analyzing', worker transitions analyzing->designing->rendering, and terminal clears stage."""
+    pid, vid, _orig_job_id, _orig_mp4, _video = _setup_studio_project(tmp_path, monkeypatch)
+
+    class NoopExecutor:
+        def submit(self, fn, *args, **kwargs):
+            pass
+
+    monkeypatch.setattr(jobs, "render_executor", NoopExecutor())
+    req = ab.request_automotion_beta(pid, vid)
+    assert req["automotion_beta"]["status"] == "running"
+    assert req["automotion_beta"]["stage"] == "analyzing"
+
+    observed_stages: list[str] = []
+    orig_update = ab._update_automotion_beta_stage
+
+    def spy_stage(project_id, variant_id, run_token, stage):
+        observed_stages.append(stage)
+        return orig_update(project_id, variant_id, run_token, stage)
+
+    monkeypatch.setattr(ab, "_update_automotion_beta_stage", spy_stage)
+    monkeypatch.setattr(ab, "_make_single_shot_llm_call", lambda: _valid_mock_director_response)
+    monkeypatch.setattr(
+        packaging_html,
+        "measure_template_occupancy",
+        lambda _tpl, _fill, windows, **_kw: [
+            {
+                "start": a,
+                "end": b,
+                "occupied": {
+                    "status": "reported",
+                    "has_rendered_layers": True,
+                    "rects": [{"kind": "caption", "slot": "subtitle", "x": 0.05, "y": 0.81, "w": 0.90, "h": 0.06}],
+                },
+            }
+            for a, b in windows
+        ],
+    )
+    monkeypatch.setattr(ink_render, "render", lambda cut, direction, target, theme: target.write_bytes(b"ink"))
+    monkeypatch.setattr(
+        ab,
+        "_render_clean_layered_plate",
+        lambda _pid, _vid, _draft, dest, **_kw: (dest.write_bytes(b"plate"), dest)[1],
+    )
+    fake_ov = tmp_path / "ov.mkv"
+    fake_ov.write_bytes(b"ov")
+    monkeypatch.setattr(
+        packaging_html,
+        "prepare_overlay",
+        lambda *a, **k: packaging_html.OverlayJob(fake_ov, "editorial", False, "none", "none", "completed", requested_template="editorial"),
+    )
+    monkeypatch.setattr(
+        ab,
+        "_composite_single_caption_pass",
+        lambda plate_in, out_mp4, **_kw: (
+            out_mp4.write_bytes(b"enhanced"),
+            {"status": "enhanced", "width": 1080, "height": 1920, "duration": 12.0, "audio": True},
+        )[1],
+    )
+    monkeypatch.setattr("backend.services.studio.audio.has_audio", lambda _v: True)
+    monkeypatch.setattr(
+        jobs,
+        "apply_layered_cutaway_hook",
+        lambda **kw: (
+            Path(kw["output_path"]).write_bytes(b"sub"),
+            kw["caption_pass_fn"](Path(kw["output_path"]), Path(kw["final_output_path"])),
+            LayeredCutawayResult(
+                outcome="applied",
+                stage="layered",
+                caption_owner="html_template",
+                output_path=Path(kw["output_path"]),
+                original_plate_path=Path(kw["live_plate_path"]),
+                applied_intervals=tuple(kw["intervals"]),
+                clock=kw["clock"],
+                reason="ok",
+            ),
+        )[2],
+    )
+
+    run_token = store.read(pid)["output_variants"][0]["automotion_beta"]["_run_token"]
+    ab._run_automotion_beta_job(pid, vid, run_token)
+
+    assert observed_stages == ["analyzing", "designing", "rendering"]
+    final_am = store.read(pid)["output_variants"][0]["automotion_beta"]
+    assert final_am["status"] == "enhanced"
+    assert final_am["stage"] == ""
 
 
 def test_event_catalog_contains_synced_automotion_beta_events():
