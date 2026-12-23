@@ -25,7 +25,7 @@ from backend.pipeline.step4_title import run_step4_title
 from backend.core import llm_usage
 from backend.pipeline.step5_clustering import run_step5_clustering
 from backend.pipeline.step6_video import run_step6_video
-from backend.services.studio import pipeline_resume
+from backend.services.studio import pipeline_resume, source_resolver
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +88,24 @@ def mark_transcription_skipped(
         # Legacy adapters can run without a Studio workspace; the progress snapshot
         # still records the visible skip while Studio projects persist the detail.
         logger.debug('Studio skip state unavailable for %s', project_id)
+
+
+def _infer_sibling_origin(video_path: Path, subtitle_path: Path | str | None, *, project_dir: Path) -> str | None:
+    """Infer sibling origin only for an explicit resolver result outside raw/input.srt."""
+    if subtitle_path is None:
+        return None
+    try:
+        candidate = Path(subtitle_path).resolve()
+        uploaded = (project_dir / 'raw' / 'input.srt').resolve()
+        if candidate == uploaded:
+            return None
+        sibling = source_resolver.sibling_subtitle(video_path)
+        if sibling is not None and candidate == sibling.resolve():
+            return 'attached_sibling'
+    except OSError:
+        pass
+    return None
+
 
 class SimplePipelineAdapter:
     """简化的流水线适配器，使用固定阶段进度系统"""
@@ -321,7 +339,6 @@ class SimplePipelineAdapter:
             # The one preflight (#418 rewrite), before any paid call, SRT attached or not: the source is decided
             # first (unreadable / under 1 s / too short / no audio without SRT), then transcription.
             from backend.services.studio import preflight
-            from backend.services.studio import source_resolver
             video_path = Path(input_video_path)
             preserved_srt_origin = None
             if fresh:
@@ -392,14 +409,9 @@ class SimplePipelineAdapter:
             if decision['skip_transcription'] and TextProcessor.has_usable_srt(reused_srt):
                 logger.info(f"R3: 复用现有SRT文件: {reused_srt}")
                 srt_path = reused_srt
-                skipped_origin = preserved_srt_origin
-                if not skipped_origin and not input_srt_path:
-                    try:
-                        sibling = source_resolver.sibling_subtitle(video_path)
-                        if sibling is not None and Path(reused_srt).resolve() == sibling.resolve():
-                            skipped_origin = 'attached_sibling'
-                    except OSError:
-                        pass
+                skipped_origin = preserved_srt_origin or (pipeline_resume.read_stamp(metadata_dir) or {}).get('srt_origin')
+                if not skipped_origin:
+                    skipped_origin = _infer_sibling_origin(video_path, reused_srt, project_dir=project_dir)
                 mark_transcription_skipped(
                     self.project_id,
                     metadata_dir,
@@ -408,14 +420,9 @@ class SimplePipelineAdapter:
             elif input_srt_path and TextProcessor.has_usable_srt(Path(input_srt_path)) and not fresh:
                 logger.info(f"使用现有SRT文件: {input_srt_path}")
                 srt_path = Path(input_srt_path)
-                skipped_origin = preserved_srt_origin
+                skipped_origin = preserved_srt_origin or (pipeline_resume.read_stamp(metadata_dir) or {}).get('srt_origin')
                 if not skipped_origin:
-                    try:
-                        sibling = source_resolver.sibling_subtitle(video_path)
-                        if sibling is not None and Path(input_srt_path).resolve() == sibling.resolve():
-                            skipped_origin = 'attached_sibling'
-                    except OSError:
-                        pass
+                    skipped_origin = _infer_sibling_origin(video_path, input_srt_path, project_dir=project_dir)
                 mark_transcription_skipped(
                     self.project_id,
                     metadata_dir,

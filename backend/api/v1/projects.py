@@ -37,14 +37,16 @@ async def _stage_for_gate(video_file: UploadFile, *, srt_file: Optional[UploadFi
         SubtitleTooLarge,
         SubtitleValidationError,
         normalize_subtitle_bytes,
+        subtitle_input_limit,
     )
 
+    input_limit = subtitle_input_limit(SUBTITLE_MAX_BYTES)
     subtitle_bytes = (
-        await srt_file.read(SUBTITLE_MAX_BYTES + 1)
+        await srt_file.read(input_limit + 1)
         if srt_file is not None
         else None
     )
-    if subtitle_bytes is not None and len(subtitle_bytes) > SUBTITLE_MAX_BYTES:
+    if subtitle_bytes is not None and len(subtitle_bytes) > input_limit:
         raise HTTPException(422, "Subtitle file exceeds 2 MB after UTF-8 normalization")
     if subtitle_bytes is not None:
         try:

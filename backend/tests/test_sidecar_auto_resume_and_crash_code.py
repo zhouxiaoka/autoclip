@@ -95,6 +95,7 @@ def test_standalone_auto_resume_skips_watchdog_timeout_and_marks_auto_resumed(mo
             ]
 
     monkeypatch.setattr(store, "read", lambda pid: dict(states[pid]))
+    monkeypatch.setattr(store, "get_projects_directory", lambda: tmp_path)
     monkeypatch.setattr(store, "directory", lambda pid: tmp_path / pid)
     monkeypatch.setattr(
         store,

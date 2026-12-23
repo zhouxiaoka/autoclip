@@ -227,6 +227,7 @@ def _clip_aligned_subtitle(source_srt, draft: Draft, destination):
         subtitles = pysrt.from_string(inspection.canonical_bytes.decode("utf-8"))
     except Exception:
         return None
+    from backend.services.studio.audio import scene_duration
     from backend.services.studio.packaging_render import timeline
     from backend.services.studio.caption_layout import strip_non_speech_tags
 
@@ -237,9 +238,12 @@ def _clip_aligned_subtitle(source_srt, draft: Draft, destination):
     for subtitle in subtitles:
         cue_start = subtitle.start.ordinal / 1000
         cue_end = subtitle.end.ordinal / 1000
-        for scene_start, scene_end, offset in scenes:
+        for scene, (scene_start, scene_end, offset) in zip(draft.scenes, scenes):
             start = max(cue_start, scene_start)
-            end = min(cue_end, scene_end)
+            # ``timeline`` advances by the frame-rounded scene duration while
+            # retaining the unrounded source end. Clamp mapped cue ends to the
+            # same boundary so the next scene starts exactly where this ends.
+            end = min(cue_end, scene_end, scene_start + scene_duration(scene))
             if end - start < 0.04:
                 continue
             text = strip_non_speech_tags(subtitle.text)
@@ -261,6 +265,17 @@ def _clip_aligned_subtitle(source_srt, draft: Draft, destination):
     destination.parent.mkdir(parents=True, exist_ok=True)
     pysrt.SubRipFile(items=rows).save(str(destination), encoding="utf-8")
     return destination
+
+
+def _clip_first_usable_subtitle(source_candidates, draft: Draft, destination):
+    """Clip the first existing source subtitle that maps to usable cues."""
+    for candidate in source_candidates:
+        if not candidate.is_file():
+            continue
+        clipped = _clip_aligned_subtitle(candidate, draft, destination)
+        if clipped is not None:
+            return clipped
+    return None
 
 
 @_tracked('render')
@@ -440,16 +455,16 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                             source_candidates.append(resolved_subtitle)
                         srt_candidate = next((p for p in aligned_candidates if p.is_file()), None)
                         if srt_candidate is None:
-                            source_candidate = next((p for p in source_candidates if p.is_file()), None)
-                            if source_candidate is not None:
-                                destination = (
-                                    _j.store.directory(project_id)
-                                    / 'output'
-                                    / 'studio'
-                                    / f'.automotion_{job_id}'
-                                    / 'source-clip.srt'
-                                )
-                                srt_candidate = _clip_aligned_subtitle(source_candidate, draft, destination)
+                            destination = (
+                                _j.store.directory(project_id)
+                                / 'output'
+                                / 'studio'
+                                / f'.automotion_{job_id}'
+                                / 'source-clip.srt'
+                            )
+                            srt_candidate = _clip_first_usable_subtitle(
+                                source_candidates, draft, destination
+                            )
                     except Exception as exc:
                         logger.debug('automotion subtitle lookup skipped (%s)', type(exc).__name__)
                         srt_candidate = None

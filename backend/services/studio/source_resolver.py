@@ -21,11 +21,9 @@ class InvalidSubtitle(SourceReferenceError):
 
 def _project_directory(project_id: str) -> Path:
     """Resolve a validated project directory inside the configured projects root."""
-    from backend.core.path_utils import get_projects_directory
-
     from backend.services.studio import store
 
-    projects_root = get_projects_directory().resolve()
+    projects_root = Path(store.get_projects_directory()).resolve()
     directory = store.directory(project_id)
     resolved = directory.resolve()
     if not resolved.is_relative_to(projects_root):
@@ -42,10 +40,10 @@ def project_subtitle_path(project_id: str) -> Path:
 
 
 def _source_is_project_owned(scan_parent: Path, canonical_parent: Path) -> bool:
-    from backend.core.path_utils import get_projects_directory
+    from backend.services.studio import store
 
     try:
-        projects_root = get_projects_directory().resolve()
+        projects_root = Path(store.get_projects_directory()).resolve()
     except OSError:
         return False
     return (
@@ -62,14 +60,14 @@ def _external_sibling_scan_allowed(scan_parent: Path, canonical_parent: Path) ->
     return is_desktop_mode()
 
 
-def sibling_subtitle(source: str | Path) -> Path | None:
-    """Find a direct same-stem .srt next to source without following candidate links."""
+def _sibling_candidates(source: str | Path) -> list[Path]:
+    """Return direct same-stem SRT candidates in deterministic priority order."""
     media = Path(source)
     try:
         canonical_parent = media.resolve(strict=True).parent
         scan_parent = media.parent.resolve(strict=True)
         if not _external_sibling_scan_allowed(scan_parent, canonical_parent):
-            return None
+            return []
         matches = []
         for entry in media.parent.iterdir():
             if (
@@ -84,12 +82,21 @@ def sibling_subtitle(source: str | Path) -> Path | None:
             except (OSError, RuntimeError):
                 continue
     except (OSError, RuntimeError):
-        return None
-    return (
-        sorted(matches, key=lambda path: (path.stem != media.stem, path.name.casefold()))[0]
-        if matches
-        else None
+        return []
+    return sorted(matches, key=lambda path: (path.stem != media.stem, path.name.casefold()))
+
+
+def sibling_subtitle(source: str | Path) -> Path | None:
+    """Find the first usable direct same-stem SRT without following candidate links."""
+    from backend.services.studio.subtitle_codec import (
+        SUBTITLE_GENERATED_MAX_BYTES,
+        has_usable_subtitle,
     )
+
+    for path in _sibling_candidates(source):
+        if has_usable_subtitle(path, max_bytes=SUBTITLE_GENERATED_MAX_BYTES):
+            return path
+    return None
 
 
 def read_subtitle_bytes(path: str | Path) -> bytes:
@@ -175,9 +182,7 @@ def resolve_subtitle(
                 if path != project / "metadata" / "input.srt"
             )
     if source is not None:
-        sibling = sibling_subtitle(source)
-        if sibling is not None:
-            candidates.append(sibling)
+        candidates.extend(_sibling_candidates(source))
     for path in candidates:
         if has_usable_subtitle(
             path,

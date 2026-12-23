@@ -15,6 +15,11 @@ SUBTITLE_MAX_BYTES = 2 * 1024 * 1024
 SUBTITLE_GENERATED_MAX_BYTES = 64 * 1024 * 1024
 
 
+def subtitle_input_limit(max_bytes: int = SUBTITLE_MAX_BYTES) -> int:
+    """Bounded encoded input allowance before normalization to UTF-8."""
+    return max_bytes * 4
+
+
 class SubtitleValidationError(ValueError):
     """A subtitle that cannot be used without guessing at its contents."""
 
@@ -123,7 +128,7 @@ def inspect_subtitle_bytes(
 ) -> SubtitleInspection:
     if not raw:
         raise SubtitleEmpty()
-    input_limit = max_input_bytes if max_input_bytes is not None else max_bytes * 4
+    input_limit = max_input_bytes if max_input_bytes is not None else subtitle_input_limit(max_bytes)
     if input_limit <= 0 or len(raw) > input_limit:
         raise SubtitleTooLarge()
     for encoding in _candidate_encodings(raw):
@@ -174,7 +179,7 @@ def read_subtitle(
     max_bytes: int = SUBTITLE_MAX_BYTES,
     max_input_bytes: int | None = None,
 ) -> SubtitleInspection:
-    input_limit = max_input_bytes if max_input_bytes is not None else max_bytes * 4
+    input_limit = max_input_bytes if max_input_bytes is not None else subtitle_input_limit(max_bytes)
     try:
         with Path(path).open("rb") as stream:
             raw = stream.read(input_limit + 1)
