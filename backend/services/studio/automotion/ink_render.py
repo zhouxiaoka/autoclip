@@ -33,6 +33,18 @@ THEMES = {
 }
 
 
+# Reserve the native subtitle band even when the host has no explicit
+# caption_safe_rect. The measured layer check still rejects title collisions.
+_BOTTOM_MARGIN = {
+    "editorial_landscape": 0.16,
+    "street": 0.32,
+    "podcast_dark": 0.34,
+    "dialogue_turns": 0.33,
+    "the_record": 0.33,
+    "magazine_issue": 0.30,
+}
+
+
 def default_design_tokens(template: str) -> dict:
     bg, text, accent, display = THEMES[template]
     data = {
@@ -48,7 +60,7 @@ def default_design_tokens(template: str) -> dict:
             "top": 0.05,
             "left": 0.065,
             "right": 0.065,
-            "bottom": 0.16 if template == "editorial_landscape" else 0.26,
+            "bottom": _BOTTOM_MARGIN.get(template, 0.26),
         },
     }
     data["tokens_digest"] = hashlib.sha256(

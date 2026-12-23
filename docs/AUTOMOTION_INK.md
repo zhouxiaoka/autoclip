@@ -140,3 +140,7 @@ if plan.receipt.status == "enhanced":
   select defaults. Profiles map private catalog typefaces to bundled font
   roles. They do not install templates or establish alpha-layer safety.
   Measure the actual subtitle-only overlay including any visible decoration.
+- In this catalog revision podcast_dark, dialogue_turns, the_record and
+  magazine_issue also reserve a top hook. If it is reported, keep the live
+  plate. Use a measured subtitle-only layer when the template explicitly
+  supports disabling decoration. Never filter a reported hook out of checks.
