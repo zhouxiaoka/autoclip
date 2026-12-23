@@ -2628,6 +2628,8 @@
   "settings.providers.chatgpt_subscription.connected_as": "已连接：{{account}}",
   "settings.providers.chatgpt_subscription.waiting_browser": "正在等待浏览器完成 ChatGPT 授权…",
   "settings.providers.chatgpt_subscription.reopen_browser": "重新打开授权页",
+  "settings.providers.chatgpt_subscription.copy_link": "复制登录链接",
+  "settings.providers.chatgpt_subscription.link_copied": "已复制登录链接",
   "settings.providers.chatgpt_subscription.session_expired": "ChatGPT 登录已失效或已撤销，请重新登录。",
   "settings.providers.chatgpt_subscription.desktop_only": "ChatGPT 订阅登录仅支持桌面端（需系统钥匙串加密保存凭证）。",
   "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT 登录未能完成，请检查网络后重试。",

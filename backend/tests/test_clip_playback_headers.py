@@ -1,6 +1,5 @@
 """Clip playback must be inline so macOS WKWebView will play the file."""
 
-import asyncio
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -43,7 +42,7 @@ def test_get_project_clip_non_ascii_filename_does_not_raise(tmp_path, monkeypatc
     )
     from backend.api.v1.projects import get_project_clip
 
-    response = asyncio.run(get_project_clip("project-1", clip_id, Mock()))
+    response = get_project_clip("project-1", clip_id, Mock())
     from starlette.testclient import TestClient
 
     sent = TestClient(response).get("/")
@@ -89,7 +88,7 @@ def test_clip_playback_routes_request_inline_disposition():
     root = Path(__file__).resolve().parents[2]
     projects = (root / "backend/api/v1/projects.py").read_text(encoding="utf-8")
     files = (root / "backend/api/v1/files.py").read_text(encoding="utf-8")
-    clip = projects.split("async def get_project_clip(", 1)[1].split("\nasync def ", 1)[0]
+    clip = projects.split("def get_project_clip(", 1)[1].split("\ndef ", 1)[0]
     clip_video = files.split("async def get_project_clip_video(", 1)[1].split("\nasync def ", 1)[0]
     collection = files.split("async def get_project_collection_video(", 1)[1].split("\nasync def ", 1)[0]
     for name, body in (("clip", clip), ("clip_video", clip_video), ("collection", collection)):

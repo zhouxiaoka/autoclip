@@ -100,6 +100,61 @@ def collapse_hashes(hashes: list[str]) -> list[dict]:
     return runs
 
 
+DENSE_ANIM_MIN_FRAMES = 180
+DENSE_ANIM_CONSECUTIVE = 24
+DENSE_ANIM_STRIDE = 5
+
+
+def extract_exact_frames(fill: dict | None, frame_count: int, fps: int) -> frozenset[int]:
+    """Collect frame indexes where captions, cards, or numbers change so dense quantization never shifts them."""
+    if frame_count <= 0 or fps <= 0:
+        return frozenset()
+    last_idx = frame_count - 1
+    exact: set[int] = {0, last_idx}
+    if not isinstance(fill, dict):
+        return frozenset(exact)
+
+    def _add_sec(val: object) -> None:
+        try:
+            idx = int(round(float(val) * fps))
+        except (TypeError, ValueError):
+            return
+        if 0 <= idx <= last_idx:
+            exact.add(idx)
+
+    def _add_frame(val: object) -> None:
+        try:
+            idx = int(val)
+        except (TypeError, ValueError):
+            return
+        if 0 <= idx <= last_idx:
+            exact.add(idx)
+
+    for moment in fill.get('moments') or []:
+        if not isinstance(moment, dict):
+            continue
+        _add_sec(moment.get('t0'))
+        _add_sec(moment.get('t1'))
+        for seg in moment.get('zh') or []:
+            if isinstance(seg, dict):
+                _add_sec(seg.get('t0'))
+                _add_sec(seg.get('t1'))
+    for word in fill.get('words') or []:
+        if isinstance(word, dict):
+            _add_frame(word.get('start_frame'))
+            _add_frame(word.get('end_frame'))
+    for card in fill.get('gloss') or []:
+        if isinstance(card, dict):
+            _add_frame(card.get('start_frame'))
+            _add_frame(card.get('end_frame'))
+    number = fill.get('number')
+    if isinstance(number, dict):
+        _add_frame(number.get('start_frame'))
+        _add_frame(number.get('end_frame'))
+        _add_frame(number.get('hold_frame'))
+    return frozenset(exact)
+
+
 async def capture_changed(
     frame_count: int,
     fps: int,
@@ -108,26 +163,60 @@ async def capture_changed(
     pages: int = PAGES,
     *,
     out_dir: Path | None = None,
+    exact_frames: frozenset[int] | set[int] | None = None,
+    dense_threshold: int = DENSE_ANIM_CONSECUTIVE,
+    dense_stride: int = DENSE_ANIM_STRIDE,
 ) -> list[dict]:
     """Capture only frames whose hash differs from the previous frame on that page.
 
     ``render(page, time_seconds)`` returns the hash. ``shoot(page, index)`` returns PNG bytes
     or a ``Path`` already written to disk. When ``out_dir`` is provided, PNG bytes are flushed
     immediately to ``out_dir/<index:05d>.png`` so 1080x1920 RGBA buffers do not accumulate in RAM.
+
+    Adaptive dense-animation quantization: sparse cue-driven templates never produce
+    ``dense_threshold`` consecutive unique hashes and stay 100% 30fps exact. Continuous
+    per-frame animations (e.g. a moving progress needle on a 52s clip) automatically step
+    by ``dense_stride`` between ``exact_frames`` boundaries while preserving exact
+    ``sum(count) == frame_count`` and frame-accurate subtitle/card transitions.
     """
     if fps <= 0:
         raise OverlayEncodeError('capture')
 
+    allow_quantize = (
+        exact_frames is not None
+        and frame_count >= DENSE_ANIM_MIN_FRAMES
+        and dense_threshold > 0
+        and dense_stride > 1
+    )
+    pinned = exact_frames or frozenset()
+
     async def one(ordinal: int, indices: list[int]) -> list[dict]:
         frames: list[dict] = []
         last = None
+        consecutive_changes = 0
+        dense_active = False
+        last_shot_index = -10**9
+        chunk_end = indices[-1] if indices else -1
         for index in indices:
+            if (
+                dense_active
+                and frames
+                and index != chunk_end
+                and index not in pinned
+                and (index - last_shot_index) < dense_stride
+            ):
+                frames[-1]['count'] += 1
+                continue
             digest = await render(ordinal, index / fps)
             if not isinstance(digest, str) or not digest:
                 raise OverlayEncodeError('capture')
             if frames and digest == last:
                 frames[-1]['count'] += 1
+                consecutive_changes = 0
                 continue
+            consecutive_changes += 1
+            if allow_quantize and not dense_active and consecutive_changes >= dense_threshold:
+                dense_active = True
             png = await shoot(ordinal, index)
             if out_dir is not None and isinstance(png, (bytes, bytearray)):
                 target = out_dir / f'{int(index):05d}.png'
@@ -135,22 +224,33 @@ async def capture_changed(
                 png = target
             frames.append({'index': index, 'hash': digest, 'count': 1, 'png': png})
             last = digest
+            last_shot_index = index
         return frames
 
     groups = await asyncio.gather(*(one(ordinal, chunk) for ordinal, chunk in enumerate(split_indices(frame_count, pages))))
     return [frame for group in groups for frame in group]
 
 
-def budget_seconds() -> float:
-    """Per-clip overlay budget. ``AUTOCLIP_TEMPLATE_BUDGET_SEC`` overrides the 90s default."""
-    raw = os.getenv('AUTOCLIP_TEMPLATE_BUDGET_SEC', '90').strip()
-    try:
-        value = float(raw)
-    except ValueError:
+def budget_seconds(duration: float = 0.0) -> float:
+    """Per-clip overlay budget. ``AUTOCLIP_TEMPLATE_BUDGET_SEC`` overrides the default.
+
+    Base budget is 90s for clips <= 30s; longer continuous-animation clips (e.g. 52s
+    podcast_dark dial needle) scale smoothly up to 240s so published remote templates
+    do not silently downgrade to classic on normal hardware.
+    """
+    env_raw = os.getenv('AUTOCLIP_TEMPLATE_BUDGET_SEC', '').strip()
+    if env_raw:
+        try:
+            value = float(env_raw)
+        except ValueError:
+            return 90.0
+        if 1 <= value <= 600:
+            return value
         return 90.0
-    if value < 1 or value > 600:
+    dur = max(0.0, float(duration or 0.0))
+    if dur <= 20.0:
         return 90.0
-    return value
+    return min(300.0, round(90.0 + (dur - 20.0) * 5.0, 1))
 
 
 def overlay_cache_limit() -> int:
@@ -240,6 +340,39 @@ def _editorial_scrim(width: int, height: int) -> str:
     return _scrim_filter(width, height, ScrimSpec(enabled=True))
 
 
+from fractions import Fraction
+
+
+def _normalize_fps_fraction(fps: int | float | str | Fraction) -> Fraction:
+    """Normalize an integer, float, string ('30000/1001'), or Fraction fps into a positive rational."""
+    if isinstance(fps, Fraction):
+        frac = fps
+    elif isinstance(fps, int):
+        frac = Fraction(fps, 1)
+    elif isinstance(fps, str):
+        raw = fps.strip()
+        if '/' in raw:
+            num, den = raw.split('/', 1)
+            frac = Fraction(int(num.strip()), int(den.strip()))
+        else:
+            frac = Fraction(float(raw)).limit_denominator(1001)
+    else:
+        frac = Fraction(float(fps)).limit_denominator(1001)
+    if frac <= 0:
+        raise ValueError(f'Invalid fps: {fps!r}')
+    return frac
+
+
+def _fps_expr(fps: int | float | str | Fraction) -> str:
+    frac = _normalize_fps_fraction(fps)
+    return str(frac.numerator) if frac.denominator == 1 else f'{frac.numerator}/{frac.denominator}'
+
+
+def _timebase_expr(fps: int | float | str | Fraction) -> str:
+    frac = _normalize_fps_fraction(fps)
+    return f'{frac.denominator}/{frac.numerator}'
+
+
 def composite_tail(
     base_label: str,
     overlay_index: int,
@@ -252,6 +385,7 @@ def composite_tail(
     total: float = 0.0,
     back_overlay_index: int | None = None,
     matte_index: int | None = None,
+    fps: int | float | str | Fraction = 30,
 ) -> tuple[str, str]:
     """Grade the base, wash any declarative scrim, place overlays (with optional 3-layer subject matte), then any progress bar.
 
@@ -259,34 +393,39 @@ def composite_tail(
     with a yuva444p layer made ffmpeg convert the looped scrim and the bar on every output frame;
     that and a per-pixel ``colorbalance`` doubled the editorial composite against classic.
     The captured overlay is converted once per captured frame (only caption changes), not per output frame.
+    Both base and overlay streams are zero-anchored (`setpts=PTS-STARTPTS`) and aligned onto the
+    same rational timebase (`settb`) before `overlay` so non-zero source start PTS and exact frame
+    cut boundaries stay frame-accurate.
     """
     from backend.services.studio.templates import registry as template_registry
+    fps_s = _fps_expr(fps)
+    tb_s = _timebase_expr(fps)
     scrim_spec = template_registry.get(template).base.scrim if template_registry.is_html_template(template) else None
     scrim = _scrim_filter(width, height, scrim_spec) if scrim_spec else ''
     base = '[based]' if scrim else '[graded]'
     if matte_index is not None and back_overlay_index is not None:
         # Full 4-layer depth sandwich: Base -> Back Depth Text -> Foreground Subject Cutout -> Front Captions
         graph = (
-            f"[{base_label}]{_grade_prefix(grade)}setpts=PTS-STARTPTS,format=yuv420p[graded];"
+            f"[{base_label}]{_grade_prefix(grade)}setpts=PTS-STARTPTS,settb={tb_s},format=yuv420p[graded];"
             f"{scrim}"
             f"{base}split=2[bg_l][fg_l];"
             f"[{back_overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p[ov_b];"
-            f"[ov_b]fps=30,trim=start=0,setpts=PTS-STARTPTS[ov_b_sync];"
+            f"[ov_b]fps={fps_s},trim=start=0,setpts=PTS-STARTPTS,settb={tb_s}[ov_b_sync];"
             f"[bg_l][ov_b_sync]overlay=0:0:format=yuv420:eof_action=repeat[with_back];"
             f"[{matte_index}:v]scale={width}:{height}:flags=bilinear,format=gray[m_gray];"
             f"[fg_l]format=yuva420p[fg_yuva];"
             f"[fg_yuva][m_gray]alphamerge[fg_cut];"
             f"[with_back][fg_cut]overlay=0:0:format=yuv420:eof_action=repeat[with_fg];"
-            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p,fps=30,trim=start=0,setpts=PTS-STARTPTS,format=yuva420p[ov];"
+            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p,fps={fps_s},trim=start=0,setpts=PTS-STARTPTS,settb={tb_s},format=yuva420p[ov];"
             f"[with_fg][ov]overlay=0:0:format=yuv420:eof_action=repeat[html]"
         )
     elif matte_index is not None:
         # 3-layer behind-subject only: Base -> Overlay -> Foreground Subject Cutout
         graph = (
-            f"[{base_label}]{_grade_prefix(grade)}setpts=PTS-STARTPTS,format=yuv420p[graded];"
+            f"[{base_label}]{_grade_prefix(grade)}setpts=PTS-STARTPTS,settb={tb_s},format=yuv420p[graded];"
             f"{scrim}"
             f"{base}split=2[bg_l][fg_l];"
-            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p,fps=30,trim=start=0,setpts=PTS-STARTPTS,format=yuva420p[ov];"
+            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p,fps={fps_s},trim=start=0,setpts=PTS-STARTPTS,settb={tb_s},format=yuva420p[ov];"
             f"[bg_l][ov]overlay=0:0:format=yuv420:eof_action=repeat[with_back];"
             f"[{matte_index}:v]scale={width}:{height}:flags=bilinear,format=gray[m_gray];"
             f"[fg_l]format=yuva420p[fg_yuva];"
@@ -295,9 +434,9 @@ def composite_tail(
         )
     else:
         graph = (
-            f"[{base_label}]{_grade_prefix(grade)}setpts=PTS-STARTPTS,format=yuv420p[graded];"
+            f"[{base_label}]{_grade_prefix(grade)}setpts=PTS-STARTPTS,settb={tb_s},format=yuv420p[graded];"
             f"{scrim}"
-            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p,fps=30,trim=start=0,setpts=PTS-STARTPTS,format=yuva420p[ov];"
+            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p,fps={fps_s},trim=start=0,setpts=PTS-STARTPTS,settb={tb_s},format=yuva420p[ov];"
             # Repeat the last captured frame. shortest=1 would end the scene when the movie is shorter.
             # A longer movie cannot extend the file: the encode command stops at the scene length.
             f"{base}[ov]overlay=0:0:format=yuv420:eof_action=repeat[html]"
@@ -481,7 +620,7 @@ def report_overlay_failure(error: BaseException) -> None:
 
 
 def ffv1_args() -> list[str]:
-    return ['-c:v', 'ffv1', '-level', '3', '-pix_fmt', 'yuva444p']
+    return ['-c:v', 'ffv1', '-level', '3', '-slices', '4', '-pix_fmt', 'yuva444p']
 
 
 def concat_quote(path: Path | str) -> str:
@@ -494,13 +633,28 @@ def concat_quote(path: Path | str) -> str:
     return ''.join(escaped)
 
 
-def _concat_listing(holds: list[tuple[Path, int]], fps: int, listing: Path) -> None:
-    lines: list[str] = []
-    for path, count in holds:
-        lines.append(f"file {concat_quote(path)}\n")
-        lines.append(f"duration {count / fps:.6f}\n")
-    if holds:
-        lines.append(f"file {concat_quote(holds[-1][0])}\n")
+def _concat_listing(holds: list[tuple[Path, int]], fps: int | float | str | Fraction, listing: Path) -> None:
+    """Write an ffconcat listing with explicit per-PNG target framerate (avoiding image2's 25 fps default).
+
+    The trailing entry without a ``duration`` line carries 1 frame at ``fps``; subtracting that 1
+    frame from the final hold keeps the encoded VFR movie's exact frame span equal to ``sum(count)``.
+    """
+    frac = _normalize_fps_fraction(fps)
+    fps_str = _fps_expr(frac)
+    lines: list[str] = ["ffconcat version 1.0\n"]
+    for idx, (path, count) in enumerate(holds):
+        is_last = idx == len(holds) - 1
+        if is_last:
+            if count > 1:
+                lines.append(f"file {concat_quote(path)}\n")
+                lines.append(f"option framerate {fps_str}\n")
+                lines.append(f"duration {float(Fraction(count - 1, 1) / frac):.9f}\n")
+            lines.append(f"file {concat_quote(path)}\n")
+            lines.append(f"option framerate {fps_str}\n")
+        else:
+            lines.append(f"file {concat_quote(path)}\n")
+            lines.append(f"option framerate {fps_str}\n")
+            lines.append(f"duration {float(Fraction(count, 1) / frac):.9f}\n")
     listing.write_text(''.join(lines), encoding='utf-8')
 
 
@@ -527,14 +681,25 @@ def _replace_movie(src: Path, dst: Path) -> None:
             time.sleep(delays[attempt])
 
 
-def encode_ffv1(holds: list[tuple[Path, int]], dest: Path, fps: int = 30, *, timeout: float, run=None) -> None:
-    """Write an ffv1 movie with alpha. ``holds`` is ``(png, frame count)`` in order.
+def encode_ffv1(
+    holds: list[tuple[Path, int]],
+    dest: Path,
+    fps: int | float | str | Fraction = 30,
+    *,
+    timeout: float,
+    run=None,
+) -> None:
+    """Write a VFR ffv1 movie with alpha. ``holds`` is ``(png, frame count)`` in order.
 
     ``timeout`` is the seconds left in the clip budget. The listing lives in a
     temporary directory. Bytes land in a sibling partial file and replace ``dest``
     only after ffmpeg exits 0. A failure deletes the partial and leaves ``dest`` alone.
     """
-    if not holds or fps <= 0:
+    try:
+        fps_frac = _normalize_fps_fraction(fps)
+    except (ValueError, ZeroDivisionError):
+        raise OverlayEncodeError('capture') from None
+    if not holds or fps_frac <= 0:
         raise OverlayEncodeError('capture')
     if timeout <= 0:
         raise OverlayEncodeError('timeout')
@@ -545,13 +710,14 @@ def encode_ffv1(holds: list[tuple[Path, int]], dest: Path, fps: int = 30, *, tim
     try:
         with tempfile.TemporaryDirectory(prefix='ac-ffconcat-') as temp:
             listing = Path(temp) / 'list.ffconcat'
-            _concat_listing(holds, fps, listing)
+            _concat_listing(holds, fps_frac, listing)
             from backend.services import render_limits
             from backend.utils.ffmpeg_utils import get_ffmpeg_path
             cmd = [
                 get_ffmpeg_path(), '-v', 'error',
                 *render_limits.input_args(),
                 '-f', 'concat', '-safe', '0', '-i', str(listing),
+                '-fps_mode', 'vfr',
                 *ffv1_args(),
                 *render_limits.output_args(),
                 '-f', 'matroska', '-y', str(partial),
@@ -655,7 +821,9 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
         browser = await playwright.chromium.launch(**launch_kwargs())
         try:
             pages = []
-            for _ordinal in range(min(PAGES, max(1, frame_count))):
+            target_pages = max(PAGES, 6) if frame_count >= 600 else (max(PAGES, 4) if frame_count >= 300 else PAGES)
+            page_count = min(target_pages, max(1, frame_count), max(2, os.cpu_count() or 2))
+            for _ordinal in range(page_count):
                 page = await browser.new_page(viewport={'width': width, 'height': height}, device_scale_factor=1)
                 await install_async_sandbox(page, sandbox_roots)
                 await page.route('**/_shared/*', _fallback_shared)
@@ -699,7 +867,10 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
                     return target
                 return await pages[ordinal].screenshot(omit_background=True, type='png')
 
-            return await capture_changed(frame_count, fps, render, shoot, out_dir=out_dir)
+            exact = extract_exact_frames(effective_fill, frame_count, fps)
+            return await capture_changed(
+                frame_count, fps, render, shoot, pages=page_count, out_dir=out_dir, exact_frames=exact,
+            )
         finally:
             try:
                 await browser.close()
@@ -821,7 +992,7 @@ def prepare_overlay(project_id: str, template: str, packaging, duration: float, 
     dest.unlink(missing_ok=True)
     now = clock or time.monotonic
     budget_started = now()
-    budget = budget_seconds()
+    budget = budget_seconds(duration)
 
     def remaining() -> float:
         return budget - (now() - budget_started)

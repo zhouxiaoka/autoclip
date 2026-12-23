@@ -64,6 +64,7 @@ def reconcile_interrupted_projects(session_factory=None) -> list[str]:
             if reason == 'crash' and isinstance(dead_instance, str) and len(dead_instance) == 32:
                 crash_instances.setdefault(dead_instance, {
                     'restart_reason': 'crash',
+                    'shutdown_kind': generation.get('shutdown_kind') or analysis_out.get('shutdown_kind'),
                     'crash_exit': generation.get('crash_exit') or analysis_out.get('crash_exit') or 'unknown',
                     'crash_stage': generation.get('crash_stage') or analysis_out.get('crash_stage') or 'unknown',
                     'crash_uptime_bucket': generation.get('crash_uptime_bucket') or analysis_out.get('crash_uptime_bucket') or 'unknown',

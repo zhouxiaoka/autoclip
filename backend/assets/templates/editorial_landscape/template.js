@@ -8,11 +8,28 @@
     return String(s || "").toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "");
   }
 
+  function joinSegments(segs) {
+    var out = "";
+    for (var i = 0; i < segs.length; i++) {
+      var part = String((segs[i] && segs[i].s) || "").trim();
+      if (!part) continue;
+      if (!out) {
+        out = part;
+        continue;
+      }
+      var last = out.charAt(out.length - 1);
+      var first = part.charAt(0);
+      var needsSpace = /[A-Za-z0-9.,!?;:'"\u201d\u2019)\]]/.test(last) && /[A-Za-z0-9'"\u201c\u2018(\[]/.test(first);
+      out += (needsSpace ? " " : "") + part;
+    }
+    return out.trim();
+  }
+
   function cues() {
     if (!data) return [];
     if (data.moments && data.moments.length) {
       return data.moments.map(function (m) {
-        var zh = (m.zh || []).map(function (seg) { return seg.s || ""; }).join("").trim();
+        var zh = joinSegments(m.zh || []);
         var en = (m.en || []).map(function (tok) { return tok.w || ""; }).join(" ").trim();
         return { t0: m.t0, t1: m.t1, primary: zh || en, secondary: zh && en ? en : "" };
       });

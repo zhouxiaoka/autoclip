@@ -307,39 +307,42 @@ _RERANK_OR_DEPRECATED_RE = re.compile(
 
 # Tiered quality preferences for Layer 3 fallback (stable, high-value, strong JSON adherence).
 _ANALYSIS_QUALITY_TIERS: tuple[tuple[int, re.Pattern[str]], ...] = (
-    (100, re.compile(r"(?:^|/)gpt-4\.1(?:-mini)?$|^(?:openai/)?gpt-4o(?:-mini)?$", re.IGNORECASE)),
-    (98, re.compile(r"(?:^|/)gemini-2\.5-(?:flash|pro)$", re.IGNORECASE)),
+    (100, re.compile(r"(?:^|/)gpt-(?:6(?:\.1)?|5\.6)-(?:luna|terra|sol)$", re.IGNORECASE)),
+    (98, re.compile(r"(?:^|/)gemini-3(?:\.[0-9]+)?-(?:flash|pro)(?:-lite)?$", re.IGNORECASE)),
     (96, re.compile(r"(?:^|/)claude-(?:sonnet-4|3\.7-sonnet|3-7-sonnet|3\.5-sonnet|3-5-sonnet)", re.IGNORECASE)),
     (94, re.compile(r"(?:^|/)deepseek-(?:chat|v3)", re.IGNORECASE)),
     (92, re.compile(r"(?:^|/)qwen(?:3|2\.5)?-(?:plus|max|flash|turbo|72b)", re.IGNORECASE)),
-    (90, re.compile(r"(?:^|/)gpt-5(?:-mini)?$", re.IGNORECASE)),
-    (86, re.compile(r"(?:^|/)gemini-(?:3|2\.0)-flash", re.IGNORECASE)),
+    (90, re.compile(r"(?:^|/)gpt-5\.4(?:-mini)?$", re.IGNORECASE)),
+    (86, re.compile(r"(?:^|/)gpt-4\.1(?:-mini)?$|^(?:openai/)?gpt-4o(?:-mini)?$", re.IGNORECASE)),
     (84, re.compile(r"(?:^|/)glm-4(?:\.5)?(?:-plus|-air|-flash)?", re.IGNORECASE)),
-    (80, re.compile(r"(?:^|/)(?:gpt-4|claude-|gemini-|deepseek-|qwen|kimi|moonshot|glm-|llama-3\.[123])", re.IGNORECASE)),
+    (80, re.compile(r"(?:^|/)(?:gpt-|claude-|gemini-|deepseek-|qwen|kimi|moonshot|glm-|llama-3\.[123])", re.IGNORECASE)),
 )
 
 _VISION_QUALITY_TIERS: tuple[tuple[int, re.Pattern[str]], ...] = (
-    (100, re.compile(r"(?:^|/)gemini-2\.5-(?:flash|pro)$", re.IGNORECASE)),
-    (98, re.compile(r"(?:^|/)gpt-4\.1(?:-mini)?$|^(?:openai/)?gpt-4o(?:-mini)?$", re.IGNORECASE)),
+    (100, re.compile(r"(?:^|/)gemini-3(?:\.[0-9]+)?-(?:flash|pro)(?:-lite)?$", re.IGNORECASE)),
+    (99, re.compile(r"(?:^|/)gpt-(?:6(?:\.1)?|5\.6)-(?:luna|terra|sol)$", re.IGNORECASE)),
     (96, re.compile(r"(?:^|/)qwen(?:3|2\.5)?-vl-(?:plus|max|flash)", re.IGNORECASE)),
     (94, re.compile(r"(?:^|/)claude-(?:sonnet-4|3\.7-sonnet|3-7-sonnet|3\.5-sonnet|3-5-sonnet)", re.IGNORECASE)),
-    (90, re.compile(r"(?:^|/)gpt-5(?:-mini)?$", re.IGNORECASE)),
+    (90, re.compile(r"(?:^|/)gpt-5\.4(?:-mini)?$", re.IGNORECASE)),
+    (88, re.compile(r"(?:^|/)gpt-4\.1(?:-mini)?$|^(?:openai/)?gpt-4o(?:-mini)?$", re.IGNORECASE)),
     (86, re.compile(r"(?:^|/)glm-4v", re.IGNORECASE)),
-    (80, re.compile(r"(?:^|/)(?:gemini-|gpt-4|claude-|qwen.*vl|glm-4v)", re.IGNORECASE)),
+    (80, re.compile(r"(?:^|/)(?:gemini-|gpt-|claude-|qwen.*vl|glm-4v)", re.IGNORECASE)),
 )
 
 _IMAGE_QUALITY_TIERS: tuple[tuple[int, re.Pattern[str]], ...] = (
-    (100, re.compile(r"(?:^|/)gpt-image-1", re.IGNORECASE)),
+    (100, re.compile(r"(?:^|/)gpt-image-2(?:\.5-flare)?", re.IGNORECASE)),
     (94, re.compile(r"(?:^|/)imagen-3|imagen-4", re.IGNORECASE)),
     (90, re.compile(r"(?:^|/)flux", re.IGNORECASE)),
     (86, re.compile(r"(?:^|/)wanx|qwen-image", re.IGNORECASE)),
-    (82, re.compile(r"(?:^|/)dall-e-3", re.IGNORECASE)),
+    (80, re.compile(r"(?:^|/)gpt-image-1", re.IGNORECASE)),
+    (74, re.compile(r"(?:^|/)dall-e-3", re.IGNORECASE)),
 )
 
 _ASR_QUALITY_TIERS: tuple[tuple[int, re.Pattern[str]], ...] = (
-    (100, re.compile(r"(?:^|/)gpt-4o-mini-transcribe", re.IGNORECASE)),
+    (100, re.compile(r"(?:^|/)gpt-(?:live-)?transcribe", re.IGNORECASE)),
     (95, re.compile(r"(?:^|/)qwen.*asr|paraformer", re.IGNORECASE)),
     (90, re.compile(r"(?:^|/)whisper-1|whisper-large", re.IGNORECASE)),
+    (85, re.compile(r"(?:^|/)gpt-4o-mini-transcribe", re.IGNORECASE)),
 )
 
 

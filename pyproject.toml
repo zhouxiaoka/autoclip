@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "autoclip-mcp"
-version = "1.8.1"
+version = "1.8.2"
 description = "AutoClip — AI 长视频自动切片：CLI 与 MCP server 入口"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -53,4 +53,4 @@ include = ["backend", "backend.*"]
 exclude = ["backend.tests", "backend.tests.*"]
 
 [tool.setuptools.package-data]
-backend = ["prompt/*.txt", "prompt/**/*.txt", "prompts/*.srt", "assets/automotion_sdk/*.js", "assets/fonts/*.ttf", "assets/fonts/*.txt", "assets/fonts/*.json", "assets/models/*.onnx", "assets/models/*-LICENSE.txt", "assets/lexicon/*.txt.gz", "assets/lexicon/*-LICENSE.txt", "assets/outro/*.mp4", "assets/templates/*/*", "services/studio/templates/cloner_parts/assets/*.js", "core/infistar_models.json", "core/event_catalog.json", "core/failure_messages.json", "presets/*.json"]
+backend = ["prompt/*.txt", "prompt/**/*.txt", "prompts/*.srt", "assets/automotion_sdk/*.js", "assets/fonts/preview/*.woff2", "assets/fonts/preview/faces.css", "assets/fonts/preview/*-OFL.txt", "assets/fonts/*.ttf", "assets/fonts/*.txt", "assets/fonts/*.json", "assets/models/*.onnx", "assets/models/*-LICENSE.txt", "assets/lexicon/*.txt.gz", "assets/lexicon/*-LICENSE.txt", "assets/outro/*.mp4", "assets/templates/*/*", "services/studio/templates/cloner_parts/assets/*.js", "core/infistar_models.json", "core/event_catalog.json", "core/failure_messages.json", "presets/*.json"]

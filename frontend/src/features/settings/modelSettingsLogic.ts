@@ -335,6 +335,26 @@ export function autoBindReadyAnalysis(s: ModelSettings, lists: Record<string, Mo
   return next
 }
 
+/** Clean up dangling secondary role bindings (deleted/missing connection_id) before save validation. */
+export function repairDanglingSecondarySlots(s: ModelSettings): ModelSettings {
+  const connIds = new Set(s.connections.map(c => c.id))
+  let next = s
+  if (next.vision && next.vision.connection_id && !connIds.has(next.vision.connection_id)) {
+    next = { ...next, vision: null }
+  }
+  if (next.cover && next.cover.connection_id && !connIds.has(next.cover.connection_id)) {
+    if (next.cover_follows_analysis && next.analysis && connIds.has(next.analysis.connection_id)) {
+      next = syncFollowingCover(next, next)
+    } else {
+      next = { ...next, cover: null, cover_enabled: false }
+    }
+  }
+  if (next.transcription?.provider === 'cloud' && next.transcription.connection_id && !connIds.has(next.transcription.connection_id)) {
+    next = { ...next, transcription: { provider: 'whisper_local', connection_id: '', model: '' } }
+  }
+  return next
+}
+
 /** First blocking problem before save, in page order. */
 export function saveIssue(s: ModelSettings, allowAccountOnly = false): SaveIssue | null {
   for (const role of ['analysis', 'vision', 'transcription', 'cover'] as const) {

@@ -1036,6 +1036,70 @@ fn active_render_heartbeat_defers_watchdog_kill_with_bounded_cap() {
 }
 
 #[test]
+fn active_pipeline_stages_defer_watchdog_while_idle_unknown_and_stale_still_terminate_at_6() {
+    let dir = std::env::temp_dir().join(format!(
+        "autoclip-pipeline-hb-{}",
+        new_instance_id().unwrap()
+    ));
+    let instance = new_instance_id().unwrap();
+    let markers = shutdown_marker_dir(&dir);
+    std::fs::create_dir_all(&markers).unwrap();
+    let hb_path = markers.join(format!("{instance}.hb"));
+
+    // All 5 active pipeline stages count as active even with 0 ffmpeg children
+    for stage in ["screening", "download", "subtitle", "analyze", "render"] {
+        std::fs::write(
+            &hb_path,
+            format!(r#"{{"stage":"{stage}","ffmpeg_children":0}}"#),
+        )
+        .unwrap();
+        assert!(
+            super::has_fresh_active_heartbeat(&markers, &instance, Duration::from_secs(90)),
+            "expected stage={stage} to defer watchdog"
+        );
+    }
+
+    // Idle, empty, and unknown stages with 0 ffmpeg children do NOT defer watchdog
+    for stage in ["idle", "", "unknown", "bogus"] {
+        std::fs::write(
+            &hb_path,
+            format!(r#"{{"stage":"{stage}","ffmpeg_children":0}}"#),
+        )
+        .unwrap();
+        assert!(
+            !super::has_fresh_active_heartbeat(&markers, &instance, Duration::from_secs(90)),
+            "expected stage={stage} NOT to defer watchdog"
+        );
+    }
+
+    // Stale heartbeat (max_age=0) returns false even for analyze stage
+    std::fs::write(&hb_path, r#"{"stage":"analyze","ffmpeg_children":0}"#).unwrap();
+    std::thread::sleep(Duration::from_millis(15));
+    assert!(!super::has_fresh_active_heartbeat(
+        &markers,
+        &instance,
+        Duration::from_millis(1)
+    ));
+
+    // Idle / stale hits TerminateAndRecover strictly at failure 6
+    let start = std::time::Instant::now();
+    let mut idle_state = super::HealthMonitorState::new(start, Duration::from_secs(90), 6);
+    idle_state.record_success();
+    for i in 1..6 {
+        assert_eq!(
+            idle_state.record_failure_with_activity(start + Duration::from_secs(i * 10), false),
+            super::HealthFailureAction::Retry
+        );
+    }
+    assert_eq!(
+        idle_state.record_failure_with_activity(start + Duration::from_secs(60), false),
+        super::HealthFailureAction::TerminateAndRecover
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn record_crash_stderr_writes_bounded_sidecar() {
     let dir = std::env::temp_dir().join(format!(
         "autoclip-crash-stderr-{}",

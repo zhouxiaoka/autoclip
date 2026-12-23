@@ -6,10 +6,12 @@ import json
 import logging
 import os
 import shutil
+import subprocess
 import tempfile
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Callable, Literal, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -542,9 +544,542 @@ def apply_automotion_post_packaging(
                 shutil.rmtree(run_work_dir, ignore_errors=True)
 
 
+@dataclass(frozen=True)
+class LayeredFrameClock:
+    """Integer frame clock shared between the clean live plate and cutaway actions (autoclip.motion/0.1)."""
+
+    fps_num: int
+    fps_den: int
+    frames: int
+    width: int
+    height: int
+
+    def __post_init__(self) -> None:
+        if self.fps_num <= 0 or self.fps_den <= 0:
+            raise ValueError(f"Invalid fps fraction: {self.fps_num}/{self.fps_den}")
+        if self.frames <= 0:
+            raise ValueError(f"Invalid frame count: {self.frames}")
+        if self.width <= 0 or self.height <= 0:
+            raise ValueError(f"Invalid frame dimensions: {self.width}x{self.height}")
+
+    @property
+    def fps(self) -> float:
+        return self.fps_num / self.fps_den
+
+    def to_dict(self) -> dict[str, int]:
+        return {
+            "fps_num": self.fps_num,
+            "fps_den": self.fps_den,
+            "frames": self.frames,
+            "width": self.width,
+            "height": self.height,
+        }
+
+
+@dataclass(frozen=True)
+class CutawayInterval:
+    """Declarative half-open integer frame interval `[start_frame, end_frame)` for pre-caption cutaway."""
+
+    start_frame: int
+    end_frame: int
+    video_path: Path
+    shot_id: str = ""
+    asset_ref: str = ""
+    action_id: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "start": self.start_frame,
+            "end": self.end_frame,
+            "video_path": str(self.video_path),
+            "shot": self.shot_id,
+            "asset_ref": self.asset_ref,
+            "action_id": self.action_id,
+        }
+
+
+@dataclass(frozen=True)
+class LayeredCutawayResult:
+    """Outcome of pre-caption `layered` live-plate substitution."""
+
+    outcome: Literal["applied", "preserved", "fallback", "failed"]
+    stage: Literal["layered", "packaged"]
+    caption_owner: str
+    output_path: Path | None
+    original_plate_path: Path
+    applied_intervals: tuple[dict[str, Any], ...]
+    clock: dict[str, int]
+    reason: str
+
+    def to_receipt_meta(self) -> dict[str, Any]:
+        return {
+            "automotion_stage": self.stage,
+            "automotion_caption_owner": self.caption_owner,
+            "automotion_outcome": self.outcome,
+            "automotion_reason": self.reason,
+            "automotion_fallback": self.outcome == "fallback",
+            "automotion_original_plate_path": str(self.original_plate_path),
+            "automotion_applied_intervals": list(self.applied_intervals),
+            "automotion_clock": dict(self.clock),
+        }
+
+
+def _resolve_ffprobe_bin(ffmpeg_bin: str | None) -> str | None:
+    if ffmpeg_bin:
+        cand = Path(ffmpeg_bin).with_name("ffprobe")
+        if cand.is_file():
+            return str(cand)
+    return shutil.which("ffprobe")
+
+
+def _probe_media_stats(path: Path, *, ffprobe_bin: str | None) -> dict[str, Any] | None:
+    """Count exact video frames (`nb_read_frames`), video duration, and audio presence via ffprobe."""
+    if not ffprobe_bin or not path.is_file():
+        return None
+    try:
+        v_raw = subprocess.check_output(
+            [
+                ffprobe_bin,
+                "-v",
+                "error",
+                "-count_frames",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=nb_read_frames,duration,r_frame_rate",
+                "-of",
+                "json",
+                str(path),
+            ],
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30.0,
+        )
+        v_data = json.loads(v_raw)
+        v_streams = v_data.get("streams") or []
+        if not v_streams:
+            return None
+        v0 = v_streams[0]
+        nb_frames = int(v0.get("nb_read_frames") or 0)
+        v_dur = float(v0.get("duration") or 0.0)
+        a_raw = subprocess.check_output(
+            [
+                ffprobe_bin,
+                "-v",
+                "error",
+                "-select_streams",
+                "a:0",
+                "-show_entries",
+                "stream=codec_type,duration",
+                "-of",
+                "json",
+                str(path),
+            ],
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15.0,
+        )
+        a_data = json.loads(a_raw)
+        a_streams = a_data.get("streams") or []
+        has_audio = bool(a_streams)
+        a_dur = float(a_streams[0].get("duration") or 0.0) if a_streams else 0.0
+        return {
+            "nb_read_frames": nb_frames,
+            "video_duration": v_dur,
+            "has_audio": has_audio,
+            "audio_duration": a_dur,
+        }
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _available_frames_at_target_fps(stats: dict[str, Any], clock: LayeredFrameClock) -> int:
+    """Conservative count of usable frames at `clock.fps` after fps conversion."""
+    nb = int(stats.get("nb_read_frames") or 0)
+    dur = float(stats.get("video_duration") or 0.0)
+    if dur > 0.0:
+        from_dur = int(dur * clock.fps + 1e-6)
+        return min(nb, from_dur) if nb > 0 else from_dur
+    return nb
+
+
+def _build_layered_cutaway_filtergraph(
+    intervals: Sequence[CutawayInterval],
+    clock: LayeredFrameClock,
+) -> tuple[list[str], str]:
+    """Build a pure declarative ffmpeg filter_complex splicing `live -> cutaway -> live` by exact integer frames."""
+    fps_expr = f"{clock.fps_num}/{clock.fps_den}"
+    # Normalize live plate once into constant integer frame grid, then split per live segment.
+    segments: list[tuple[str, int, int, int | None]] = []  # (kind, start, end, input_idx)
+    cursor = 0
+    for idx, iv in enumerate(intervals, start=1):
+        if iv.start_frame > cursor:
+            segments.append(("live", cursor, iv.start_frame, None))
+        segments.append(("cutaway", iv.start_frame, iv.end_frame, idx))
+        cursor = iv.end_frame
+    if cursor < clock.frames:
+        segments.append(("live", cursor, clock.frames, None))
+
+    live_count = sum(1 for kind, *_ in segments if kind == "live")
+    filter_parts: list[str] = []
+    if live_count > 1:
+        live_labels = [f"[lv{i}]" for i in range(live_count)]
+        filter_parts.append(
+            f"[0:v]fps={fps_expr},scale={clock.width}:{clock.height}:force_original_aspect_ratio=decrease,"
+            f"pad={clock.width}:{clock.height}:(ow-iw)/2:(oh-ih)/2,setsar=1,split={live_count}"
+            + "".join(live_labels)
+        )
+    elif live_count == 1:
+        filter_parts.append(
+            f"[0:v]fps={fps_expr},scale={clock.width}:{clock.height}:force_original_aspect_ratio=decrease,"
+            f"pad={clock.width}:{clock.height}:(ow-iw)/2:(oh-ih)/2,setsar=1[lv0]"
+        )
+
+    concat_inputs: list[str] = []
+    live_idx = 0
+    for seg_idx, (kind, start_f, end_f, input_idx) in enumerate(segments):
+        dur_frames = end_f - start_f
+        out_label = f"[seg{seg_idx}]"
+        if kind == "live":
+            src_label = f"[lv{live_idx}]"
+            live_idx += 1
+            filter_parts.append(
+                f"{src_label}trim=start_frame={start_f}:end_frame={end_f},setpts=PTS-STARTPTS{out_label}"
+            )
+        else:
+            filter_parts.append(
+                f"[{input_idx}:v]fps={fps_expr},scale={clock.width}:{clock.height}:force_original_aspect_ratio=decrease,"
+                f"pad={clock.width}:{clock.height}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
+                f"trim=start_frame=0:end_frame={dur_frames},setpts=PTS-STARTPTS{out_label}"
+            )
+        concat_inputs.append(out_label)
+
+    filter_parts.append(f"{''.join(concat_inputs)}concat=n={len(concat_inputs)}:v=1:a=0[vout]")
+    extra_inputs: list[str] = []
+    for iv in intervals:
+        extra_inputs.extend(["-i", str(iv.video_path)])
+    return extra_inputs, ";".join(filter_parts)
+
+
+def apply_layered_cutaway_before_captions(
+    *,
+    live_plate_path: Path | str,
+    output_path: Path | str,
+    intervals: Sequence[CutawayInterval],
+    clock: LayeredFrameClock,
+    stage: Literal["layered", "packaged"] = "layered",
+    caption_owner: str = "html_template",
+    enabled: bool = False,
+    ffmpeg_bin: str | None = None,
+    timeout_sec: float = 120.0,
+) -> LayeredCutawayResult:
+    """Declarative pre-caption `layered` video substitution hook (`autoclip.motion/0.1`).
+
+    Hard boundaries:
+      - Default OFF (`enabled=False`): returns `preserved` with zero overhead.
+      - Flat packaged MP4s (`stage="packaged"`) are NEVER relabeled as `layered` and always stay `live`.
+      - Original `live_plate_path`, audio track, total duration, framing, and single `caption_owner`
+        pass remain intact; any missing asset or ffmpeg failure silently falls back to `live_plate_path`.
+    """
+    plate = Path(live_plate_path)
+    target = Path(output_path)
+    clock_dict = clock.to_dict()
+
+    if not enabled:
+        return LayeredCutawayResult(
+            outcome="preserved",
+            stage=stage,
+            caption_owner=caption_owner,
+            output_path=plate,
+            original_plate_path=plate,
+            applied_intervals=(),
+            clock=clock_dict,
+            reason="disabled",
+        )
+
+    if stage != "layered":
+        return LayeredCutawayResult(
+            outcome="preserved",
+            stage="packaged",
+            caption_owner=caption_owner,
+            output_path=plate,
+            original_plate_path=plate,
+            applied_intervals=(),
+            clock=clock_dict,
+            reason="packaged_stage_live_only",
+        )
+
+    if not intervals:
+        return LayeredCutawayResult(
+            outcome="preserved",
+            stage="layered",
+            caption_owner=caption_owner,
+            output_path=plate,
+            original_plate_path=plate,
+            applied_intervals=(),
+            clock=clock_dict,
+            reason="no_cutaway_intervals",
+        )
+
+    if not plate.is_file() or plate.stat().st_size == 0:
+        return LayeredCutawayResult(
+            outcome="failed",
+            stage="layered",
+            caption_owner=caption_owner,
+            output_path=None,
+            original_plate_path=plate,
+            applied_intervals=(),
+            clock=clock_dict,
+            reason="missing_live_plate",
+        )
+
+    ordered = sorted(intervals, key=lambda iv: (iv.start_frame, iv.end_frame))
+    prev_end = 0
+    for iv in ordered:
+        if (
+            not isinstance(iv.start_frame, int)
+            or not isinstance(iv.end_frame, int)
+            or iv.start_frame < 0
+            or iv.end_frame <= iv.start_frame
+            or iv.end_frame > clock.frames
+            or iv.start_frame < prev_end
+        ):
+            logger.warning(
+                "Layered cutaway rejected invalid/overlapping frame interval [%s, %s) on frames=%s; falling back",
+                iv.start_frame,
+                iv.end_frame,
+                clock.frames,
+            )
+            return LayeredCutawayResult(
+                outcome="fallback",
+                stage="layered",
+                caption_owner=caption_owner,
+                output_path=plate,
+                original_plate_path=plate,
+                applied_intervals=(),
+                clock=clock_dict,
+                reason="invalid_interval_bounds",
+            )
+        prev_end = iv.end_frame
+        if not Path(iv.video_path).is_file() or Path(iv.video_path).stat().st_size == 0:
+            logger.warning("Layered cutaway missing asset %s; falling back to live plate", iv.video_path)
+            return LayeredCutawayResult(
+                outcome="fallback",
+                stage="layered",
+                caption_owner=caption_owner,
+                output_path=plate,
+                original_plate_path=plate,
+                applied_intervals=(),
+                clock=clock_dict,
+                reason="missing_cutaway_asset",
+            )
+
+    if plate.resolve() == target.resolve():
+        return LayeredCutawayResult(
+            outcome="fallback",
+            stage="layered",
+            caption_owner=caption_owner,
+            output_path=plate,
+            original_plate_path=plate,
+            applied_intervals=(),
+            clock=clock_dict,
+            reason="output_must_not_overwrite_original_plate",
+        )
+
+    ffmpeg = ffmpeg_bin or shutil.which("ffmpeg")
+    ffprobe = _resolve_ffprobe_bin(ffmpeg)
+    if not ffmpeg:
+        return LayeredCutawayResult(
+            outcome="fallback",
+            stage="layered",
+            caption_owner=caption_owner,
+            output_path=plate,
+            original_plate_path=plate,
+            applied_intervals=(),
+            clock=clock_dict,
+            reason="ffmpeg_unavailable",
+        )
+
+    plate_stats = _probe_media_stats(plate, ffprobe_bin=ffprobe)
+    # Pre-check each cutaway asset's decoded frame count at target fps before splicing.
+    if ffprobe:
+        for iv in ordered:
+            needed = iv.end_frame - iv.start_frame
+            iv_stats = _probe_media_stats(Path(iv.video_path), ffprobe_bin=ffprobe)
+            if iv_stats is None or _available_frames_at_target_fps(iv_stats, clock) < needed:
+                logger.warning(
+                    "Layered cutaway asset %s has insufficient frames for [%s, %s) (needed=%s); falling back",
+                    iv.video_path,
+                    iv.start_frame,
+                    iv.end_frame,
+                    needed,
+                )
+                return LayeredCutawayResult(
+                    outcome="fallback",
+                    stage="layered",
+                    caption_owner=caption_owner,
+                    output_path=plate,
+                    original_plate_path=plate,
+                    applied_intervals=(),
+                    clock=clock_dict,
+                    reason="cutaway_asset_too_short",
+                )
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp_out = target.parent / f".{target.stem}.{uuid.uuid4().hex[:8]}.part.mp4"
+    try:
+        extra_inputs, filter_complex = _build_layered_cutaway_filtergraph(ordered, clock)
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-v",
+            "error",
+            "-i",
+            str(plate),
+            *extra_inputs,
+            "-filter_complex",
+            filter_complex,
+            "-map",
+            "[vout]",
+            "-map",
+            "0:a?",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "18",
+            "-pix_fmt",
+            "yuv420p",
+            "-r",
+            f"{clock.fps_num}/{clock.fps_den}",
+            "-c:a",
+            "copy",
+            "-movflags",
+            "+faststart",
+            str(tmp_out),
+        ]
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout_sec,
+        )
+        if proc.returncode != 0 or not tmp_out.is_file() or tmp_out.stat().st_size == 0:
+            logger.warning(
+                "Layered cutaway ffmpeg splice failed (rc=%s): %s; falling back to live plate",
+                proc.returncode,
+                (proc.stderr or "").strip()[:300],
+            )
+            tmp_out.unlink(missing_ok=True)
+            return LayeredCutawayResult(
+                outcome="fallback",
+                stage="layered",
+                caption_owner=caption_owner,
+                output_path=plate,
+                original_plate_path=plate,
+                applied_intervals=(),
+                clock=clock_dict,
+                reason="ffmpeg_splice_failed",
+            )
+        # Verify exact video frame count, audio presence, and duration before atomic commit.
+        if ffprobe:
+            out_stats = _probe_media_stats(tmp_out, ffprobe_bin=ffprobe)
+            expected_dur = clock.frames / clock.fps
+            audio_ok = (not plate_stats or not plate_stats["has_audio"]) or bool(
+                out_stats and out_stats["has_audio"]
+            )
+            frames_ok = bool(out_stats and out_stats["nb_read_frames"] == clock.frames)
+            dur_ok = bool(out_stats and abs(out_stats["video_duration"] - expected_dur) <= 0.15)
+            if not (frames_ok and audio_ok and dur_ok):
+                logger.warning(
+                    "Layered cutaway post-check failed (frames=%s expected=%s audio_ok=%s dur_ok=%s); falling back",
+                    out_stats.get("nb_read_frames") if out_stats else None,
+                    clock.frames,
+                    audio_ok,
+                    dur_ok,
+                )
+                tmp_out.unlink(missing_ok=True)
+                return LayeredCutawayResult(
+                    outcome="fallback",
+                    stage="layered",
+                    caption_owner=caption_owner,
+                    output_path=plate,
+                    original_plate_path=plate,
+                    applied_intervals=(),
+                    clock=clock_dict,
+                    reason="output_verification_failed",
+                )
+        os.replace(tmp_out, target)
+        return LayeredCutawayResult(
+            outcome="applied",
+            stage="layered",
+            caption_owner=caption_owner,
+            output_path=target,
+            original_plate_path=plate,
+            applied_intervals=tuple(iv.to_dict() for iv in ordered),
+            clock=clock_dict,
+            reason="ok",
+        )
+    except Exception as exc:  # noqa: BLE001 - strict fail-safe fallback
+        logger.warning("Layered cutaway hook failed (%s); falling back to live plate", type(exc).__name__)
+        try:
+            tmp_out.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return LayeredCutawayResult(
+            outcome="fallback",
+            stage="layered",
+            caption_owner=caption_owner,
+            output_path=plate,
+            original_plate_path=plate,
+            applied_intervals=(),
+            clock=clock_dict,
+            reason=f"exception:{type(exc).__name__}",
+        )
+
+
+def compose_layered_with_single_caption_pass(
+    *,
+    live_plate_path: Path | str,
+    substituted_plate_path: Path | str,
+    final_output_path: Path | str,
+    intervals: Sequence[CutawayInterval],
+    clock: LayeredFrameClock,
+    caption_pass_fn: Callable[[Path, Path], Any],
+    stage: Literal["layered", "packaged"] = "layered",
+    caption_owner: str = "html_template",
+    enabled: bool = False,
+    ffmpeg_bin: str | None = None,
+) -> LayeredCutawayResult:
+    """Run pre-caption layered cutaway substitution, then invoke the unique `caption_owner` pass once."""
+    res = apply_layered_cutaway_before_captions(
+        live_plate_path=live_plate_path,
+        output_path=substituted_plate_path,
+        intervals=intervals,
+        clock=clock,
+        stage=stage,
+        caption_owner=caption_owner,
+        enabled=enabled,
+        ffmpeg_bin=ffmpeg_bin,
+    )
+    if res.output_path is not None:
+        caption_pass_fn(res.output_path, Path(final_output_path))
+    return res
+
+
 __all__ = [
+    "CutawayInterval",
+    "LayeredCutawayResult",
+    "LayeredFrameClock",
     "apply_automotion_post_packaging",
+    "apply_layered_cutaway_before_captions",
     "build_nle_transparent_overlay_descriptor",
+    "compose_layered_with_single_caption_pass",
     "inject_automotion_overlays_into_jianying_draft",
     "options_from_studio_render_request",
     "render_studio_draft_with_automotion",

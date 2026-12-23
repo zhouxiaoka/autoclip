@@ -2633,6 +2633,8 @@
   "settings.providers.chatgpt_subscription.connected_as": "متصل: {{account}}",
   "settings.providers.chatgpt_subscription.waiting_browser": "در انتظار تأیید ChatGPT در مرورگر…",
   "settings.providers.chatgpt_subscription.reopen_browser": "باز کردن دوبارهٔ صفحهٔ ورود",
+  "settings.providers.chatgpt_subscription.copy_link": "کپی کردن پیوند ورود",
+  "settings.providers.chatgpt_subscription.link_copied": "پیوند ورود کپی شد",
   "settings.providers.chatgpt_subscription.session_expired": "نشست ChatGPT شما منقضی یا لغو شده است. دوباره وارد شوید.",
   "settings.providers.chatgpt_subscription.desktop_only": "ورود با ChatGPT فقط در نسخهٔ رومیزی در دسترس است (به انبار گذرواژهٔ سیستم‌عامل نیاز دارد).",
   "settings.providers.chatgpt_subscription.sign_in_failed": "ورود به ChatGPT کامل نشد. اینترنت را بررسی کنید و دوباره تلاش کنید.",

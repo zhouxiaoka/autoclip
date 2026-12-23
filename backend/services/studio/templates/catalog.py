@@ -688,6 +688,35 @@ def get_remote_entry(
     return next((item for item in manifest.templates if item.id == template_id), None)
 
 
+def resolve_remote_entry(
+    template_id: str,
+    *,
+    user_root: Path | None = None,
+    allow_sync: bool = True,
+) -> tuple[CatalogEntry | None, str | None]:
+    """Look up a remote template entry, syncing the catalog once on cache miss/staleness.
+
+    Returns ``(entry, sync_error_or_None)``. Keeps the fast local-cache path when the
+    entry is already cached; on fresh data-dirs (missing ``.catalog-cache.json``) or
+    cache misses, refreshes the remote catalog once so CLI users can pass any remote
+    slug directly without manual pre-sync.
+    """
+    entry = get_remote_entry(template_id, user_root=user_root)
+    if entry is not None:
+        return entry, None
+    if not allow_sync:
+        return None, None
+    cached_manifest, _ = read_cached_catalog(user_root=user_root)
+    try:
+        manifest = sync_catalog(force=(cached_manifest is not None), user_root=user_root)
+    except TemplateCatalogError as exc:
+        return None, str(exc)
+    except Exception as exc:  # noqa: BLE001
+        return None, str(exc) or type(exc).__name__
+    found = next((item for item in manifest.templates if item.id == template_id), None)
+    return found, None
+
+
 def install_remote_template(
     template_id: str,
     *,

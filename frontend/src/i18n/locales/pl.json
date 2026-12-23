@@ -2628,6 +2628,8 @@
   "settings.providers.chatgpt_subscription.connected_as": "Połączono: {{account}}",
   "settings.providers.chatgpt_subscription.waiting_browser": "Oczekiwanie na autoryzację ChatGPT w przeglądarce…",
   "settings.providers.chatgpt_subscription.reopen_browser": "Otwórz stronę logowania ponownie",
+  "settings.providers.chatgpt_subscription.copy_link": "Kopiuj link logowania",
+  "settings.providers.chatgpt_subscription.link_copied": "Skopiowano link logowania",
   "settings.providers.chatgpt_subscription.session_expired": "Sesja ChatGPT wygasła lub została cofnięta. Zaloguj się ponownie.",
   "settings.providers.chatgpt_subscription.desktop_only": "Logowanie przez ChatGPT jest dostępne tylko w aplikacji desktopowej.",
   "settings.providers.chatgpt_subscription.sign_in_failed": "Nie udało się zalogować. Sprawdź połączenie i spróbuj ponownie.",

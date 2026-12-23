@@ -2628,6 +2628,8 @@
   "settings.providers.chatgpt_subscription.connected_as": "연결됨: {{account}}",
   "settings.providers.chatgpt_subscription.waiting_browser": "브라우저에서 ChatGPT 인증을 기다리는 중…",
   "settings.providers.chatgpt_subscription.reopen_browser": "인증 페이지 다시 열기",
+  "settings.providers.chatgpt_subscription.copy_link": "로그인 링크 복사",
+  "settings.providers.chatgpt_subscription.link_copied": "로그인 링크가 복사되었습니다",
   "settings.providers.chatgpt_subscription.session_expired": "ChatGPT 세션이 만료되었거나 취소되었습니다. 다시 로그인해 주세요.",
   "settings.providers.chatgpt_subscription.desktop_only": "ChatGPT 구독 로그인은 데스크톱 앱에서만 지원됩니다(OS 자격 증명 저장소 필요).",
   "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT 로그인을 완료하지 못했습니다. 네트워크를 확인 후 다시 시도해 주세요.",

@@ -138,12 +138,12 @@ def test_layer3_quality_fallback_filters_non_chat_and_ranks_best_models():
         "babbage-002",
         "gpt-4.1-mini-preview",
         "deepseek-chat",
-        "gpt-4.1-mini",
-        "gemini-2.5-flash",
+        "gpt-6-luna",
+        "gemini-3.8-flash",
     ]
     ranked_analysis = rank_live_models_by_quality(live, "analysis")
-    assert ranked_analysis[0] == "gpt-4.1-mini"
-    assert "gemini-2.5-flash" in ranked_analysis[:3]
+    assert ranked_analysis[0] == "gpt-6-luna"
+    assert "gemini-3.8-flash" in ranked_analysis[:3]
     assert "deepseek-chat" in ranked_analysis[:4]
     for banned in ("bge-reranker-v2-m3", "text-embedding-3-large", "whisper-1", "gpt-3.5-turbo", "babbage-002"):
         assert banned not in ranked_analysis
@@ -154,8 +154,8 @@ def test_layer3_quality_fallback_filters_non_chat_and_ranks_best_models():
         base_url="https://unknown-relay.example/v1",
         quality_fallback=True,
     )
-    assert rec["analysis"][0] == "gpt-4.1-mini"
-    assert rec["vision"][0] == "gemini-2.5-flash"
+    assert rec["analysis"][0] == "gpt-6-luna"
+    assert rec["vision"][0] == "gemini-3.8-flash"
 
 
 def test_layer4_router_self_heals_on_404_and_403_model_not_allowed_but_not_account_403(monkeypatch):

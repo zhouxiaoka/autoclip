@@ -1,5 +1,5 @@
 from backend.core.failure_codes import UserFacingError
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -105,6 +105,8 @@ class Scene(BaseModel):
     crop_x: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
     # Speaker-following framing: piecewise-constant crop_x over the scene. Empty/None = static crop_x.
     crop_track: list[CropPoint] | None = Field(default=None, max_length=400)
+    # Shared per-shot framing state metadata emitted by ShotFramingSolver (v1.8.2).
+    shot_states: list[dict[str, Any]] | None = Field(default=None, max_length=400)
 
     @model_validator(mode='before')
     @classmethod

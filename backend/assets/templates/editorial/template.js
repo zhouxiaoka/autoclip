@@ -231,9 +231,34 @@
     }
   }
 
+  function isEnglishClip() {
+    var lang = String((data && data.audience_language) || "").toLowerCase();
+    if (lang === "zh" || lang.indexOf("zh-") === 0) return false;
+    if (lang === "en" || lang.indexOf("en-") === 0) return true;
+    var moments = (data && data.moments) || [];
+    var sample = "";
+    for (var i = 0; i < moments.length && sample.length < 120; i++) {
+      var zh = moments[i].zh || [];
+      for (var j = 0; j < zh.length; j++) sample += " " + String(zh[j].s || "");
+    }
+    return /[A-Za-z]/.test(sample) && !/[\u4e00-\u9fff]/.test(sample);
+  }
+
+  function formatTc(sec) {
+    var total = Math.max(0, Math.round(Number(sec) || 0));
+    var mins = Math.floor(total / 60);
+    var secs = total % 60;
+    return mins + ":" + (secs < 10 ? "0" + secs : String(secs));
+  }
+
   function folioText() {
     var left = String(data.issue || "");
-    if (data.src_start_tc) left = left ? left + " · 原片 " + data.src_start_tc : "原片 " + data.src_start_tc;
+    var prefix = isEnglishClip() ? "CLIP " : "原片 ";
+    var tc = String(data.src_start_tc || "").trim();
+    if ((!tc || tc === "0:00" || tc === "00:00") && Number(data.T) > 0) {
+      tc = formatTc(data.T);
+    }
+    if (tc) left = left ? left + " · " + prefix + tc : prefix + tc;
     return left;
   }
 

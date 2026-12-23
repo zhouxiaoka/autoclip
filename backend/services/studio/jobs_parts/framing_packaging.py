@@ -72,10 +72,26 @@ def _local_speaker_framing(value, video, *, window, wait_sec, scans, cues):
         scans[key] = detected
     result = framing.auto_frame(video, draft, int(info['width']), int(info['height']), window=window, scans=scans[key], cues=cues)
     tracks = {scene['id']: scene for scene in result['scenes']}
-    if not any(scene.get('faces') for scene in result['scenes']):
+    has_manual = any(scene.get('framing_source') == 'manual' for scene in result['scenes'])
+    has_demo_slide = any(scene.get('has_demo_slide') for scene in result['scenes'])
+    if not any(scene.get('faces') for scene in result['scenes']) and not has_manual and not has_demo_slide:
         return None, 'full_frame'
-    scenes = [{**scene, 'crop_x': tracks[scene['id']]['crop_x'], 'crop_track': tracks[scene['id']]['crop_track'],
-               'framing_source': 'auto', 'framing_adjusted': False} for scene in value['scenes']]
+    scenes = []
+    for scene in value['scenes']:
+        tr = tracks[scene['id']]
+        is_manual = (
+            tr.get('framing_source') == 'manual'
+            or scene.get('framing_source') == 'manual'
+            or (bool(scene.get('framing_adjusted')) and (scene.get('crop_x') is not None or bool(scene.get('crop_track'))))
+        )
+        scenes.append({
+            **scene,
+            'crop_x': tr['crop_x'],
+            'crop_track': tr['crop_track'],
+            'framing_source': 'manual' if is_manual else 'auto',
+            'framing_adjusted': True if is_manual else False,
+            'shot_states': tr.get('shot_states') if tr.get('shot_states') is not None else (scene.get('shot_states') or []),
+        })
     return scenes, 'speaker'
 
 
@@ -608,21 +624,33 @@ def _apply_packaging(project_id, value, strategy_id, burned, cache, *, allow_mod
 
 
 def _fit_platform_limit(project_id, value, strategy):
-    """Trim a draft to the platform's hard length limit at the last subtitle sentence end.
+    """Trim a draft to the platform's hard length limit at the last complete sentence end.
 
-    Only strategies with a real platform cap (YouTube Shorts) set `max_duration_sec`; every
-    other platform keeps the complete moment. Returns (draft, trimmed_to_seconds_or_None).
+    Uses the unified ``SpeechUnit`` boundary verifier so platform-capped clips (e.g.
+    YouTube Shorts) prefer a real sentence boundary instead of a mid-clause SRT row edge,
+    degrading explicitly to ``unverified`` when transcript evidence is missing.
+    Returns (draft, trimmed_to_seconds_or_None).
     """
     limit = strategy.max_duration_sec
     scenes = value.get('scenes', [])
     if not limit or sum(s['end'] - s['start'] for s in scenes) <= limit:
         return value, None
+    rows = []
     try:
         from backend.services.publish_export import _load_srt_entries, to_seconds
-        ends = sorted(to_seconds(e['end_time']) for e in _load_srt_entries(project_id) if e.get('end_time'))
+        from backend.services.studio import boundaries
+        entries = _load_srt_entries(project_id)
+        rows = boundaries.rows_from_entries(entries)
+        if not rows and entries:
+            # Minimal or textless SRT entries still carry valid cue end timestamps.
+            rows = sorted(
+                (to_seconds(e.get('start_time') or '00:00:00,000'), to_seconds(e['end_time']), '')
+                for e in entries if e.get('end_time')
+            )
     except Exception as exc:  # noqa: BLE001 - no subtitles: fall back to an exact cut
-        logger.debug('subtitle end-time load skipped (%s)', type(exc).__name__)
-        ends = []
+        logger.debug('subtitle boundary load skipped (%s)', type(exc).__name__)
+        rows = []
+    from backend.services.studio.speech_unit import verify_clip_boundary
     remaining, kept = float(limit), []
     for scene in scenes:
         length = scene['end'] - scene['start']
@@ -632,8 +660,12 @@ def _fit_platform_limit(project_id, value, strategy):
             if remaining <= 0:
                 break
             continue
-        target = scene['start'] + remaining
-        boundary = [end for end in ends if scene['start'] + 1 < end <= target]
-        kept.append({**scene, 'end': max(boundary) if boundary else target})
+        contract = verify_clip_boundary(
+            scene['start'],
+            scene['end'],
+            rows,
+            max_duration=remaining,
+        )
+        kept.append({**scene, 'end': contract.end})
         break
     return {**value, 'scenes': kept}, limit

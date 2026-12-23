@@ -69,10 +69,12 @@ test('bundled style previews stay inside the size budget', () => {
     'classic.poster.webp', 'classic.preview.mp4', 'classic.preview.webm',
     'editorial.poster.webp', 'editorial.preview.mp4', 'editorial.preview.webm',
     'news.poster.webp', 'news.preview.mp4', 'news.preview.webm',
+    'showcase',
     'street.poster.webp', 'street.preview.mp4', 'street.preview.webm',
   ])
   let total = 0
   for (const name of names) {
+    if (name === 'showcase') continue
     const size = fs.statSync(path.join(dir, name)).size
     total += size
     assert.ok(size <= 300 * 1024, name)
@@ -80,4 +82,17 @@ test('bundled style previews stay inside the size budget', () => {
     if (name.endsWith('.webm') || name.endsWith('.mp4')) assert.ok(size <= 120 * 1024, name)
   }
   assert.ok(total <= 500 * 1024, String(total))
+
+  // 24 curated cross-collection showcase posters stay inside the <= 450 KB total budget
+  const showcaseDir = path.join(dir, 'showcase')
+  const showcaseFiles = fs.readdirSync(showcaseDir).filter(name => !name.startsWith('.'))
+  assert.equal(showcaseFiles.length, 24)
+  let showcaseTotal = 0
+  for (const name of showcaseFiles) {
+    assert.ok(name.endsWith('.poster.webp'), `unexpected file in showcase/: ${name}`)
+    const size = fs.statSync(path.join(showcaseDir, name)).size
+    assert.ok(size > 0 && size <= 30 * 1024, `showcase/${name}: ${size}`)
+    showcaseTotal += size
+  }
+  assert.ok(showcaseTotal <= 450 * 1024, `showcase total ${showcaseTotal} exceeds 450 KB`)
 })

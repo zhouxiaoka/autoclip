@@ -2628,6 +2628,8 @@
   "settings.providers.chatgpt_subscription.connected_as": "Підключено: {{account}}",
   "settings.providers.chatgpt_subscription.waiting_browser": "Очікування авторизації ChatGPT у браузері…",
   "settings.providers.chatgpt_subscription.reopen_browser": "Відкрити сторінку входу знову",
+  "settings.providers.chatgpt_subscription.copy_link": "Копіювати посилання входу",
+  "settings.providers.chatgpt_subscription.link_copied": "Посилання входу скопійовано",
   "settings.providers.chatgpt_subscription.session_expired": "Сесія ChatGPT завершилась або була відкликана. Увійдіть ще раз.",
   "settings.providers.chatgpt_subscription.desktop_only": "Вхід через ChatGPT доступний лише у десктопному додатку.",
   "settings.providers.chatgpt_subscription.sign_in_failed": "Не вдалося увійти в ChatGPT. Перевірте мережу та спробуйте знову.",

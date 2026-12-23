@@ -340,12 +340,87 @@ def _grab_frame_jpeg(video_path: Path, at_sec: float) -> Optional[bytes]:
     return None
 
 
+def _detect_single_frame_face_centre(frame_jpeg: bytes) -> Optional[float]:
+    """Best-effort single-frame face center x in [0, 1] using Studio's YuNet detector when installed."""
+    try:
+        from backend.services.studio import framing
+        from backend.services.studio.framing_parts.detection import _detector
+
+        if not framing.is_installed():
+            return None
+        cv2 = framing.load_cv2()
+        import numpy as np
+
+        buf = np.frombuffer(frame_jpeg, dtype=np.uint8)
+        img = cv2.imdecode(buf, cv2.IMREAD_COLOR)
+        if img is None or img.size == 0:
+            return None
+        ih, iw = img.shape[:2]
+        if iw <= 0 or ih <= 0:
+            return None
+        det = _detector(cv2, iw, ih)
+        if det is None:
+            return None
+        _, faces = det.detect(img)
+        if faces is None or len(faces) == 0:
+            return None
+        best = max(faces, key=lambda row: float(row[2]) * float(row[3]) * float(row[-1]))
+        cx = (float(best[0]) + float(best[2]) * 0.5) / float(iw)
+        return max(0.0, min(1.0, round(cx, 4)))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _resolve_cover_crop_centre(
+    frame_jpeg: bytes,
+    *,
+    draft=None,
+    at_sec: float = 0.0,
+    src_w: int = 0,
+    src_h: int = 0,
+) -> Optional[float]:
+    """Compute horizontal crop_centre [0, 1] for cover_design from draft track or single-frame face."""
+    if draft is not None and getattr(draft, "scenes", None):
+        scene = next(
+            (s for s in draft.scenes if float(s.start) <= at_sec <= float(s.end)),
+            draft.scenes[0],
+        )
+        crop_x: Optional[float] = None
+        track = getattr(scene, "crop_track", None) or []
+        if track:
+            rel_t = max(0.0, float(at_sec) - float(scene.start))
+            active = track[0]
+            for pt in track:
+                pt_start = float(pt.start if hasattr(pt, "start") else pt.get("start", 0.0))
+                if pt_start <= rel_t + 1e-6:
+                    active = pt
+                else:
+                    break
+            mode = active.mode if hasattr(active, "mode") else active.get("mode", "crop")
+            if mode == "crop":
+                crop_x = float(active.crop_x if hasattr(active, "crop_x") else active.get("crop_x", 0.5))
+        elif getattr(scene, "crop_x", None) is not None:
+            crop_x = float(scene.crop_x)
+        if crop_x is not None:
+            if src_w > 0 and src_h > 0:
+                from backend.services.studio.framing_parts.geometry import window_fraction
+
+                frac = window_fraction(src_w, src_h, 1080, 1920)
+                return max(0.0, min(1.0, round(crop_x * (1.0 - frac) + frac * 0.5, 4)))
+            return max(0.0, min(1.0, round(crop_x, 4)))
+    return _detect_single_frame_face_centre(frame_jpeg)
+
+
 def _render_local_cover(
     video_path: Path,
     at_sec: float,
     title: str,
     strategy_id: str,
     dst: Path,
+    *,
+    draft=None,
+    src_w: int = 0,
+    src_h: int = 0,
 ) -> Optional[Path]:
     """Generate a local typography cover with zero LLM/image-gen calls."""
     try:
@@ -356,7 +431,20 @@ def _render_local_cover(
             return None
         w, h = cover_design.size_for(strategy_id)
         lines = cover_design.headline_lines(cover_design.clean_cover_headline(title))
-        img_bytes = cover_design.design(frame, width=w, height=h, title_lines=lines)
+        crop_centre = _resolve_cover_crop_centre(
+            frame,
+            draft=draft,
+            at_sec=at_sec,
+            src_w=src_w,
+            src_h=src_h,
+        )
+        img_bytes = cover_design.design(
+            frame,
+            width=w,
+            height=h,
+            title_lines=lines,
+            crop_centre=crop_centre,
+        )
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(img_bytes)
         return dst
@@ -385,6 +473,30 @@ def _resolve_project_video(project_id: str) -> Path:
     raise FileNotFoundError(f"找不到项目 {project_id} 的源视频，请先调用 prepare_media")
 
 
+_BUILTIN_TEMPLATE_HINT = "editorial, editorial_landscape, street, news, cinema, classic"
+
+
+def _resolve_remote_entry_or_raise(requested: str, *, allow_sync: bool = True):
+    """Resolve a remote template entry (auto-syncing catalog on miss) or raise actionable ValueError."""
+    from backend.services.studio.templates import catalog
+    from backend.services.studio.templates.spec import is_valid_template_slug
+
+    if not is_valid_template_slug(requested):
+        raise ValueError(
+            f"不支持或未安装的剪辑模板: {requested}（内置可用模板: {_BUILTIN_TEMPLATE_HINT}）"
+        )
+    entry, sync_err = catalog.resolve_remote_entry(requested, allow_sync=allow_sync)
+    if entry is not None:
+        return entry
+    if sync_err:
+        raise ValueError(
+            f"远程模板目录同步失败，无法查找模板 {requested}（请检查网络后重试，或改用内置模板: {_BUILTIN_TEMPLATE_HINT}）: {sync_err}"
+        )
+    raise ValueError(
+        f"不支持或未安装的剪辑模板: {requested}（已同步远程目录仍未找到；内置可用模板: {_BUILTIN_TEMPLATE_HINT}）"
+    )
+
+
 def _resolve_zero_key_template(
     requested: str | None,
     *,
@@ -411,21 +523,20 @@ def _resolve_zero_key_template(
     if requested:
         if template_registry.is_valid_style(requested):
             return requested
-        if is_valid_template_slug(requested) and catalog.get_remote_entry(requested) is not None:
-            try:
-                catalog.install_remote_template(requested)
-                if template_registry.is_valid_style(requested):
-                    return requested
-            except Exception as exc:  # noqa: BLE001
-                logger.warning(
-                    "Zero-key on-demand install of remote template %s failed (%s); falling back to %s",
-                    requested,
-                    type(exc).__name__,
-                    fallback or "classic",
-                )
-                return fallback
+        _resolve_remote_entry_or_raise(requested, allow_sync=True)
+        try:
+            catalog.install_remote_template(requested)
+            if template_registry.is_valid_style(requested):
+                return requested
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "Zero-key on-demand install of remote template %s failed (%s); falling back to %s",
+                requested,
+                type(exc).__name__,
+                fallback or "classic",
+            )
             return fallback
-        raise ValueError(f"不支持或未安装的剪辑模板: {requested}")
+        return fallback
 
     # Omitted template: run V2 matcher for portrait outputs (landscape HTML templates arrive in PR 2).
     if aspect != "portrait":
@@ -488,7 +599,8 @@ def _apply_zero_key_portrait_framing(
         if not framing.is_installed():
             warn_msg = (
                 "竖屏智能取景已回退居中裁切（原因: framing_runtime_missing — "
-                "请安装人物识别组件 framing-runtime 后重试）"
+                "请先在 AutoClip 桌面端完成一次竖屏自动取景以安装人物识别组件，或确认数据目录下 framing-runtime 已就绪后重试；"
+                "也可改用 --portrait-layout blur 保留完整画面）"
             )
             logger.warning("Zero-key portrait framing skipped (framing_runtime_missing); falling back to center crop")
             if warnings_out is not None and warn_msg not in warnings_out:
@@ -512,18 +624,29 @@ def _apply_zero_key_portrait_framing(
             cues=cues,
         )
         framed_scenes = result.get("scenes") if isinstance(result, dict) else None
-        if not framed_scenes or not any(sc.get("faces") for sc in framed_scenes):
+        if not framed_scenes or not any(sc.get("faces") or sc.get("has_demo_slide") for sc in framed_scenes):
             return draft
+        from backend.services.studio.models import CropPoint, Scene
+
         by_id = {sc["id"]: sc for sc in framed_scenes if isinstance(sc, dict) and "id" in sc}
         updated_scenes = []
         for scene in draft.scenes:
             track = by_id.get(scene.id)
             if track:
+                raw_track = track.get("crop_track")
+                if raw_track is not None:
+                    validated_track = [
+                        pt if isinstance(pt, CropPoint) else CropPoint.model_validate(pt)
+                        for pt in raw_track
+                    ]
+                else:
+                    validated_track = scene.crop_track
                 updated_scenes.append(
-                    scene.model_copy(
-                        update={
+                    Scene.model_validate(
+                        {
+                            **scene.model_dump(),
                             "crop_x": track.get("crop_x", scene.crop_x),
-                            "crop_track": track.get("crop_track", scene.crop_track),
+                            "crop_track": validated_track,
                             "framing_source": "auto",
                             "framing_adjusted": False,
                         }
@@ -555,9 +678,9 @@ def render_from_plan(
     duration = float(info.get("duration") or 0.0)
 
     # Fail fast on forged/unknown explicit templates before any render work starts.
+    # Auto-syncs the remote catalog once on fresh data-dirs / cache misses (Case 15).
     if plan.template and plan.template != "classic" and not template_registry.is_valid_style(plan.template):
-        if not (is_valid_template_slug(plan.template) and catalog.get_remote_entry(plan.template) is not None):
-            raise ValueError(f"不支持或未安装的剪辑模板: {plan.template}")
+        _resolve_remote_entry_or_raise(plan.template, allow_sync=True)
 
     # Check the whole request before any clip can write an output.
     render_duration = studio_render._source_duration_for_render(video_path, info)
@@ -636,13 +759,25 @@ def render_from_plan(
                 requested_template=plan.template or resolved_template,
             )
             rendered_video = out_dir / f"{job_id}.mp4"
-            cover_path = _render_local_cover(
-                video_path,
-                mid_sec,
-                clip.cover_title or clip.title,
-                platform_id,
-                out_dir / f"{job_id}_cover.jpg",
-            )
+            try:
+                cover_path = _render_local_cover(
+                    video_path,
+                    mid_sec,
+                    clip.cover_title or clip.title,
+                    platform_id,
+                    out_dir / f"{job_id}_cover.jpg",
+                    draft=draft,
+                    src_w=int(info.get("width") or 0),
+                    src_h=int(info.get("height") or 0),
+                )
+            except TypeError:
+                cover_path = _render_local_cover(
+                    video_path,
+                    mid_sec,
+                    clip.cover_title or clip.title,
+                    platform_id,
+                    out_dir / f"{job_id}_cover.jpg",
+                )
             post = {
                 "title": clip.title,
                 "caption": clip.caption or clip.title,
@@ -669,9 +804,13 @@ def render_from_plan(
                     if w_msg and str(w_msg) not in item_warnings:
                         item_warnings.append(str(w_msg))
                 tpl_report = render_result.get("template_render")
+                tpl_skipped_or_downgraded = isinstance(tpl_report, dict) and (
+                    bool(tpl_report.get("downgraded"))
+                    or tpl_report.get("outcome") == "skipped"
+                    or tpl_report.get("downgrade_reason") == "aspect_mismatch"
+                )
                 if (
-                    isinstance(tpl_report, dict)
-                    and tpl_report.get("downgraded")
+                    tpl_skipped_or_downgraded
                     and (plan.template or resolved_template) not in (None, "classic")
                 ):
                     req_tpl = str(tpl_report.get("requested_template") or plan.template or resolved_template)
@@ -681,10 +820,21 @@ def render_from_plan(
                             f"模板 {req_tpl} 已降级为 classic（原因: packaging_runtime_missing — "
                             "请安装 Playwright/Chromium 包装组件后重试）"
                         )
+                    elif raw_reason == "aspect_mismatch":
+                        warn_msg = (
+                            f"模板 {req_tpl} 不支持当前画幅（{aspect}），已回退为 classic（原因: aspect_mismatch）"
+                        )
                     else:
                         warn_msg = f"模板 {req_tpl} 已降级为 classic（原因: {raw_reason}）"
                     if warn_msg not in item_warnings:
                         item_warnings.append(warn_msg)
+                # Keep outputs[].render.warnings in sync with outputs[].warnings so callers
+                # inspecting render.warnings never miss downgrade/framing notices (Case 17).
+                render_warns = list(render_result.get("warnings") or [])
+                for w_msg in item_warnings:
+                    if w_msg not in render_warns:
+                        render_warns.append(w_msg)
+                render_result = {**render_result, "warnings": render_warns}
             for w_msg in item_warnings:
                 if w_msg not in top_warnings:
                     top_warnings.append(w_msg)

@@ -72,6 +72,7 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
             **({'html_template': options.html_template} if getattr(options, 'html_template', None) else {}),
             **({'recommended_template': options.recommended_template} if getattr(options, 'recommended_template', None) else {}),
             **({'accepted_recommendation': options.html_template == options.recommended_template} if getattr(options, 'recommended_template', None) and getattr(options, 'html_template', None) else {}),
+            **({'max_clips': int(options.max_clips)} if getattr(options, 'max_clips', None) is not None else {}),
             **style,
             'features': resolve_features(features),
             **({'producer': producer} if producer else {}),

@@ -18,7 +18,13 @@ import {
   resolveTemplateDisplayName,
   tryFallbackPreview,
 } from '../studio/editingStyleCatalogUtils'
-import { loadStylePreview, posterForTemplate } from '../studio/editingStyleMedia'
+import {
+  applyPosterFallback,
+  fallbackPosterForTemplate,
+  loadStylePreview,
+  posterForTemplate,
+  SHOWCASE_POSTER_POOL,
+} from '../studio/editingStyleMedia'
 import { readStyle } from '../studio/editingStyleSession'
 import {
   installRemoteTemplate,
@@ -31,9 +37,106 @@ type RowTileEntry = {
   item: TemplateCatalogItem
   stableKey: string
   isPrimaryOccurrence: boolean
+  posterSrc?: string
+  fallbackPoster?: string
 }
 
 const MAX_STREAM_TILES = 30
+
+/** Round-robin across collections so the dual-row curtain showcases all 15 series immediately. */
+function interleaveCollections(items: TemplateCatalogItem[], limit: number): TemplateCatalogItem[] {
+  if (items.length <= 1 || limit <= 0) return items.slice(0, Math.max(0, limit))
+  const buckets = new Map<string, TemplateCatalogItem[]>()
+  for (const item of items) {
+    const key = item.collection || item.category || 'general'
+    const list = buckets.get(key)
+    if (list) list.push(item)
+    else buckets.set(key, [item])
+  }
+  const queues = Array.from(buckets.values())
+  const out: TemplateCatalogItem[] = []
+  let idx = 0
+  while (out.length < limit) {
+    let progressed = false
+    for (const q of queues) {
+      if (idx < q.length) {
+        out.push(q[idx])
+        progressed = true
+        if (out.length >= limit) break
+      }
+    }
+    if (!progressed) break
+    idx += 1
+  }
+  return out
+}
+
+function fallbackPosterKey(item: TemplateCatalogItem): string {
+  if (typeof fallbackPosterForTemplate === 'function') {
+    return fallbackPosterForTemplate(item.id, item)
+  }
+  return posterForTemplate(item.id, item)
+}
+
+function staggerAdjacentPosters(
+  list: TemplateCatalogItem[],
+  lockedIndex = -1,
+): TemplateCatalogItem[] {
+  if (list.length < 3) return list
+  const out = [...list]
+  const posterOf = (item: TemplateCatalogItem) => fallbackPosterKey(item)
+
+  const swapNonColliding = (targetIdx: number, forbiddenA: string, forbiddenB: string | null) => {
+    let swapIdx = -1
+    for (let j = 0; j < out.length; j += 1) {
+      if (j === targetIdx || j === lockedIndex) continue
+      const candPoster = posterOf(out[j])
+      if (candPoster === forbiddenA || candPoster === forbiddenB) continue
+      const targetPoster = posterOf(out[targetIdx])
+      const jLeft = j > 0 ? posterOf(out[j - 1]) : null
+      const jRight = j + 1 < out.length ? posterOf(out[j + 1]) : null
+      if (targetPoster !== jLeft && targetPoster !== jRight) {
+        swapIdx = j
+        break
+      }
+    }
+    if (swapIdx === -1) {
+      for (let j = targetIdx + 1; j < out.length; j += 1) {
+        if (j === lockedIndex) continue
+        const candPoster = posterOf(out[j])
+        if (candPoster !== forbiddenA && candPoster !== forbiddenB) {
+          swapIdx = j
+          break
+        }
+      }
+    }
+    if (swapIdx !== -1) {
+      const tmp = out[targetIdx]
+      out[targetIdx] = out[swapIdx]
+      out[swapIdx] = tmp
+    }
+  }
+
+  for (let i = 1; i < out.length; i += 1) {
+    const prevPoster = posterOf(out[i - 1])
+    if (posterOf(out[i]) !== prevPoster) continue
+    if (i === lockedIndex) {
+      const leftOfPrev = i - 2 >= 0 ? posterOf(out[i - 2]) : null
+      swapNonColliding(i - 1, posterOf(out[i]), leftOfPrev)
+      continue
+    }
+    const nextPoster = i + 1 < out.length ? posterOf(out[i + 1]) : null
+    swapNonColliding(i, prevPoster, nextPoster)
+  }
+
+  // Avoid duplicate poster across the seamless marquee loop boundary (last tile -> first tile).
+  const lastIdx = out.length - 1
+  if (out.length > 2 && lastIdx !== lockedIndex && posterOf(out[lastIdx]) === posterOf(out[0])) {
+    swapNonColliding(lastIdx, posterOf(out[0]), posterOf(out[lastIdx - 1]))
+  }
+
+  return out
+}
 
 /**
  * Split up to MAX_STREAM_TILES representative templates into 2 balanced rows
@@ -41,15 +144,16 @@ const MAX_STREAM_TILES = 30
  * guaranteeing the initial anchor template sits prominently near the center of
  * Row 1 (index 3) and attaching stable occurrence-based keys.
  */
-function buildDualRows(
+export function buildDualRows(
   allItems: TemplateCatalogItem[],
   selectedId: string,
 ): { row1: RowTileEntry[]; row2: RowTileEntry[] } {
   if (!allItems.length) return { row1: [], row2: [] }
   const selectedItem = allItems.find(item => item.id === selectedId) || allItems[0]
-  const rest = allItems
-    .filter(item => item.id !== selectedItem.id)
-    .slice(0, Math.max(0, MAX_STREAM_TILES - 1))
+  const rest = interleaveCollections(
+    allItems.filter(item => item.id !== selectedItem.id),
+    Math.max(0, MAX_STREAM_TILES - 1),
+  )
 
   const row1Raw: TemplateCatalogItem[] = []
   const row2Raw: TemplateCatalogItem[] = []
@@ -63,31 +167,116 @@ function buildDualRows(
   row1Raw.splice(insertAt, 0, selectedItem)
 
   // Ensure each row has enough tiles for a rich continuous dual-row stream (even when offline with 5 built-ins).
+  const posterOf = (item: TemplateCatalogItem) => fallbackPosterKey(item)
   const padRow = (src: TemplateCatalogItem[], minCount: number) => {
     if (!src.length) return []
     const out = [...src]
     let cursor = 0
     while (out.length < minCount) {
-      out.push(allItems[cursor % allItems.length])
-      cursor += 1
+      const prevPoster = posterOf(out[out.length - 1])
+      const firstPoster = posterOf(out[0])
+      const isFinalSlot = out.length === minCount - 1
+      let picked: TemplateCatalogItem | null = null
+      for (let offset = 0; offset < allItems.length; offset += 1) {
+        const cand = allItems[(cursor + offset) % allItems.length]
+        const candPoster = posterOf(cand)
+        if (candPoster !== prevPoster && (!isFinalSlot || candPoster !== firstPoster)) {
+          picked = cand
+          cursor = (cursor + offset + 1) % allItems.length
+          break
+        }
+      }
+      if (!picked) {
+        picked = allItems[cursor % allItems.length]
+        cursor = (cursor + 1) % allItems.length
+      }
+      out.push(picked)
     }
     return out
+  }
+
+  const row1Padded = staggerAdjacentPosters(padRow(row1Raw, 10), insertAt)
+  const row2Padded = staggerAdjacentPosters(padRow(row2Raw.length ? row2Raw : rest, 10))
+
+  // Assign distinct showcase fallback posters across all visible tiles so offline / weak-network
+  // renders 20+ unique art-directed covers across both rows with zero repeated faces.
+  const pool = Array.isArray(SHOWCASE_POSTER_POOL) ? SHOWCASE_POSTER_POOL : []
+  const usedPrimary = new Set<string>()
+  const usedFallback = new Set<string>()
+  const selectedPrimary = posterForTemplate(selectedItem.id, selectedItem)
+  const selectedFallback = fallbackPosterKey(selectedItem)
+  if (selectedPrimary) usedPrimary.add(selectedPrimary)
+  if (selectedFallback) usedFallback.add(selectedFallback)
+
+  let poolCursor = 0
+  const claimFromPool = (used: Set<string>): string | undefined => {
+    if (!pool.length) return undefined
+    for (let offset = 0; offset < pool.length; offset += 1) {
+      const cand = pool[(poolCursor + offset) % pool.length]
+      if (cand && !used.has(cand)) {
+        poolCursor = (poolCursor + offset + 1) % pool.length
+        used.add(cand)
+        return cand
+      }
+    }
+    const cand = pool[poolCursor % pool.length]
+    poolCursor = (poolCursor + 1) % pool.length
+    return cand
   }
 
   const seen = new Map<string, number>()
   const tagEntries = (list: TemplateCatalogItem[]): RowTileEntry[] => list.map(item => {
     const occ = seen.get(item.id) ?? 0
     seen.set(item.id, occ + 1)
+    const isPrimaryOccurrence = occ === 0
+    if (isPrimaryOccurrence && item.id === selectedItem.id) {
+      return {
+        item,
+        stableKey: `${item.id}::occ-${occ}`,
+        isPrimaryOccurrence,
+        posterSrc: selectedPrimary,
+        fallbackPoster: selectedFallback,
+      }
+    }
+
+    const naturalPrimary = posterForTemplate(item.id, item)
+    const naturalFallback = fallbackPosterKey(item)
+    const hasDistinctRemote = isPrimaryOccurrence && Boolean(item.poster_url) && naturalPrimary !== naturalFallback
+
+    let fallbackPoster = naturalFallback
+    if (!fallbackPoster || usedFallback.has(fallbackPoster)) {
+      fallbackPoster = claimFromPool(usedFallback) || naturalFallback
+    } else {
+      usedFallback.add(fallbackPoster)
+    }
+
+    let posterSrc = naturalPrimary
+    if (hasDistinctRemote) {
+      usedPrimary.add(posterSrc)
+    } else if (!posterSrc || usedPrimary.has(posterSrc)) {
+      // Offline or padded occurrence: prefer a unique unused poster from the 24-poster showcase pool.
+      if (fallbackPoster && !usedPrimary.has(fallbackPoster)) {
+        posterSrc = fallbackPoster
+        usedPrimary.add(posterSrc)
+      } else {
+        posterSrc = claimFromPool(usedPrimary) || fallbackPoster || naturalPrimary
+      }
+    } else {
+      usedPrimary.add(posterSrc)
+    }
+
     return {
       item,
       stableKey: `${item.id}::occ-${occ}`,
-      isPrimaryOccurrence: occ === 0,
+      isPrimaryOccurrence,
+      posterSrc,
+      fallbackPoster,
     }
   })
 
   return {
-    row1: tagEntries(padRow(row1Raw, 10)),
-    row2: tagEntries(padRow(row2Raw.length ? row2Raw : rest, 10)),
+    row1: tagEntries(row1Padded),
+    row2: tagEntries(row2Padded),
   }
 }
 
@@ -321,7 +510,8 @@ export default function HomeStyleCurtainWall({
     const key = isDuplicate ? `${stableKey}::dup` : stableKey
     const isSelected = !isDuplicate && isPrimaryOccurrence && item.id === selected
     const isInstalling = installingId === item.id
-    const poster = posterForTemplate(item.id, item)
+    const poster = entry.posterSrc || posterForTemplate(item.id, item)
+    const fallbackPoster = entry.fallbackPoster
     const name = displayName(item)
 
     if (isSelected) {
@@ -343,7 +533,14 @@ export default function HomeStyleCurtainWall({
           onBlur={() => setHoveredKey(prev => prev === key ? null : prev)}
         >
           <span className="ac-glass-tile-inner">
-            <img className="ac-glass-tile__poster" src={poster} alt={name} loading="eager" draggable={false} />
+            <img
+              className="ac-glass-tile__poster"
+              src={poster}
+              alt={name}
+              loading="eager"
+              draggable={false}
+              onError={event => applyPosterFallback?.(event.currentTarget, item.id, item, fallbackPoster)}
+            />
             <video
               ref={node => { videosRef.current[key] = node }}
               className="ac-glass-tile__video"
@@ -383,7 +580,15 @@ export default function HomeStyleCurtainWall({
           onFocus={() => setHoveredKey(key)}
           onBlur={() => setHoveredKey(prev => prev === key ? null : prev)}
         >
-          <img className="ac-glass-tile__poster" src={poster} alt={name} loading="lazy" decoding="async" draggable={false} />
+          <img
+            className="ac-glass-tile__poster"
+            src={poster}
+            alt={name}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            onError={event => applyPosterFallback?.(event.currentTarget, item.id, item, fallbackPoster)}
+          />
           <video
             ref={node => { videosRef.current[key] = node }}
             className="ac-glass-tile__video"
@@ -441,7 +646,15 @@ export default function HomeStyleCurtainWall({
         onFocus={() => setHoveredKey(key)}
         onBlur={() => setHoveredKey(prev => prev === key ? null : prev)}
       >
-        <img className="ac-glass-tile__poster" src={poster} alt={name} loading="lazy" decoding="async" draggable={false} />
+        <img
+          className="ac-glass-tile__poster"
+          src={poster}
+          alt={name}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={event => applyPosterFallback?.(event.currentTarget, item.id, item, fallbackPoster)}
+        />
         <video
           ref={node => { videosRef.current[key] = node }}
           className="ac-glass-tile__video"

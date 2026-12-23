@@ -170,22 +170,23 @@ def slice_srt(entries: Sequence[Dict[str, Any]], start: float, end: float, line_
             continue
         if t <= s:
             continue
-        text = str(e.get("text") or "").replace("\n", " ").strip()
+        from backend.services.studio.caption_layout import strip_non_speech_tags
+        text = strip_non_speech_tags(str(e.get("text") or "").replace("\n", " ").strip())
         if not text:
             continue
         secondary = ""
         if bilingual:
-            raw_sec = str(e.get("source_text") or e.get("original") or "").replace("\n", " ").strip()
+            raw_sec = strip_non_speech_tags(str(e.get("source_text") or e.get("original") or "").replace("\n", " ").strip())
             if raw_sec and raw_sec != text:
                 secondary = raw_sec
         words = e.get("words") if isinstance(e.get("words"), (list, tuple)) else None
         if words and (s < start or t > end):
-            from backend.services.studio.caption_layout import trim_caption_to_window
-            text = trim_caption_to_window(text, s, t, start, end, words=words)
+            from backend.services.studio.speech_unit import trim_cue_to_window
+            text = trim_cue_to_window(text, s, t, start, end, words=words)
             if not text:
                 continue
             if secondary:
-                secondary = trim_caption_to_window(secondary, s, t, start, end)
+                secondary = trim_cue_to_window(secondary, s, t, start, end)
             s, t = max(s, start), min(t, end)
             if t <= s:
                 continue
@@ -201,14 +202,15 @@ def slice_srt(entries: Sequence[Dict[str, Any]], start: float, end: float, line_
             screens = [(s, t, text, secondary)]
         for a, b, screen, orig in screens:
             if a < start or b > end:
-                from backend.services.studio.caption_layout import lines_for, trim_caption_to_window, width as _caption_width
-                screen = trim_caption_to_window(screen, a, b, start, end)
+                from backend.services.studio.caption_layout import lines_for, width as _caption_width
+                from backend.services.studio.speech_unit import trim_cue_to_window
+                screen = trim_cue_to_window(screen, a, b, start, end)
                 if not screen:
                     continue
                 if line_limit and _caption_width(screen) > line_limit:
                     screen = "\n".join(lines_for(screen, line_limit)[:2])
                 if bilingual and orig:
-                    orig = trim_caption_to_window(orig, a, b, start, end)
+                    orig = trim_cue_to_window(orig, a, b, start, end)
             a, b = max(a, start) - start, min(b, end) - start
             if b <= a or round(b * 1000) <= round(a * 1000):
                 continue

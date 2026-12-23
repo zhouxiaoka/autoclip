@@ -1,0 +1,177 @@
+{
+  "protocol": "autoclip.motion/0.1",
+  "context": {
+    "revision": "r1",
+    "aspect": "landscape",
+    "width": 1920,
+    "height": 1080,
+    "fps_num": 30,
+    "fps_den": 1,
+    "frames": 210,
+    "stage": "layered",
+    "capabilities": [
+      "live",
+      "shared",
+      "overlay",
+      "cutaway"
+    ],
+    "plate_ref": "plate1",
+    "matte_ref": null,
+    "caption_owner": "html_template",
+    "caption_enabled": true,
+    "motion_allowed": true,
+    "locked_template": null,
+    "timing": "cue",
+    "cues": [
+      {
+        "id": "q1",
+        "start": 20,
+        "end": 190,
+        "text": "地速相同时，迎风会改变相对气流。"
+      }
+    ],
+    "shots": [
+      {
+        "start": 0,
+        "end": 210,
+        "id": "s1",
+        "source_start_us": 10200000,
+        "source_end_us": 17200000,
+        "track_ref": "track1",
+        "manual": false,
+        "people_count": "solo",
+        "shot_scale": "medium",
+        "narrative_role": "speaking",
+        "primary_subject": "face",
+        "speaker_confidence": "high",
+        "speaker_id": "p1",
+        "protection_known": true,
+        "protected_regions": [
+          {
+            "x": 0.1,
+            "y": 0.12,
+            "w": 0.26,
+            "h": 0.35,
+            "kind": "face",
+            "confidence": 0.98,
+            "source": "framing_face"
+          }
+        ]
+      }
+    ]
+  },
+  "kit": {
+    "template": "sample_wind",
+    "package_version": "1.0.0",
+    "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "aspects": [
+      "landscape"
+    ],
+    "motion_policy": "allow_automotion",
+    "assets": [
+      {
+        "id": "air",
+        "ref": "approved_streamlines",
+        "modes": [
+          "shared",
+          "overlay",
+          "cutaway"
+        ],
+        "anchor_x": 0.5,
+        "anchor_y": 0.5,
+        "params": {
+          "rate": {
+            "low": 0.0,
+            "high": 1.0,
+            "unit": "ratio"
+          }
+        }
+      }
+    ]
+  },
+  "plan": {
+    "revision": "r1",
+    "kit_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "match": {
+      "ranked": [
+        "sample_wind",
+        "classic"
+      ],
+      "reason": "同画幅且右侧可解释气流"
+    },
+    "actions": [
+      {
+        "shot": "s1",
+        "start": 0,
+        "end": 30,
+        "mode": "live",
+        "cue": null,
+        "asset": null,
+        "params": {},
+        "intent": "preserve",
+        "reason": "保留人物讲述"
+      },
+      {
+        "shot": "s1",
+        "start": 30,
+        "end": 180,
+        "mode": "cutaway",
+        "cue": "q1",
+        "asset": "air",
+        "params": {
+          "rate": 0.6
+        },
+        "intent": "mechanism",
+        "reason": "用相对流线说明迎风，避免编造速度数值"
+      },
+      {
+        "shot": "s1",
+        "start": 180,
+        "end": 210,
+        "mode": "live",
+        "cue": null,
+        "asset": null,
+        "params": {},
+        "intent": "preserve",
+        "reason": "保留人物讲述"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "start": 30,
+      "end": 180,
+      "occupied": {
+        "status": "reported",
+        "has_rendered_layers": true,
+        "rects": [
+          {
+            "kind": "caption",
+            "slot": "subtitle",
+            "x": 0.1,
+            "y": 0.82,
+            "w": 0.8,
+            "h": 0.1
+          }
+        ]
+      },
+      "effect_bounds": [
+        {
+          "x": 0.52,
+          "y": 0.21,
+          "w": 0.33,
+          "h": 0.22
+        }
+      ]
+    }
+  ],
+  "receipt": {
+    "revision": "r1",
+    "requested_template": "sample_wind",
+    "actual_template": "sample_wind",
+    "caption_owner": "html_template",
+    "outcome": "applied",
+    "reason": "ok",
+    "elapsed_ms": 123
+  }
+}

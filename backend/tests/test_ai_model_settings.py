@@ -741,7 +741,7 @@ def test_api88_gateway_catalog_routes_account_models_and_isolates_keys(monkeypat
         assert url == 'https://api.88api.ai/v1/models'
         assert kwargs['headers']['Authorization'] == 'Bearer sk-88-only'
         return {'data': [{'id': 'gpt-image-1'}, {'id': 'whisper-1'},
-                         {'id': 'gpt-5-mini'}, {'id': 'tts-1'}, {'id': 'sora-2'}]}
+                         {'id': 'gpt-6-luna'}, {'id': 'tts-1'}, {'id': 'sora-2'}]}
 
     monkeypatch.setattr(registry, '_ensure_metadata', no_metadata)
     monkeypatch.setattr(registry.model_catalog, '_http_get_json', account_models)
@@ -750,12 +750,12 @@ def test_api88_gateway_catalog_routes_account_models_and_isolates_keys(monkeypat
     by_id = {m['id']: m for m in result['models']}
     assert by_id['gpt-image-1']['image'] and not by_id['gpt-image-1']['analysis']
     assert by_id['whisper-1']['asr_supported'] and not by_id['whisper-1']['analysis']
-    assert by_id['gpt-5-mini']['analysis']
+    assert by_id['gpt-6-luna']['analysis']
     assert not by_id['tts-1']['analysis'] and not by_id['sora-2']['analysis']
     assert ai.image_endpoint(c)['base_url'] == 'https://api.88api.ai/v1'
     assert ai.image_endpoint(c)['api_key'] == 'sk-88-only'
 
-    config = ai.ModelSettings(connections=[c], analysis=ai.Assignment(connection_id='88', model='gpt-5-mini'),
+    config = ai.ModelSettings(connections=[c], analysis=ai.Assignment(connection_id='88', model='gpt-6-luna'),
                               transcription=ai.Transcription(provider='cloud', connection_id='88', model='whisper-1'))
     response = ai.save(config)
     assert 'sk-88-only' not in json.dumps(response)

@@ -305,13 +305,14 @@ def draft_lines(entries: list[dict[str, Any]], scenes: list[dict[str, Any]]) -> 
     for scene in scenes:
         for entry in entries:
             start, end = to_seconds(entry['start_time']), to_seconds(entry['end_time'])
-            text = str(entry.get('text') or '').strip()
+            from backend.services.studio.caption_layout import strip_non_speech_tags, timed_screens, width
+            text = strip_non_speech_tags(str(entry.get('text') or '').strip())
             if not text or end <= scene['start'] or start >= scene['end']:
                 continue
-            from backend.services.studio.caption_layout import timed_screens, trim_caption_to_window, width
+            from backend.services.studio.speech_unit import trim_cue_to_window
             words = entry.get('words') if isinstance(entry.get('words'), (list, tuple)) else None
             if words and (start < scene['start'] or end > scene['end']):
-                text = trim_caption_to_window(text, start, end, scene['start'], scene['end'], words=words)
+                text = trim_cue_to_window(text, start, end, scene['start'], scene['end'], words=words)
                 if not text:
                     continue
                 start, end = max(start, scene['start']), min(end, scene['end'])
@@ -327,13 +328,16 @@ def draft_lines(entries: list[dict[str, Any]], scenes: list[dict[str, Any]]) -> 
                 # previous question. Do not replay that entire row in captions or translation.
                 if cb - ca >= min(.15, (end - start) * .2):
                     page_text = page.replace('\\N', ' ')
+                    row_source = source_text
                     if a < scene['start'] or b > scene['end']:
-                        page_text = trim_caption_to_window(page_text, a, b, scene['start'], scene['end'])
+                        page_text = trim_cue_to_window(page_text, a, b, scene['start'], scene['end'])
                         if not page_text:
                             continue
+                        if row_source:
+                            row_source = trim_cue_to_window(row_source, a, b, scene['start'], scene['end'])
                     row = {'start': ca, 'end': cb, 'text': page_text}
-                    if source_text:
-                        row['source_text'] = source_text[:900]
+                    if row_source:
+                        row['source_text'] = row_source[:900]
                     lines.append(row)
     return lines
 
