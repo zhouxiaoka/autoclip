@@ -18,6 +18,7 @@ from ..composition_protocol import (
     ProtectedRegionSource,
 )
 
+INK_REF = "ac_editorial_ink_v1"
 ID = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
 Frame = Annotated[int, Field(ge=0)]
 Unit = Annotated[float, Field(ge=0, le=1)]
@@ -307,6 +308,7 @@ class Exchange(Direction):
     def validate_render(self):
         c, k, r = self.context, self.kit, self.receipt
         shots = unique(c.shots)
+        assets = unique(k.assets)
         intervals = [(a, shots[a.shot]) for a in self.plan.actions if a.mode != "live"]
         cursor = 0
         for a, s in intervals:
@@ -324,7 +326,18 @@ class Exchange(Direction):
                     and bool(report.rects) == report.has_rendered_layers,
                     "unknown_occupancy",
                 )
-                obstacles = [*s.protected_regions, *report.rects]
+                # Only an installed opaque cut replaces the face pixels. Direction
+                # already excludes manual regions, slides, nameplates and demos.
+                opaque = (
+                    a.mode == "cutaway"
+                    and a.asset == "ink"
+                    and assets[a.asset].ref == INK_REF
+                    and assets[a.asset].modes == ["cutaway"]
+                    and not a.params
+                )
+                obstacles = (
+                    report.rects if opaque else [*s.protected_regions, *report.rects]
+                )
                 require(
                     not any(overlaps(b, t) for b in h.effect_bounds for t in obstacles),
                     "collision",
