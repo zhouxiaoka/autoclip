@@ -2181,12 +2181,29 @@
       "status": "keep",
       "domain": "studio",
       "required": [
-        "template_id"
+        "source_surface"
       ],
       "properties": {
+        "aspect": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "portrait",
+            "landscape",
+            "original"
+          ],
+          "description": "Output aspect ratio of the variant."
+        },
         "template_id": {
           "type": "string",
-          "description": "Resolved template slug for AutoMotion Beta request."
+          "description": "Active template slug for the output variant."
+        },
+        "source_surface": {
+          "type": "string",
+          "enum": [
+            "output_variant_card"
+          ],
+          "description": "UI surface from which AutoMotion Beta was triggered."
         }
       }
     },
@@ -2194,12 +2211,7 @@
       "status": "keep",
       "domain": "studio",
       "required": [
-        "outcome",
-        "reason",
-        "cutaway_count",
-        "duration_ms",
-        "aspect",
-        "template_id"
+        "outcome"
       ],
       "properties": {
         "outcome": {
@@ -2210,33 +2222,35 @@
             "fallback",
             "failed"
           ],
-          "description": "Terminal AutoMotion Beta worker outcome."
+          "description": "Terminal outcome of an AutoMotion Beta run."
         },
         "reason": {
           "type": "string",
-          "description": "Machine reason code for the terminal AutoMotion Beta outcome."
+          "description": "Structured enum reason when kept_live, fallback, or failed."
         },
         "cutaway_count": {
           "type": "integer",
           "minimum": 0,
-          "description": "Number of cutaway intervals applied in the enhanced render."
+          "description": "Number of animated cutaway segments generated."
         },
         "duration_ms": {
           "type": "integer",
           "minimum": 0,
-          "description": "End-to-end AutoMotion Beta job duration in milliseconds."
+          "description": "Wall-clock duration of AutoMotion generation in milliseconds."
         },
         "aspect": {
           "type": "string",
           "enum": [
+            "auto",
             "portrait",
-            "landscape"
+            "landscape",
+            "original"
           ],
-          "description": "Canvas aspect of the enhanced output variant."
+          "description": "Output aspect ratio of the variant."
         },
         "template_id": {
           "type": "string",
-          "description": "Resolved template slug used for AutoMotion Beta."
+          "description": "Template slug used for the AutoMotion run."
         }
       }
     },
@@ -2253,7 +2267,7 @@
             "original",
             "enhanced"
           ],
-          "description": "Version selected by the user for an output variant."
+          "description": "Version selected by the user on the output variant card."
         }
       }
     }

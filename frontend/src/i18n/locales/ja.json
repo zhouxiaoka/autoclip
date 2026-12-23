@@ -3344,5 +3344,17 @@
   "diagnostics.optin.submit": "診断を送信",
   "diagnostics.optin.dismiss": "今は送信しない（オフのまま）",
   "diagnostics.optin.saved": "診断設定を保存しました。",
-  "studio.more_platform.create": "このバージョンを作成"
+  "studio.more_platform.create": "このバージョンを作成",
+  "automotion.beta.cta": "モーショングラフィックスを追加",
+  "automotion.beta.badge": "Beta",
+  "automotion.beta.running": "モーショングラフィックスを生成中…",
+  "automotion.beta.retry": "モーショングラフィックスを再生成",
+  "automotion.beta.version_group": "出力バージョン切替",
+  "automotion.beta.version_original": "オリジナル",
+  "automotion.beta.version_enhanced": "モーショングラフィックス",
+  "automotion.beta.kept_live": "元の映像情報が十分なため、オリジナル版をそのまま保持しました。",
+  "automotion.beta.fallback": "今回は図解を生成できませんでした。オリジナル版を保持しています。",
+  "automotion.beta.missing_runtime": "描画コンポーネントが未インストールのため、オリジナル版を保持しました。",
+  "automotion.beta.install_runtime": "設定でインストール",
+  "automotion.beta.switch_failed": "バージョンの切り替えに失敗しました。もう一度お試しください。"
 }

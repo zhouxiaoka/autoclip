@@ -3344,5 +3344,17 @@
   "diagnostics.optin.submit": "Kirim diagnostik",
   "diagnostics.optin.dismiss": "Nanti saja (tetap nonaktif)",
   "diagnostics.optin.saved": "Preferensi diagnostik disimpan.",
-  "studio.more_platform.create": "Buat versi ini"
+  "studio.more_platform.create": "Buat versi ini",
+  "automotion.beta.cta": "Tambah grafik gerak",
+  "automotion.beta.badge": "Beta",
+  "automotion.beta.running": "Membuat grafik gerak…",
+  "automotion.beta.retry": "Coba lagi",
+  "automotion.beta.version_group": "Ganti versi",
+  "automotion.beta.version_original": "Asli",
+  "automotion.beta.version_enhanced": "Grafik gerak",
+  "automotion.beta.kept_live": "Visual klip ini sudah cukup lengkap — versi asli dipertahankan.",
+  "automotion.beta.fallback": "Tidak ada grafik yang dibuat kali ini; versi asli dipertahankan.",
+  "automotion.beta.missing_runtime": "Komponen render belum terpasang; versi asli dipertahankan.",
+  "automotion.beta.install_runtime": "Pasang di Pengaturan",
+  "automotion.beta.switch_failed": "Gagal mengganti versi. Silakan coba lagi."
 }

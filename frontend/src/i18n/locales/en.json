@@ -3344,5 +3344,17 @@
   "diagnostics.optin.submit": "Submit diagnostics",
   "diagnostics.optin.dismiss": "Not now (keep off)",
   "diagnostics.optin.saved": "Diagnostics preference saved.",
-  "studio.more_platform.create": "Create version"
+  "studio.more_platform.create": "Create version",
+  "automotion.beta.cta": "Add Motion Graphics",
+  "automotion.beta.badge": "Beta",
+  "automotion.beta.running": "Generating motion graphics…",
+  "automotion.beta.retry": "Retry motion graphics",
+  "automotion.beta.version_group": "Output version switch",
+  "automotion.beta.version_original": "Original",
+  "automotion.beta.version_enhanced": "Motion Graphics",
+  "automotion.beta.kept_live": "This clip's visuals are already rich — kept the original cut.",
+  "automotion.beta.fallback": "No motion graphics generated this time; kept the original cut.",
+  "automotion.beta.missing_runtime": "Packaging runtime is not installed yet; kept the original cut.",
+  "automotion.beta.install_runtime": "Install in Settings",
+  "automotion.beta.switch_failed": "Could not switch version. Please try again."
 }

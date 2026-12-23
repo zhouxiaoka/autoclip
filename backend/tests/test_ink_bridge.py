@@ -481,3 +481,57 @@ def test_native_caption_band_does_not_authorize_a_hook(
     )
     assert out.render(folder=tmp_path, measure=measure).status == "unsafe_composition"
     paint.assert_called_once()
+
+
+@pytest.mark.parametrize("suffix", ["percent", "years", "million"])
+def test_metric_unit_just_outside_window(clip, suffix):
+    clip["base"]["cues"] = [
+        {"id": "q1", "start": 20, "end": 170, "text": "ten"},
+        {"id": "q2", "start": 170, "end": 195, "text": suffix},
+    ]
+    decision = copy.deepcopy(DECISION)
+    beat = decision["scenes"][0]["beats"][0]
+    for label in ("ten", "ten " + suffix):
+        beat["label"] = label
+        assert not prepare_ink_cutaways(clip, None, Mock(return_value=decision)).windows
+
+    clip["base"]["cues"][0]["end"] = 169
+    clip["base"]["cues"][1]["start"] = 169
+    assert prepare_ink_cutaways(clip, None, Mock(return_value=decision)).windows
+
+
+@pytest.mark.parametrize("inside", [True, False])
+def test_negation_shorter_than_one_frame(clip, inside):
+    clip["base"]["cues"] = []
+    start = 1 if inside else 7
+    clip["source_cues"] = [
+        {"start": start, "end": start + 0.02, "text": "not"},
+        {"start": 1.02, "end": 5.5, "text": "grew 50%"},
+    ]
+    decision = copy.deepcopy(DECISION)
+    decision["scenes"][0]["beats"] = [{"cue": "q0", "label": "grew 50%"}]
+    provider = Mock(return_value=decision)
+    plan = prepare_ink_cutaways(clip, None, provider)
+    if inside:
+        assert plan.receipt.status == "kept_live" and not plan.windows
+        provider.assert_not_called()
+    else:
+        assert plan.receipt.status == "enhanced" and plan.windows
+
+
+def test_subframe_fragment_spares_unrelated_speech(clip):
+    clip["base"]["cues"] = []
+    clip["source_cues"] = [
+        {"start": 0, "end": 0.02, "text": "not"},
+        {"start": 0.02, "end": 1, "text": "a forecast"},
+        {"start": 2, "end": 5, "text": "部分城市最高增长30%"},
+    ]
+
+    def call(prompt, data):
+        assert list(data["windows"]) == ["w0"]
+        assert data["windows"]["w0"]["cues"] == ("q1",)
+        assert set(data["transcript"]) == {"q1"}
+        return DECISION
+
+    plan = prepare_ink_cutaways(clip, None, call)
+    assert plan.windows == ((60, 180),)

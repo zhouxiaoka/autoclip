@@ -3344,5 +3344,17 @@
   "diagnostics.optin.submit": "提交診斷",
   "diagnostics.optin.dismiss": "暫不傳送（保持關閉）",
   "diagnostics.optin.saved": "已依你的選擇開啟診斷。",
-  "studio.more_platform.create": "製作該版本"
+  "studio.more_platform.create": "製作該版本",
+  "automotion.beta.cta": "加動態圖解",
+  "automotion.beta.badge": "Beta",
+  "automotion.beta.running": "正在生成動態圖解…",
+  "automotion.beta.retry": "重新生成動態圖解",
+  "automotion.beta.version_group": "成片版本切換",
+  "automotion.beta.version_original": "原片",
+  "automotion.beta.version_enhanced": "動態圖解",
+  "automotion.beta.kept_live": "目前片段畫面資訊已足夠完整，已為您保留原片",
+  "automotion.beta.fallback": "本次未生成圖解，已保留原片",
+  "automotion.beta.missing_runtime": "尚未安裝動態圖解算圖元件，已保留原片",
+  "automotion.beta.install_runtime": "前往設定安裝",
+  "automotion.beta.switch_failed": "切換版本失敗，請稍後重試"
 }

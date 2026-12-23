@@ -162,6 +162,7 @@ def _timeline(c: ClipContext, base: dict):
         scenes = [{"start": 0, "end": frames / rate, "shot_states": c.shot_states}]
     require(0 < len(scenes) <= 128, "scene_count")
     shots, cues = [], []
+    blocked = set()
     global_regions = _regions(c.protected_regions)
     offset = Fraction(0)
     for index, raw in enumerate(scenes):
@@ -193,31 +194,39 @@ def _timeline(c: ClipContext, base: dict):
                     frames,
                     math.floor((offset + min(b, start + duration) - start) * rate),
                 )
-                if hi > lo:
-                    require(len(cues) < 256, "cue_budget")
-                    cues.append(
-                        {
-                            "id": f"q{len(cues)}",
-                            "start": lo,
-                            "end": hi,
-                            "text": q["text"],
-                        }
-                    )
+                if hi <= lo:
+                    # A dropped word can qualify either neighbour (e.g. "percent"
+                    # or "not"). Mark both as context-only without fabricating
+                    # a frame for the word or disabling unrelated windows.
+                    if max(a, start) < min(b, start + duration) and q["text"].strip():
+                        blocked.update((len(cues) - 1, len(cues)))
+                    continue
+                require(len(cues) < 256, "cue_budget")
+                cues.append(
+                    {
+                        "id": f"q{len(cues)}",
+                        "start": lo,
+                        "end": hi,
+                        "text": q["text"],
+                    }
+                )
         offset += duration
     require(abs(offset * rate - frames) < 1, "plate_duration")
     base["shots"] = shots
     if c.source_cues is not None:
         require(not base.get("cues"), "ambiguous_cues")
         base["cues"] = cues
-    return Context.model_validate(base)
+    context = Context.model_validate(base)
+    return context, frozenset(q.id for i, q in enumerate(context.cues) if i in blocked)
 
 
-def freeze(c: ClipContext) -> Context:
+def freeze(c: ClipContext) -> tuple[Context, frozenset[str]]:
+    blocked = frozenset()
     base = dict(c.base)
     require(not (c.scenes is not None and c.shot_states is not None), "ambiguous_clock")
     if c.scenes is not None or c.shot_states is not None:
         require(not base.get("shots"), "ambiguous_shots")
-        context = _timeline(c, base)
+        context, blocked = _timeline(c, base)
     else:
         require(c.source_cues is None, "source_requires_scenes")
         context = Context.model_validate(base).model_copy(deep=True)
@@ -228,4 +237,4 @@ def freeze(c: ClipContext) -> Context:
         if shot.people_count == "none" or shot.speaker_confidence in ("low", "unknown"):
             shot.protection_known = False
     require(context.locked_template in (None, c.template_id), "template_mismatch")
-    return context
+    return context, blocked

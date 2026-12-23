@@ -79,7 +79,7 @@ def _prepare(c, tokens, llm_call, start, deadline):
         or not c.budget.max_cutaways
     ):
         return done("kept_live", "disabled")
-    ctx = freeze(c)
+    ctx, blocked = freeze(c)
     if ctx.stage != "layered":
         return done("kept_live", "packaged_stage_preserved")
     if not ctx.motion_allowed or ctx.timing == "none" or not ctx.cues:
@@ -117,6 +117,8 @@ def _prepare(c, tokens, llm_call, start, deadline):
         safe,
         c.budget.model_dump(),
     ]
+    if blocked:
+        payload.append(sorted(blocked))
     revision = hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
@@ -179,6 +181,7 @@ def _prepare(c, tokens, llm_call, start, deadline):
         director=direct,
         enabled=True,
         budget=c.budget,
+        context_only=blocked,
     )
     if error:
         return done("kept_live" if error == "llm_timeout" else "fallback", error)

@@ -3344,5 +3344,17 @@
   "diagnostics.optin.submit": "Diagnose senden",
   "diagnostics.optin.dismiss": "Nicht senden (aus lassen)",
   "diagnostics.optin.saved": "Diagnoseeinstellung gespeichert.",
-  "studio.more_platform.create": "Version erstellen"
+  "studio.more_platform.create": "Version erstellen",
+  "automotion.beta.cta": "Bewegungsgrafiken hinzufügen",
+  "automotion.beta.badge": "Beta",
+  "automotion.beta.running": "Bewegungsgrafiken werden erstellt…",
+  "automotion.beta.retry": "Erneut versuchen",
+  "automotion.beta.version_group": "Ausgabeversion wechseln",
+  "automotion.beta.version_original": "Original",
+  "automotion.beta.version_enhanced": "Bewegungsgrafiken",
+  "automotion.beta.kept_live": "Die Szene ist bereits visuell vollständig – Original beibehalten.",
+  "automotion.beta.fallback": "Diesmal wurden keine Grafiken erstellt; Original beibehalten.",
+  "automotion.beta.missing_runtime": "Rendering-Komponente noch nicht installiert; Original beibehalten.",
+  "automotion.beta.install_runtime": "In Einstellungen installieren",
+  "automotion.beta.switch_failed": "Versionswechsel fehlgeschlagen. Bitte erneut versuchen."
 }

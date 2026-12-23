@@ -6,7 +6,7 @@ import { workflow } from '../../analytics/observer'
 import api from '../../services/api'
 import type { ImportReadiness } from './importReadiness'
 import { probeConfig } from './transcriptionRecovery'
-import { Draft, Workspace, RenderJob, Language, CandidateList, ImportOptions, Goal, AnalysisMode, AnalysisPreferences, SubtitleCue, FramingStatus, AutoFrameResult, PlatformStrategySummary, OutputVariant, PostCopy, HookPackage } from './types'
+import { AutoMotionBetaState, Draft, Workspace, RenderJob, Language, CandidateList, ImportOptions, Goal, AnalysisMode, AnalysisPreferences, SubtitleCue, FramingStatus, AutoFrameResult, PlatformStrategySummary, OutputVariant, PostCopy, HookPackage } from './types'
 import { noteWorkspaceCompletion } from './noticeRuntime'
 import { effectiveSubtitles } from './subtitleState'
 import type { DurableImportQueue, DurableQueueBatch, DurableQueueItem, DurableQueueItemInput } from './batchImportQueue'
@@ -170,6 +170,10 @@ signal); every HTTP answer (even a 500) is seen. */
     return job
   },
   produceOutputVariant: (pid: string, variantId: string, strategyId: string): Promise<OutputVariant> => observeStudioOperation('studio_variant_produce', () => api.post(`/studio/${pid}/output-variants/${variantId}/produce`), (variant: OutputVariant, props) => workflow.watch('studio-variant', variantId, pid, undefined, props, false, variant.render_job_id), { ...workflow.context(pid), strategy_id: strategyId }),
+  triggerAutoMotion: (pid: string, variantId: string): Promise<{ variant_id: string; automotion_beta: AutoMotionBetaState }> =>
+    api.post(`/studio/${pid}/output-variants/${variantId}/automotion`),
+  switchAutoMotionVersion: (pid: string, variantId: string, version: 'original' | 'enhanced'): Promise<{ variant_id: string; automotion_beta: AutoMotionBetaState }> =>
+    api.put(`/studio/${pid}/output-variants/${variantId}/automotion/version`, { version }),
   get: async (pid: string, signal?: AbortSignal): Promise<Workspace> => {
     const snapshot = await observeStudioWorkspace(pid, () => api.get(`/studio/${pid}`, { signal }) as Promise<Workspace>)
     noteWorkspaceCompletion(pid, snapshot)

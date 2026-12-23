@@ -3344,5 +3344,17 @@
   "diagnostics.optin.submit": "Gửi chẩn đoán",
   "diagnostics.optin.dismiss": "Để sau (giữ tắt)",
   "diagnostics.optin.saved": "Đã lưu tùy chọn chẩn đoán.",
-  "studio.more_platform.create": "Tạo phiên bản này"
+  "studio.more_platform.create": "Tạo phiên bản này",
+  "automotion.beta.cta": "Thêm đồ họa động",
+  "automotion.beta.badge": "Beta",
+  "automotion.beta.running": "Đang tạo đồ họa động…",
+  "automotion.beta.retry": "Thử lại",
+  "automotion.beta.version_group": "Chuyển phiên bản",
+  "automotion.beta.version_original": "Bản gốc",
+  "automotion.beta.version_enhanced": "Đồ họa động",
+  "automotion.beta.kept_live": "Hình ảnh đoạn này đã đủ trực quan — giữ nguyên bản gốc.",
+  "automotion.beta.fallback": "Lần này chưa tạo được đồ họa; đã giữ nguyên bản gốc.",
+  "automotion.beta.missing_runtime": "Chưa cài thành phần kết xuất; đã giữ nguyên bản gốc.",
+  "automotion.beta.install_runtime": "Cài trong Cài đặt",
+  "automotion.beta.switch_failed": "Không thể chuyển phiên bản. Vui lòng thử lại."
 }

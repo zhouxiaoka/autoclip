@@ -203,6 +203,7 @@ def request_automotion_beta(project_id: str, variant_id: str) -> dict[str, Any]:
             _emit_beta_event(
                 "automotion_beta_requested",
                 {
+                    "source_surface": "output_variant_card",
                     "template_id": resolved_template,
                 },
             )

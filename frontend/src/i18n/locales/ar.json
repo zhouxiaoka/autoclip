@@ -3344,5 +3344,17 @@
   "diagnostics.optin.submit": "إرسال التشخيص",
   "diagnostics.optin.dismiss": "ليس الآن (إبقاءه مغلقاً)",
   "diagnostics.optin.saved": "تم حفظ تفضيل التشخيص.",
-  "studio.more_platform.create": "إنشاء هذه النسخة"
+  "studio.more_platform.create": "إنشاء هذه النسخة",
+  "automotion.beta.cta": "إضافة رسوم متحركة",
+  "automotion.beta.badge": "Beta",
+  "automotion.beta.running": "جارٍ إنشاء الرسوم المتحركة…",
+  "automotion.beta.retry": "إعادة المحاولة",
+  "automotion.beta.version_group": "تبديل الإصدار",
+  "automotion.beta.version_original": "الأصلي",
+  "automotion.beta.version_enhanced": "الرسوم المتحركة",
+  "automotion.beta.kept_live": "المشهد غني بالمعلومات بالفعل؛ تم الاحتفاظ بالنسخة الأصلية.",
+  "automotion.beta.fallback": "لم يتم إنشاء رسوم هذه المرة؛ تم الاحتفاظ بالنسخة الأصلية.",
+  "automotion.beta.missing_runtime": "مكوّن التصيير غير مثبّت بعد؛ تم الاحتفاظ بالنسخة الأصلية.",
+  "automotion.beta.install_runtime": "التثبيت من الإعدادات",
+  "automotion.beta.switch_failed": "تعذّر تبديل الإصدار. يرجى المحاولة مجدداً."
 }

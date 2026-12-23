@@ -474,7 +474,13 @@ def test_event_catalog_contains_synced_automotion_beta_events():
     docs_raw = (root / "docs" / "analytics" / "event_catalog.json").read_bytes()
     pkg_raw = (root / "backend" / "core" / "event_catalog.json").read_bytes()
     assert docs_raw == pkg_raw
-    assert validate_event("automotion_beta_requested", {"template_id": "editorial"}) == []
+    assert (
+        validate_event(
+            "automotion_beta_requested",
+            {"source_surface": "output_variant_card", "template_id": "editorial"},
+        )
+        == []
+    )
     assert (
         validate_event(
             "automotion_beta_finished",

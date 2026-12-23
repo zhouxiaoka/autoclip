@@ -3344,5 +3344,17 @@
   "diagnostics.optin.submit": "ارسال عیب‌یابی",
   "diagnostics.optin.dismiss": "فعلاً نه (خاموش بماند)",
   "diagnostics.optin.saved": "تنظیمات عیب‌یابی ذخیره شد.",
-  "studio.more_platform.create": "ساخت این نسخه"
+  "studio.more_platform.create": "ساخت این نسخه",
+  "automotion.beta.cta": "افزودن گرافیک متحرک",
+  "automotion.beta.badge": "Beta",
+  "automotion.beta.running": "در حال ساخت گرافیک متحرک…",
+  "automotion.beta.retry": "تلاش دوباره",
+  "automotion.beta.version_group": "تغییر نسخه",
+  "automotion.beta.version_original": "اصلی",
+  "automotion.beta.version_enhanced": "گرافیک متحرک",
+  "automotion.beta.kept_live": "تصویر این کلیپ به‌اندازه کافی کامل است؛ نسخه اصلی حفظ شد.",
+  "automotion.beta.fallback": "این بار گرافیکی ساخته نشد؛ نسخه اصلی حفظ شد.",
+  "automotion.beta.missing_runtime": "مؤلفه رندر هنوز نصب نشده است؛ نسخه اصلی حفظ شد.",
+  "automotion.beta.install_runtime": "نصب در تنظیمات",
+  "automotion.beta.switch_failed": "تغییر نسخه ناموفق بود. دوباره تلاش کنید."
 }
