@@ -193,7 +193,47 @@ def _compact(beat, cue_text):
     )
 
 
-def _compile(scene, windows, cues):
+_NUMBER = re.compile(
+    r"\d|[零一二三四五六七八九十百千万亿]|\b(one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|million|billion|decade|half|double)\b",
+    re.IGNORECASE,
+)
+
+
+def _check_quote(label, text, previous, cue_text):
+    found = re.search(
+        r"(?<![a-z0-9.,$£€])" + re.escape(label) + r"(?![a-z0-9%]|[.,]\d)",
+        text,
+    )
+    require(found is not None, "missing_quote")
+    before = _norm(previous + " " + text[: found.start()])
+    require(
+        not re.search(
+            r"(?:\b(?:not|never|isn't|aren't|cannot|can't|don't|didn't)|并非|没有|不是|无法|并不)$",
+            before,
+        ),
+        "missing_negation",
+    )
+    if _NUMBER.search(label):
+        after_text = text[found.end() :].lstrip()
+        require(
+            not re.search(
+                r"(?:\b(?:up to|about|nearly|over|around|at most|at least|less than|more than|roughly|under|almost)|(?:最多|最少|至多|至少|约|近|最高|最低|超过|不到|高达)(?:增长|下降|达到)?|[+<>=−~%-])$",
+                before,
+            ),
+            "missing_limit",
+        )
+        require(
+            not re.match(
+                r"(?:%|％|[万千亿]|美元|亿元|个百分点|(?:million|billion|percent|thousand|years?|plus)\b)",
+                after_text,
+            ),
+            "missing_unit",
+        )
+    require(found.start() < len(_norm(cue_text)), "wrong_cue")
+    return found
+
+
+def _compile(scene, windows, cues, prior):
     w = windows[scene.window]
     count = len(scene.beats)
     legal = {
@@ -207,16 +247,8 @@ def _compile(scene, windows, cues):
         if scene.relation == "focus":
             require(scene.emphasis == count - 1, "metric_context_first")
         for b in scene.beats[-1:] if scene.relation == "focus" else scene.beats:
-            require(
-                re.search(
-                    r"\d|[零一二三四五六七八九十百千万亿]|\b(one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|million|billion|decade|half|double)\b",
-                    b.label,
-                    re.IGNORECASE,
-                ),
-                "missing_metric",
-            )
+            require(_NUMBER.search(b.label), "missing_metric")
     labels = set()
-    prior = {q.id: prev.text for prev, q in zip(cues.values(), list(cues.values())[1:])}
     onsets = []
     for i, b in enumerate(scene.beats):
         pos = w.cues.index(b.cue)
@@ -225,36 +257,7 @@ def _compile(scene, windows, cues):
         _compact(b, cues[b.cue].text)
         require(label and label not in labels, "repetition")
         labels.add(label)
-        found = re.search(
-            r"(?<![a-z0-9.,$£€])" + re.escape(label) + r"(?![a-z0-9%]|[.,]\d)",
-            text,
-        )
-        require(found is not None, "missing_quote")
-        before = _norm(prior.get(b.cue, "") + " " + text[: found.start()])
-        require(
-            not re.search(
-                r"(?:\b(?:not|never|isn't|aren't|cannot|can't|don't|didn't)|并非|没有|不是|无法|并不)$",
-                before,
-            ),
-            "missing_negation",
-        )
-        if re.search(r"\d", label):
-            after_text = text[found.end() :].lstrip()
-            require(
-                not re.search(
-                    r"(?:\b(?:up to|about|nearly|over|around|at most|at least|less than|more than|roughly|under|almost)|(?:最多|最少|至多|至少|约|近|最高|最低|超过|不到|高达)(?:增长|下降|达到)?|[+<>=−~%-])$",
-                    before,
-                ),
-                "missing_limit",
-            )
-            require(
-                not re.match(
-                    r"(?:%|％|[万千亿]|美元|亿元|个百分点|(?:million|billion|percent|thousand|years?|plus)\b)",
-                    after_text,
-                ),
-                "missing_unit",
-            )
-        require(found.start() < len(_norm(cues[b.cue].text)), "wrong_cue")
+        _check_quote(label, text, prior.get(b.cue, ""), cues[b.cue].text)
         q = cues[b.cue]
         require(not i or q.start >= cues[scene.beats[i - 1].cue].start, "reverse_time")
         onset = (q.start - w.start) / (w.end - w.start)
@@ -394,8 +397,9 @@ def direct(
     try:
         decisions = Decision.model_validate(raw)
         cues = {q.id: q for q in c.cues}
+        prior = {q.id: prev.text for prev, q in zip(c.cues, c.cues[1:])}
         cuts = sorted(
-            (_compile(s, windows, cues) for s in decisions.scenes),
+            (_compile(s, windows, cues, prior) for s in decisions.scenes),
             key=lambda cut: cut.window.start,
         )
         if not cuts:
@@ -426,14 +430,9 @@ def direct(
             topic = Beat(cue=lead.cue, label=lead.label, detail="")
             _compact(topic, cues[lead.cue].text)
             text = " ".join(_norm(cues[q].text) for q in w.cues[:2])
-            hit = re.search(
-                r"(?<![a-z0-9])" + re.escape(_norm(topic.label)) + r"(?![a-z0-9])", text
-            )
-            require(
-                hit
-                and hit.start() < len(_norm(cues[lead.cue].text))
-                and not re.search(r"\d", topic.label),
-                "bad_topic",
+            require(not _NUMBER.search(topic.label), "bad_topic")
+            hit = _check_quote(
+                _norm(topic.label), text, prior.get(lead.cue, ""), cues[lead.cue].text
             )
             require(
                 all(_norm(b.label) != _norm(topic.label) for b in payoff.scene.beats),

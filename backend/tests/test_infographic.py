@@ -200,7 +200,9 @@ def test_missing_playwright_keeps_live(job, monkeypatch, tmp_path):
         "occupied": {"status": "reported", "has_rendered_layers": False, "rects": []},
     }
     result = ink.prepare(**job, measure=lambda _: [row], folder=tmp_path)
-    load.assert_any_call("playwright.sync_api", attr="sync_playwright", reason="automotion_ink")
+    load.assert_any_call(
+        "playwright.sync_api", attr="sync_playwright", reason="automotion_ink"
+    )
     assert result.status == "render_failed"
     assert not result.intervals and not list(tmp_path.iterdir())
 
@@ -261,7 +263,7 @@ require(process.argv[2]);
     subprocess.run(["node", str(probe), str(sdk)], check=True, timeout=30)
 
 
-def test_opening_binds_to_later_evidence(job):
+def _opening_job(job):
     ctx = job["context"]
     ctx["frames"] = 620
     ctx["shots"][0].update(end=620, source_end_us=30866667)
@@ -273,6 +275,11 @@ def test_opening_binds_to_later_evidence(job):
     raw = job["director"].return_value
     raw["opening"] = {"window": "w0", "cue": "intro", "label": "地区"}
     raw["scenes"][0]["window"] = "w1"
+    return raw
+
+
+def test_opening_binds_to_later_evidence(job):
+    raw = _opening_job(job)
     result = am.direct(**job)
     assert result.status == "planned"
     lead, payoff = result.cuts
@@ -285,6 +292,70 @@ def test_opening_binds_to_later_evidence(job):
     assert am.direct(**job).status == "invalid_design"
     raw["opening"].update(window="w1", cue="a", label="部分")
     assert am.direct(**job).status == "invalid_design"
+
+
+@pytest.mark.parametrize(
+    "text,label,expected",
+    [
+        ("These are not guaranteed returns.", "guaranteed returns", "invalid_design"),
+        ("These are guaranteed returns.", "guaranteed returns", "planned"),
+        ("总计十万", "十万", "invalid_design"),
+        ("The count was ten.", "ten", "invalid_design"),
+    ],
+)
+def test_opening_evidence(job, text, label, expected):
+    raw = _opening_job(job)
+    job["context"]["cues"][0]["text"] = text
+    raw["opening"]["label"] = label
+    assert am.direct(**job).status == expected
+
+
+def test_opening_negation_across_cues(job):
+    raw = _opening_job(job)
+    cues = job["context"]["cues"]
+    cues[0].update(start=20, text="guaranteed returns.")
+    cues.insert(0, {"start": 0, "end": 20, "id": "prev", "text": "These are not"})
+    raw["opening"].update(window="w1", label="guaranteed returns")
+    raw["scenes"][0]["window"] = "w2"
+    assert am.direct(**job).status == "invalid_design"
+
+
+@pytest.mark.parametrize(
+    "text,label",
+    [("up to ten", "ten"), ("ten percent", "ten"), ("最多十万", "十万")],
+)
+def test_word_number_limits(job, text, label):
+    job["context"]["cues"][1]["text"] = "Forecast: " + text
+    beat = job["director"].return_value["scenes"][0]["beats"][1]
+    beat["label"] = label
+    assert am.direct(**job).status == "invalid_design"
+    beat["label"] = text
+    assert am.direct(**job).status == "planned"
+
+
+def test_failed_cleanup_preserves_live_fallback(job, tmp_path, monkeypatch):
+    _opening_job(job)
+
+    def measure(direction):
+        for a in direction.plan.actions:
+            if a.mode == "cutaway":
+                yield {
+                    "start": a.start,
+                    "end": a.end,
+                    "occupied": {
+                        "status": "reported",
+                        "has_rendered_layers": False,
+                        "rects": [],
+                    },
+                }
+
+    blocked = Mock(side_effect=PermissionError)
+    with monkeypatch.context() as m:
+        m.setattr(ink, "render", Mock(side_effect=[None, OSError()]))
+        m.setattr(Path, "unlink", blocked)
+        result = ink.prepare(**job, measure=measure, folder=tmp_path)
+    assert result.status == "render_failed" and not result.intervals
+    blocked.assert_called_once()
 
 
 @pytest.mark.parametrize(

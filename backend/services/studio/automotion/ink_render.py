@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import tempfile
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
@@ -315,6 +316,8 @@ def _materialize(result: Result, theme: dict, measure, folder: Path) -> Prepared
         require(len(intervals) == len(result.cuts), "partial_render")
     except Exception:  # noqa: BLE001 - optional runtime boundary
         for iv in intervals:
-            iv.video_path.unlink(missing_ok=True)
+            # A locked scratch file must not prevent returning the live plate.
+            with suppress(OSError):
+                iv.video_path.unlink(missing_ok=True)
         return Prepared("render_failed")
     return Prepared("prepared", tuple(intervals), exchange)
