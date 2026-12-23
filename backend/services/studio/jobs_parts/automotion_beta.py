@@ -548,6 +548,7 @@ def _make_single_shot_llm_call():
     """Build a synchronous single-shot `llm_call(prompt, data, *, timeout_s)` with zero retries/failover."""
 
     def llm_call(prompt: str, data: Any, *, timeout_s: float = AUTOMOTION_BETA_BUDGET_SEC):
+        from backend.core.job_budget import clip_step_budget
         from backend.core.llm_degrade import fail_fast_on_timeout, single_attempt_cap
         from backend.core.llm_manager import get_llm_manager
 
@@ -557,14 +558,12 @@ def _make_single_shot_llm_call():
             raise UserFacingError("文字模型未配置", code="llm_not_configured")
 
         bounded_timeout = max(1.0, min(AUTOMOTION_BETA_BUDGET_SEC, float(timeout_s)))
-        with single_attempt_cap(), fail_fast_on_timeout():
+        with clip_step_budget(bounded_timeout), single_attempt_cap(), fail_fast_on_timeout():
             return mgr.call(
                 prompt,
                 data,
                 _route=route,
                 _retry_managed=True,
-                allow_backup_connections=False,
-                timeout=bounded_timeout,
             )
 
     return llm_call

@@ -873,3 +873,130 @@ def test_builtin_editorial_and_editorial_landscape_caption_only_real_browser():
         if "Executable doesn't exist" in str(exc):
             pytest.skip("Playwright Chromium binary not installed in this environment")
         raise
+
+
+def _build_real_openai_compat_manager(handler):
+    """Build a real LLMManager + OpenAICompatibleProvider + openai.OpenAI SDK backed by httpx.MockTransport."""
+    import httpx
+    import openai
+
+    from backend.core.llm_manager import LLMManager
+    from backend.core.llm_providers import OpenAIProvider
+
+    http_client = httpx.Client(transport=httpx.MockTransport(handler))
+    provider = OpenAIProvider(api_key="sk-test-fake-key", model_name="gpt-4o-mini")
+    # Keep default SDK max_retries=2 to prove single_attempt_cap overrides it to 0 at transport time!
+    provider.client = openai.OpenAI(
+        api_key="sk-test-fake-key",
+        base_url="https://api.example.invalid/v1",
+        max_retries=2,
+        http_client=http_client,
+    )
+    provider.base_url = "https://api.example.invalid/v1"
+    mgr = LLMManager.__new__(LLMManager)
+    mgr.current_provider = provider
+    mgr.settings = {"llm_provider": "openai", "openai_model": "gpt-4o-mini", "model_source": "user"}
+    mgr._route_identity = {"provider": "openai", "config_source": "test"}
+    mgr._reload_if_settings_changed = lambda: None
+    mgr.get_current_provider_info = lambda: {
+        "available": True,
+        "provider": "openai",
+        "model": "gpt-4o-mini",
+        "base_url": "https://api.example.invalid/v1",
+    }
+    return mgr, http_client
+
+
+def test_single_shot_llm_call_real_openai_sdk_200_inherits_short_budget(monkeypatch):
+    """Real LLMManager -> OpenAIProvider -> openai.OpenAI SDK -> httpx.MockTransport: 200 sends 1 request, zero TypeError, honors short parent budget."""
+    import httpx
+
+    from backend.core import llm_usage
+    from backend.core.job_budget import bound_clip_job
+
+    seen_requests: list[httpx.Request] = []
+    seen_timeouts: list[object] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_requests.append(request)
+        seen_timeouts.append(request.extensions.get("timeout"))
+        sse = (
+            'data: {"id":"cmpl-1","object":"chat.completion.chunk","created":1,"model":"gpt-4o-mini",'
+            '"choices":[{"index":0,"delta":{"role":"assistant","content":"{\\"scenes\\":[]}"},"finish_reason":null}]}\n\n'
+            'data: {"id":"cmpl-1","object":"chat.completion.chunk","created":1,"model":"gpt-4o-mini",'
+            '"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n'
+            "data: [DONE]\n\n"
+        )
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=sse.encode("utf-8"))
+
+    mgr, http_client = _build_real_openai_compat_manager(handler)
+    monkeypatch.setattr("backend.core.llm_manager.get_llm_manager", lambda: mgr)
+    try:
+        call = ab._make_single_shot_llm_call()
+        with bound_clip_job(5.0), llm_usage.timed("render"):
+            out = call("Direct one scene", {"windows": {}}, timeout_s=25.0)
+        assert json.loads(out) == {"scenes": []}
+        assert len(seen_requests) == 1
+        # Verify the shorter 5.0s parent clip budget was inherited by transport timeout
+        timeout_ext = seen_timeouts[0]
+        assert isinstance(timeout_ext, dict)
+        assert timeout_ext.get("read") is not None and float(timeout_ext["read"]) <= 5.5
+    finally:
+        http_client.close()
+
+
+@pytest.mark.parametrize("status_code,body", [
+    (500, '{"error":{"message":"internal server error","type":"server_error"}}'),
+    (429, '{"error":{"message":"rate limit exceeded","type":"rate_limit_error"}}'),
+    (400, '{"error":{"message":"stream is not supported for this model","type":"invalid_request_error"}}'),
+])
+def test_single_shot_llm_call_real_openai_sdk_never_retries_in_render_stage(monkeypatch, status_code, body):
+    """Under render stage + single_attempt_cap, HTTP 500/429/stream-400 must issue strictly 1 HTTP transport request."""
+    import httpx
+
+    from backend.core import llm_usage
+    from backend.core.job_budget import bound_clip_job
+
+    seen_requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_requests.append(request)
+        return httpx.Response(
+            status_code,
+            headers={"content-type": "application/json"},
+            content=body.encode("utf-8"),
+        )
+
+    mgr, http_client = _build_real_openai_compat_manager(handler)
+    monkeypatch.setattr("backend.core.llm_manager.get_llm_manager", lambda: mgr)
+    try:
+        call = ab._make_single_shot_llm_call()
+        with bound_clip_job(30.0), llm_usage.timed("render"):
+            with pytest.raises(Exception):
+                call("Direct one scene", {"windows": {}}, timeout_s=25.0)
+        assert len(seen_requests) == 1, f"expected strictly 1 HTTP transport for {status_code}, got {len(seen_requests)}"
+    finally:
+        http_client.close()
+
+
+def test_ink_bridge_does_not_misclassify_typeerror_with_timeout_text_as_llm_timeout(tmp_path, monkeypatch):
+    """A Python TypeError mentioning 'timeout' must be recorded as fallback/llm_error, not kept_live/llm_timeout."""
+    pid, vid, _orig_job_id, _orig_mp4, _video = _setup_studio_project(tmp_path, monkeypatch)
+
+    def raise_sig_error(prompt, data, *, timeout_s=25.0):
+        raise TypeError("create() got multiple values for keyword argument 'timeout'")
+
+    monkeypatch.setattr(ab, "_make_single_shot_llm_call", lambda: raise_sig_error)
+    run_token = "run-typeerror-1"
+    store.change(
+        pid,
+        lambda d: d["output_variants"][0].__setitem__(
+            "automotion_beta",
+            {"status": "running", "stage": "analyzing", "active_version": "original", "instance": store.INSTANCE, "_run_token": run_token},
+        ),
+    )
+    ab._run_automotion_beta_job(pid, vid, run_token)
+
+    am = store.read(pid)["output_variants"][0]["automotion_beta"]
+    assert am["status"] == "fallback"
+    assert am["reason"] == "llm_error"

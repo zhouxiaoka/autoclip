@@ -148,7 +148,13 @@ def _prepare(c, tokens, llm_call, start, deadline):
             raw = ink_provider.invoke(llm_call, prompt, data, deadline)
         except TimeoutError:
             error = "llm_timeout"
+        except TypeError:
+            # Never misclassify Python/SDK signature TypeErrors (e.g. duplicate 'timeout' kwarg) as network llm_timeout.
+            error = "llm_error"
         except Exception as exc:  # noqa: BLE001 - upstream SDK boundary
+            if getattr(exc, "code", None) == "llm_not_configured":
+                error = "llm_not_configured"
+                return {"scenes": []}
             from backend.core.upstream_errors import (
                 UpstreamErrorType,
                 classify_exception,
