@@ -1,4 +1,6 @@
 """Clip boundaries land on complete sentences and complete thoughts (no model calls)."""
+import pytest
+
 from backend.services.studio import boundaries as b
 
 # Shaped like real Dwarkesh/YC subtitles: rows are half sentences.
@@ -39,6 +41,51 @@ def test_the_next_question_is_not_left_at_the_end():
             (8.0, 11.0, 'Which director influenced you most?')]
     _, end = b.sentence_bounds(rows, 0.0, 11.0)
     assert end < 8.5
+
+
+@pytest.mark.parametrize('statement, question', [
+    ('لهذا السبب تركت عملي.', 'متى اتخذت هذا القرار؟'),                 # Arabic
+    ('به همین دلیل کارم را رها کردم.', 'چه زمانی این تصمیم را گرفتید؟'),  # Persian
+    ('اسی لیے میں نے نوکری چھوڑ دی۔', 'آپ نے یہ فیصلہ کب کیا؟'),          # Urdu
+])
+def test_the_next_question_is_dropped_when_it_ends_with_the_arabic_question_mark(statement, question):
+    rows = [(0.0, 4.0, statement), (4.0, 8.0, statement), (8.0, 11.0, question)]
+    _, end = b.sentence_bounds(rows, 0.0, 11.0)
+    assert end < 8.5
+
+
+@pytest.mark.parametrize('sentence, opening', [
+    ('इसी वजह से मैंने नौकरी छोड़ी।', 'उसके बाद मैंने'),       # Hindi
+    ('اسی لیے میں نے نوکری چھوڑ دی۔', 'اس کے بعد میں نے'),   # Urdu
+    ('متى اتخذت هذا القرار؟', 'بعد ذلك بدأت'),                # Arabic
+])
+def test_sentence_marks_of_arabic_script_and_devanagari_end_a_sentence(sentence, opening):
+    rows = [(0.0, 4.0, sentence), (4.0, 8.0, f'{sentence} {opening}'), (8.0, 12.0, sentence)]
+    has_punct = b.punctuated(rows)
+    assert b.ends_sentence(rows, 0, has_punct) and not b.ends_sentence(rows, 1, has_punct)
+    assert b._end_cut(rows, 1, 8.0, has_punct) == (1, len(sentence))
+    assert b._start_cut(rows, 1, 4.0, has_punct) == (1, 0)
+
+
+def test_a_hindi_clip_is_not_extended_past_its_finished_sentence():
+    rows = [(i * 4.0, i * 4.0 + 4.0, 'इसी वजह से मैंने नौकरी छोड़ी।') for i in range(8)]
+    assert b.sentence_bounds(rows, 4.0, 12.0) == (4.0, 12.0)
+
+
+def test_urdu_marks_count_as_punctuation():
+    # Otherwise short breaths are taken for sentence ends, as in a transcript without punctuation.
+    assert b.punctuated([(0.0, 2.0, 'اسی لیے،'), (2.0, 4.0, 'میں نے نوکری چھوڑ دی۔')])
+
+
+@pytest.mark.parametrize('text, gaps', [
+    ('متى اتخذت هذا القرار؟', [(8.0, 10.0)]),                            # the next breath is after the question
+    ('متى اتخذت هذا القرار؟ قبل عامين', [(6.8, 7.4)]),                   # the same, inside a row
+    ('متى اتخذت هذا القرار؟ قبل عامين', [(5.0, 5.2), (8.0, 10.0)]),      # a long pause follows the question
+])
+def test_an_end_is_not_extended_over_a_question_with_the_arabic_question_mark(text, gaps):
+    rows = [(0.0, 5.0, 'لهذا السبب تركت عملي.'), (5.0, 8.0, text), (10.0, 14.0, 'كان الأمر صعبا.')]
+    _, end = b.sentence_bounds(rows, 0.0, 5.0, lambda lo, hi: gaps)
+    assert end <= 5.4
 
 
 def test_japanese_question_endings_are_recognised():
