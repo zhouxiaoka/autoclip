@@ -906,9 +906,10 @@ def test_bare_metric_never_discards_following_unit(job, suffix, split):
     assert am.direct(**job).status == "invalid_design"
 
 
-def test_adverb_does_not_end_negation(job):
+@pytest.mark.parametrize("prefix", ["don't yet support", "have never yet supported"])
+def test_adverb_does_not_end_negation(job, prefix):
     scene = _split_limitation(job)
-    job["context"]["cues"][1]["text"] = "We don't yet support solar or wind."
+    job["context"]["cues"][1]["text"] = f"We {prefix} solar or wind."
     scene["beats"] = [{"cue": "b", "label": word} for word in ("solar", "wind")]
     assert am.direct(**job).detail_reason == "missing_negation"
 
@@ -930,6 +931,9 @@ def test_reached_count_across_adjacent_cues(job):
         ("in on the new model", "120", "invalid_design"),
         ("in on the new model", "120 in", "planned"),
         ("in 2025", "120", "planned"),
+        ("in June", "120", "planned"),
+        (", at most", "120", "invalid_design"),
+        (". At most three teams joined", "120", "planned"),
         ("before launch", "120", "planned"),
         ("after launch", "120", "planned"),
         ("until launch", "120", "planned"),
@@ -937,14 +941,24 @@ def test_reached_count_across_adjacent_cues(job):
 )
 def test_preserve_quantity_suffixes(job, tail, label, expected):
     job["context"]["cues"][0]["text"] = "The size reached"
-    job["context"]["cues"][1]["text"] = f"120 {tail}."
+    job["context"]["cues"][1]["text"] = (
+        "120" + ("" if tail[0] in ",." else " ") + tail + "."
+    )
     beats = job["director"].return_value["scenes"][0]["beats"]
     beats[0]["label"], beats[1]["label"] = "size", label
     assert am.direct(**job).status == expected
 
 
 @pytest.mark.parametrize(
-    "label, expected", [("IPv6", "invalid_design"), ("USD30", "planned")]
+    "label, expected",
+    [
+        ("IPv6", "invalid_design"),
+        ("USD30", "planned"),
+        ("CHF30", "planned"),
+        ("SGD30", "planned"),
+        ("NZD30", "planned"),
+        ("R12", "planned"),
+    ],
 )
 def test_metric_needs_a_quantity(job, label, expected):
     job["context"]["cues"][0]["text"] = f"Here is {label}."

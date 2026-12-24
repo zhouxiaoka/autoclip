@@ -280,7 +280,7 @@ def _metric_quantity(label):
     # A digit in a name does not measure anything. Preserve standard
     # currency-prefixed amounts and digit-led values with attached units.
     text = re.sub(
-        r"\b(?!(?:USD|EUR|GBP|CNY|RMB|JPY|CAD|AUD|HKD|INR|KRW)\d)[a-z][a-z0-9]*\d[a-z0-9]*\b",
+        r"\b(?!(?:USD|EUR|GBP|CNY|RMB|JPY|CAD|AUD|HKD|INR|KRW|CHF|SGD|NZD|ZAR|R)\d)[a-z][a-z0-9]*\d[a-z0-9]*\b",
         "",
         label,
         flags=re.IGNORECASE,
@@ -332,18 +332,22 @@ def _check_quote(label, text, previous, cue_text, *, following="", start=0):
     if re.search(r"\b(?:or|nor)$", before):
         # In "not yet" the adverb belongs to the negative verb. Other
         # adversative conjunctions can start an independent positive clause.
-        scoped = re.sub(r"(?<=\bnot) yet\b|(?<=n['’]t) yet\b", "", before)
+        negative = r"\b(?:not|no|never|neither|cannot)\b|n['’]t\b"
+        scoped = re.sub(rf"({negative}) (?:as )?yet\b", r"\1", before)
         clause = re.split(
             r"[,.;:!?，。！？；]|\b(?:but|however|instead|yet)\b", scoped
         )[-1]
         require(
-            not re.search(r"\b(?:not|no|never|neither|cannot)\b|n['’]t\b", clause),
+            not re.search(negative, clause),
             "missing_negation",
         )
     if _has_number(label):
         # Context may veto a quote, never extend the quotable span.
         after_text = (text[found.end() :] + " " + following).lstrip()
-        require(not re.match(r"at (?:most|least)\b", after_text), "missing_limit")
+        require(
+            not re.match(r"at (?:most|least)\b", after_text.lstrip(",，—–- ")),
+            "missing_limit",
+        )
         # A bare integer is exceptional. Unknown suffixes may be units in
         # any language, including the next cue. Require an explicit boundary
         # rather than attempting to enumerate every possible measurement.
@@ -351,7 +355,9 @@ def _check_quote(label, text, previous, cue_text, *, following="", start=0):
             require(
                 not after_text
                 or re.match(
-                    r"[,.;:!?，。！？；]|in (?:\d{4}|q[1-4])\b"
+                    r"[,.;:!?，。！？；]|in (?:\d{4}|q[1-4]|jan(?:uary)?|feb(?:ruary)?|"
+                    r"mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|"
+                    r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b"
                     r"|(?:at|on|by|during|since|as of|before|after|until)\s+\w",
                     after_text,
                 ),
