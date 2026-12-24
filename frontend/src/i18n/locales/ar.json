@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "يعزّز تلقائياً أنسب مقطع حواري بالرسوم المتحركة بعد انتهاء التصدير.",
   "automotion.mode.hint_all": "يعزّز جميع المقاطع الحوارية تباعاً في الخلفية بعد التصدير.",
   "automotion.mode.hint_off": "الإنشاء فقط عند النقر يدوياً في صفحة المشروع.",
-  "automotion.mode.saved": "تم حفظ تفضيل الرسوم المتحركة التلقائية"
+  "automotion.mode.saved": "تم حفظ تفضيل الرسوم المتحركة التلقائية",
+  "studio.rescreen.button": "دفعة أخرى",
+  "studio.rescreen.running": "جارٍ البحث عن لقطات جديدة…",
+  "studio.rescreen.angle_menu": "اختر زاوية لدفعة جديدة",
+  "studio.rescreen.angle.sharper_hook": "افتتاحية أقوى",
+  "studio.rescreen.angle.golden_quote": "اقتباس مميز",
+  "studio.rescreen.angle.practical_takeaway": "فائدة عملية",
+  "studio.rescreen.angle.different_topic": "موضوع مختلف",
+  "studio.rescreen.angle.shorter_punchy": "أقصر وأكثر حيوية",
+  "studio.rescreen.transcript_missing": "لم يكتمل النص الصوتي بعد؛ أكمل التفريغ أولاً قبل طلب دفعة جديدة"
 }

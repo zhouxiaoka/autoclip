@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "Verrijkt automatisch de beste sprekersclip zodra het exporteren klaar is.",
   "automotion.mode.hint_all": "Verrijkt alle sprekersclips achter elkaar op de achtergrond na export.",
   "automotion.mode.hint_off": "Alleen genereren bij handmatig klikken op de projectpagina.",
-  "automotion.mode.saved": "Voorkeur voor bewegende graphics opgeslagen"
+  "automotion.mode.saved": "Voorkeur voor bewegende graphics opgeslagen",
+  "studio.rescreen.button": "Meer clips",
+  "studio.rescreen.running": "Nieuwe clips zoeken…",
+  "studio.rescreen.angle_menu": "Kies een invalshoek voor meer clips",
+  "studio.rescreen.angle.sharper_hook": "Sterkere opening",
+  "studio.rescreen.angle.golden_quote": "Sterke quote",
+  "studio.rescreen.angle.practical_takeaway": "Praktische tip",
+  "studio.rescreen.angle.different_topic": "Ander onderwerp",
+  "studio.rescreen.angle.shorter_punchy": "Korter & krachtiger",
+  "studio.rescreen.transcript_missing": "Transcript is nog niet klaar — rond eerst de transcriptie af"
 }

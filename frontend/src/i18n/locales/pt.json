@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "Aprimora automaticamente o melhor clipe falado após concluir a exportação.",
   "automotion.mode.hint_all": "Aprimora todos os clipes falados em segundo plano após a exportação.",
   "automotion.mode.hint_off": "Gerar apenas ao clicar manualmente na página do projeto.",
-  "automotion.mode.saved": "Preferência de gráficos animados salva"
+  "automotion.mode.saved": "Preferência de gráficos animados salva",
+  "studio.rescreen.button": "Mais clipes",
+  "studio.rescreen.running": "Buscando novos clipes…",
+  "studio.rescreen.angle_menu": "Escolher ângulo para mais clipes",
+  "studio.rescreen.angle.sharper_hook": "Gancho mais forte",
+  "studio.rescreen.angle.golden_quote": "Frase marcante",
+  "studio.rescreen.angle.practical_takeaway": "Dica prática",
+  "studio.rescreen.angle.different_topic": "Outro assunto",
+  "studio.rescreen.angle.shorter_punchy": "Mais curto e direto",
+  "studio.rescreen.transcript_missing": "A transcrição ainda não está pronta — conclua antes de buscar mais clipes"
 }

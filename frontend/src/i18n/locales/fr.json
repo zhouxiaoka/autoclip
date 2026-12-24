@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "Enrichit automatiquement le meilleur extrait face caméra après l'export.",
   "automotion.mode.hint_all": "Enrichit séquentiellement tous les extraits face caméra en arrière-plan.",
   "automotion.mode.hint_off": "Générer uniquement sur clic manuel dans la page du projet.",
-  "automotion.mode.saved": "Préférence de graphiques animés enregistrée"
+  "automotion.mode.saved": "Préférence de graphiques animés enregistrée",
+  "studio.rescreen.button": "Autres extraits",
+  "studio.rescreen.running": "Recherche de nouveaux extraits…",
+  "studio.rescreen.angle_menu": "Choisir un angle pour de nouveaux extraits",
+  "studio.rescreen.angle.sharper_hook": "Accroche plus forte",
+  "studio.rescreen.angle.golden_quote": "Citation marquante",
+  "studio.rescreen.angle.practical_takeaway": "Conseil pratique",
+  "studio.rescreen.angle.different_topic": "Autre sujet",
+  "studio.rescreen.angle.shorter_punchy": "Plus court et percutant",
+  "studio.rescreen.transcript_missing": "La transcription n’est pas encore prête — terminez-la avant de chercher d’autres extraits"
 }

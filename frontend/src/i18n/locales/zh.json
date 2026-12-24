@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "原片出完后自动为最适合的一条口播补充动态图解",
   "automotion.mode.hint_all": "原片出完后在后台依次为所有口播片段补充",
   "automotion.mode.hint_off": "仅在详情页手动点击时生成",
-  "automotion.mode.saved": "已更新动态图解自动增强偏好"
+  "automotion.mode.saved": "已更新动态图解自动增强偏好",
+  "studio.rescreen.button": "换一批",
+  "studio.rescreen.running": "正在换一批…",
+  "studio.rescreen.angle_menu": "按角度换一批",
+  "studio.rescreen.angle.sharper_hook": "更强开场",
+  "studio.rescreen.angle.golden_quote": "金句观点",
+  "studio.rescreen.angle.practical_takeaway": "实用干货",
+  "studio.rescreen.angle.different_topic": "换个话题",
+  "studio.rescreen.angle.shorter_punchy": "更短更高能",
+  "studio.rescreen.transcript_missing": "当前项目尚未完成字幕转写，暂无法换一批"
 }

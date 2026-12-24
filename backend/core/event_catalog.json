@@ -46,6 +46,13 @@
       "empty",
       "error"
     ],
+    "angle_hint": [
+      "sharper_hook",
+      "golden_quote",
+      "practical_takeaway",
+      "different_topic",
+      "shorter_punchy"
+    ],
     "template_source": [
       "builtin",
       "installed",
@@ -693,6 +700,9 @@
           "status": "core"
         },
         "studio_rescreen": {
+          "status": "keep"
+        },
+        "studio_retry": {
           "status": "keep"
         },
         "studio_plan_update": {
@@ -1848,6 +1858,21 @@
           "type": "string",
           "enum": "rescreen_outcome"
         },
+        "angle_hint": {
+          "type": "string",
+          "enum": "angle_hint"
+        },
+        "reused_transcript": {
+          "type": "boolean"
+        },
+        "excluded_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rescreen_round": {
+          "type": "integer",
+          "minimum": 1
+        },
         "clip_count_after": {
           "type": "integer",
           "minimum": 0
@@ -1858,7 +1883,8 @@
         }
       },
       "enums": {
-        "outcome": "rescreen_outcome"
+        "outcome": "rescreen_outcome",
+        "angle_hint": "angle_hint"
       }
     },
     "studio_output_rated": {

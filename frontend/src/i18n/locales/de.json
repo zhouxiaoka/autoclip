@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "Verbessert nach dem Export automatisch den passendsten Sprecher-Clip.",
   "automotion.mode.hint_all": "Verbessert nach dem Export alle Sprecher-Clips nacheinander im Hintergrund.",
   "automotion.mode.hint_off": "Nur bei manuellem Klick auf der Projektseite erstellen.",
-  "automotion.mode.saved": "Einstellung für Auto-Bewegungsgrafiken gespeichert"
+  "automotion.mode.saved": "Einstellung für Auto-Bewegungsgrafiken gespeichert",
+  "studio.rescreen.button": "Neue Auswahl",
+  "studio.rescreen.running": "Suche neue Clips…",
+  "studio.rescreen.angle_menu": "Fokus für neue Clips wählen",
+  "studio.rescreen.angle.sharper_hook": "Stärkerer Einstieg",
+  "studio.rescreen.angle.golden_quote": "Starkes Zitat",
+  "studio.rescreen.angle.practical_takeaway": "Praktischer Tipp",
+  "studio.rescreen.angle.different_topic": "Anderes Thema",
+  "studio.rescreen.angle.shorter_punchy": "Kürzer & prägnanter",
+  "studio.rescreen.transcript_missing": "Transkript ist noch nicht fertig — bitte zuerst die Transkription abschließen"
 }

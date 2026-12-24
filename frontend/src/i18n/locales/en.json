@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "Automatically enhances the best talking-head clip after export finishes.",
   "automotion.mode.hint_all": "Enhances every talking-head clip sequentially in the background after export.",
   "automotion.mode.hint_off": "Generate only when clicked manually on the project page.",
-  "automotion.mode.saved": "Auto Motion Graphics preference saved"
+  "automotion.mode.saved": "Auto Motion Graphics preference saved",
+  "studio.rescreen.button": "More clips",
+  "studio.rescreen.running": "Finding new clips…",
+  "studio.rescreen.angle_menu": "Pick an angle for more clips",
+  "studio.rescreen.angle.sharper_hook": "Sharper hook",
+  "studio.rescreen.angle.golden_quote": "Quotable insight",
+  "studio.rescreen.angle.practical_takeaway": "Practical takeaway",
+  "studio.rescreen.angle.different_topic": "Different topic",
+  "studio.rescreen.angle.shorter_punchy": "Shorter & punchier",
+  "studio.rescreen.transcript_missing": "Transcript is not ready yet — finish transcription before finding more clips"
 }

@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "एक्सपोर्ट पूरा होने के बाद सबसे उपयुक्त टॉकिंग-हेड क्लिप में अपने-आप ग्राफिक्स जोड़ता है।",
   "automotion.mode.hint_all": "एक्सपोर्ट के बाद बैकग्राउंड में सभी टॉकिंग-हेड क्लिप में क्रम से जोड़ता है।",
   "automotion.mode.hint_off": "केवल प्रोजेक्ट पेज पर मैन्युअल क्लिक करने पर बनाएँ।",
-  "automotion.mode.saved": "ऑटो मोशन ग्राफिक्स प्राथमिकता सहेजी गई"
+  "automotion.mode.saved": "ऑटो मोशन ग्राफिक्स प्राथमिकता सहेजी गई",
+  "studio.rescreen.button": "और क्लिप्स",
+  "studio.rescreen.running": "नई क्लिप्स खोज रहे हैं…",
+  "studio.rescreen.angle_menu": "नई क्लिप्स के लिए कोण चुनें",
+  "studio.rescreen.angle.sharper_hook": "मज़बूत शुरुआत",
+  "studio.rescreen.angle.golden_quote": "यादगार कथन",
+  "studio.rescreen.angle.practical_takeaway": "व्यावहारिक सीख",
+  "studio.rescreen.angle.different_topic": "अलग विषय",
+  "studio.rescreen.angle.shorter_punchy": "छोटा और असरदार",
+  "studio.rescreen.transcript_missing": "ट्रांसक्रिप्ट अभी तैयार नहीं है — नई क्लिप्स से पहले ट्रांसक्रिप्शन पूरा करें"
 }
