@@ -1187,7 +1187,10 @@ def _run_automotion_beta_job(
             _finish("fallback", str(getattr(hook_result, "reason", "") or "hook_not_applied"))
             return
 
+        enhanced_title = draft.title or orig_res.get("title") or ""
         enhanced_job_record = {
+            "title": enhanced_title,
+            "revision": draft.revision,
             "job_id": enhanced_job_id,
             "draft_id": draft.id,
             "status": "completed",
@@ -1196,7 +1199,7 @@ def _run_automotion_beta_job(
             "source_job_id": variant.get("render_job_id"),
             "snapshot": draft.model_dump(),
             "result": {
-                "title": draft.title or (orig_res.get("title") or ""),
+                "title": enhanced_title,
                 "duration": caption_meta.get("duration") or total_duration,
                 "width": caption_meta.get("width") or width,
                 "height": caption_meta.get("height") or height,

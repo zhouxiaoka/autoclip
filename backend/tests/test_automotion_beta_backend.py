@@ -1311,6 +1311,19 @@ def test_real_ffmpeg_full_worker_publishes_distinct_enhanced_job_and_short_circu
     assert int(enh_stats["nb_read_frames"]) == 360
     assert bool(enh_stats["has_audio"]) is True
 
+    # The detail page immediately serializes the completed export for publishing.
+    import json
+
+    from backend.services.studio import publishing
+
+    raw = json.loads((store.directory(pid) / "metadata" / "studio.json").read_text(encoding="utf-8"))
+    enhanced = publishing.completed_job(raw, am["enhanced_job_id"])
+    public = publishing.public_job(pid, enhanced)
+    assert public["post"]["title"] == enhanced["title"] == enhanced["snapshot"]["title"]
+    assert public["revision"] == enhanced["snapshot"]["revision"]
+    meta = publishing.export_meta(pid, "studio-" + am["enhanced_job_id"])
+    assert (meta["title"], meta["revision"]) == (enhanced["title"], enhanced["revision"])
+
     # 2. Verify layered-hook fallback short-circuits caption_pass and propagates real reason
     caption_calls = []
     monkeypatch.setattr(
@@ -1351,3 +1364,22 @@ def test_real_ffmpeg_full_worker_publishes_distinct_enhanced_job_and_short_circu
     assert am2["reason"] == "frame_count_mismatch"
     assert am2["active_version"] == "original"
     assert hashlib.sha256(orig_mp4.read_bytes()).hexdigest() == orig_sha
+
+
+def test_previous_automotion_export_reopens_without_rewriting_the_project(tmp_path, monkeypatch):
+    from backend.services.studio import publishing
+    from backend.services.studio.store_parts.persistence import read_unlocked_snapshot
+
+    pid, *_ = _setup_studio_project(tmp_path, monkeypatch)
+    job = {
+        "job_id": "e" * 32, "automotion_beta": True, "status": "completed",
+        "snapshot": {"revision": 4, "title": "Original"}, "result": {"title": "Enhanced"},
+    }
+    store.change(pid, lambda state: state["jobs"].append(job))
+    path = store.directory(pid) / "metadata" / "studio.json"
+    before = path.read_bytes()
+    for state in (read_unlocked_snapshot(pid), store.read(pid)):
+        public = publishing.public_job(pid, publishing.completed_job(state, job["job_id"]))
+        assert public["post"]["title"] == public["title"] == "Enhanced"
+        assert public["revision"] == 4
+    assert path.read_bytes() == before

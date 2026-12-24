@@ -67,7 +67,16 @@ def _parse_studio_snapshot(contents: str) -> dict:
     data.setdefault('schema_version', 1)
     data.setdefault('drafts', [])
     data.setdefault('events', [])
-    data.setdefault('jobs', [])
+    # Early AutoMotion exports kept these fields only in the immutable snapshot.
+    # Normalize both fast polling and locked reads without rewriting the file.
+    for job in data.setdefault('jobs', []) or []:
+        if not isinstance(job, dict) or not job.get('automotion_beta') or job.get('status') != 'completed':
+            continue
+        if 'title' in job and 'revision' in job:
+            continue
+        snapshot = job.get('snapshot') or {}
+        job.setdefault('title', (job.get('result') or {}).get('title') or snapshot.get('title') or '')
+        job.setdefault('revision', snapshot.get('revision', 1))
     data.setdefault('output_variants', [])
     for name in ('analysis', 'generation'):
         project_attribution(data.get(name))
