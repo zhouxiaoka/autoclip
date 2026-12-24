@@ -80,6 +80,9 @@ def _is_cancelled_record(record) -> bool:
     return False
 
 
+_CANCELLED_RENDER_JOBS: set[str] = set()
+
+
 def _is_cancelled_render_job(project_id: str, job_id: str) -> bool:
     """Return True if a queued render job was already cancelled before worker admission (#838)."""
     _j = jobs_facade()
@@ -178,15 +181,16 @@ def _tracked(stage):
             if stage in ('production', 'screening'):
                 if _j._is_stale_or_cancelled_production_task(project_id, identity, fn.__name__, args):
                     return None
-            if project_id in _j._cancelled_projects or is_stopped(project_id):
-                if stage == 'render':
-                    admitted_job_id = (
-                        identity[1]
-                        if isinstance(identity, (tuple, list)) and len(identity) >= 2 and identity[0] == 'render'
-                        else (args[1] if len(args) >= 2 and isinstance(args[1], str) else kwargs.get('job_id'))
-                    )
-                    if admitted_job_id and _j._is_cancelled_render_job(project_id, admitted_job_id):
-                        return None
+            if stage == 'render':
+                admitted_job_id = (
+                    identity[1]
+                    if isinstance(identity, (tuple, list)) and len(identity) >= 2 and identity[0] == 'render'
+                    else (args[1] if len(args) >= 2 and isinstance(args[1], str) else kwargs.get('job_id'))
+                )
+                if admitted_job_id and admitted_job_id in _CANCELLED_RENDER_JOBS:
+                    return None
+                if is_stopped(project_id) and admitted_job_id and _j._is_cancelled_render_job(project_id, admitted_job_id):
+                    return None
             from backend.core import llm_telemetry
             from backend.core.desktop_env_guard import keep_awake
             from backend.core.job_budget import bound_clip_job
@@ -311,6 +315,8 @@ def cancel_project(project_id: str) -> dict:
                 if isinstance(job, dict) and job.get('status') in ('queued', 'running', 'preparing'):
                     job['status'] = 'cancelled'
                     job['error_code'] = 'cancelled'
+                    if job.get('job_id'):
+                        _CANCELLED_RENDER_JOBS.add(str(job['job_id']))
                     stopped = True
             for variant in data.get('output_variants') or []:
                 if isinstance(variant, dict) and variant.get('status') in ('queued', 'running', 'preparing'):
@@ -319,6 +325,8 @@ def cancel_project(project_id: str) -> dict:
                         continue
                     if variant.get('status') == 'preparing':
                         variant['needs_prepare'] = True
+                    if variant.get('render_job_id'):
+                        _CANCELLED_RENDER_JOBS.add(str(variant['render_job_id']))
                     variant['status'] = 'cancelled'
                     stopped = True
         try:
