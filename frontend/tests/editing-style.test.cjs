@@ -40,6 +40,40 @@ test('a manual style wins and a bad recommendation stays editorial', () => {
   assert.equal(JSON.stringify(style.templateImportFields(false, 'street', 'editorial')), '{}')
 })
 
+test('locale-aware default editing style picks builtin classic (interview_zh) for zh locales and keeps editorial for non-zh', () => {
+  assert.equal(style.isBuiltinTemplate('classic'), true, 'classic must remain a bundled builtin template')
+  for (const zhLocale of ['zh', 'zh-CN', 'zh-TW', 'zh_Hans']) {
+    assert.equal(style.defaultEditingStyle(zhLocale), 'classic', `${zhLocale} default should be classic`)
+    assert.equal(style.chosenTemplate(undefined, zhLocale), 'classic')
+    assert.equal(style.recommendationTimedOut(zhLocale).template, 'classic')
+    assert.equal(style.recommendationFailed(zhLocale).template, 'classic')
+    assert.equal(style.normalizeRecommendation({ template: 'BAD!' }, zhLocale).template, 'classic')
+    // User's explicit/remembered choice is never overridden by locale default
+    assert.equal(style.chosenTemplate('editorial', zhLocale), 'editorial')
+    assert.equal(style.chosenTemplate('street', zhLocale), 'street')
+  }
+  for (const nonZh of ['en', 'en-US', 'ja', 'ko', 'de', '']) {
+    assert.equal(style.defaultEditingStyle(nonZh), 'editorial', `${nonZh || 'empty'} default stays editorial`)
+    assert.equal(style.chosenTemplate(undefined, nonZh), 'editorial')
+    assert.equal(style.recommendationTimedOut(nonZh).template, 'editorial')
+    assert.equal(style.recommendationFailed(nonZh).template, 'editorial')
+  }
+
+  // Runtime document.documentElement.lang auto-detection when locale arg is omitted
+  const zhExports = {}
+  const source = fs.readFileSync(path.join(__dirname, '../src/features/studio/editingStyle.ts'), 'utf8')
+  runInSandbox(ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText, {
+    exports: zhExports,
+    document: { documentElement: { lang: 'zh-CN' } },
+    Date, Math, JSON, Number, Array, Object, Map, Set, String, URL, RegExp,
+  })
+  assert.equal(zhExports.defaultEditingStyle(), 'classic')
+  assert.equal(zhExports.chosenTemplate(undefined), 'classic')
+  assert.equal(zhExports.chosenTemplate('cinema'), 'cinema')
+})
+
 test('picker telemetry keeps recommendation enums and drops free text', () => {
   const shown = workflow.safeStudioProperties({
     recommended: 'street', reason_code: 'street_quick', flag_variant: 'visual', source_kind: 'link', latency_ms: 180,
