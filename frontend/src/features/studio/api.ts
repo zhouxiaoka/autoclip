@@ -283,12 +283,14 @@ signal); every HTTP answer (even a 500) is seen. */
     })
   },
   recommendTemplate: (
-    input: { url?: string; file?: File | null },
+    input: { url?: string; file?: File | null; locale?: string },
     signal?: AbortSignal,
   ): Promise<unknown> => {
     const body = new FormData()
     if (input.url) body.append('url', input.url)
     if (input.file) body.append('header', input.file.slice(0, 1024 * 1024), 'clip.mp4')
+    const locale = input.locale || (typeof navigator !== 'undefined' ? navigator.language : '')
+    if (locale) body.append('locale', locale)
     return api.post('/studio/template-recommend', body, {
       headers: { 'Content-Type': 'multipart/form-data' },
       signal,

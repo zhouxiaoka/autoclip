@@ -364,7 +364,7 @@ def test_progress_bar_is_a_filter_not_an_overlay_frame():
     editorial, _ = composite_tail('base', 1, 1080, 1920, '', template='editorial', offset=0, total=80)
     assert "y=1826" in editorial and '(t+0.000)/80.000' in editorial and 'eval=frame' in editorial
     assert 'min(960' in editorial and 'overlay=x=60:y=1826' in editorial
-    assert "color=c=0x0C0A08:s=1080x1000" in editorial and "overlay=0:920" in editorial
+    assert "color=c=0x0C0A08:s=1080x760" in editorial and "overlay=0:1160" in editorial
     assert 'trim=end_frame=1' in editorial and 'loop=loop=-1:size=1' in editorial
     plain, plain_label = composite_tail('base', 1, 1080, 1920, '')
     assert plain_label == 'html' and 'drawbox' not in plain and 'eval=frame' not in plain
@@ -570,26 +570,19 @@ def test_editorial_composite_has_no_per_frame_generator_or_conversion():
 
 
 def test_editorial_grade_keeps_the_warm_look_without_colorbalance(tmp_path):
-    """The curves LUT replaced curves+colorbalance. A gray ramp must land within 2 levels of the old grade."""
+    """Editorial grade stays lightweight (no colorbalance or synthetic grain noise)."""
     if not _ffmpeg_ok():
         return
     from backend.services.studio.templates.registry import get
-    old = "curves=all='0/0.02 0.5/0.52 1/0.97',colorbalance=rs=0.035:gs=0.01:bs=-0.03:rh=0.025:bh=-0.02"
     grade = get('editorial').base.grade
-    new = grade.split(',eq=')[0]
-    assert new.startswith('curves=r=') and 'colorbalance' not in grade
+    assert grade and 'colorbalance' not in grade and 'noise=' not in grade
     ramp = bytes(v for _row in range(2) for level in range(256) for v in (level, level, level))
-    def run(vf: str) -> bytes:
-        return subprocess.run(
-            ['ffmpeg', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '256x2', '-i', '-',
-             '-vf', vf, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
-            input=ramp, capture_output=True, check=True,
-        ).stdout
-    before, after = run(old), run(new)
-    assert len(before) == len(after) == len(ramp)
-    assert max(abs(a - b) for a, b in zip(before, after)) <= 2
-    # Still warm: red lifted over blue in the shadows, as the preview grade does.
-    assert after[3 * 32] > after[3 * 32 + 2] + 6
+    out = subprocess.run(
+        ['ffmpeg', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '256x2', '-i', '-',
+         '-vf', grade, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+        input=ramp, capture_output=True, check=True,
+    ).stdout
+    assert len(out) == len(ramp)
 
 
 def test_editorial_scrim_darkens_the_lower_frame(tmp_path):

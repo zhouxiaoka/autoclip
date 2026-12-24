@@ -58,17 +58,32 @@ def signals_from_media(width: int | None, height: int | None, duration: float | 
     }
 
 
-def decide(signals: dict) -> tuple[str, str]:
+def _is_zh_locale(locale: str | None) -> bool:
+    if not locale:
+        return False
+    norm = locale.strip().lower().replace('_', '-')
+    return norm == 'zh' or norm.startswith('zh-')
+
+
+def _default_template_for_locale(locale: str | None) -> str:
+    # Chinese vertical platforms render `interview_zh` via `classic` (50.6% zero-export vs
+    # editorial's 74.2%, zero remote-download failure risk). Non-Chinese keeps `editorial`.
+    return 'classic' if _is_zh_locale(locale) else 'editorial'
+
+
+def decide(signals: dict, *, locale: str | None = None) -> tuple[str, str]:
     """Street when the picture is a short vertical or the pace is fast."""
     scene = signals.get('scene')
     pace = signals.get('pace')
+    default_tpl = _default_template_for_locale(locale)
     if scene == 'street' or pace == 'fast':
-        return 'street', 'street_quick'
+        # Avoid dumping Chinese local talking-head clips into 64px punchy `street` by default.
+        return (default_tpl if _is_zh_locale(locale) else 'street'), 'street_quick'
     if scene == 'seated_interview':
-        return 'editorial', 'seated_interview'
+        return default_tpl, 'seated_interview'
     if scene == 'speech':
-        return 'editorial', 'speech'
-    return 'editorial', 'default'
+        return default_tpl, 'speech'
+    return default_tpl, 'default'
 
 
 def pack(
@@ -103,8 +118,8 @@ def pack(
     }
 
 
-def fallback(reason: str = 'default') -> dict:
-    return pack('editorial', reason, signals_from_media(None, None, None), matcher_version='v1')
+def fallback(reason: str = 'default', *, locale: str | None = None) -> dict:
+    return pack(_default_template_for_locale(locale), reason, signals_from_media(None, None, None), matcher_version='v1')
 
 
 def probe_header(header: bytes, budget: float) -> dict:
@@ -162,18 +177,40 @@ def recommend_template(
     probe = probe_header if probe is None else probe
     started = clock()
     if not header:
-        return fallback('default')
+        if locale:
+            try:
+                from backend.services.studio.template_matcher_v2 import match_templates_v2
+
+                empty_sig = signals_from_media(None, None, None)
+                matcher_ver, matched = match_templates_v2(
+                    empty_sig,
+                    catalog_items=catalog_items,
+                    locale=locale,
+                    top_k=3,
+                )
+                if matcher_ver == 'v2' and matched:
+                    top = matched[0]
+                    return pack(
+                        top.id,
+                        top.reason_code,
+                        empty_sig,
+                        candidates=[c.to_dict() for c in matched],
+                        matcher_version='v2',
+                    )
+            except Exception:  # noqa: BLE001 - V2 matching never breaks V1 recommendation
+                pass
+        return fallback('default', locale=locale)
     remaining = budget - (clock() - started)
     if remaining <= 0:
-        return fallback('timeout')
+        return fallback('timeout', locale=locale)
     try:
         signals = probe(header, remaining)
     except TimeoutError:
-        return fallback('timeout')
+        return fallback('timeout', locale=locale)
     if clock() - started > budget:
-        return fallback('timeout')
+        return fallback('timeout', locale=locale)
     norm_signals = signals if isinstance(signals, dict) else {}
-    v1_template, v1_reason = decide(norm_signals)
+    v1_template, v1_reason = decide(norm_signals, locale=locale)
     try:
         from backend.services.studio.template_matcher_v2 import match_templates_v2
 
