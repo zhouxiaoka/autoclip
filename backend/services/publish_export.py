@@ -249,20 +249,43 @@ def blurred_backdrop(w: int, h: int) -> str:
             f"colorlevels=romax=0.35:gomax=0.35:bomax=0.35,scale={w}:{h}")
 
 
-def _layout_filters(layout: str, w: Optional[int], h: Optional[int]) -> List[str]:
+def _layout_filters(
+    layout: str,
+    w: Optional[int],
+    h: Optional[int],
+    *,
+    zoom: float = 1.0,
+    center_x: float = 0.5,
+) -> List[str]:
     if layout == "none" or not w or not h:
         return []
+    safe_zoom = float(zoom or 1.0)
+    safe_cx = max(0.0, min(1.0, float(center_x if center_x is not None else 0.5)))
+    crop_prefix = ""
+    if safe_zoom > 1.001 and layout in ("blur", "fit"):
+        crop_prefix = (
+            f"crop=w='trunc(min(iw,max(iw/{safe_zoom:.4f},ih*{w}/{h}))/2)*2':h=ih:"
+            f"x='max(0,min(iw-ow,round(iw*{safe_cx:.4f}-ow/2)))':y=0,"
+        )
     if layout == "blur":
+        fg_scale = (
+            f"scale={w}:{h}:force_original_aspect_ratio=decrease"
+            if crop_prefix
+            else f"scale={w}:-2"
+        )
         return [
             f"[0:v]split=2[bg][fg]",
             f"[bg]{blurred_backdrop(w, h)}[bg2]",
-            f"[fg]scale={w}:-2[fg2]",
+            f"[fg]{crop_prefix}{fg_scale}[fg2]",
             f"[bg2][fg2]overlay=(W-w)/2:(H-h)/2[base]",
         ]
     if layout == "crop":
         return [f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}[base]"]
     if layout == "fit":
-        return [f"[0:v]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black[base]"]
+        return [
+            f"[0:v]{crop_prefix}scale={w}:{h}:force_original_aspect_ratio=decrease,"
+            f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black[base]"
+        ]
     return []
 
 

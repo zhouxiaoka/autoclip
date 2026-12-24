@@ -655,7 +655,15 @@ def street_picture(draft: Draft, scene: Scene, source_w: int, source_h: int, ind
     return graph, label
 
 
-def picture_only(draft: Draft, scene: Scene, w: int, h: int) -> tuple[str, str]:
+def picture_only(
+    draft: Draft,
+    scene: Scene,
+    w: int,
+    h: int,
+    *,
+    src_w: int | None = None,
+    src_h: int | None = None,
+) -> tuple[str, str]:
     """The base picture without ASS. The HTML overlay is a later input."""
     from backend.services.publish_export import _layout_filters
     from backend.services.studio.framing import layout_filter, on_cut_frames
@@ -663,7 +671,22 @@ def picture_only(draft: Draft, scene: Scene, w: int, h: int) -> tuple[str, str]:
         # The template outputs change crop on the cut frame itself; classic keeps its exact graph.
         chain = layout_filter(on_cut_frames(scene), draft.crop_x, w, h)
     else:
-        chain = ';'.join(_layout_filters(draft.layout if draft.layout in ('blur', 'fit') else 'fit', w, h))
+        eff_layout = draft.layout if draft.layout in ('blur', 'fit') else 'fit'
+        zoom_info = {'zoom': 1.0, 'center_x': 0.5}
+        if h > w and not getattr(draft, 'preserve_full_frame', False):
+            from backend.services.studio.framing_parts.shot_solver import compute_safe_duo_wide_zoom
+            zoom_info = compute_safe_duo_wide_zoom(
+                scene, layout=eff_layout, w=w, h=h, src_w=src_w, src_h=src_h,
+            )
+        chain = ';'.join(
+            _layout_filters(
+                eff_layout,
+                w,
+                h,
+                zoom=float(zoom_info.get('zoom', 1.0)),
+                center_x=float(zoom_info.get('center_x', 0.5)),
+            )
+        )
     if chain.endswith('[base]'):
         # Scale/pad can retain a fractional SAR after rounding to even pixels.
         # The HTML overlay and output canvas both use square pixel coordinates.

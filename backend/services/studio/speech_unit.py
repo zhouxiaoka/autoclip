@@ -187,11 +187,16 @@ def latin_paging_limits(
     hold_slack = float(getattr(layout, "hold_slack", 0) or 0) if layout else 0.0
 
     # Latin chars measure 0.55 CJK units each:
-    # - 23.5 CJK units ~= 42-43 Latin chars (~7-9 English words), matching cinema's natural width.
     # - grouped_screen templates (editorial, screen_chars=8) use 21.0 CJK units (~38 chars, ~6-8 words)
     #   so 2 lines at 52px stay comfortably inside the 960px safe text box.
+    # - cinema (phrase mode, compact 38-40px font with 2-row centered letterbox slot) uses 34.0 CJK units
+    #   (~60 Latin chars, ~10-12 words) so natural English clauses stay together on 2 balanced lines.
+    # - street and other punchy phrase templates (font_px >= 48) keep 23.5 CJK units (~42 chars).
+    font_px = int(getattr(layout, "font_px", 0) or 0) if layout else 0
     if paging_mode == "grouped_screen" and screen_chars is not None:
         target = 21.0
+    elif paging_mode == "phrase" and 0 < font_px <= 42:
+        target = 34.0
     else:
         target = 23.5
 
@@ -212,6 +217,174 @@ def _join_latin(left: str, right: str, sep: str = " ") -> str:
     if not right_s:
         return left_s
     return f"{left_s}{sep}{right_s}"
+
+
+_EN_SHORT_INTERJECTIONS = frozenset({
+    "yeah", "yes", "yep", "yup", "no", "nope", "right", "sure", "ok", "okay",
+    "well", "so", "oh", "uh", "um", "mm", "hmm", "mhm", "uh-huh", "wow",
+    "hey", "hi", "thanks", "indeed", "exactly", "totally", "absolutely",
+    "true", "literally", "wait", "look", "listen", "like", "actually",
+})
+
+
+def coalesce_short_latin_cues(
+    cues: list[Any],
+    *,
+    max_words: int = 2,
+    max_duration: float = 0.78,
+    max_gap: float = 0.36,
+    max_combined_width: float = 34.0,
+) -> list[Any]:
+    """Absorb fleeting 1-2 word Latin interjections/lead-ins (e.g. 'Yeah.', 'Elon Musk,')
+    into an adjacent multi-word cue.
+
+    Never merges across conflicting explicit speaker labels, never merges cues carrying
+    explicit ``emoji`` or ``emphasis`` metadata, never merges bare single-word content nouns,
+    and only merges when the combined cue stays comfortably within ``max_combined_width``.
+    """
+    if len(cues) < 2:
+        return list(cues)
+
+    def _get(obj: Any, key: str, default: Any = None) -> Any:
+        return obj.get(key, default) if isinstance(obj, dict) else getattr(obj, key, default)
+
+    def _has_explicit_meta(item: Any) -> bool:
+        return bool(_get(item, "emoji")) or bool(_get(item, "emphasis"))
+
+    def _clone(obj: Any, **updates: Any) -> Any:
+        if isinstance(obj, dict):
+            return {**obj, **updates}
+        if hasattr(obj, "model_copy"):
+            return obj.model_copy(update=updates)
+        return obj
+
+    def _is_short_latin(item: Any) -> bool:
+        if _has_explicit_meta(item):
+            return False
+        text = str(_get(item, "text", "") or "").strip()
+        if not text or not is_latin_dominant(text):
+            return False
+        words = text.split()
+        if not (1 <= len(words) <= max_words):
+            return False
+        start = float(_get(item, "start", 0.0) or 0.0)
+        end = float(_get(item, "end", 0.0) or 0.0)
+        if not (0.0 < (end - start) <= max_duration + 1e-6):
+            return False
+        # Only coalesce genuine comma lead-ins ("Elon Musk,"), conversational backchannels
+        # ("Yeah.", "Right."), or punctuated 2-word fragments ("Of course."). Never coalesce
+        # bare single-word content nouns (e.g. "warning", "risk", "revenue").
+        if text.endswith(","):
+            return True
+        bare = text.rstrip(".,!?;:\"'").lower()
+        if bare in _EN_SHORT_INTERJECTIONS:
+            return True
+        return len(words) == 2 and text.endswith(".")
+
+    def _can_absorb_into(neighbor: Any, neighbor_text: str) -> bool:
+        if _has_explicit_meta(neighbor):
+            return False
+        if not is_latin_dominant(neighbor_text):
+            return False
+        return len(neighbor_text.split()) >= 2
+
+    def _same_speaker(a: Any, b: Any) -> bool:
+        sa = str(_get(a, "speaker", "") or "").strip()
+        sb = str(_get(b, "speaker", "") or "").strip()
+        return (not sa or not sb) or (sa == sb)
+
+    def _join_text(a_text: str, b_text: str) -> str:
+        return f"{a_text.strip()} {b_text.strip()}".strip()
+
+    def _merge_updates(left_item: Any, right_item: Any, combined_text: str, *, backward: bool) -> dict[str, Any]:
+        l_start = float(_get(left_item, "start", 0.0) or 0.0)
+        l_end = float(_get(left_item, "end", 0.0) or 0.0)
+        r_start = float(_get(right_item, "start", 0.0) or 0.0)
+        r_end = float(_get(right_item, "end", 0.0) or 0.0)
+        updates: dict[str, Any] = (
+            {"end": max(l_end, r_end), "text": combined_text}
+            if backward
+            else {"start": min(l_start, r_start), "text": combined_text}
+        )
+        l_orig = str(_get(left_item, "original", "") or "").strip()
+        r_orig = str(_get(right_item, "original", "") or "").strip()
+        if l_orig or r_orig:
+            updates["original"] = _join_text(l_orig, r_orig)
+        l_sec = str(_get(left_item, "secondary", "") or "").strip()
+        r_sec = str(_get(right_item, "secondary", "") or "").strip()
+        if l_sec or r_sec:
+            updates["secondary"] = _join_text(l_sec, r_sec)
+        l_spk = str(_get(left_item, "speaker", "") or "").strip()
+        r_spk = str(_get(right_item, "speaker", "") or "").strip()
+        if l_spk or r_spk:
+            updates["speaker"] = l_spk or r_spk
+        return updates
+
+    items = list(cues)
+    out: list[Any] = []
+    i = 0
+    while i < len(items):
+        cur = items[i]
+        if _is_short_latin(cur):
+            cur_text = str(_get(cur, "text", "") or "").strip()
+            cur_start = float(_get(cur, "start", 0.0) or 0.0)
+            cur_end = float(_get(cur, "end", 0.0) or 0.0)
+
+            # Comma lead-ins ("Elon Musk,") prefer merging forward; sentence-ending interjections
+            # ("Yeah.") prefer merging backward when the previous cue is closer and fits.
+            merged = False
+            prefer_prev = cur_text.endswith(".") and bool(out)
+            if prefer_prev:
+                prev = out[-1]
+                prev_text = str(_get(prev, "text", "") or "").strip()
+                prev_end = float(_get(prev, "end", 0.0) or 0.0)
+                gap_prev = max(0.0, cur_start - prev_end)
+                if (
+                    gap_prev <= max_gap + 1e-6
+                    and _can_absorb_into(prev, prev_text)
+                    and _same_speaker(prev, cur)
+                    and not prev_text.endswith(("?", "!"))
+                ):
+                    combined = _join_text(prev_text, cur_text)
+                    if width(combined) <= max_combined_width + 1e-6:
+                        out[-1] = _clone(prev, **_merge_updates(prev, cur, combined, backward=True))
+                        merged = True
+            if not merged and i + 1 < len(items):
+                nxt = items[i + 1]
+                nxt_text = str(_get(nxt, "text", "") or "").strip()
+                nxt_start = float(_get(nxt, "start", 0.0) or 0.0)
+                gap_next = max(0.0, nxt_start - cur_end)
+                if (
+                    gap_next <= max_gap + 1e-6
+                    and _can_absorb_into(nxt, nxt_text)
+                    and _same_speaker(cur, nxt)
+                    and not cur_text.endswith(("?", "!"))
+                ):
+                    combined = _join_text(cur_text, nxt_text)
+                    if width(combined) <= max_combined_width + 1e-6:
+                        items[i + 1] = _clone(nxt, **_merge_updates(cur, nxt, combined, backward=False))
+                        merged = True
+            if not merged and out:
+                prev = out[-1]
+                prev_text = str(_get(prev, "text", "") or "").strip()
+                prev_end = float(_get(prev, "end", 0.0) or 0.0)
+                gap_prev = max(0.0, cur_start - prev_end)
+                if (
+                    gap_prev <= max_gap + 1e-6
+                    and _can_absorb_into(prev, prev_text)
+                    and _same_speaker(prev, cur)
+                    and not prev_text.endswith(("?", "!"))
+                ):
+                    combined = _join_text(prev_text, cur_text)
+                    if width(combined) <= max_combined_width + 1e-6:
+                        out[-1] = _clone(prev, **_merge_updates(prev, cur, combined, backward=True))
+                        merged = True
+            if not merged:
+                out.append(cur)
+        else:
+            out.append(cur)
+        i += 1
+    return out
 
 
 def coalesce_latin_clauses(cleaned: str, limit: float) -> list[str]:

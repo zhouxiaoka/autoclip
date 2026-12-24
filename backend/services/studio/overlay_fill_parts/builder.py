@@ -120,6 +120,9 @@ def build_fill(
     # #367 / P2: HTML templates must honor the same captions switch as ASS packaging_render.
     captions_on = of._get(packaging, 'captions_enabled', True)
     cues = list(of._get(packaging, 'cues', []) or []) if captions_on is not False else []
+    if cues:
+        from backend.services.studio.speech_unit import coalesce_short_latin_cues
+        cues = coalesce_short_latin_cues(cues)
     single_forced = subtitle_mode == 'single'
     emphasis = [str(of._get(mark, 'text', '')).strip() for mark in (of._get(packaging, 'emphasis', []) or [])]
     emphasis = [phrase for phrase in emphasis if phrase]
