@@ -48,12 +48,41 @@ def _row(item):
     return item
 
 
+def _is_benign_interview_graphic(r: dict[str, Any]) -> bool:
+    """Return True for small non-manual lower-third nameplates or top-corner channel bugs.
+
+    Real demos/slides/screens (`slide_or_demo`), burned captions (`burned_caption`),
+    mid-frame graphics, and any `manual` protected region are NEVER treated as benign.
+    """
+    source = str(r.get("source") or "framing_evidence")
+    if source == "manual":
+        return False
+    kind = str(r.get("kind") or "")
+    if kind in ("slide_or_demo", "burned_caption"):
+        return False
+    try:
+        y = float(r["y"])
+        w = float(r["w"])
+        h = float(r["h"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    # Lower-third speaker nameplate badge (matches framing_parts/evidence.py lower-third band)
+    if kind == "nameplate_lower_third" and y >= 0.66 and h <= 0.16 and w <= 0.45:
+        return True
+    # Small top-corner channel logo / watermark / podcast header badge
+    if kind in ("nameplate_lower_third", "subject") and (y + h) <= 0.22 and h <= 0.10 and w <= 0.25:
+        return True
+    return False
+
+
 def _regions(rows):
     # Solver clusters also include left/top/right/bottom. Use the same
     # normalized x/y/w/h as composition_protocol.ProtectedRegion.
     result = []
     for raw in rows:
         r = _row(raw)
+        if _is_benign_interview_graphic(r):
+            continue
         result.append(
             Region(
                 kind=r["kind"],
