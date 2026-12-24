@@ -750,7 +750,11 @@ def _render_clean_layered_plate(
         full_cmd, priority = render_limits.low_priority(cmd)
         project_cancellation.run(full_cmd, check=True, capture_output=True, text=True, timeout=300, **priority)
 
-    # Trim/pad to exact `total_frames` so LayeredFrameClock matches frame-for-frame.
+    # Trim/pad video strictly to exact `total_frames` so LayeredFrameClock matches frame-for-frame,
+    # and cap audio independently at exact target duration (NEVER `-shortest`) so:
+    #   - a short AAC audio track never truncates video tail frames, and
+    #   - a long audio track never stretches the container beyond the video frame clock.
+    target_sec = total_frames / float(fps)
     trim_cmd = [
         ffmpeg_bin,
         "-y",
@@ -759,7 +763,7 @@ def _render_clean_layered_plate(
         "-i",
         str(raw_plate),
         "-vf",
-        f"fps={fps},trim=end_frame={total_frames},setpts=PTS-STARTPTS,format=yuv420p",
+        f"fps={fps},tpad=stop_mode=clone:stop_duration=0.5,trim=end_frame={total_frames},setpts=PTS-STARTPTS,format=yuv420p",
         "-frames:v",
         str(total_frames),
         "-r",
@@ -774,7 +778,20 @@ def _render_clean_layered_plate(
         "yuv420p",
     ]
     if keep_audio:
-        trim_cmd.extend(["-c:a", "copy", "-shortest"])
+        trim_cmd.extend(
+            [
+                "-af",
+                f"atrim=end={target_sec:.6f},asetpts=PTS-STARTPTS",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+            ]
+        )
     else:
         trim_cmd.append("-an")
     trim_cmd.append(str(dest_path))
@@ -796,7 +813,8 @@ def _composite_single_caption_pass(
     """Composite the single HTML caption overlay onto the substituted plate and verify via ffprobe."""
     from backend.services import render_limits
     from backend.services.publish_export import _probe
-    from backend.utils.ffmpeg_utils import get_ffmpeg_path
+    from backend.services.studio.automotion.studio_bridge import _probe_media_stats
+    from backend.utils.ffmpeg_utils import get_ffmpeg_path, get_ffprobe_path
 
     project_cancellation.checkpoint(project_id)
     ffmpeg_bin = get_ffmpeg_path()
@@ -845,10 +863,13 @@ def _composite_single_caption_pass(
         probed = _probe(partial)
         if not probed or int(probed.get("width") or 0) <= 0 or int(probed.get("height") or 0) <= 0:
             raise RuntimeError("caption_pass_probe_failed")
-        if has_audio and not probed.get("audio"):
+        stats = _probe_media_stats(partial, ffprobe_bin=get_ffprobe_path())
+        if not stats:
+            raise RuntimeError("caption_pass_probe_failed")
+        if has_audio and not stats["has_audio"]:
             raise RuntimeError("caption_pass_audio_missing")
-        actual_frames = int(probed.get("nb_frames") or 0)
-        if actual_frames > 0 and abs(actual_frames - expected_frames) > 2:
+        actual_frames = int(stats["nb_read_frames"])
+        if actual_frames != expected_frames:
             raise RuntimeError(f"caption_pass_frame_mismatch:{actual_frames}!={expected_frames}")
         partial.replace(final_output_path)
         return {
@@ -856,7 +877,8 @@ def _composite_single_caption_pass(
             "width": int(probed.get("width") or 0),
             "height": int(probed.get("height") or 0),
             "duration": float(probed.get("duration") or 0.0),
-            "audio": bool(probed.get("audio")),
+            "frames": actual_frames,
+            "audio": bool(stats["has_audio"]),
         }
     finally:
         with suppress(OSError):
@@ -1118,6 +1140,10 @@ def _run_automotion_beta_job(
         caption_meta: dict[str, Any] = {}
 
         def caption_pass(plate_in: Path, out_mp4: Path) -> None:
+            # If the layered cutaway hook fell back to live_plate, short-circuit immediately
+            # so we never waste work or mask the real layered-hook fallback reason.
+            if Path(plate_in).resolve() == Path(live_plate).resolve():
+                return
             caption_meta.update(
                 _composite_single_caption_pass(
                     plate_in,
