@@ -239,6 +239,53 @@ def test_align_candidate_expands_for_payoff_within_same_turn_only() -> None:
     assert aligned_cross.payoff_covered is False
 
 
+@pytest.mark.parametrize(
+    ("rows", "start", "end", "payoff", "expected_span", "expected_ops"),
+    [
+        # The first row alone clears the fuzzy threshold but omits the result.
+        (["In six months we cut waste by", "half."], 0, 0,
+         "In six months we cut waste by half", (0, 1), ("payoff_expanded_end",)),
+        (["只有", "努力之后才能获得成功。"], 1, 1,
+         "只有努力之后才能获得成功", (0, 1), ("payoff_expanded_start",)),
+        # A separate repetition is not a continuation of the fuzzy hit.
+        (["In six months we cut waste by", "a third.", "In six months we cut waste by half."], 0, 0,
+         "In six months we cut waste by half", (0, 0), ()),
+        # Keep the existing match when the full payoff is already in the clip.
+        (["We cut waste by half. We cut waste by", "half."], 0, 0,
+         "We cut waste by half", (0, 0), ()),
+        (["We cut waste by a", "very", "large", "margin", "indeed."], 0, 3,
+         "We cut waste by a very large margin indeed", (0, 4), ("payoff_expanded_end",)),
+        (["The result of that experiment was much better than we ever expected", "at", "the", "very", "start."], 0, 0,
+         "The result of that experiment was much better than we ever expected at the very start", (0, 0), ()),
+    ],
+    ids=["tail", "head", "separate-repeat", "already-covered", "multiple-rows", "outside-budget"],
+)
+def test_payoff_prefers_exact_continuation_over_partial_match(
+    rows: list[str],
+    start: int,
+    end: int,
+    payoff: str,
+    expected_span: tuple[int, int],
+    expected_ops: tuple[str, ...],
+) -> None:
+    doc = _make_doc([
+        (i * 4.0, (i + 1) * 4.0, text, 0, "S1", "substantive_speech_turn", 0.1)
+        for i, text in enumerate(rows)
+    ])
+    cand = NarrativeCandidate(
+        start_row=start, end_row=end, start_quote=rows[start], end_quote=rows[end],
+        payoff_quote=payoff,
+    )
+    aligned = align_candidate(doc, cand)
+    assert (aligned.aligned_start_row, aligned.aligned_end_row) == expected_span
+    assert aligned.alignment_ops == expected_ops
+    assert aligned.payoff_covered
+    if expected_span[1] > end:
+        assert aligned.end_char_offset is None
+    if expected_span[0] < start:
+        assert aligned.start_char_offset == 0
+
+
 # ---------------------------------------------------------------------------
 # 3. Turn-aware windowing
 # ---------------------------------------------------------------------------
