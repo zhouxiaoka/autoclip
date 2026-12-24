@@ -219,6 +219,14 @@ def _join_latin(left: str, right: str, sep: str = " ") -> str:
     return f"{left_s}{sep}{right_s}"
 
 
+_EN_SHORT_INTERJECTIONS = frozenset({
+    "yeah", "yes", "yep", "yup", "no", "nope", "right", "sure", "ok", "okay",
+    "well", "so", "oh", "uh", "um", "mm", "hmm", "mhm", "uh-huh", "wow",
+    "hey", "hi", "thanks", "indeed", "exactly", "totally", "absolutely",
+    "true", "literally", "wait", "look", "listen", "like", "actually",
+})
+
+
 def coalesce_short_latin_cues(
     cues: list[Any],
     *,
@@ -227,16 +235,21 @@ def coalesce_short_latin_cues(
     max_gap: float = 0.36,
     max_combined_width: float = 34.0,
 ) -> list[Any]:
-    """Absorb fleeting 1-2 word Latin cues (e.g. 'Yeah.', 'Elon Musk,') into an adjacent cue.
+    """Absorb fleeting 1-2 word Latin interjections/lead-ins (e.g. 'Yeah.', 'Elon Musk,')
+    into an adjacent multi-word cue.
 
-    Never merges across conflicting explicit speaker labels, never drops text, and only
-    merges when the combined cue stays comfortably within ``max_combined_width``.
+    Never merges across conflicting explicit speaker labels, never merges cues carrying
+    explicit ``emoji`` or ``emphasis`` metadata, never merges bare single-word content nouns,
+    and only merges when the combined cue stays comfortably within ``max_combined_width``.
     """
     if len(cues) < 2:
         return list(cues)
 
     def _get(obj: Any, key: str, default: Any = None) -> Any:
         return obj.get(key, default) if isinstance(obj, dict) else getattr(obj, key, default)
+
+    def _has_explicit_meta(item: Any) -> bool:
+        return bool(_get(item, "emoji")) or bool(_get(item, "emphasis"))
 
     def _clone(obj: Any, **updates: Any) -> Any:
         if isinstance(obj, dict):
@@ -246,15 +259,34 @@ def coalesce_short_latin_cues(
         return obj
 
     def _is_short_latin(item: Any) -> bool:
+        if _has_explicit_meta(item):
+            return False
         text = str(_get(item, "text", "") or "").strip()
         if not text or not is_latin_dominant(text):
             return False
         words = text.split()
-        if len(words) > max_words:
+        if not (1 <= len(words) <= max_words):
             return False
         start = float(_get(item, "start", 0.0) or 0.0)
         end = float(_get(item, "end", 0.0) or 0.0)
-        return 0.0 < (end - start) <= max_duration + 1e-6
+        if not (0.0 < (end - start) <= max_duration + 1e-6):
+            return False
+        # Only coalesce genuine comma lead-ins ("Elon Musk,"), conversational backchannels
+        # ("Yeah.", "Right."), or punctuated 2-word fragments ("Of course."). Never coalesce
+        # bare single-word content nouns (e.g. "warning", "risk", "revenue").
+        if text.endswith(","):
+            return True
+        bare = text.rstrip(".,!?;:\"'").lower()
+        if bare in _EN_SHORT_INTERJECTIONS:
+            return True
+        return len(words) == 2 and text.endswith(".")
+
+    def _can_absorb_into(neighbor: Any, neighbor_text: str) -> bool:
+        if _has_explicit_meta(neighbor):
+            return False
+        if not is_latin_dominant(neighbor_text):
+            return False
+        return len(neighbor_text.split()) >= 2
 
     def _same_speaker(a: Any, b: Any) -> bool:
         sa = str(_get(a, "speaker", "") or "").strip()
@@ -286,7 +318,7 @@ def coalesce_short_latin_cues(
                 gap_prev = max(0.0, cur_start - prev_end)
                 if (
                     gap_prev <= max_gap + 1e-6
-                    and is_latin_dominant(prev_text)
+                    and _can_absorb_into(prev, prev_text)
                     and _same_speaker(prev, cur)
                     and not prev_text.endswith(("?", "!"))
                 ):
@@ -305,7 +337,7 @@ def coalesce_short_latin_cues(
                 gap_next = max(0.0, nxt_start - cur_end)
                 if (
                     gap_next <= max_gap + 1e-6
-                    and is_latin_dominant(nxt_text)
+                    and _can_absorb_into(nxt, nxt_text)
                     and _same_speaker(cur, nxt)
                     and not cur_text.endswith(("?", "!"))
                 ):
@@ -324,7 +356,7 @@ def coalesce_short_latin_cues(
                 gap_prev = max(0.0, cur_start - prev_end)
                 if (
                     gap_prev <= max_gap + 1e-6
-                    and is_latin_dominant(prev_text)
+                    and _can_absorb_into(prev, prev_text)
                     and _same_speaker(prev, cur)
                     and not prev_text.endswith(("?", "!"))
                 ):

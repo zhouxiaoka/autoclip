@@ -102,6 +102,28 @@ def test_coalesce_short_latin_cues_respects_speaker_boundaries():
     assert out[1]["text"] == "Yeah."
 
 
+def test_coalesce_short_latin_cues_preserves_emoji_emphasis_and_bare_nouns():
+    """Never swallow cues carrying explicit emoji/emphasis metadata or bare content nouns."""
+    cues = [
+        {"start": 0.0, "end": 0.7, "text": "warning", "emoji": "🎯"},
+        {"start": 0.7, "end": 1.55, "text": "risk"},
+        {"start": 1.6, "end": 2.9, "text": "revenue"},
+    ]
+    out = coalesce_short_latin_cues(cues)
+    assert [c["text"] for c in out] == ["warning", "risk", "revenue"]
+    assert out[0]["emoji"] == "🎯"
+
+    # Even a known interjection must not be merged if it or its neighbor has explicit emoji/emphasis
+    meta_cues = [
+        {"start": 0.0, "end": 2.0, "text": "Big news today.", "emphasis": "Big"},
+        {"start": 2.1, "end": 2.6, "text": "Yeah."},
+        {"start": 2.7, "end": 4.5, "text": "Huge launch coming.", "emoji": "🚀"},
+    ]
+    meta_out = coalesce_short_latin_cues(meta_cues)
+    assert len(meta_out) == 3
+    assert meta_out[1]["text"] == "Yeah."
+
+
 def test_classify_shot_state_records_subject_union_and_duo_wide_safe_zoom():
     """Two-person wide studio shot (like Case 19) computes safe ~1.25-1.50x zoom keeping both speakers inside."""
     samples = [
