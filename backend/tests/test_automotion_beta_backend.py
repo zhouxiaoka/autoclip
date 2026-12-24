@@ -1025,3 +1025,329 @@ def test_single_shot_llm_call_real_openai_sdk_empty_sse_200_never_retries_under_
         assert len(seen_requests) == 1
     finally:
         http_client.close()
+
+
+def _make_synthetic_media(
+    ffmpeg_bin: str,
+    dest: Path,
+    *,
+    width: int = 320,
+    height: int = 180,
+    fps: str = "30",
+    video_sec: float = 3.0,
+    audio_sec: float | None = 3.0,
+    color: str = "navy",
+) -> Path:
+    import subprocess
+
+    cmd = [
+        ffmpeg_bin,
+        "-y",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        f"color=c={color}:s={width}x{height}:r={fps}:d={video_sec:.3f}",
+    ]
+    if audio_sec is not None:
+        cmd.extend(
+            [
+                "-f",
+                "lavfi",
+                "-i",
+                f"sine=frequency=440:sample_rate=48000:duration={audio_sec:.3f}",
+                "-map",
+                "0:v:0",
+                "-map",
+                "1:a:0",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "128k",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+            ]
+        )
+    else:
+        cmd.append("-an")
+    cmd.extend(["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(dest)])
+    subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=60)
+    return dest
+
+
+def _make_transparent_overlay(
+    ffmpeg_bin: str,
+    dest: Path,
+    *,
+    width: int = 320,
+    height: int = 180,
+    fps: int = 30,
+    duration_sec: float = 3.0,
+) -> Path:
+    import subprocess
+
+    cmd = [
+        ffmpeg_bin,
+        "-y",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        f"color=c=black@0.0:s={width}x{height}:r={fps}:d={duration_sec:.3f},format=yuva444p",
+        "-c:v",
+        "ffv1",
+        "-level",
+        "3",
+        "-pix_fmt",
+        "yuva444p",
+        "-f",
+        "matroska",
+        str(dest),
+    ]
+    subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=60)
+    return dest
+
+
+@pytest.mark.parametrize(
+    "case_name,video_sec,audio_sec,scenes_spec,fps_in,expected_frames,expect_audio",
+    [
+        ("short_aac_keeps_tail_frames", 3.0, 2.82, [(0.0, 3.0)], "30", 90, True),
+        ("long_aac_does_not_stretch", 3.0, 4.20, [(0.0, 3.0)], "30", 90, True),
+        ("multi_scene_concat_exact_frames", 4.5, 4.50, [(0.0, 1.5), (2.0, 3.5)], "30", 90, True),
+        ("silent_video_strict_frame_check", 3.0, None, [(0.0, 3.0)], "30", 90, False),
+        ("fractional_2997_short_aac", 3.0, 2.85, [(0.0, 3.0)], "30000/1001", 90, True),
+    ],
+)
+def test_real_ffmpeg_clean_plate_and_caption_pass_strict_probe(
+    tmp_path,
+    case_name,
+    video_sec,
+    audio_sec,
+    scenes_spec,
+    fps_in,
+    expected_frames,
+    expect_audio,
+):
+    """Real FFmpeg + ffprobe regression: short audio, long audio, multi-scene concat, silent, and 29.97fps."""
+    from backend.services.studio.automotion.studio_bridge import _probe_media_stats
+    from backend.utils.ffmpeg_utils import get_ffmpeg_path, get_ffprobe_path
+
+    ffmpeg_bin = get_ffmpeg_path()
+    ffprobe_bin = get_ffprobe_path()
+    if not ffmpeg_bin or not ffprobe_bin:
+        pytest.skip("ffmpeg/ffprobe unavailable")
+
+    src = _make_synthetic_media(
+        ffmpeg_bin,
+        tmp_path / f"{case_name}_src.mp4",
+        width=320,
+        height=180,
+        fps=fps_in,
+        video_sec=video_sec,
+        audio_sec=audio_sec,
+    )
+    overlay = _make_transparent_overlay(
+        ffmpeg_bin,
+        tmp_path / f"{case_name}_ov.mkv",
+        width=320,
+        height=180,
+        fps=30,
+        duration_sec=expected_frames / 30.0,
+    )
+    draft = Draft(
+        id=f"d-{case_name}",
+        title=case_name,
+        aspect="landscape",
+        layout="fit",
+        language="zh",
+        subtitles=True,
+        original_audio=True,
+        scenes=[Scene(id=f"s{i}", start=a, end=b) for i, (a, b) in enumerate(scenes_spec, start=1)],
+    )
+
+    plate = ab._render_clean_layered_plate(
+        f"proj-{case_name}",
+        src,
+        draft,
+        tmp_path / f"{case_name}_plate.mp4",
+        width=320,
+        height=180,
+        fps=30,
+        total_frames=expected_frames,
+    )
+    plate_stats = _probe_media_stats(plate, ffprobe_bin=ffprobe_bin)
+    assert plate_stats is not None
+    assert int(plate_stats["nb_read_frames"]) == expected_frames
+    assert bool(plate_stats["has_audio"]) is expect_audio
+    # Long audio must never stretch video or audio duration beyond video clock (+small mux tolerance)
+    assert float(plate_stats["video_duration"]) <= (expected_frames / 30.0) + 0.15
+    if expect_audio:
+        assert float(plate_stats["audio_duration"]) <= (expected_frames / 30.0) + 0.15
+
+    final_mp4 = tmp_path / f"{case_name}_final.mp4"
+    meta = ab._composite_single_caption_pass(
+        plate,
+        final_mp4,
+        overlay_path=overlay,
+        expected_frames=expected_frames,
+        has_audio=expect_audio,
+        project_id=f"proj-{case_name}",
+    )
+    assert final_mp4.is_file()
+    assert meta["frames"] == expected_frames
+    assert meta["audio"] is expect_audio
+
+    final_stats = _probe_media_stats(final_mp4, ffprobe_bin=ffprobe_bin)
+    assert final_stats is not None
+    assert int(final_stats["nb_read_frames"]) == expected_frames
+    assert bool(final_stats["has_audio"]) is expect_audio
+
+    # Strict frame-count guard: mismatched expected_frames must fail and NEVER publish output
+    bad_out = tmp_path / f"{case_name}_bad.mp4"
+    with pytest.raises(RuntimeError, match="caption_pass_frame_mismatch"):
+        ab._composite_single_caption_pass(
+            plate,
+            bad_out,
+            overlay_path=overlay,
+            expected_frames=expected_frames + 5,
+            has_audio=expect_audio,
+            project_id=f"proj-{case_name}",
+        )
+    assert not bad_out.exists()
+
+
+def test_real_ffmpeg_full_worker_publishes_distinct_enhanced_job_and_short_circuits_hook_fallback(tmp_path, monkeypatch):
+    """End-to-end real FFmpeg + ffprobe worker test verifying distinct enhanced_job_id SHA-256 and hook fallback short-circuit."""
+    import hashlib
+
+    from backend.services.studio.automotion.studio_bridge import _probe_media_stats
+    from backend.utils.ffmpeg_utils import get_ffmpeg_path, get_ffprobe_path
+
+    ffmpeg_bin = get_ffmpeg_path()
+    ffprobe_bin = get_ffprobe_path()
+    if not ffmpeg_bin or not ffprobe_bin:
+        pytest.skip("ffmpeg/ffprobe unavailable")
+
+    pid, vid, orig_job_id, orig_mp4, src_video = _setup_studio_project(
+        tmp_path, monkeypatch, aspect="landscape", template_id="editorial_landscape"
+    )
+    # Replace fake bytes with real 12s source video (with short 11.82s AAC audio) and real original MP4
+    _make_synthetic_media(ffmpeg_bin, src_video, width=320, height=180, fps="30", video_sec=12.0, audio_sec=11.82, color="navy")
+    _make_synthetic_media(ffmpeg_bin, orig_mp4, width=320, height=180, fps="30", video_sec=12.0, audio_sec=11.82, color="navy")
+    orig_sha = hashlib.sha256(orig_mp4.read_bytes()).hexdigest()
+
+    # Use 1920x1080 cutaway + 1920x1080 overlay for real landscape canvas contract
+    overlay_mkv = _make_transparent_overlay(ffmpeg_bin, tmp_path / "ov_1080p.mkv", width=1920, height=1080, fps=30, duration_sec=12.0)
+
+    monkeypatch.setattr(ab, "_make_single_shot_llm_call", lambda: _valid_mock_director_response)
+    monkeypatch.setattr(
+        packaging_html,
+        "measure_template_occupancy",
+        lambda _tpl, _fill, windows, **_kw: [
+            {
+                "start": a,
+                "end": b,
+                "occupied": {
+                    "status": "reported",
+                    "has_rendered_layers": True,
+                    "rects": [{"kind": "caption", "slot": "cap", "x": 0.05, "y": 0.86, "w": 0.90, "h": 0.08}],
+                },
+            }
+            for a, b in windows
+        ],
+    )
+
+    def real_cutaway_render(cut, direction, target: Path, theme: dict):
+        frames = cut.window.end - cut.window.start
+        _make_synthetic_media(
+            ffmpeg_bin,
+            target,
+            width=1920,
+            height=1080,
+            fps="30",
+            video_sec=frames / 30.0,
+            audio_sec=None,
+            color="darkred",
+        )
+
+    monkeypatch.setattr(ink_render, "render", real_cutaway_render)
+    monkeypatch.setattr(
+        packaging_html,
+        "prepare_overlay",
+        lambda *a, **k: packaging_html.OverlayJob(
+            overlay_mkv, "editorial_landscape", False, "none", "none", "completed", requested_template="editorial_landscape"
+        ),
+    )
+
+    # 1. Verify full REAL FFmpeg + ffprobe pipeline succeeds and produces distinct enhanced_job_id
+    run_token = "run-real-ffmpeg-1"
+    store.change(
+        pid,
+        lambda d: d["output_variants"][0].__setitem__(
+            "automotion_beta",
+            {"status": "running", "stage": "analyzing", "active_version": "original", "instance": store.INSTANCE, "_run_token": run_token},
+        ),
+    )
+    ab._run_automotion_beta_job(pid, vid, run_token)
+
+    saved = store.read(pid)
+    variant = saved["output_variants"][0]
+    am = variant["automotion_beta"]
+    assert am["status"] == "enhanced"
+    assert am["active_version"] == "enhanced"
+    assert am["enhanced_job_id"] and am["enhanced_job_id"] != orig_job_id
+    assert variant["render_job_id"] == orig_job_id
+    assert hashlib.sha256(orig_mp4.read_bytes()).hexdigest() == orig_sha
+
+    enh_mp4 = store.directory(pid) / "output" / "studio" / f"{am['enhanced_job_id']}.mp4"
+    assert enh_mp4.is_file()
+    assert hashlib.sha256(enh_mp4.read_bytes()).hexdigest() != orig_sha
+    enh_stats = _probe_media_stats(enh_mp4, ffprobe_bin=ffprobe_bin)
+    assert enh_stats is not None
+    assert int(enh_stats["nb_read_frames"]) == 360
+    assert bool(enh_stats["has_audio"]) is True
+
+    # 2. Verify layered-hook fallback short-circuits caption_pass and propagates real reason
+    caption_calls = []
+    monkeypatch.setattr(
+        ab,
+        "_composite_single_caption_pass",
+        lambda *a, **k: caption_calls.append(1),
+    )
+    monkeypatch.setattr(
+        jobs,
+        "apply_layered_cutaway_hook",
+        lambda **kw: (
+            kw["caption_pass_fn"](Path(kw["live_plate_path"]), Path(kw["final_output_path"])),
+            LayeredCutawayResult(
+                outcome="fallback",
+                stage="layered",
+                caption_owner="html_template",
+                output_path=Path(kw["live_plate_path"]),
+                original_plate_path=Path(kw["live_plate_path"]),
+                applied_intervals=(),
+                clock=kw["clock"],
+                reason="frame_count_mismatch",
+            ),
+        )[1],
+    )
+    run_token2 = "run-hook-fallback-2"
+    store.change(
+        pid,
+        lambda d: d["output_variants"][0].__setitem__(
+            "automotion_beta",
+            {"status": "running", "stage": "analyzing", "active_version": "original", "instance": store.INSTANCE, "_run_token": run_token2},
+        ),
+    )
+    ab._run_automotion_beta_job(pid, vid, run_token2)
+
+    assert caption_calls == [], "caption_pass must short-circuit when hook falls back to live_plate"
+    am2 = store.read(pid)["output_variants"][0]["automotion_beta"]
+    assert am2["status"] == "fallback"
+    assert am2["reason"] == "frame_count_mismatch"
+    assert am2["active_version"] == "original"
+    assert hashlib.sha256(orig_mp4.read_bytes()).hexdigest() == orig_sha
