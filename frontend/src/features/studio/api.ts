@@ -4,6 +4,7 @@ import { safeStudioProperties, telemetryId, type AttemptReceipt, type Properties
 import { observeStudioOperation, studioImportProperties, studioGoals, observeStudioWorkspace } from '../../analytics/studio'
 import { workflow } from '../../analytics/observer'
 import api from '../../services/api'
+import { getLocale } from '../../i18n'
 import type { ImportReadiness } from './importReadiness'
 import { probeConfig } from './transcriptionRecovery'
 import { AutoMotionBetaState, Draft, Workspace, RenderJob, Language, CandidateList, ImportOptions, Goal, AnalysisMode, AnalysisPreferences, SubtitleCue, FramingStatus, AutoFrameResult, PlatformStrategySummary, OutputVariant, PostCopy, HookPackage } from './types'
@@ -289,7 +290,7 @@ signal); every HTTP answer (even a 500) is seen. */
     const body = new FormData()
     if (input.url) body.append('url', input.url)
     if (input.file) body.append('header', input.file.slice(0, 1024 * 1024), 'clip.mp4')
-    const locale = input.locale || (typeof navigator !== 'undefined' ? navigator.language : '')
+    const locale = input.locale || getLocale()
     if (locale) body.append('locale', locale)
     return api.post('/studio/template-recommend', body, {
       headers: { 'Content-Type': 'multipart/form-data' },

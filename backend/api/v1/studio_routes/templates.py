@@ -17,14 +17,14 @@ _ALLOWED_URL_DOMAINS = ("youtube.com", "youtu.be", "bilibili.com", "b23.tv")
 
 
 def _infer_recommend_locale(locale: str | None, url: str | None, accept_language: str | None) -> str | None:
-    cleaned = (locale or "").strip()
+    cleaned = locale.strip() if isinstance(locale, str) else ""
     if cleaned:
         return cleaned[:32]
-    if url:
+    if isinstance(url, str) and url:
         host = (urlparse(url).hostname or "").lower()
         if host in ("bilibili.com", "b23.tv") or host.endswith(".bilibili.com") or host.endswith(".b23.tv"):
             return "zh"
-    if accept_language:
+    if isinstance(accept_language, str) and accept_language:
         first = accept_language.split(",", 1)[0].split(";", 1)[0].strip()
         if first and first != "*":
             return first[:32]
@@ -33,10 +33,10 @@ def _infer_recommend_locale(locale: str | None, url: str | None, accept_language
 
 @router.post("/template-recommend")
 async def template_recommend(
-    request: Request,
     url: str | None = Form(None),
     header: UploadFile | None = File(None),
     locale: str | None = Form(None),
+    request: Request = None,
 ):
     """Recommend an editing style from a link or a file header. No download."""
     if url:
@@ -57,11 +57,22 @@ async def template_recommend(
             await header.close()
     if not url and not blob:
         raise HTTPException(422, "请提供一个视频链接或文件")
-    resolved_locale = _infer_recommend_locale(locale, url, request.headers.get("accept-language"))
+    accept_lang = request.headers.get("accept-language") if request is not None else None
+    resolved_locale = _infer_recommend_locale(locale, url, accept_lang)
+    import inspect
     from starlette.concurrency import run_in_threadpool
     from backend.services.studio.template_recommend import recommend_template
 
-    return await run_in_threadpool(recommend_template, url=url, header=blob, locale=resolved_locale)
+    kwargs = {"url": url, "header": blob}
+    try:
+        sig = inspect.signature(recommend_template)
+        if "locale" in sig.parameters or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        ):
+            kwargs["locale"] = resolved_locale
+    except (TypeError, ValueError):
+        kwargs["locale"] = resolved_locale
+    return await run_in_threadpool(recommend_template, **kwargs)
 
 
 @router.get("/templates")

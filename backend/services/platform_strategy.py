@@ -200,7 +200,15 @@ def strategy_for_legacy_preset(preset: str) -> PlatformStrategy:
 
 
 def legacy_export_presets() -> dict[str, dict[str, object]]:
-    return {key: strategy_for_legacy_preset(key).export_spec() for key in LEGACY_PRESET_STRATEGIES}
+    """Legacy export presets keep full-frame `blur` on Chinese vertical presets where
+    burned-subtitle detection is not run, avoiding accidental caption/frame cropping."""
+    presets: dict[str, dict[str, object]] = {}
+    for key in LEGACY_PRESET_STRATEGIES:
+        spec = strategy_for_legacy_preset(key).export_spec()
+        if key in ("douyin", "xiaohongshu"):
+            spec["layout"] = "blur"
+        presets[key] = spec
+    return presets
 
 
 def default_strategy_for_transport(platforms: Iterable[str]) -> PlatformStrategy:

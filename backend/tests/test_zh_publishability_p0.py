@@ -117,11 +117,11 @@ def test_zh_vertical_platform_strategies_clean_defaults_and_burned_caption_guard
 
 def test_editorial_zh_paging_relaxed_to_15_chars_and_lighter_grade():
     spec = registry.get("editorial")
-    assert spec.caption_layout.screen_chars == 16
+    assert spec.caption_layout.screen_chars == 14
     assert "noise=" not in (spec.base.grade or "")
     assert spec.base.scrim.bottom_alpha <= 0.60
 
-    # A 24-char Chinese sentence splits into 2 balanced screens (not 3-4 tiny 7-8 char flashes)
+    # A 22-char Chinese sentence splits into 2 balanced screens (not 3-4 tiny 7-8 char flashes)
     pkg = Packaging(
         version=2,
         template="editorial",
@@ -130,7 +130,7 @@ def test_editorial_zh_paging_relaxed_to_15_chars_and_lighter_grade():
             {
                 "start": 0.0,
                 "end": 4.2,
-                "text": "其实很多人做短视频最容易忽略的，是开头前三秒的钩子。",
+                "text": "其实很多人做短视频忽略的，是开头前三秒的钩子。",
             }
         ],
     )

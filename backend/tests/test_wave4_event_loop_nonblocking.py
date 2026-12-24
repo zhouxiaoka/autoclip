@@ -12,7 +12,7 @@ def test_template_recommend_offloads_blocking_work_off_event_loop(monkeypatch):
     from backend.api.v1.studio_routes import templates
     from backend.services.studio import template_recommend as tr_mod
 
-    def slow_recommend(*, url=None, header=None):
+    def slow_recommend(*, url=None, header=None, locale=None):
         time.sleep(0.25)
         return {"template": "editorial", "reason": "ok"}
 
