@@ -151,7 +151,7 @@ function render(options = {}) {
     '../../analytics/studio': { trackQuickOutputPlatforms() {}, trackAsrReadiness() {}, trackOneClickStarted() {}, trackImportPreviewShown() {}, trackOneClickUndone() {}, trackAutoChoiceOverridden() {} },
     '../../analytics/workflow': { telemetryId: () => 't-importflow-aaaaaaaa' },
     '../../analytics/flags': { useFlag: name => Boolean(options.flags?.[name]), flagEnabled: name => Boolean(options.flags?.[name]), flagValue: () => 'button', flagAssigned: () => false, featureSnapshot: () => ({ pkg_templates_v1: false }) },
-    './TemplatePicker': { default: 'template-picker', templateImportFields: () => ({}) },
+    './TemplatePicker': { default: 'template-picker', chosenTemplate: v => v || "editorial", templateImportFields: () => ({}) },
     './StyleProbeLine': { default: 'style-probe' },
     './ReadinessLine': { default: 'readiness-line' },
     './editingStyleSession': { readStyle: () => ({ key: '', status: 'idle', result: null, latencyMs: 0 }) },

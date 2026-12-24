@@ -5,6 +5,7 @@ import { acToast, Btn, Icon, fmtDuration } from '../../ui'
 import {
   trackAutoMotionRequested,
   trackAutoMotionVersionSwitched,
+  trackOutputPlayEnded,
   trackOutputPlayed,
   type VariantProperties,
 } from '../../analytics/studio'
@@ -54,6 +55,9 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
   const [revealPhase, setRevealPhase] = useState<'idle' | 'celebrating' | 'exhaling'>('idle')
   const [stagePulsing, setStagePulsing] = useState(false)
   const playedRef = useRef(false)
+  const playStartRef = useRef<number | null>(null)
+  const watchMsRef = useRef(0)
+  const playEndedSentRef = useRef(false)
   const prevRunningRef = useRef(false)
   const prevStageRef = useRef<string | undefined>(variant.automotion_beta?.stage)
   const lastStageLabelRef = useRef<string>('')
@@ -69,17 +73,47 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
   }, [serverAutoMotionKey, variant.automotion_beta])
 
   const packaging = draft?.packaging
-  const analytics = outputAnalytics(variant, draft, job, recommendation)
   const completed = variant.status === 'completed' && job?.status === 'completed'
   const hasOutro = completed && job.result?.outro_applied === true
   const failed = variant.status === 'failed'
   const onDemand = variant.status === 'on_demand'
   const autoMotion = localAutoMotion ?? variant.automotion_beta ?? null
+  const analytics = outputAnalytics(variant, draft, job, recommendation, autoMotion)
   const autoMotionRunning = autoMotionBusy || autoMotion?.status === 'running'
   const hasEnhancedVideo = Boolean(completed && autoMotion?.status === 'enhanced' && autoMotion.enhanced_job_id)
   const showingEnhanced = Boolean(hasEnhancedVideo && autoMotion?.active_version === 'enhanced')
   const activeJobId = showingEnhanced ? (autoMotion?.enhanced_job_id || variant.render_job_id) : variant.render_job_id
   const duration = job?.result?.duration ?? (draft ? draft.scenes.reduce((sum, scene) => sum + scene.end - scene.start, 0) : 0)
+  const latestPlaybackRef = useRef({ projectId, activeJobId, analytics, duration })
+  latestPlaybackRef.current = { projectId, activeJobId, analytics, duration }
+  const flushWatchSummary = (ended: boolean) => {
+    if (!playedRef.current || playEndedSentRef.current) return
+    if (playStartRef.current !== null) {
+      watchMsRef.current += Math.max(0, Date.now() - playStartRef.current)
+      playStartRef.current = null
+    }
+    const { projectId: pid, activeJobId: jid, analytics: props, duration: durSec } = latestPlaybackRef.current
+    const clipDurationMs = durSec > 0 ? Math.round(durSec * 1000) : undefined
+    const watchDurationMs = Math.max(0, Math.round(watchMsRef.current))
+    const watchRatio = clipDurationMs ? Math.min(1, Math.round((watchDurationMs / clipDurationMs) * 100) / 100) : undefined
+    playEndedSentRef.current = true
+    trackOutputPlayEnded(pid, {
+      ...props,
+      ...(clipDurationMs !== undefined ? { clip_duration_ms: clipDurationMs } : {}),
+      watch_duration_ms: watchDurationMs,
+      ...(watchRatio !== undefined ? { watch_ratio: watchRatio } : {}),
+      completed_playback: ended || (watchRatio !== undefined && watchRatio >= 0.9),
+    }, jid)
+  }
+  useEffect(() => {
+    playedRef.current = false
+    playStartRef.current = null
+    watchMsRef.current = 0
+    playEndedSentRef.current = false
+    return () => {
+      flushWatchSummary(false)
+    }
+  }, [activeJobId])
   const title = post?.title || draft?.title || t('正在准备成片')
   const aspect = variantAspectLabel(variant, draft, job)
   const language = draft?.language
@@ -228,7 +262,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
       </div>
     )}
     <div className={`studio-variant-thumb${completed && isCelebrating ? ' is-automotion-revealing' : ''}`} title={productionDetails}>
-      {completed && activeJobId ? <video className="studio-variant-video" key={activeJobId} aria-label={t('播放成片')} onPlay={() => { if (!playedRef.current) { playedRef.current = true; trackOutputPlayed(projectId, analytics) } onViewed?.() }} controls preload="metadata" poster={variant.cover ? studioApi.variantCover(projectId, variant.id) : exportPoster(projectId, job)} src={studioApi.video(projectId, activeJobId)}/> : <div className="ac-variant-skel-wrap" aria-hidden="true" />}
+      {completed && activeJobId ? <video className="studio-variant-video" key={activeJobId} aria-label={t('播放成片')} onPlay={() => { playStartRef.current = Date.now(); if (!playedRef.current) { playedRef.current = true; trackOutputPlayed(projectId, analytics, activeJobId) } onViewed?.() }} onPause={() => { if (playStartRef.current !== null) { watchMsRef.current += Math.max(0, Date.now() - playStartRef.current); playStartRef.current = null } }} onEnded={() => flushWatchSummary(true)} controls preload="metadata" poster={variant.cover ? studioApi.variantCover(projectId, variant.id) : exportPoster(projectId, job)} src={studioApi.video(projectId, activeJobId)}/> : <div className="ac-variant-skel-wrap" aria-hidden="true" />}
       {completed && isCelebrating && (
         <div className="studio-automotion-sweep" aria-hidden="true" data-testid="automotion-sweep" />
       )}

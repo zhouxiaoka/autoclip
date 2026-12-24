@@ -47,6 +47,7 @@ class OverlayJob:
     outcome: str
     requested_template: str = 'classic'
     duration_ms: int = 0
+    error_detail: str | None = None
 
 
 class OverlayEncodeError(RuntimeError):
@@ -497,11 +498,17 @@ def _stamp(job: OverlayJob, started: float) -> OverlayJob:
     return job
 
 
-def _downgrade(reason: str, *, failure: str = 'none', requested: str = 'classic') -> OverlayJob:
+def _downgrade(
+    reason: str,
+    *,
+    failure: str = 'none',
+    requested: str = 'classic',
+    error_detail: str | None = None,
+) -> OverlayJob:
     if reason == 'none' and failure in {'capture', 'encode'}:
         reason = failure
     if reason == 'rank':
-        return OverlayJob(None, 'classic', False, 'rank', 'none', 'skipped', requested_template=requested)
+        return OverlayJob(None, 'classic', False, 'rank', 'none', 'skipped', requested_template=requested, error_detail=error_detail)
     downgraded = reason not in {'none', 'flag_off'}
     if reason == 'flag_off':
         outcome = 'completed'
@@ -509,7 +516,7 @@ def _downgrade(reason: str, *, failure: str = 'none', requested: str = 'classic'
         outcome = 'downgraded'
     else:
         outcome = 'failed' if failure != 'none' else 'completed'
-    return OverlayJob(None, 'classic', downgraded, reason, failure, outcome, requested_template=requested)
+    return OverlayJob(None, 'classic', downgraded, reason, failure, outcome, requested_template=requested, error_detail=error_detail)
 
 
 def _enforce_overlay_cap(folder: Path, keep: Path | None = None) -> None:
@@ -612,15 +619,38 @@ def _cached_overlay_fits(path: Path, frames: int, fps: int) -> bool:
     return (expected - (2 / fps)) <= probed <= (expected + (4 / fps))
 
 
-def report_overlay_failure(error: BaseException) -> None:
-    """Sentry phase ``packaging_html``. The public log line is the exception type only."""
-    logger.warning('HTML overlay failed: %s', type(error).__name__)
+def _sanitize_overlay_error(error: BaseException) -> str:
+    """Return a concise, path-redacted error summary safe for logs and export receipts."""
+    import re
+
+    name = type(error).__name__
+    first_line = ''
+    for line in str(error or '').splitlines():
+        stripped = line.strip()
+        if stripped:
+            first_line = stripped
+            break
+    if not first_line or first_line == name:
+        return name
+    # Redact local home/user directory prefixes to avoid leaking personal paths.
+    redacted = re.sub(r'(?:/Users|/home)/[^/\s:]+', '<home>', first_line)
+    redacted = re.sub(r'[A-Za-z]:\\Users\\[^\\\s:]+', '<home>', redacted)
+    redacted = ' '.join(redacted.split())
+    detail = f'{name}: {redacted}'
+    return detail[:240]
+
+
+def report_overlay_failure(error: BaseException) -> str:
+    """Sentry phase ``packaging_html``. Logs a sanitized summary and returns it for receipts."""
+    detail = _sanitize_overlay_error(error)
+    logger.warning('HTML overlay failed: %s', detail)
     try:
         from backend.core.sentry_setup import capture_studio_exception
         if isinstance(error, Exception):
             capture_studio_exception(error, 'packaging_html')
     except Exception:
         logger.warning('HTML overlay sentry report failed')
+    return detail
 
 
 def ffv1_args() -> list[str]:
@@ -1281,18 +1311,19 @@ def prepare_overlay(project_id: str, template: str, packaging, duration: float, 
         return finish(_downgrade('over_budget', requested=template))
     except OverlayEncodeError as error:
         if error.reason == 'timeout' or remaining() <= 0:
-            return finish(_downgrade('over_budget', requested=template))
-        report_overlay_failure(error)
-        return finish(_downgrade('missing_runtime' if error.reason == 'runtime' else 'none', failure=error.reason, requested=template))
+            return finish(_downgrade('over_budget', requested=template, error_detail=_sanitize_overlay_error(error)))
+        detail = report_overlay_failure(error)
+        return finish(_downgrade('missing_runtime' if error.reason == 'runtime' else 'none', failure=error.reason, requested=template, error_detail=detail))
     except Exception as error:  # noqa: BLE001 - a capture failure must not fail the export
         # Playwright's TimeoutError inherits from playwright.Error, not builtin TimeoutError.
         if type(error).__name__ == 'TimeoutError' or remaining() <= 0:
-            return finish(_downgrade('over_budget', requested=template))
+            return finish(_downgrade('over_budget', requested=template, error_detail=_sanitize_overlay_error(error)))
         if type(error).__name__ == 'TargetClosedError':
-            logger.warning('HTML overlay browser target closed unexpectedly; downgrading to classic')
-            return finish(_downgrade('none', failure='capture', requested=template))
-        report_overlay_failure(error)
-        return finish(_downgrade('none', failure='capture', requested=template))
+            detail = _sanitize_overlay_error(error)
+            logger.warning('HTML overlay browser target closed unexpectedly (%s); downgrading to classic', detail)
+            return finish(_downgrade('none', failure='capture', requested=template, error_detail=detail))
+        detail = report_overlay_failure(error)
+        return finish(_downgrade('none', failure='capture', requested=template, error_detail=detail))
     if not _cached_overlay_fits(dest, frames, fps):
         dest.unlink(missing_ok=True)
         return finish(_downgrade('none', failure='encode', requested=template))

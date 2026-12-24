@@ -656,14 +656,19 @@ def verify_and_close_candidates(
                 len(ordered),
             )
 
+    from ..hook_scorer import apply_hook_first_ranking, hook_priority_score
+
+    # Hook-first scoring (first 2-3s opening strength) & Chinese natural headline polish
+    built_clips = apply_hook_first_ranking(doc, built_clips)
+
     # Priority-ordered global non-overlap resolution
     non_overlapping, overlap_stats = cv.resolve_non_overlapping_spans(doc, built_clips)
 
-    # Threshold selection with automatic buffer promotion
+    # Threshold selection with automatic buffer promotion (hook-first tie-breaking & priority)
     min_keep = min(2, len(non_overlapping))
     ranked = sorted(
         non_overlapping,
-        key=lambda c: (-float(c.standalone_score), float(c.start_sec)),
+        key=lambda c: (-hook_priority_score(doc, c), float(c.start_sec)),
     )
     selected: list[EditorialClip] = []
     for clip in ranked:
@@ -683,7 +688,7 @@ def verify_and_close_candidates(
     if max_clips is not None and max_clips > 0 and len(selected) > max_clips:
         selected = sorted(
             selected,
-            key=lambda c: (-float(c.standalone_score), float(c.start_sec)),
+            key=lambda c: (-hook_priority_score(doc, c), float(c.start_sec)),
         )[:max_clips]
 
     selected.sort(key=lambda c: (c.start_sec, c.end_sec))

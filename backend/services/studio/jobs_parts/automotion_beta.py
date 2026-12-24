@@ -309,15 +309,29 @@ def request_automotion_beta(
                 _j.store.INSTANCE,
             )
 
-        prev_enhanced = existing.get("enhanced_job_id") if isinstance(existing, dict) else None
+        studio_out = _j.store.directory(project_id) / "output" / "studio"
+        prev_enhanced = (
+            str(existing.get("enhanced_job_id") or "").strip() or None
+            if isinstance(existing, dict)
+            else None
+        )
+        has_prev_enhanced_file = bool(prev_enhanced and (studio_out / f"{prev_enhanced}.mp4").is_file())
+        prev_status = str(existing.get("status") or "") if isinstance(existing, dict) else ""
+        prev_active = (
+            existing.get("active_version")
+            if isinstance(existing, dict) and existing.get("active_version") in AUTOMOTION_BETA_VERSIONS
+            else "original"
+        )
+        preserved_active = prev_active if has_prev_enhanced_file else "original"
+        prev_cutaway_count = max(0, int(existing.get("cutaway_count") or 0)) if isinstance(existing, dict) else 0
         state = {
             "status": "running",
             "stage": "analyzing",
             "trigger": norm_trigger,
-            "active_version": "original",
+            "active_version": preserved_active,
             "enhanced_job_id": prev_enhanced,
             "reason": "",
-            "cutaway_count": 0,
+            "cutaway_count": prev_cutaway_count if has_prev_enhanced_file else 0,
             "elapsed_ms": 0,
             "template_id": resolved_template,
             "prepare_receipt": {},
@@ -326,6 +340,9 @@ def request_automotion_beta(
             "instance": _j.store.INSTANCE,
             "instance_id": _j.store.INSTANCE,
             "_run_token": run_token,
+            "_prev_status": prev_status if has_prev_enhanced_file else "",
+            "_prev_active_version": preserved_active,
+            "_prev_cutaway_count": prev_cutaway_count if has_prev_enhanced_file else 0,
         }
         variant["automotion_beta"] = state
         started_new = True
@@ -484,7 +501,11 @@ def _settle_automotion_beta(
         cur = variant.get("automotion_beta")
         if isinstance(cur, dict) and cur.get("_run_token") and cur.get("_run_token") != run_token:
             return
-        prev_enhanced = cur.get("enhanced_job_id") if isinstance(cur, dict) else None
+        prev_enhanced = (
+            str(cur.get("enhanced_job_id") or "").strip() or None
+            if isinstance(cur, dict)
+            else None
+        )
         prev_trigger = cur.get("trigger") if isinstance(cur, dict) else None
         resolved_trigger = trigger if trigger in AUTOMOTION_BETA_TRIGGERS else (
             prev_trigger if prev_trigger in AUTOMOTION_BETA_TRIGGERS else "manual"
@@ -494,18 +515,40 @@ def _settle_automotion_beta(
             jobs_list = data.setdefault("jobs", [])
             jobs_list[:] = [j for j in jobs_list if j.get("job_id") != enhanced_job_record.get("job_id")]
             jobs_list.append(enhanced_job_record)
+
+        final_status = status if status in AUTOMOTION_BETA_STATUSES else "failed"
+        final_active = active_version if active_version in AUTOMOTION_BETA_VERSIONS else "original"
+        final_reason = str(reason or "")
+        final_cutaway_count = max(0, int(cutaway_count))
+        final_prepare_receipt = dict(prepare_receipt or {})
+        final_export_receipt = dict(export_receipt or {})
+
+        # Manual/auto re-run failure must not clobber a previously verified enhanced MP4 on disk.
+        if enhanced_job_id is None and prev_enhanced and isinstance(cur, dict) and cur.get("_prev_status") == "enhanced":
+            studio_out = _j.store.directory(project_id) / "output" / "studio"
+            if (studio_out / f"{prev_enhanced}.mp4").is_file():
+                restored_active = cur.get("_prev_active_version")
+                final_status = "enhanced"
+                final_active = restored_active if restored_active in AUTOMOTION_BETA_VERSIONS else "enhanced"
+                final_cutaway_count = max(0, int(cur.get("_prev_cutaway_count") or 0))
+                final_prepare_receipt["last_retry_status"] = status if status in AUTOMOTION_BETA_STATUSES else "failed"
+                final_prepare_receipt["last_retry_reason"] = final_reason
+                final_export_receipt["last_retry_status"] = status if status in AUTOMOTION_BETA_STATUSES else "failed"
+                final_export_receipt["last_retry_reason"] = final_reason
+                final_reason = "preserved_previous_enhanced"
+
         variant["automotion_beta"] = {
-            "status": status if status in AUTOMOTION_BETA_STATUSES else "failed",
+            "status": final_status,
             "stage": "",
             "trigger": resolved_trigger,
-            "active_version": active_version if active_version in AUTOMOTION_BETA_VERSIONS else "original",
+            "active_version": final_active,
             "enhanced_job_id": final_enhanced_id,
-            "reason": str(reason or ""),
-            "cutaway_count": max(0, int(cutaway_count)),
+            "reason": final_reason,
+            "cutaway_count": final_cutaway_count,
             "elapsed_ms": max(0, int(elapsed_ms)),
             "template_id": str(template_id or ""),
-            "prepare_receipt": dict(prepare_receipt or {}),
-            "export_receipt": dict(export_receipt or {}),
+            "prepare_receipt": final_prepare_receipt,
+            "export_receipt": final_export_receipt,
             "updated_at": _j.store.now(),
         }
 
@@ -939,6 +982,23 @@ def _composite_single_caption_pass(
             partial.unlink(missing_ok=True)
 
 
+def _should_apply_brand_outro(
+    data: dict[str, Any],
+    orig_job: dict[str, Any],
+    orig_res: dict[str, Any],
+) -> bool:
+    """Return True when the original variant render had brand outro applied/enabled."""
+    if "outro_applied" in orig_res:
+        return bool(orig_res.get("outro_applied"))
+    if "brand_outro" in orig_job:
+        return bool(orig_job.get("brand_outro"))
+    gen = data.get("generation") if isinstance(data.get("generation"), dict) else {}
+    branding = gen.get("branding") if isinstance(gen.get("branding"), dict) else {}
+    if "brand_outro" in branding:
+        return bool(branding.get("brand_outro"))
+    return False
+
+
 @_tracked("render")
 def _run_automotion_beta_job(
     project_id: str,
@@ -1178,6 +1238,8 @@ def _run_automotion_beta_job(
                 "downgrade_reason": overlay_job.downgrade_reason,
                 "failure_reason": overlay_job.failure_reason,
             }
+            if overlay_job.error_detail:
+                export_receipt["error_detail"] = overlay_job.error_detail
             _finish("fallback", "overlay_capture_failed")
             return
 
@@ -1241,6 +1303,50 @@ def _run_automotion_beta_job(
             _finish("fallback", str(getattr(hook_result, "reason", "") or "hook_not_applied"))
             return
 
+        enhanced_w = int(caption_meta.get("width") or width)
+        enhanced_h = int(caption_meta.get("height") or height)
+        enhanced_duration = float(caption_meta.get("duration") or total_duration)
+        outro_applied = False
+        want_outro = _should_apply_brand_outro(data, orig_job, orig_res)
+        if want_outro:
+            from backend.services import output_branding
+
+            outro_source = enhanced_mp4.with_name(f"{enhanced_job_id}.body.mp4")
+            outro_report: dict[str, Any] = {}
+            try:
+                enhanced_mp4.replace(outro_source)
+                outro_applied = bool(
+                    output_branding.append_outro(
+                        outro_source,
+                        enhanced_mp4,
+                        width=enhanced_w,
+                        height=enhanced_h,
+                        enabled=True,
+                        report=outro_report,
+                    )
+                )
+            except (
+                project_cancellation.JobStopped,
+                project_cancellation.ProjectDeleted,
+                project_cancellation.ServiceRestarted,
+            ):
+                raise
+            except Exception as outro_err:  # noqa: BLE001 - never lose a valid enhanced MP4 to outro failure
+                logger.warning("AutoMotion Beta brand outro skipped: %s", type(outro_err).__name__)
+                if not enhanced_mp4.is_file() and outro_source.is_file():
+                    outro_source.replace(enhanced_mp4)
+                outro_applied = False
+            finally:
+                with suppress(OSError):
+                    outro_source.unlink(missing_ok=True)
+            if outro_applied:
+                outro_seconds = float(outro_report.get("outro_seconds") or 0.0)
+                if outro_seconds > 0:
+                    enhanced_duration = round(enhanced_duration + outro_seconds, 3)
+                export_receipt["outro_applied"] = True
+                if outro_seconds > 0:
+                    export_receipt["outro_seconds"] = outro_seconds
+
         enhanced_title = draft.title or orig_res.get("title") or ""
         enhanced_job_record = {
             "title": enhanced_title,
@@ -1254,9 +1360,10 @@ def _run_automotion_beta_job(
             "snapshot": draft.model_dump(),
             "result": {
                 "title": enhanced_title,
-                "duration": caption_meta.get("duration") or total_duration,
-                "width": caption_meta.get("width") or width,
-                "height": caption_meta.get("height") or height,
+                "duration": enhanced_duration,
+                "width": enhanced_w,
+                "height": enhanced_h,
+                "outro_applied": outro_applied,
                 "warnings": [],
                 "template_render": {
                     "template": template_id,

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { acToast } from '../../../ui/toast'
 import type { SetURLSearchParams } from 'react-router-dom'
 import { t } from '../../../i18n'
-import { observeStudioDownload, studioDownloadRequested } from '../../../analytics/studio'
+import { observeStudioDownload, studioDownloadRequested, type VariantProperties } from '../../../analytics/studio'
 import { studioApi, errorText } from '../api'
 import { draftExportState, latestCompletedDraftExport } from '../draftExportState'
 import { isDesktopDownload, saveStudioExport } from '../nativeDownload'
@@ -95,14 +95,28 @@ export function useEditorExport({
 
   const triggerDownloadJob = useCallback(async (jobId: string) => {
     setDownloadingMp4(true)
+    const matchedJob = jobs.find(j => j.job_id === jobId)
+    const matchedVariant = workspace.output_variants?.find(v => v.render_job_id === jobId || v.automotion_beta?.enhanced_job_id === jobId) || selectedVariant
+    const automotionAvailable = Boolean(matchedVariant?.automotion_beta?.status === 'enhanced' && matchedVariant.automotion_beta.enhanced_job_id)
+    const renderedTemplate = matchedJob?.result?.template_render?.template
+    const downloadVariant: VariantProperties = {
+      strategy_id: matchedVariant?.strategy_id,
+      framing: matchedVariant?.framing,
+      template: renderedTemplate || draft?.packaging?.template || effectiveTemplate || undefined,
+      outro_applied: matchedJob?.result?.outro_applied,
+      render_variant: matchedVariant?.automotion_beta?.enhanced_job_id === jobId
+        ? 'automotion_enhanced'
+        : (renderedTemplate || draft?.packaging ? 'packaging_only' : 'raw'),
+      automotion_available: automotionAvailable,
+    }
     try {
       if (isDesktopDownload()) {
-        await observeStudioDownload(() => saveStudioExport(projectId, jobId), projectId, jobId)
+        await observeStudioDownload(() => saveStudioExport(projectId, jobId), projectId, jobId, downloadVariant)
         markOutputTaken(projectId)
         acToast.success(t('已保存到下载文件夹'))
       } else {
         markOutputTaken(projectId)
-        studioDownloadRequested(projectId, jobId)
+        studioDownloadRequested(projectId, jobId, downloadVariant)
         const a = document.createElement('a')
         a.href = studioApi.video(projectId, jobId, true)
         a.download = ''
@@ -115,7 +129,7 @@ export function useEditorExport({
     } finally {
       setDownloadingMp4(false)
     }
-  }, [projectId, setError])
+  }, [draft?.packaging, effectiveTemplate, jobs, projectId, selectedVariant, setError, workspace.output_variants])
 
   // Auto-save to disk as soon as a newly triggered Export MP4 job completes!
   useEffect(() => {

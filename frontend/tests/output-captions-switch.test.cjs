@@ -130,7 +130,7 @@ function studioMocks(templates) {
       flagEnabled: () => false, flagValue: () => 'button', flagAssigned: () => false, featureSnapshot: () => ({}),
     },
     '../../analytics/experience': { trackExperience() {} },
-    './TemplatePicker': { default: () => h('h2', null, '剪辑风格'), templateImportFields: () => ({}) },
+    './TemplatePicker': { default: () => h('h2', null, '剪辑风格'), chosenTemplate: v => v || "editorial", templateImportFields: () => ({}) },
     './StyleProbeLine': { default: () => null },
     './editingStyleSession': { readStyle: () => ({ key: '', result: null }) },
     './types': { defaultImportOptions: { goal: 'auto', language: 'source', aspect: null, duration: null, instruction: '' } },
