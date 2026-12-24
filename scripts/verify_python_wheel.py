@@ -39,6 +39,11 @@ def verify_installed(args):
     assert failure_messages.is_file() and failure_messages.resolve().is_relative_to(root), "wheel is missing failure_messages.json"
     quality = Path(backend.__file__).resolve().parent / "presets" / "provider_quality.json"
     assert quality.is_file() and quality.resolve().is_relative_to(root), "wheel is missing provider_quality.json"
+    allowlist = Path(backend.__file__).resolve().parent / "services" / "diagnostics" / "allowlist.json"
+    assert allowlist.is_file() and allowlist.resolve().is_relative_to(root), "wheel is missing diagnostics/allowlist.json"
+    import backend.main as backend_main
+    assert Path(backend_main.__file__).resolve().is_relative_to(root), "checkout backend.main imported"
+    assert getattr(backend_main, "app", None) is not None, "backend.main.app failed to initialize from wheel"
     scene = Scene(id="font", start=0, end=1)
     packaging = Packaging(template="podcast_en", audience_language="zh",
                           title_lines=["中文字体测试"],

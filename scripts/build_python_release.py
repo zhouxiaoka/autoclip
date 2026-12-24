@@ -24,7 +24,8 @@ def build(wheel: Path, out: Path):
                      'backend/assets/models/face_detection_yunet-LICENSE.txt',
                      'backend/assets/models/human_segmentation_pphumanseg_2023mar.onnx',
                      'backend/presets/provider_presets.json',
-                     'backend/presets/provider_quality.json'):
+                     'backend/presets/provider_quality.json',
+                     'backend/services/diagnostics/allowlist.json'):
             if name not in archive.namelist():
                 raise ValueError(f'missing wheel resource: {name}')
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
