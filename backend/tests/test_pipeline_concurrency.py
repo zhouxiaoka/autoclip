@@ -106,6 +106,8 @@ def test_local_models_stay_sequential(monkeypatch):
 
 
 def test_rate_limit_halves_concurrency_down_to_one(monkeypatch):
+    # Another test in the same run may leave a Gemini route behind, which allows one worker only.
+    monkeypatch.setattr(concurrency, '_route', lambda: {'provider': 'dashscope', 'model': 'qwen-plus', 'base_url': ''})
     concurrency.reset_limiter()
     monkeypatch.setenv('AUTOCLIP_LLM_CONCURRENCY', '4')
     assert concurrency.effective_workers() == 4
