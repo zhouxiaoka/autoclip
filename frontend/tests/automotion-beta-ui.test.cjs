@@ -206,13 +206,15 @@ test('AutoMotion Beta: idle card triggers POST, emits requested telemetry, and e
     assert.equal(tracked[0][1], 'proj-1')
     assert.equal(tracked[0][2].source_surface, 'output_variant_card')
 
-    // Running state activates full-card Apple Intelligence Luminous Aura + floating liquid-glass stage pill,
-    // and hides the bottom disabled button while keeping original video playable & downloadable
+    // Running state activates full-card Apple Intelligence Luminous Aura + bottom-slot borderless shimmer text
+    // with zero video occlusion, while hiding the trigger button and keeping original video playable & downloadable
     const halo = container.querySelector('.studio-output-card.is-automotion-glowing > [data-testid="automotion-halo"]')
     assert.ok(halo, 'halo must mount directly on .studio-output-card so all 4 corners glow seamlessly')
     assert.equal(halo.getAttribute('data-automotion-glowing'), 'true')
-    const pill = container.querySelector('[data-testid="automotion-stage-pill"]')
-    assert.ok(pill, 'floating stage pill must render during running state')
+    assert.equal(container.querySelector('.studio-variant-thumb [data-testid="automotion-stage-pill"]'), null, 'video frame must have zero floating pill occlusion')
+    const status = container.querySelector('.ac-card-body [data-testid="automotion-stage-status"]')
+    assert.ok(status, 'borderless shimmer status must render in bottom card slot during running state')
+    assert.equal(status.textContent.includes('✨'), false, 'shimmer status must not include sparkle emoji')
     assert.equal(container.querySelector('[data-testid="automotion-beta-btn"]'), null, 'bottom trigger button hides during running')
     assert.ok(container.querySelector('video').getAttribute('src').includes('/exports/job-orig-1/video'))
   } finally {
@@ -416,13 +418,15 @@ test('AutoMotion Beta: running state renders 3-layer nested Apple Intelligence a
   assert.doesNotMatch(css, /\.studio-automotion-halo__ribbon\s*\{[^}]*mask-composite/)
   assert.match(css, /\.studio-automotion-halo__edge\s*\{[^}]*filter:\s*blur\(0\.8px\)/)
   assert.doesNotMatch(css, /\.studio-automotion-halo__edge\s*\{[^}]*mask-composite/)
-  assert.match(css, /\.studio-automotion-stage-pill\s*\{[^}]*pointer-events:\s*none/)
-  assert.match(css, /backdrop-filter:\s*blur\(16px\)/)
+  assert.doesNotMatch(css, /\.studio-automotion-stage-pill/)
+  assert.match(css, /\.studio-automotion-status\s*\{[^}]*border:\s*none/)
+  assert.match(css, /\.studio-automotion-shimmer\s*\{[^}]*background-clip:\s*text/)
+  assert.match(css, /\.studio-automotion-shimmer\s*\{[^}]*color:\s*transparent/)
+  assert.match(css, /@keyframes studio-am-text-shimmer/)
   assert.match(css, /@keyframes studio-am-halo-ignite/)
   assert.match(css, /@keyframes studio-am-halo-exhale/)
   assert.match(css, /@keyframes studio-am-halo-silent-exhale/)
   assert.match(css, /@keyframes studio-am-sweep/)
-  assert.match(css, /@keyframes studio-am-complete-pill/)
   assert.match(css, /@keyframes studio-am-stage-text-in/)
   assert.match(css, /@keyframes studio-am-toggle-reveal/)
   assert.match(css, /@keyframes studio-am-video-reveal/)
@@ -452,9 +456,11 @@ test('AutoMotion Beta: running state renders 3-layer nested Apple Intelligence a
       assert.ok(halo.querySelector('.studio-automotion-halo__wash > .studio-automotion-halo__wash-ring'))
       assert.ok(halo.querySelector('.studio-automotion-halo__ribbon > .studio-automotion-halo__ribbon-ring'))
       assert.ok(halo.querySelector('.studio-automotion-halo__edge > .studio-automotion-halo__edge-ring'))
-      const pill = running.container.querySelector('[data-testid="automotion-stage-pill"]')
-      assert.ok(pill, 'floating stage pill must render while running')
-      assert.ok(pill.textContent.includes(expectedLabel), `stage=${stage} should show ${expectedLabel}`)
+      assert.equal(running.container.querySelector('[data-testid="automotion-stage-pill"]'), null, 'floating pill must be absent')
+      const status = running.container.querySelector('.ac-card-body [data-testid="automotion-stage-status"]')
+      assert.ok(status, 'bottom-slot shimmer status must render while running')
+      assert.ok(status.querySelector('.studio-automotion-shimmer'), 'shimmer text span must render')
+      assert.equal(status.textContent.trim(), expectedLabel, `stage=${stage} should show ${expectedLabel} without sparkle/dots`)
       assert.equal(running.container.querySelector('[data-testid="automotion-beta-btn"]'), null, 'bottom button hidden while halo is active')
     } finally {
       running.unmount()
@@ -492,9 +498,9 @@ test('AutoMotion Beta: 4-act lifecycle transitions (ignite -> stage pulse -> com
       },
     })
     assert.ok(reveal.container.querySelector('[data-testid="automotion-halo"]').classList.contains('is-stage-pulsing'))
-    assert.equal(reveal.container.querySelector('[data-testid="automotion-stage-pill"]').getAttribute('data-automotion-stage'), 'designing')
+    assert.equal(reveal.container.querySelector('[data-testid="automotion-stage-status"]').getAttribute('data-automotion-stage'), 'designing')
 
-    // Transition running -> enhanced triggers Act 3A completion sweep + exhaling halo + complete pill + toggle reveal
+    // Transition running -> enhanced triggers Act 3A completion sweep + exhaling halo + in-place toggle reveal (zero floating pill)
     reveal.rerender({
       ...baseProps,
       variant: {
@@ -513,9 +519,8 @@ test('AutoMotion Beta: 4-act lifecycle transitions (ignite -> stage pulse -> com
     assert.ok(haloAfter.classList.contains('is-exhaling'))
     assert.ok(!haloAfter.classList.contains('is-silent-exhale'))
     assert.ok(reveal.container.querySelector('[data-testid="automotion-sweep"]'), 'diagonal sweep overlay must render on completion')
-    const completePill = reveal.container.querySelector('[data-testid="automotion-complete-pill"]')
-    assert.ok(completePill, 'completion pill must render on enhanced reveal')
-    assert.ok(completePill.textContent.includes('automotion.beta.enhanced_ready'))
+    assert.equal(reveal.container.querySelector('[data-testid="automotion-complete-pill"]'), null, 'no floating completion pill over video')
+    assert.equal(reveal.container.querySelector('[data-testid="automotion-stage-status"]'), null, 'shimmer status replaced cleanly by toggle')
     assert.ok(reveal.container.querySelector('.studio-variant-thumb.is-automotion-revealing'))
     assert.ok(reveal.container.querySelector('[data-testid="automotion-version-toggle"].is-just-revealed'))
   } finally {
@@ -542,7 +547,7 @@ test('AutoMotion Beta: 4-act lifecycle transitions (ignite -> stage pulse -> com
     assert.equal(haloAfter.getAttribute('data-automotion-phase'), 'exhaling')
     assert.ok(haloAfter.classList.contains('is-exhaling'))
     assert.ok(haloAfter.classList.contains('is-silent-exhale'))
-    assert.ok(silent.container.querySelector('[data-testid="automotion-stage-pill-leaving"]'))
+    assert.ok(silent.container.querySelector('[data-testid="automotion-stage-status-leaving"]'))
     assert.equal(silent.container.querySelector('[data-testid="automotion-sweep"]'), null)
     assert.equal(silent.container.querySelector('[data-testid="automotion-complete-pill"]'), null)
     assert.equal(silent.container.querySelector('[data-testid="automotion-beta-note"]'), null)
@@ -614,6 +619,17 @@ test('pollWorkspace keeps polling while automotion_beta is running, and dual eve
     const dict = JSON.parse(fs.readFileSync(path.join(localesDir, file), 'utf8'))
     for (const key of requiredKeys) {
       assert.ok(typeof dict[key] === 'string' && dict[key].trim().length > 0, `${file} missing ${key}`)
+    }
+    for (const stageKey of [
+      'automotion.beta.running',
+      'automotion.beta.stage_analyzing',
+      'automotion.beta.stage_designing',
+      'automotion.beta.stage_rendering',
+    ]) {
+      const val = dict[stageKey]
+      assert.equal(val.includes('✨'), false, `${file} ${stageKey} must not include sparkle emoji`)
+      assert.equal(/[….]/.test(val), false, `${file} ${stageKey} must not include ellipsis`)
+      assert.equal(/\b(AI|KI|IA|ИИ|ШІ)\b/.test(val), false, `${file} ${stageKey} must avoid AI prefix`)
     }
     assert.ok(dict['automotion.beta.enhanced_ready'].includes('{{count}}'), `${file} enhanced_ready must include {{count}}`)
   }

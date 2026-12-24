@@ -232,48 +232,37 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
       {completed && isCelebrating && (
         <div className="studio-automotion-sweep" aria-hidden="true" data-testid="automotion-sweep" />
       )}
-      {completed && autoMotionRunning && (
-        <div
-          className="studio-automotion-stage-pill"
-          role="status"
-          aria-live="polite"
-          data-testid="automotion-stage-pill"
-          data-automotion-stage={autoMotion?.stage || 'running'}
-        >
-          <span className="studio-automotion-stage-pill__dot" aria-hidden="true" />
-          <span key={autoMotion?.stage || 'running'} className="studio-automotion-stage-pill__text">✨ {runningStageLabel}</span>
-        </div>
-      )}
-      {completed && isCelebrating && (
-        <div
-          className="studio-automotion-stage-pill is-complete"
-          role="status"
-          aria-live="polite"
-          data-testid="automotion-complete-pill"
-        >
-          <span className="studio-automotion-stage-pill__dot is-complete" aria-hidden="true" />
-          <span className="studio-automotion-stage-pill__text">
-            ✨ {t('automotion.beta.enhanced_ready', { count: autoMotion?.cutaway_count || 1 })}
-          </span>
-        </div>
-      )}
-      {completed && isExhaling && (
-        <div
-          className="studio-automotion-stage-pill is-leaving"
-          aria-hidden="true"
-          data-testid="automotion-stage-pill-leaving"
-        >
-          <span className="studio-automotion-stage-pill__dot" aria-hidden="true" />
-          <span className="studio-automotion-stage-pill__text">✨ {lastStageLabelRef.current || runningStageLabel}</span>
-        </div>
-      )}
-      {!autoMotionRunning && !isCelebrating && <span className="ac-tag ac-tag--tl">{(() => { const lbl = variant.strategy_id && variant.strategy_id !== 'original' ? platformLabel(variant.strategy_id) : ''; return !lbl || lbl === t('所选平台') ? aspect : lbl })()}</span>}
+      <span className="ac-tag ac-tag--tl">{(() => { const lbl = variant.strategy_id && variant.strategy_id !== 'original' ? platformLabel(variant.strategy_id) : ''; return !lbl || lbl === t('所选平台') ? aspect : lbl })()}</span>
       {duration > 0 && <span className="ac-tag ac-tag--br">{fmtDuration(duration)}</span>}
       {!completed && <span className="ac-tag studio-output-progress" role="status">{failed ? t('生成失败') : onDemand ? t('备选片段 · 需要时再生成') : variant.status === 'preparing' ? t('正在准备取景与包装') : job?.status === 'running' ? t('正在生成') : t('排队生成中')}</span>}
     </div>
     <div className="ac-card-body">
       <h2 className="ac-card-title">{title}</h2>
       {metaLine && <p className="studio-result-meta">{metaLine}</p>}
+      {completed && autoMotionRunning && (
+        <div
+          className="studio-automotion-bar studio-automotion-status"
+          role="status"
+          aria-live="polite"
+          data-testid="automotion-stage-status"
+          data-automotion-stage={autoMotion?.stage || 'running'}
+        >
+          <span key={autoMotion?.stage || 'running'} className="studio-automotion-shimmer">
+            {runningStageLabel}
+          </span>
+        </div>
+      )}
+      {completed && isExhaling && !showAutoMotionNote && !showAutoMotionTrigger && (
+        <div
+          className="studio-automotion-bar studio-automotion-status is-leaving"
+          aria-hidden="true"
+          data-testid="automotion-stage-status-leaving"
+        >
+          <span className="studio-automotion-shimmer">
+            {lastStageLabelRef.current || runningStageLabel}
+          </span>
+        </div>
+      )}
       {hasEnhancedVideo && (
         <div className="studio-automotion-bar">
           <div className={`studio-automotion-toggle${isCelebrating ? ' is-just-revealed' : ''}`} role="group" aria-label={t('automotion.beta.version_group')} data-testid="automotion-version-toggle">
