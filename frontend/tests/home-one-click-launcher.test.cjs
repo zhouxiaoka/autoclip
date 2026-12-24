@@ -107,7 +107,7 @@ async function mountCreativeImport({ launcherEnabled, templatesEnabled = true })
     },
     './LiveReplayPicker': { default: () => null },
     './PlatformPicker': { default: ({ hideLegend }) => h('fieldset', { 'data-testid': 'platform-picker-mock', 'data-hide-legend': String(Boolean(hideLegend)) }, hideLegend ? null : h('span', { className: 'studio-platform-legend' }, '准备发布到哪里？')) },
-    './TemplatePicker': { default: ({ hideLegend }) => h('fieldset', { 'data-testid': 'template-picker-mock', 'data-hide-legend': String(Boolean(hideLegend)) }, hideLegend ? null : h('legend', null, '剪辑风格')), templateImportFields: () => ({}) },
+    './TemplatePicker': { default: ({ hideLegend }) => h('fieldset', { 'data-testid': 'template-picker-mock', 'data-hide-legend': String(Boolean(hideLegend)) }, hideLegend ? null : h('legend', null, '剪辑风格')), chosenTemplate: v => v || "editorial", templateImportFields: () => ({}) },
     './StyleProbeLine': { default: () => null },
     './editingStyleSession': { readStyle: () => ({ key: '', result: null }) },
     './types': { defaultImportOptions: { goal: 'auto', language: 'source', aspect: null, duration: null, instruction: '' }, FIRST_WINDOW_END_SEC: 1800 },
