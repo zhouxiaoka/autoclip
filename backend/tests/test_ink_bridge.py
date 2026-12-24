@@ -557,3 +557,33 @@ def test_solo_reveal_after_duo_intro(clip):
     assert data["opening_windows"] == ["w0"]
     assert data["windows"]["w0"]["people_count"] == "solo"
     assert data["windows"]["w0"]["cues"] == ("q1",)
+
+
+def test_empty_director_output_is_not_a_window_failure(clip):
+    call = Mock(return_value='{"opening":null,"scenes":[]}')
+    receipt = prepare_ink_cutaways(clip, None, call).receipt.to_dict()
+    assert receipt["status"] == "kept_live"
+    assert receipt["reason"] == "no_cutaway_needed"
+    assert receipt["detail_reason"] == "model_kept_live"
+    assert receipt["candidate_windows"] == 1
+    clip["base"]["cues"][0].update(start=240, end=280)
+    no_window = prepare_ink_cutaways(clip, None, call).receipt
+    assert no_window.reason == "no_window" and no_window.candidate_windows == 0
+    call.assert_called_once()
+
+
+def test_director_gets_identical_evidence_across_canvases(clip):
+    requests = []
+
+    def call(prompt, data):
+        requests.append((prompt, data))
+        return {"scenes": []}
+
+    prepare_ink_cutaways(clip, None, call)
+    clip["base"].update(width=1080, height=1920, aspect="portrait")
+    clip["template_id"] = "editorial"
+    prepare_ink_cutaways(clip, None, call)
+    assert len(requests) == 2 and requests[0] == requests[1]
+    prompt, data = requests[0]
+    assert 'Return only JSON {"opening":null,"scenes":[]}' not in prompt
+    assert data["windows"]["w0"]["label_cues"] == ("q1",)

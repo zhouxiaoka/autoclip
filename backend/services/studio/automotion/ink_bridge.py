@@ -37,6 +37,7 @@ class RenderReceipt:
     tokens_digest: str | None = None
     phase: Literal["prepare"] = "prepare"
     detail_reason: str | None = None
+    candidate_windows: int = 0
 
     def to_dict(self) -> dict:
         out = asdict(self)
@@ -68,6 +69,7 @@ class InkPreparation:
 
 def _prepare(c, tokens, llm_call, start, deadline):
     revision = digest = theme = None
+    candidate_windows = 0
 
     def done(status, reason, result=None, *, detail_reason: str | None = None):
         receipt = RenderReceipt(
@@ -78,6 +80,7 @@ def _prepare(c, tokens, llm_call, start, deadline):
             c.template_id,
             digest,
             detail_reason=detail_reason,
+            candidate_windows=candidate_windows,
         )
         return InkPreparation(receipt, result, theme if result else None)
 
@@ -152,7 +155,8 @@ def _prepare(c, tokens, llm_call, start, deadline):
     error_detail: str | None = None
 
     def direct(prompt, data):
-        nonlocal error, error_detail
+        nonlocal error, error_detail, candidate_windows
+        candidate_windows = len(data["windows"])
         try:
             raw = ink_provider.invoke(llm_call, prompt, data, deadline)
         except TimeoutError:
@@ -215,11 +219,12 @@ def _prepare(c, tokens, llm_call, start, deadline):
             detail_reason=error_detail,
         )
     if result.status == "planned":
-        return done("enhanced", "ok", result)
+        return done("enhanced", "ok", result, detail_reason=result.detail_reason)
     if result.status in ("keep_live", "no_window", "preserve_policy"):
         return done(
             "kept_live",
             "no_cutaway_needed" if result.status == "keep_live" else result.status,
+            detail_reason="model_kept_live" if result.status == "keep_live" else None,
         )
     detail = result.detail_reason or result.status
     logger.info(

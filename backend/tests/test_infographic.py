@@ -257,11 +257,12 @@ require(process.argv[2]);
       onsets:[0,.3,.55].slice(0,n)});
     for(const t of [1,0,.4,.8]){
       calls.length=0; draw(t);
+      if(calls.some(([key])=>key==='ellipse'||key==='arc'))throw Error('decorative disk');
       const text=calls.filter(([key])=>key==='fillText').map(([,value])=>value);
       if(text.some(s=>/^0[1-3]$/.test(s))) throw Error('detached number: '+text);
       if(preview&&text.some(s=>s!=='test')) throw Error('premature reveal: '+text);
       if(kind==='process'&&!preview){
-        const spoken=[0,.3,.55].slice(0,n).filter(start=>start<t).length;
+        const spoken=[0,.3,.55].slice(0,n).filter(start=>start===0||start<t).length;
         const cards=calls.filter(([key,,,w])=>key==='fillRect'&&w<width).length;
         if(cards!==spoken||text.length!==spoken+1)throw Error('unlabelled or premature card');
       }
@@ -522,3 +523,91 @@ def test_no_placeholder_or_fragment_even_if_quoted(job, label):
     scene.update(kind="process", relation="parts")
     scene["beats"][1]["label"] = label
     assert am.direct(**job).status == "invalid_design"
+
+
+def test_director_can_supply_just_grounded_content(job):
+    scene = job["director"].return_value["scenes"][0]
+    for field in ("axis", "curvature", "emphasis", "sweep"):
+        scene.pop(field)
+    result = am.direct(**job)
+    assert result.status == "planned"
+    assert result.cuts[0].scene.emphasis == 1
+
+
+@pytest.mark.parametrize(
+    "text,label,expected",
+    [
+        (
+            "Models are not multimodal enough.",
+            "multimodal enough",
+            "not multimodal enough",
+        ),
+        ("They can’t do computer use yet.", "computer use", "can’t do computer use"),
+        ("该系统无法处理视频。", "处理视频", "无法处理视频"),
+    ],
+)
+def test_restore_literal_same_cue_negation(job, text, label, expected):
+    job["context"]["cues"][1]["text"] = text
+    scene = job["director"].return_value["scenes"][0]
+    scene.update(kind="process", relation="parts")
+    scene["beats"][1]["label"] = label
+    result = am.direct(**job)
+    assert result.status == "planned"
+    assert result.cuts[0].scene.beats[1].label == expected
+
+
+def test_bad_independent_point_does_not_veto_valid_scene(job):
+    from copy import deepcopy
+
+    raw = _opening_job(job)
+    raw.pop("opening")
+    extra = deepcopy(raw["scenes"][0])
+    extra.update(window="w0", kind="process", relation="parts")
+    extra["beats"] = [{"cue": "intro", "label": s} for s in ("步骤", "重点")]
+    job["context"]["cues"][0]["text"] = "步骤和重点"
+    raw["scenes"].insert(0, extra)
+    result = am.direct(**job)
+    assert result.status == "planned"
+    assert [cut.window.start for cut in result.cuts] == [440]
+    assert result.detail_reason == "dropped_incomplete_label"
+
+
+def test_ink_rejects_weak_text_contrast():
+    import hashlib
+
+    cfg = ink.default_design_tokens("editorial_landscape")
+    cfg.pop("tokens_digest")
+    cfg["palette"]["text_primary"] = "#838383"
+    cfg["tokens_digest"] = hashlib.sha256(
+        json.dumps(cfg, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    with pytest.raises(ValueError, match="low_contrast"):
+        ink._theme("editorial_landscape", False, cfg, None)
+
+
+@pytest.mark.parametrize(
+    "quantity,expected", [("120", "planned"), ("01", "invalid_design")]
+)
+def test_grounded_count_with_explicit_subject(job, quantity, expected):
+    job["context"]["cues"][0]["text"] = "The total team size was"
+    job["context"]["cues"][1]["text"] = quantity + " at launch"
+    scene = job["director"].return_value["scenes"][0]
+    scene["beats"][0]["label"] = "team size"
+    scene["beats"][1]["label"] = quantity
+    assert am.direct(**job).status == expected
+
+
+def test_same_cue_repair_cannot_drop_units_or_prior_negation(job):
+    job["context"]["cues"][0]["text"] = "A forecast is not"
+    job["context"]["cues"][1]["text"] = "guaranteed revenue or wages"
+    scene = job["director"].return_value["scenes"][0]
+    scene.update(
+        kind="contrast",
+        relation="pair",
+        window="w1",
+        beats=[
+            {"cue": "b", "label": "guaranteed revenue"},
+            {"cue": "b", "label": "wages"},
+        ],
+    )
+    assert am.direct(**job).detail_reason == "missing_negation"

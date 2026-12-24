@@ -123,7 +123,12 @@ def _theme(template, portrait, tokens, safe):
     bg = luminance(theme["ink"])
     for role in ("paper", "foil"):
         ratio = luminance(theme[role]) / bg
-        require(max(ratio, 1 / ratio) >= 3, "low_contrast")
+        contrast = max(ratio, 1 / ratio)
+        require(contrast >= 3, "low_contrast")
+        if role == "foil" and contrast < 7:
+            theme["foil"] = theme["paper"]
+        else:
+            require(contrast >= 7, "low_contrast")
     margins = raw["safe_margins"]
     require(
         isinstance(margins, dict)
