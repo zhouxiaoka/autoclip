@@ -10,6 +10,7 @@ import { publishOffer, type KeyOffer } from './keyGuideBus'
 const DISMISS_KEY = 'autoclip.keyguide.dismissed'
 let targets: GuideTarget[] = []
 let unlistenDeepLink: (() => void) | null = null
+let autoClipboardWatchers = 0
 
 function dismissed(): Set<string> {
   try {
@@ -41,7 +42,23 @@ export function setKeyGuideTargets(next: GuideTarget[]) {
   targets = next
 }
 
-async function readClipboard(): Promise<string> {
+/**
+ * Opt-in gate for desktop focus-driven clipboard scanning.
+ * Only mounted key-setup surfaces (Settings AI tab / FirstRunSetup) register this,
+ * so normal browsing/playback pages never read the system clipboard on window focus.
+ */
+export function registerAutoClipboardFocusWatch(): () => void {
+  autoClipboardWatchers += 1
+  void scanClipboard('focus')
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    autoClipboardWatchers = Math.max(0, autoClipboardWatchers - 1)
+  }
+}
+
+async function readClipboard(source: 'focus' | 'button'): Promise<string> {
   const desktop = await isDesktopMode()
   if (desktop) {
     try {
@@ -51,6 +68,8 @@ async function readClipboard(): Promise<string> {
       return ''
     }
   }
+  // Never trigger a browser clipboard permission prompt automatically on window focus.
+  if (source === 'focus') return ''
   if (!navigator.clipboard?.readText) return ''
   try { return await navigator.clipboard.readText() } catch { return '' }
 }
@@ -76,7 +95,11 @@ function offerFromText(text: string, source: KeyOffer['source']): KeyOffer | nul
 }
 
 export async function scanClipboard(source: 'focus' | 'button'): Promise<'offered' | 'empty' | 'dismissed'> {
-  const text = (await readClipboard()).trim()
+  if (source === 'focus') {
+    if (autoClipboardWatchers <= 0) return 'empty'
+    if (!(await isDesktopMode())) return 'empty'
+  }
+  const text = (await readClipboard(source)).trim()
   if (!text) return 'empty'
   if (/^autoclip:/i.test(text)) {
     const offer = offerFromText(text, 'deeplink')
@@ -132,7 +155,7 @@ export function startKeyGuideWatch(): () => void {
   const onFocus = () => { if (!stopped) void scanClipboard('focus') }
   window.addEventListener('focus', onFocus)
   void listenDeepLinks()
-  void scanClipboard('focus')
+  if (autoClipboardWatchers > 0) void scanClipboard('focus')
   return () => {
     stopped = true
     window.removeEventListener('focus', onFocus)

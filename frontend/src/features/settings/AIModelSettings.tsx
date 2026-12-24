@@ -27,6 +27,7 @@ import {
 import { toConnection } from './customProvider'
 import AddCustomProviderDialog from './AddCustomProviderDialog'
 import { requestClipboardScan, takePendingSelect } from './keyGuideBus'
+import { registerAutoClipboardFocusWatch } from './keyGuideWatch'
 import { PROVIDERS } from './providers'
 import { enabledUsageNotices } from './sponsorPromo'
 import { useSponsorPromo } from './sponsorPromoWatch'
@@ -178,6 +179,10 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
   const m = useModelSettings('settings_model', returnToImport && requestedProvider === 'cloud')
   const { settings } = m
   const asrReady = useLocalAsrReady(settings, active)
+  useEffect(() => {
+    if (!active) return
+    return registerAutoClipboardFocusWatch()
+  }, [active])
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<CapabilityFilter>('all')
   const [moreOpen, setMoreOpen] = useState(false)

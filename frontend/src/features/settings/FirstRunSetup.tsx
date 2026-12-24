@@ -16,6 +16,7 @@ import ProviderFields from './ProviderFields'
 import { connectionReady, mainConnection, needsSetup } from './modelSettingsLogic'
 import { writeCachedSetupNeeded } from './setupStatusCache'
 import { setClipboardBannerSuppressed } from './keyGuideBus'
+import { registerAutoClipboardFocusWatch } from './keyGuideWatch'
 import { readSponsorPromo, subscribeSponsorPromo } from './sponsorPromoWatch'
 import {
   NEUTRAL_PROVIDER_COPY,
@@ -115,6 +116,10 @@ export default function FirstRunSetup({
   useEffect(() => { if (openRequest > 0 && needed) setOpen(true) }, [openRequest])
   const presentation = useRef('')
   const showing = open && needed && !!settings
+  useEffect(() => {
+    if (!showing) return
+    return registerAutoClipboardFocusWatch()
+  }, [showing])
   useEffect(() => {
     if (!showing || step !== 'connect') return
     setClipboardBannerSuppressed(true)
