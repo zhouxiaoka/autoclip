@@ -4,7 +4,6 @@ import { safeStudioProperties, telemetryId, type AttemptReceipt, type Properties
 import { observeStudioOperation, studioImportProperties, studioGoals, observeStudioWorkspace } from '../../analytics/studio'
 import { workflow } from '../../analytics/observer'
 import api from '../../services/api'
-import { readPreference, resolveLanguage } from '../../i18n/language'
 import type { ImportReadiness } from './importReadiness'
 import { probeConfig } from './transcriptionRecovery'
 import { AutoMotionBetaState, Draft, Workspace, RenderJob, Language, CandidateList, ImportOptions, Goal, AnalysisMode, AnalysisPreferences, SubtitleCue, FramingStatus, AutoFrameResult, PlatformStrategySummary, OutputVariant, PostCopy, HookPackage } from './types'
@@ -290,11 +289,12 @@ signal); every HTTP answer (even a 500) is seen. */
     const body = new FormData()
     if (input.url) body.append('url', input.url)
     if (input.file) body.append('header', input.file.slice(0, 1024 * 1024), 'clip.mp4')
-    const pref = readPreference()
-    const navLangs = typeof navigator !== 'undefined'
-      ? (Array.isArray(navigator.languages) && navigator.languages.length ? navigator.languages : [navigator.language].filter(Boolean))
-      : []
-    const locale = input.locale || resolveLanguage(pref === 'system' ? null : pref, navLangs)
+    let savedLocale: string | null = null
+    try {
+      const stored = typeof localStorage !== 'undefined' ? localStorage.getItem('autoclip.language') : null
+      if (stored && stored !== 'system') savedLocale = stored
+    } catch { /* storage unavailable */ }
+    const locale = input.locale || savedLocale || (typeof navigator !== 'undefined' ? navigator.language : '')
     if (locale) body.append('locale', locale)
     return api.post('/studio/template-recommend', body, {
       headers: { 'Content-Type': 'multipart/form-data' },
