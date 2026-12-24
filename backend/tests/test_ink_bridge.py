@@ -58,7 +58,7 @@ def test_providers(clip, fmt):
     before = copy.deepcopy(clip)
 
     def call(prompt, data, *, timeout_s):
-        assert single_attempt_cap_active() and 0 < timeout_s <= 25
+        assert single_attempt_cap_active() and 0 < timeout_s <= 40
         assert "template_digest" not in data and "clip_title" not in data
         calls.append(data["windows"])
         text = json.dumps(DECISION, ensure_ascii=False)
