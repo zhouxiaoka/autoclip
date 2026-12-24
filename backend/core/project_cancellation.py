@@ -41,7 +41,10 @@ _leaders: set[int] = set()
 _temporary: dict[str, set[Path]] = {}
 _binds: dict[str, int] = {}
 _round_ignored: dict[str, int] = {}
+_stop_epoch: dict[str, int] = {}
 _current: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar('autoclip_project', default=None)
+_bound_epoch: contextvars.ContextVar[Optional[int]] = contextvars.ContextVar('autoclip_stop_epoch', default=None)
+_bound_marker_seq: contextvars.ContextVar[Optional[int]] = contextvars.ContextVar('autoclip_marker_seq', default=None)
 _recording_stop: contextvars.ContextVar[bool] = contextvars.ContextVar('autoclip_recording_stop', default=False)
 MESSAGE = '项目已删除，已停止生成'
 STOP_MESSAGE = '任务已取消'
@@ -109,6 +112,7 @@ def stop(project_id: str) -> None:
     write_stop_marker(project_id)
     with _lock:
         _stopped.add(project_id)
+        _stop_epoch[project_id] = _stop_epoch.get(project_id, 0) + 1
         running = list(_processes.get(project_id, ()))
     for proc in running:
         _kill(proc)
@@ -122,7 +126,12 @@ def is_stopped(project_id: Optional[str]) -> bool:
     without entering `bind`; the leftover record must not fail a later edit,
     export, or publish in this process.
     """
-    return bool(project_id) and project_id in _stopped and _current.get() == project_id
+    if not project_id or _current.get() != project_id:
+        return False
+    bound_ep = _bound_epoch.get()
+    if bound_ep is not None:
+        return _stop_epoch.get(project_id, 0) > bound_ep
+    return project_id in _stopped
 
 
 def has_running(project_id: str) -> bool:
@@ -332,9 +341,11 @@ def _marker_requests_stop(project_id: Optional[str]) -> bool:
     if seq <= 0:
         return False
     ignored = _round_ignored.get(project_id)
-    if ignored is None:
+    bound_seq = _bound_marker_seq.get()
+    threshold = max(ignored or 0, bound_seq or 0) if (ignored is not None or bound_seq is not None) else None
+    if threshold is None:
         return True
-    return seq > ignored
+    return seq > threshold
 
 
 def remove_files(project_id: str, attempts: int = 5) -> bool:
@@ -386,17 +397,11 @@ def bind(project_id: str):
     so the same project can be edited and produced again. A stop that lands after this
     snapshot still wins. When the round ends, that marker is removed too.
     """
+    observed = _high_water(project_id)
+    live = _marker_seq(project_id)
     with _lock:
         depth = _binds.get(project_id, 0)
-        starting = depth == 0
-    if starting:
-        observed = _high_water(project_id)
-        live = _marker_seq(project_id)
-    else:
-        observed = 0
-        live = 0
-    with _lock:
-        depth = _binds.get(project_id, 0)
+        my_epoch = _stop_epoch.get(project_id, 0)
         if depth == 0:
             _round_ignored[project_id] = observed
             _stopped.discard(project_id)
@@ -405,10 +410,15 @@ def bind(project_id: str):
         _binds[project_id] = depth + 1
     if live:
         _retire_marker(project_id, live)
+    my_marker_seq = max(observed, _marker_seq(project_id))
     token = _current.set(project_id)
+    epoch_token = _bound_epoch.set(my_epoch)
+    marker_token = _bound_marker_seq.set(my_marker_seq)
     try:
         yield
     finally:
+        _bound_marker_seq.reset(marker_token)
+        _bound_epoch.reset(epoch_token)
         _current.reset(token)
         with _lock:
             depth = _binds.get(project_id, 1) - 1

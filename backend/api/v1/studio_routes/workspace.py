@@ -361,6 +361,7 @@ def correct_plan(project_id: str, body: ImportOptions, db: Session = Depends(get
         if (recovered.get("analysis") or {}).get("status") == "running":
             # Cleanly supersede the active run instead of throwing HTTP 409 lock conflicts.
             s.jobs.cancel_project(project_id)
+            s.jobs._cancelled_projects.discard(project_id)
         if not url:
             from backend.services.studio import preflight
 

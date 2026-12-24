@@ -129,6 +129,22 @@ def find_editorial_clips(
     )
     verification_elapsed = round(time.monotonic() - t2, 3)
 
+    if clean_excludes and verified_clips:
+        post_filtered = [
+            clip
+            for clip in verified_clips
+            if all(
+                _overlap_ratio(
+                    (float(getattr(clip, "start_sec", 0.0)), float(getattr(clip, "end_sec", 0.0))),
+                    ex,
+                )
+                <= 0.45
+                for ex in clean_excludes
+            )
+        ]
+        if post_filtered:
+            verified_clips = post_filtered
+
     all_verified = verify_report.get("all_verified_clips") or verified_clips
     step3_dicts = [clip.to_legacy_dict() for clip in all_verified]
     step4_dicts = [clip.to_legacy_dict() for clip in verified_clips]

@@ -32,11 +32,11 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
     # accepted task before submission succeeds. Preserve existing exports/plan.
     with _j.store.lock:
         previous = _j.store.recover(project_id)
+        parent = None
         if retry is not None:
             again = attempts.by_key(previous, retry.get('key'))
             if again:  # the same click again: same receipt, nothing dispatched twice
                 return again.get('run_id')
-            parent = _j._retry_parent(previous, retry.get('parent_attempt_id'))
         if (previous.get('analysis') or {}).get('status') == 'running':
             if retry is not None:
                 if not retry.get('fresh'):
@@ -46,6 +46,7 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
                         return existing_run_id
                 # Explicit fresh retry supersedes the active run cleanly instead of raising 422/409.
                 _j.cancel_project(project_id)
+                _j._cancelled_projects.discard(project_id)
                 previous = _j.store.recover(project_id)
             else:
                 raise UserFacingError('当前任务正在运行，请稍后再试')
@@ -63,6 +64,7 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
                     if existing_run_id:
                         return existing_run_id
                 _j.cancel_project(project_id)
+                _j._cancelled_projects.discard(project_id)
                 previous = _j.store.recover(project_id)
                 analysis = previous.get('analysis') or {}
                 generation = previous.get('generation') or {}
@@ -74,6 +76,7 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
                 and generation.get('status') not in ('failed', 'partial')
             ):
                 raise _j.store.ConflictError('只有失败或部分完成的制作可以重试')
+            parent = _j._retry_parent(previous, retry.get('parent_attempt_id'))
             if (not options.auto_start and not generation.get('auto_start')
                     and analysis.get('phase') == 'production' and plan.get('confirmed_at')
                     and plan.get('selected_goals') and plan.get('confirmed_preferences')
@@ -82,6 +85,8 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
                 if not restore_source:
                     _j._check_production_route(project_id, plan['confirmed_analysis'], plan['selected_goals'])
                 return _j._dispatch_confirmed_plan(project_id, deepcopy(previous), previous, retry, parent, restore_source)
+        elif retry is not None:
+            parent = _j._retry_parent(previous, retry.get('parent_attempt_id'))
         state = deepcopy(previous)
         state.setdefault('schema_version', 2)
         from backend.services.output_captions import (
@@ -973,25 +978,24 @@ _ANGLE_HINT_LABELS: dict[str, str] = {
 
 
 def _collect_existing_clip_ranges(state: dict) -> list[tuple[float, float]]:
-    """Collect normalized (start, end) ranges from existing drafts so rescreen avoids repeats."""
+    """Collect normalized (start, end) ranges per scene from existing drafts so rescreen avoids repeats."""
     ranges: list[tuple[float, float]] = []
     seen: set[tuple[int, int]] = set()
     for draft in state.get('drafts') or []:
         if not isinstance(draft, dict):
             continue
         scenes = [s for s in (draft.get('scenes') or []) if isinstance(s, dict)]
-        if not scenes:
-            continue
-        try:
-            s0 = float(scenes[0].get('start', 0.0) or 0.0)
-            e0 = float(scenes[-1].get('end', 0.0) or 0.0)
-        except (TypeError, ValueError):
-            continue
-        if e0 > s0 >= 0.0:
-            key = (int(round(s0)), int(round(e0)))
-            if key not in seen:
-                seen.add(key)
-                ranges.append((round(s0, 2), round(e0, 2)))
+        for scene in scenes:
+            try:
+                s0 = float(scene.get('start', 0.0) or 0.0)
+                e0 = float(scene.get('end', 0.0) or 0.0)
+            except (TypeError, ValueError):
+                continue
+            if e0 > s0 >= 0.0:
+                key = (int(round(s0)), int(round(e0)))
+                if key not in seen:
+                    seen.add(key)
+                    ranges.append((round(s0, 2), round(e0, 2)))
     return ranges
 
 
@@ -1038,6 +1042,7 @@ def rescreen_project(
         _j.cancel_project(project_id)
 
     with _j.store.lock:
+        _j._cancelled_projects.discard(project_id)
         previous = _j.store.recover(project_id)
         if exclude_ranges:
             resolved_excludes = [
@@ -1091,10 +1096,14 @@ def rescreen_project(
             combined_hint,
             rescreen_round,
             max_clips,
+            _io_receipt=('rescreen', run_id),
         )
     except Exception as error:  # noqa: BLE001
         logger.warning('Studio rescreen dispatch failed: %s', type(error).__name__)
-        _j.store.write(project_id, previous, restore=True)
+        with _j.store.lock:
+            cur_state = _j.store.read(project_id)
+            if (cur_state.get('analysis') or {}).get('run_id') == run_id:
+                _j.store.write(project_id, previous, restore=True)
         raise UserFacingError('换一批任务未能启动，请重试；已有片段已保留') from None
 
     return {
@@ -1140,9 +1149,31 @@ def _run_rescreen_clips(
 
         state = _j.store.read(project_id)
         generation = state.get('generation') if isinstance(state.get('generation'), dict) else {}
+        plan = state.get('plan') if isinstance(state.get('plan'), dict) else {}
         platforms = list(generation.get('requested_platforms') or ['douyin'])
         primary_platform = platforms[0] if platforms else 'douyin'
         html_template = generation.get('html_template') or None
+
+        # Resolve target aspect from confirmed plan -> existing drafts -> primary platform.
+        resolved_aspect = None
+        for pref_box in (
+            plan.get('confirmed_preferences') if isinstance(plan.get('confirmed_preferences'), dict) else None,
+            plan.get('preferences') if isinstance(plan.get('preferences'), dict) else None,
+            plan,
+            generation,
+        ):
+            if isinstance(pref_box, dict):
+                cand = str(pref_box.get('aspect') or '').strip()
+                if cand in ('portrait', 'landscape', 'original'):
+                    resolved_aspect = cand
+                    break
+        if not resolved_aspect:
+            for existing_draft in state.get('drafts') or []:
+                if isinstance(existing_draft, dict) and existing_draft.get('aspect') in ('portrait', 'landscape', 'original'):
+                    resolved_aspect = existing_draft['aspect']
+                    break
+        if not resolved_aspect:
+            resolved_aspect = 'landscape' if primary_platform in ('youtube', 'bilibili') else 'portrait'
 
         new_drafts: list[dict] = []
         new_variants: list[dict] = []
@@ -1165,6 +1196,7 @@ def _run_rescreen_clips(
                 id=draft_id,
                 title=title,
                 origin='content',
+                aspect=resolved_aspect,
                 scenes=[Scene(id=f's-{idx + 1}', start=round(s0, 3), end=round(e0, 3), label=title)],
                 html_template=html_template,
             ).model_dump()
@@ -1222,6 +1254,12 @@ def _run_rescreen_clips(
                     error_code=code,
                     duration_ms=round((_j.monotonic() - started) * 1000),
                 )
+                if isinstance(data.get('generation'), dict) and data['generation'].get('run_id') == run_id:
+                    data['generation'].update(
+                        status='failed',
+                        error=msg,
+                        error_code=code,
+                    )
             _j.store.change(project_id, _fail_rescreen)
         except FileNotFoundError:
             pass

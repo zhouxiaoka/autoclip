@@ -221,3 +221,93 @@ def test_rescreen_project_without_transcript_still_raises_422_user_error(tmp_pat
     pid, _video = _setup_project_with_srt(tmp_path, monkeypatch, with_srt=False)
     with pytest.raises(UserFacingError, match="字幕转写"):
         jobs.rescreen_project(pid)
+
+
+
+def test_project_cancellation_bind_epoch_isolates_new_worker_from_prior_stop(tmp_path, monkeypatch):
+    from backend.core import project_cancellation
+
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path / "data"))
+    pid = "proj_epoch_iso"
+    (tmp_path / "data" / "projects" / pid / "metadata").mkdir(parents=True, exist_ok=True)
+
+    # Simulate an old worker still bound when stop() fires, then a new worker binds concurrently.
+    with project_cancellation.bind(pid):
+        assert not project_cancellation.is_stopped(pid)
+        project_cancellation.stop(pid)
+        # Old worker sees stop immediately.
+        assert project_cancellation.is_stopped(pid)
+
+        # New worker enters bind while old worker is still draining (depth > 0).
+        with project_cancellation.bind(pid):
+            assert not project_cancellation.is_stopped(pid)
+            # A *new* stop after the new worker started must stop the new worker too.
+            project_cancellation.stop(pid)
+            assert project_cancellation.is_stopped(pid)
+
+
+def test_collect_existing_clip_ranges_handles_multi_scene_and_unordered():
+    from backend.services.studio.jobs_parts.pipeline import _collect_existing_clip_ranges
+
+    state = {
+        "drafts": [
+            {
+                "id": "d1",
+                "scenes": [
+                    {"start": 50.0, "end": 75.0},
+                    {"start": 10.0, "end": 30.0},
+                ],
+            }
+        ]
+    }
+    ranges = _collect_existing_clip_ranges(state)
+    assert (50.0, 75.0) in ranges
+    assert (10.0, 30.0) in ranges
+
+
+def test_run_rescreen_clips_preserves_plan_aspect(tmp_path, monkeypatch):
+    from backend.services.studio import jobs, store
+    from backend.services.studio.jobs_parts import pipeline as studio_pipeline
+
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path / "data"))
+    pid = "proj_rescreen_aspect"
+    pdir = store.directory(pid)
+    (pdir / "metadata").mkdir(parents=True, exist_ok=True)
+    run_id = "run_aspect_1"
+    store.write(
+        pid,
+        {
+            "analysis": {"status": "running", "phase": "production", "run_id": run_id},
+            "generation": {"status": "production", "run_id": run_id, "requested_platforms": ["douyin"]},
+            "plan": {"confirmed_preferences": {"aspect": "portrait"}},
+            "drafts": [],
+            "output_variants": [],
+        },
+    )
+
+    monkeypatch.setattr(
+        "backend.pipeline.editorial_v2.engine.find_editorial_clips",
+        lambda *a, **kw: [
+            {
+                "start_time": "00:00:10,000",
+                "end_time": "00:00:35,000",
+                "generated_title": "新观点片段",
+                "final_score": 0.91,
+            }
+        ],
+    )
+    monkeypatch.setattr(jobs, "mark_project", lambda *a, **kw: None)
+
+    studio_pipeline._run_rescreen_clips(
+        pid,
+        run_id,
+        pdir / "source.mp4",
+        [{"start_time": "00:00:00,000", "end_time": "00:00:40,000", "text": "hello"}],
+        [],
+        "",
+        2,
+        None,
+    )
+    updated = store.read(pid)
+    assert len(updated["drafts"]) == 1
+    assert updated["drafts"][0]["aspect"] == "portrait"
