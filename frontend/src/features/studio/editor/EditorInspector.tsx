@@ -33,7 +33,7 @@ import TemplateCloneModal from '../TemplateCloneModal'
 import type { FramingState } from '../DraftSettingsPanel'
 import { copyText } from '../outputShare'
 import FullTranscriptEditor from './FullTranscriptEditor'
-import { buildOpeningHeadlinePatch, captionKey, cuesInPlaybackOrder, cuesInScenes, formatTranscriptText, replaceTranscriptText, upsertEditableCueText, withoutEndingPunctuation, type SubtitlePreviewPosition } from './virtualTimeline'
+import { buildOpeningHeadlinePatch, captionKey, cuesInPlaybackOrder, cuesInScenes, formatOpeningHeadlineInput, formatTranscriptText, replaceTranscriptText, upsertEditableCueText, withoutEndingPunctuation, type SubtitlePreviewPosition } from './virtualTimeline'
 
 export type InspectorTab = 'frame' | 'captions' | 'cover'
 
@@ -178,7 +178,16 @@ export default function EditorInspector({
   const runtime = framing.status?.status
 
   const pkg = draft.packaging
-  const headlineValue = pkg?.title_lines?.length ? pkg.title_lines.join('\n') : (draft.hook || '')
+  const storedHeadline = pkg?.title_enabled === false
+    ? ''
+    : pkg?.title_lines?.length
+      ? formatOpeningHeadlineInput(pkg.title_lines)
+      : (draft.hook || '')
+  const [headlineTyping, setHeadlineTyping] = useState<string | null>(null)
+  useEffect(() => {
+    setHeadlineTyping(null)
+  }, [draft.id])
+  const headlineValue = headlineTyping ?? storedHeadline
   const subtitlesOn = pkg ? pkg.captions_enabled !== false : draft.subtitles
   const displayCues = useMemo(() => cuesInScenes(cues, draft.scenes), [cues, draft.scenes])
   const fullTranscript = transcriptMode === 'full'
@@ -480,7 +489,11 @@ export default function EditorInspector({
                 maxLength={120}
                 value={headlineValue}
                 placeholder={t('输入画面标题（留空则不显示）')}
-                onChange={e => patch(buildOpeningHeadlinePatch(draft, e.target.value), 'hook')}
+                onChange={e => {
+                  setHeadlineTyping(e.target.value)
+                  patch(buildOpeningHeadlinePatch(draft, e.target.value), 'hook')
+                }}
+                onBlur={() => setHeadlineTyping(null)}
               />
             </div>
           </div>
