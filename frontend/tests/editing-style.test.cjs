@@ -72,6 +72,12 @@ test('locale-aware default editing style picks builtin classic (interview_zh) fo
   assert.equal(zhExports.defaultEditingStyle(), 'classic')
   assert.equal(zhExports.chosenTemplate(undefined), 'classic')
   assert.equal(zhExports.chosenTemplate('cinema'), 'cinema')
+
+  // CreativeImport must check chosenTemplate(options.html_template) === 'classic'
+  // so Chinese cold-starts (where options.html_template is undefined) expose classic portrait_style controls immediately.
+  const creativeImportSrc = fs.readFileSync(path.join(__dirname, '../src/features/studio/CreativeImport.tsx'), 'utf8')
+  assert.equal(creativeImportSrc.includes("options.html_template === 'classic'"), false, 'CreativeImport must not check raw options.html_template === classic')
+  assert.equal((creativeImportSrc.match(/chosenTemplate\(options\.html_template\) === 'classic'/g) || []).length, 2)
 })
 
 test('picker telemetry keeps recommendation enums and drops free text', () => {
