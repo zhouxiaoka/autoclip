@@ -611,3 +611,129 @@ def test_same_cue_repair_cannot_drop_units_or_prior_negation(job):
         ],
     )
     assert am.direct(**job).detail_reason == "missing_negation"
+
+
+@pytest.fixture
+def callback_job(job):
+    ctx = job["context"]
+    ctx.update(frames=750, fps_num=30, fps_den=1)
+    ctx["shots"][0].update(end=750, source_end_us=35200000)
+    ctx["cues"] = [
+        {
+            "id": "early",
+            "start": 30,
+            "end": 95,
+            "text": "They predicted a single quarter.",
+        },
+        {"id": "aside", "start": 180, "end": 230, "text": "We ran a trial."},
+        {
+            "id": "now",
+            "start": 480,
+            "end": 565,
+            "text": "Instead it took several years.",
+        },
+        {"id": "later", "start": 650, "end": 710, "text": "New forecast"},
+    ]
+    job["director"].return_value["scenes"][0].update(
+        kind="contrast",
+        relation="pair",
+        window="w1",
+        beats=[
+            {"cue": "early", "label": "single quarter"},
+            {"cue": "now", "label": "several years"},
+        ],
+    )
+    return job
+
+
+def test_explanation_can_recall_a_finished_quote_without_covering_the_intro(
+    callback_job,
+):
+    result = am.direct(**callback_job)
+    assert result.status == "planned", result.detail_reason
+    (cut,) = result.cuts
+    assert cut.window.start == 480 and cut.window.end == 630
+    assert cut.onsets[0] == 0 < cut.onsets[1] <= 0.72
+    assert [b.cue for b in cut.scene.beats] == ["early", "now"]
+    assert [
+        (a.start, a.cue) for a in result.direction.plan.actions if a.mode == "cutaway"
+    ] == [(480, "now")]
+
+
+@pytest.mark.parametrize(
+    "fault",
+    ["future", "hidden", "overlap", "stale", "fabricated", "negated", "reversed"],
+)
+def test_recall_requires_both_verifiable_history_and_current_evidence(
+    callback_job, fault
+):
+    job = callback_job
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    if fault == "future":
+        beats[1].update(cue="later", label="New forecast")
+    elif fault == "hidden":
+        job["context_only"] = frozenset({"early"})
+    elif fault == "overlap":
+        job["context"]["cues"][0]["end"] = 481
+    elif fault == "stale":
+        beats[1].update(cue="aside", label="ran a trial")
+    elif fault == "fabricated":
+        beats[0]["label"] = "single month"
+    elif fault == "negated":
+        job["context"]["cues"][0]["text"] = "They did not expect a single quarter."
+        beats[0]["label"] = "expect a single quarter"
+    else:
+        beats.reverse()
+    assert am.direct(**job).status == "invalid_design"
+
+
+def _split_limitation(job):
+    job["context"]["cues"][0]["text"] = "Today we don't have"
+    job["context"]["cues"][1]["text"] = "continuous monitoring. No human review."
+    scene = job["director"].return_value["scenes"][0]
+    scene.update(
+        kind="process",
+        relation="parts",
+        window="w1",
+        beats=[
+            {"cue": "b", "label": "continuous monitoring"},
+            {"cue": "b", "label": "No human review"},
+        ],
+    )
+    return scene
+
+
+def test_restore_adjacent_split_negation_without_earlier_display(job):
+    _split_limitation(job)
+    result = am.direct(**job)
+    assert result.status == "planned", result.detail_reason
+    assert result.cuts[0].scene.beats[0].label == "don't have continuous monitoring"
+    assert result.cuts[0].window.start == 154
+
+
+@pytest.mark.parametrize("fault", ["pause", "blocked", "duo", "numeric"])
+def test_do_not_infer_split_negation_when_ambiguous(job, fault):
+    scene = _split_limitation(job)
+    if fault == "pause":
+        job["context"]["cues"][0]["end"] -= 30
+    elif fault == "blocked":
+        job["context_only"] = frozenset({"a"})
+    elif fault == "duo":
+        job["context"]["shots"][0]["people_count"] = "duo"
+    else:
+        job["context"]["cues"][1]["text"] = "20 units. No human review."
+        scene["beats"][0]["label"] = "20 units"
+    assert am.direct(**job).status == "invalid_design"
+
+
+def test_recalled_pair_waits_for_the_end_of_a_split_quote(callback_job):
+    ctx = callback_job["context"]
+    ctx["cues"][2].update(text="Instead we don't have", end=550)
+    ctx["cues"].insert(
+        3, {"id": "tail", "start": 551, "end": 620, "text": "continuous monitoring."}
+    )
+    scene = callback_job["director"].return_value["scenes"][0]
+    scene["beats"][1]["label"] = "don't have continuous monitoring"
+    result = am.direct(**callback_job)
+    assert result.status == "planned", result.detail_reason
+    assert result.cuts[0].onsets[1] == (551 - 480) / 150
