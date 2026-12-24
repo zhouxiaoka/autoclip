@@ -212,17 +212,13 @@ def test_a_live_run_is_still_refused_and_its_attempt_stays_open():
 
 
 @pytest.mark.usefixtures('env')
-def test_editing_a_live_plan_is_still_refused(monkeypatch):
-    from fastapi import HTTPException
+def test_editing_a_live_plan_supersedes_running_run_without_409(monkeypatch):
     from backend.api.v1 import studio as studio_api
     pid = flow.new_project(); flow.auto_import(pid)
-    project = type('Project', (), {'project_metadata': {}, 'processing_config': {}})()
+    project = type('Project', (), {'project_metadata': {'source_url': 'https://example.com/v'}, 'processing_config': {}})()
     monkeypatch.setattr(studio_api, 'project_or_404', lambda *_a, **_k: project)
-    with pytest.raises(HTTPException) as raised:
-        studio_api.correct_plan(pid, flow.AUTO, type('DB', (), {'commit': lambda self: None})())
-    assert raised.value.status_code == 409
-    [receipt] = flow.receipts(pid)
-    assert receipt['state'] == 'open'
+    res = studio_api.correct_plan(pid, flow.AUTO, type('DB', (), {'commit': lambda self: None})())
+    assert res['ok'] is True and res.get('analysis_run_id')
 
 
 @pytest.mark.usefixtures('env')

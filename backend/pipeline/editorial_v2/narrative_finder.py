@@ -569,6 +569,8 @@ def discover_narrative_candidates(
     window: Any = None,
     platform_min_sec: float | None = None,
     platform_min_label: str = "",
+    exclude_ranges: list[tuple[float, float]] | tuple[tuple[float, float], ...] | None = None,
+    angle_hint: str = "",
 ) -> tuple[list[AlignedCandidate], dict[str, Any]]:
     """Run Layer 2 narrative discovery across turn-aware windows and return aligned candidates.
 
@@ -660,6 +662,8 @@ def discover_narrative_candidates(
             count_hi=count_hi,
             platform_min_sec=platform_min_sec,
             platform_min_label=platform_min_label,
+            exclude_ranges=exclude_ranges,
+            angle_hint=angle_hint,
         )
         compact_prompt = build_compact_discovery_prompt(
             doc.genre,
@@ -668,6 +672,8 @@ def discover_narrative_candidates(
             count_hi=count_hi,
             platform_min_sec=platform_min_sec,
             platform_min_label=platform_min_label,
+            exclude_ranges=exclude_ranges,
+            angle_hint=angle_hint,
         )
         active_prompt = compact_prompt if prefer_compact_first else full_prompt
         payload: dict[str, Any] = {"rows": format_discourse_rows(doc, first, last + 1)}
