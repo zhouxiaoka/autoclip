@@ -25,6 +25,12 @@ from .discourse_index import build_discourse_document
 logger = logging.getLogger(__name__)
 
 
+def _overlap_ratio(a: tuple[float, float], b: tuple[float, float]) -> float:
+    shared = min(a[1], b[1]) - max(a[0], b[0])
+    shorter = min(a[1] - a[0], b[1] - b[0])
+    return (shared / shorter) if (shared > 0 and shorter > 0) else 0.0
+
+
 def _discover_candidates(
     doc: DiscourseDocument,
     call: Callable[[str, dict[str, Any]], Any],
@@ -33,6 +39,8 @@ def _discover_candidates(
     window: Any = None,
     platform_min_sec: float | None = None,
     platform_min_label: str = "",
+    exclude_ranges: list[tuple[float, float]] | tuple[tuple[float, float], ...] | None = None,
+    angle_hint: str = "",
 ) -> tuple[list[AlignedCandidate], dict[str, Any]]:
     """Lazily invoke Layer 2 ``discover_narrative_candidates``."""
     from .narrative_finder import discover_narrative_candidates
@@ -44,6 +52,8 @@ def _discover_candidates(
         window=window,
         platform_min_sec=platform_min_sec,
         platform_min_label=platform_min_label,
+        exclude_ranges=exclude_ranges,
+        angle_hint=angle_hint,
     )
 
 
@@ -58,6 +68,8 @@ def find_editorial_clips(
     platform_min_sec: float | None = None,
     platform_min_label: str = "",
     verify_call: Callable[[str, dict[str, Any]], Any] | None = None,
+    exclude_ranges: list[tuple[float, float]] | tuple[tuple[float, float], ...] | None = None,
+    angle_hint: str = "",
 ) -> list[dict[str, Any]]:
     """Run the full 3-layer Editorial Clip Engine v2 pipeline.
 
@@ -73,14 +85,34 @@ def find_editorial_clips(
         raise ClipFinderError("没有可用字幕行")
 
     t1 = time.monotonic()
+    clean_excludes = [
+        (float(s), float(e))
+        for s, e in (exclude_ranges or ())
+        if float(e) > float(s) >= 0.0
+    ]
+    discover_kwargs: dict[str, Any] = {
+        "metadata_dir": metadata_dir,
+        "window": window,
+        "platform_min_sec": platform_min_sec,
+        "platform_min_label": platform_min_label,
+    }
+    if clean_excludes:
+        discover_kwargs["exclude_ranges"] = clean_excludes
+    if angle_hint:
+        discover_kwargs["angle_hint"] = angle_hint
     aligned_candidates, discovery_report = _discover_candidates(
         doc,
         call,
-        metadata_dir=metadata_dir,
-        window=window,
-        platform_min_sec=platform_min_sec,
-        platform_min_label=platform_min_label,
+        **discover_kwargs,
     )
+    if clean_excludes and aligned_candidates:
+        fresh_candidates = [
+            cand
+            for cand in aligned_candidates
+            if all(_overlap_ratio((cand.start_sec, cand.end_sec), ex) <= 0.45 for ex in clean_excludes)
+        ]
+        if fresh_candidates:
+            aligned_candidates = fresh_candidates
     discovery_elapsed = round(time.monotonic() - t1, 3)
 
     profile = profile_for(doc.total_sec)
@@ -96,6 +128,22 @@ def find_editorial_clips(
         metadata_dir=metadata_dir,
     )
     verification_elapsed = round(time.monotonic() - t2, 3)
+
+    if clean_excludes and verified_clips:
+        post_filtered = [
+            clip
+            for clip in verified_clips
+            if all(
+                _overlap_ratio(
+                    (float(getattr(clip, "start_sec", 0.0)), float(getattr(clip, "end_sec", 0.0))),
+                    ex,
+                )
+                <= 0.45
+                for ex in clean_excludes
+            )
+        ]
+        if post_filtered:
+            verified_clips = post_filtered
 
     all_verified = verify_report.get("all_verified_clips") or verified_clips
     step3_dicts = [clip.to_legacy_dict() for clip in all_verified]

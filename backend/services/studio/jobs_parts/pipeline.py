@@ -32,19 +32,54 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
     # accepted task before submission succeeds. Preserve existing exports/plan.
     with _j.store.lock:
         previous = _j.store.recover(project_id)
+        parent = None
         if retry is not None:
             again = attempts.by_key(previous, retry.get('key'))
             if again:  # the same click again: same receipt, nothing dispatched twice
                 return again.get('run_id')
-            parent = _j._retry_parent(previous, retry.get('parent_attempt_id'))
+            # Raw attempt-lineage retries without a UI scope must preserve strict serial
+            # open-attempt rejection (`RetryRejected`) before inspecting running state.
+            if not retry.get('scope') and not retry.get('fresh'):
+                parent = _j._retry_parent(previous, retry.get('parent_attempt_id'))
         if (previous.get('analysis') or {}).get('status') == 'running':
-            raise UserFacingError('当前任务正在运行，请稍后再试')
+            if retry is not None:
+                if not retry.get('fresh'):
+                    # Idempotent retry while active: return the running run_id (HTTP 200, never 422).
+                    existing_run_id = (previous.get('analysis') or {}).get('run_id')
+                    if existing_run_id:
+                        return existing_run_id
+                # Explicit fresh retry supersedes the active run cleanly instead of raising 422/409.
+                _j.cancel_project(project_id)
+                previous = _j.store.recover(project_id)
+            else:
+                raise UserFacingError('当前任务正在运行，请稍后再试')
         if retry and retry.get('scope') == 'project':
             analysis = previous.get('analysis') or {}
             generation = previous.get('generation') or {}
             plan = previous.get('plan') or {}
-            if (analysis or generation) and analysis.get('status') != 'failed' and generation.get('status') not in ('failed', 'partial'):
+            active_gen = (
+                analysis.get('status') != 'failed'
+                and generation.get('status') in ('screening', 'production', 'rendering', 'running', 'queued')
+            )
+            if active_gen:
+                if not retry.get('fresh'):
+                    existing_run_id = analysis.get('run_id') or generation.get('run_id')
+                    if existing_run_id:
+                        return existing_run_id
+                _j.cancel_project(project_id)
+                previous = _j.store.recover(project_id)
+                analysis = previous.get('analysis') or {}
+                generation = previous.get('generation') or {}
+                plan = previous.get('plan') or {}
+            elif (
+                not retry.get('fresh')
+                and (analysis or generation)
+                and analysis.get('status') != 'failed'
+                and generation.get('status') not in ('failed', 'partial')
+            ):
                 raise _j.store.ConflictError('只有失败或部分完成的制作可以重试')
+            if parent is None:
+                parent = _j._retry_parent(previous, retry.get('parent_attempt_id'))
             if (not options.auto_start and not generation.get('auto_start')
                     and analysis.get('phase') == 'production' and plan.get('confirmed_at')
                     and plan.get('selected_goals') and plan.get('confirmed_preferences')
@@ -53,6 +88,8 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
                 if not restore_source:
                     _j._check_production_route(project_id, plan['confirmed_analysis'], plan['selected_goals'])
                 return _j._dispatch_confirmed_plan(project_id, deepcopy(previous), previous, retry, parent, restore_source)
+        elif retry is not None and parent is None:
+            parent = _j._retry_parent(previous, retry.get('parent_attempt_id'))
         state = deepcopy(previous)
         state.setdefault('schema_version', 2)
         from backend.services.output_captions import (
@@ -932,3 +969,299 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                 _j.mark_project(project_id,'failed')
             except FileNotFoundError:
                 pass
+
+
+_ANGLE_HINT_LABELS: dict[str, str] = {
+    'sharper_hook': '优先挑选开头前 3 秒更有冲突感、反常识或悬念起手的强钩子段落',
+    'golden_quote': '优先挑选金句密度高、情绪张力强、适合直接转发分享的观点段落',
+    'practical_takeaway': '优先挑选有具体方法论、干货步骤或案例复盘的实用段落',
+    'different_topic': '优先挑选与上一轮完全不同话题维度的新观点或新故事',
+    'shorter_punchy': '优先挑选 25–60 秒内节奏更紧凑、直奔结论的高能短段落',
+}
+
+
+def _collect_existing_clip_ranges(state: dict) -> list[tuple[float, float]]:
+    """Collect normalized (start, end) ranges per scene from existing drafts so rescreen avoids repeats."""
+    ranges: list[tuple[float, float]] = []
+    seen: set[tuple[int, int]] = set()
+    for draft in state.get('drafts') or []:
+        if not isinstance(draft, dict):
+            continue
+        scenes = [s for s in (draft.get('scenes') or []) if isinstance(s, dict)]
+        for scene in scenes:
+            try:
+                s0 = float(scene.get('start', 0.0) or 0.0)
+                e0 = float(scene.get('end', 0.0) or 0.0)
+            except (TypeError, ValueError):
+                continue
+            if e0 > s0 >= 0.0:
+                key = (int(round(s0)), int(round(e0)))
+                if key not in seen:
+                    seen.add(key)
+                    ranges.append((round(s0, 2), round(e0, 2)))
+    return ranges
+
+
+def _load_existing_transcript_entries(project_id: str) -> list[dict]:
+    """Load persisted SRT entries directly without ever triggering Whisper or video download."""
+    from backend.services.publish_export import _load_srt_entries
+
+    try:
+        entries = _load_srt_entries(project_id)
+    except Exception:  # noqa: BLE001
+        return []
+    return [row for row in (entries or []) if isinstance(row, dict) and str(row.get('text') or '').strip()]
+
+
+def rescreen_project(
+    project_id: str,
+    *,
+    exclude_ranges: list[tuple[float, float]] | None = None,
+    angle_hint: str = '',
+    direction: str = '',
+    max_clips: int | None = None,
+) -> dict:
+    """Fast deduplicated clip re-selection reusing the existing transcript (0 Whisper, 0 download).
+
+    Cancels any superseded active analysis/generation cleanly instead of raising 409/422,
+    preserves all previously completed drafts/exports, and dispatches a lightweight editorial_v2
+    re-selection pass with `exclude_ranges` + `angle_hint`.
+    """
+    _j = jobs_facade()
+    from backend.services.studio import readiness
+
+    readiness.ensure_analysis_usable()
+    video = _j.source(project_id)
+    srt_entries = _load_existing_transcript_entries(project_id)
+    if not srt_entries:
+        raise UserFacingError('请先完成首次字幕转写后再换一批片段', code='transcript_missing')
+
+    with _j.store.lock:
+        # Cleanly cancel any superseded active run atomically inside store.lock so
+        # concurrent rescreen requests cannot interleave and leak an orphaned discovery run.
+        current = _j.store.recover(project_id)
+        if (
+            (current.get('analysis') or {}).get('status') == 'running'
+            or (current.get('generation') or {}).get('status') in ('screening', 'production', 'rendering', 'running', 'queued')
+        ):
+            _j.cancel_project(project_id)
+        previous = _j.store.recover(project_id)
+        if exclude_ranges:
+            resolved_excludes = [
+                (round(float(s), 2), round(float(e), 2))
+                for s, e in exclude_ranges
+                if float(e) > float(s) >= 0.0
+            ]
+        else:
+            resolved_excludes = _collect_existing_clip_ranges(previous)
+
+        prev_round = int((previous.get('analysis') or {}).get('rescreen_round') or 1)
+        rescreen_round = prev_round + 1
+        run_id = uuid.uuid4().hex
+        state = deepcopy(previous)
+        state['analysis'] = {
+            **(previous.get('analysis') or {}),
+            'status': 'running',
+            'phase': 'production',
+            'run_id': run_id,
+            'message': '正在复用已有字幕，为您换一批新片段',
+            'instance': _j.store.INSTANCE,
+            'created_at': _j.store.now(),
+            'rescreen_round': rescreen_round,
+            'reused_transcript': True,
+            'excluded_count': len(resolved_excludes),
+        }
+        state['analysis'].pop('error', None)
+        state['analysis'].pop('error_code', None)
+        state['analysis'].pop('cancelled', None)
+        if isinstance(state.get('generation'), dict):
+            state['generation']['status'] = 'production'
+            state['generation']['run_id'] = run_id
+            state['generation'].pop('error', None)
+            state['generation'].pop('cancelled', None)
+        _j.store.write(project_id, state)
+
+    hint_parts = [
+        _ANGLE_HINT_LABELS.get(str(angle_hint or '').strip(), ''),
+        str(direction or '').strip(),
+    ]
+    combined_hint = '；'.join(p for p in hint_parts if p)
+
+    try:
+        _j.executor.submit(
+            _j._run_rescreen_clips,
+            project_id,
+            run_id,
+            video,
+            srt_entries,
+            resolved_excludes,
+            combined_hint,
+            rescreen_round,
+            max_clips,
+            _io_receipt=('analysis', run_id, 'production'),
+        )
+    except Exception as error:  # noqa: BLE001
+        logger.warning('Studio rescreen dispatch failed: %s', type(error).__name__)
+        with _j.store.lock:
+            cur_state = _j.store.read(project_id)
+            if (cur_state.get('analysis') or {}).get('run_id') == run_id:
+                _j.store.write(project_id, previous, restore=True)
+        raise UserFacingError('换一批任务未能启动，请重试；已有片段已保留') from None
+
+    return {
+        'ok': True,
+        'run_id': run_id,
+        'status': 'running',
+        'excluded_count': len(resolved_excludes),
+        'reused_transcript': True,
+        'rescreen_round': rescreen_round,
+    }
+
+
+@_tracked('production')
+def _run_rescreen_clips(
+    project_id: str,
+    run_id: str,
+    video,
+    srt_entries: list[dict],
+    exclude_ranges: list[tuple[float, float]],
+    angle_hint: str,
+    rescreen_round: int,
+    max_clips: int | None = None,
+) -> None:
+    """Background worker for fast deduplicated clip re-selection (0 Whisper, 0 download)."""
+    _j = jobs_facade()
+    started = _j.monotonic()
+    try:
+        project_cancellation.checkpoint(project_id)
+        from backend.pipeline.editorial_v2.engine import find_editorial_clips
+        from backend.pipeline.quality import to_seconds
+
+        meta_dir = _j.store.directory(project_id) / 'metadata'
+        clips = find_editorial_clips(
+            srt_entries,
+            call=_j.intelligence.text_json,
+            video_path=video,
+            metadata_dir=meta_dir,
+            exclude_ranges=exclude_ranges,
+            angle_hint=angle_hint,
+        )
+        if max_clips and max_clips > 0:
+            clips = clips[: int(max_clips)]
+
+        state = _j.store.read(project_id)
+        generation = state.get('generation') if isinstance(state.get('generation'), dict) else {}
+        plan = state.get('plan') if isinstance(state.get('plan'), dict) else {}
+        platforms = list(generation.get('requested_platforms') or ['douyin'])
+        primary_platform = platforms[0] if platforms else 'douyin'
+        html_template = generation.get('html_template') or None
+
+        # Resolve target aspect from confirmed plan -> existing drafts -> primary platform.
+        resolved_aspect = None
+        for pref_box in (
+            plan.get('confirmed_preferences') if isinstance(plan.get('confirmed_preferences'), dict) else None,
+            plan.get('preferences') if isinstance(plan.get('preferences'), dict) else None,
+            plan,
+            generation,
+        ):
+            if isinstance(pref_box, dict):
+                cand = str(pref_box.get('aspect') or '').strip()
+                if cand in ('portrait', 'landscape', 'original'):
+                    resolved_aspect = cand
+                    break
+        if not resolved_aspect:
+            for existing_draft in state.get('drafts') or []:
+                if isinstance(existing_draft, dict) and existing_draft.get('aspect') in ('portrait', 'landscape', 'original'):
+                    resolved_aspect = existing_draft['aspect']
+                    break
+        if not resolved_aspect:
+            resolved_aspect = 'landscape' if primary_platform in ('youtube', 'bilibili') else 'portrait'
+
+        new_drafts: list[dict] = []
+        new_variants: list[dict] = []
+        for idx, clip in enumerate(clips):
+            try:
+                s0 = float(to_seconds(clip['start_time']))
+                e0 = float(to_seconds(clip['end_time']))
+            except (KeyError, TypeError, ValueError):
+                continue
+            if e0 <= s0:
+                continue
+            draft_id = f'rescreen-{rescreen_round}-{uuid.uuid4().hex[:8]}'
+            title = str(clip.get('generated_title') or clip.get('outline') or f'新片段 {idx + 1}').strip()[:80]
+            score = clip.get('final_score')
+            try:
+                score_val = float(score) if score is not None else 0.8
+            except (TypeError, ValueError):
+                score_val = 0.8
+            draft_obj = Draft(
+                id=draft_id,
+                title=title,
+                origin='content',
+                aspect=resolved_aspect,
+                scenes=[Scene(id=f's-{idx + 1}', start=round(s0, 3), end=round(e0, 3), label=title)],
+                html_template=html_template,
+            ).model_dump()
+            draft_obj['score'] = round(score_val, 3)
+            draft_obj['rescreen_round'] = rescreen_round
+            if clip.get('recommend_reason'):
+                draft_obj['reason'] = str(clip['recommend_reason'])[:200]
+            new_drafts.append(draft_obj)
+            new_variants.append({
+                'id': f'var-{uuid.uuid4().hex[:10]}',
+                'draft_id': draft_id,
+                'strategy_id': primary_platform,
+                'status': 'on_demand',
+                'score': round(score_val, 3),
+                'rescreen_round': rescreen_round,
+                **({'html_template': html_template} if html_template else {}),
+            })
+
+        def _commit_rescreen(data):
+            if (data.get('analysis') or {}).get('run_id') != run_id:
+                return
+            _j._add_confirmed_drafts(data, new_drafts)
+            existing_variants = list(data.get('output_variants') or [])
+            data['output_variants'] = [*new_variants, *existing_variants]
+            data['analysis'].update(
+                status='completed',
+                phase='production',
+                message=f'已换出 {len(new_drafts)} 条新片段',
+                result_count=len(new_drafts),
+                duration_ms=round((_j.monotonic() - started) * 1000),
+            )
+            if isinstance(data.get('generation'), dict):
+                data['generation']['status'] = 'completed'
+
+        _j.store.change(project_id, _commit_rescreen)
+        _j.mark_project(
+            project_id,
+            'completed',
+            studio_draft_count=len(_j.store.read(project_id).get('drafts') or []),
+        )
+    except project_cancellation.JobStopped:
+        return
+    except Exception as error:  # noqa: BLE001
+        logger.warning('Studio rescreen failed on %s: %s', project_id, type(error).__name__)
+        msg = user_visible_error(error)
+        code = studio_error_code(error)
+        try:
+            def _fail_rescreen(data):
+                if (data.get('analysis') or {}).get('run_id') != run_id:
+                    return
+                data['analysis'].update(
+                    status='failed',
+                    phase='production',
+                    error=msg,
+                    error_code=code,
+                    duration_ms=round((_j.monotonic() - started) * 1000),
+                )
+                if isinstance(data.get('generation'), dict) and data['generation'].get('run_id') == run_id:
+                    data['generation'].update(
+                        status='failed',
+                        error=msg,
+                        error_code=code,
+                    )
+            _j.store.change(project_id, _fail_rescreen)
+        except FileNotFoundError:
+            pass

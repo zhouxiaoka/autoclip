@@ -64,6 +64,33 @@ def format_platform_rule(platform_min_sec: float | None, platform_min_label: str
     )
 
 
+def format_rescreen_rule(
+    exclude_ranges: list[tuple[float, float]] | tuple[tuple[float, float], ...] | None = None,
+    angle_hint: str = "",
+) -> str:
+    """Return prompt instructions excluding previously selected ranges and guiding a fresh angle."""
+    parts: list[str] = []
+    cleaned_ranges = [
+        (float(s), float(e))
+        for s, e in (exclude_ranges or ())
+        if float(e) > float(s) >= 0.0
+    ]
+    if cleaned_ranges:
+        def _fmt(sec: float) -> str:
+            m, s = divmod(int(round(sec)), 60)
+            return f"{m:02d}:{s:02d}"
+
+        spans = "、".join(f"{_fmt(s)}–{_fmt(e)}" for s, e in cleaned_ranges[:16])
+        parts.append(
+            f"【排重换一批要求】以下时间段已在上轮选过，严禁重复挑选与它们重叠超过 40% 的片段：{spans}。"
+            "请优先挖掘原片中其他尚未被选中的独立精彩段落。"
+        )
+    hint = str(angle_hint or "").strip()
+    if hint:
+        parts.append(f"【本轮选段角度偏好】{hint}")
+    return ("\n".join(parts) + "\n") if parts else ""
+
+
 EDITORIAL_DISCOVERY_PROMPT = (
     "你是资深短视频与纪实内容主编，需要从带有话语轮次和真实停顿标注的字幕中，挑出值得独立发布的完整叙事片段。\n"
     "\n"
@@ -161,9 +188,11 @@ def build_discovery_prompt(
     count_hi: int,
     platform_min_sec: float | None = None,
     platform_min_label: str = "",
+    exclude_ranges: list[tuple[float, float]] | tuple[tuple[float, float], ...] | None = None,
+    angle_hint: str = "",
 ) -> str:
     """Build the Cloud / >=16K full editorial discovery prompt for ``genre`` and ``envelope``."""
-    return EDITORIAL_DISCOVERY_PROMPT.format(
+    base = EDITORIAL_DISCOVERY_PROMPT.format(
         genre_guidance=GENRE_GUIDANCE[genre],
         soft_min_sec=int(round(envelope.soft_min_sec)),
         sweet_lo=int(round(envelope.sweet_spot_sec[0])),
@@ -173,6 +202,8 @@ def build_discovery_prompt(
         count_hi=max(max(1, int(count_lo)), int(count_hi)),
         platform_rule=format_platform_rule(platform_min_sec, platform_min_label),
     )
+    extra = format_rescreen_rule(exclude_ranges, angle_hint)
+    return (base + "\n" + extra) if extra else base
 
 
 def build_compact_discovery_prompt(
@@ -183,9 +214,11 @@ def build_compact_discovery_prompt(
     count_hi: int,
     platform_min_sec: float | None = None,
     platform_min_label: str = "",
+    exclude_ranges: list[tuple[float, float]] | tuple[tuple[float, float], ...] | None = None,
+    angle_hint: str = "",
 ) -> str:
     """Build the compact Local 4K-16K / retry prompt while preserving closure rules."""
-    return COMPACT_EDITORIAL_PROMPT.format(
+    base = COMPACT_EDITORIAL_PROMPT.format(
         genre_hint=_GENRE_COMPACT_HINTS[genre],
         soft_min_sec=int(round(envelope.soft_min_sec)),
         sweet_lo=int(round(envelope.sweet_spot_sec[0])),
@@ -195,6 +228,8 @@ def build_compact_discovery_prompt(
         count_hi=max(max(1, int(count_lo)), int(count_hi)),
         platform_rule=format_platform_rule(platform_min_sec, platform_min_label),
     )
+    extra = format_rescreen_rule(exclude_ranges, angle_hint)
+    return (base + "\n" + extra) if extra else base
 
 
 __all__ = [
