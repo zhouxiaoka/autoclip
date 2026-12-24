@@ -37,6 +37,10 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
             again = attempts.by_key(previous, retry.get('key'))
             if again:  # the same click again: same receipt, nothing dispatched twice
                 return again.get('run_id')
+            # Raw attempt-lineage retries without a UI scope must preserve strict serial
+            # open-attempt rejection (`RetryRejected`) before inspecting running state.
+            if not retry.get('scope') and not retry.get('fresh'):
+                parent = _j._retry_parent(previous, retry.get('parent_attempt_id'))
         if (previous.get('analysis') or {}).get('status') == 'running':
             if retry is not None:
                 if not retry.get('fresh'):
@@ -46,7 +50,6 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
                         return existing_run_id
                 # Explicit fresh retry supersedes the active run cleanly instead of raising 422/409.
                 _j.cancel_project(project_id)
-                _j._cancelled_projects.discard(project_id)
                 previous = _j.store.recover(project_id)
             else:
                 raise UserFacingError('当前任务正在运行，请稍后再试')
@@ -64,7 +67,6 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
                     if existing_run_id:
                         return existing_run_id
                 _j.cancel_project(project_id)
-                _j._cancelled_projects.discard(project_id)
                 previous = _j.store.recover(project_id)
                 analysis = previous.get('analysis') or {}
                 generation = previous.get('generation') or {}
@@ -76,7 +78,8 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
                 and generation.get('status') not in ('failed', 'partial')
             ):
                 raise _j.store.ConflictError('只有失败或部分完成的制作可以重试')
-            parent = _j._retry_parent(previous, retry.get('parent_attempt_id'))
+            if parent is None:
+                parent = _j._retry_parent(previous, retry.get('parent_attempt_id'))
             if (not options.auto_start and not generation.get('auto_start')
                     and analysis.get('phase') == 'production' and plan.get('confirmed_at')
                     and plan.get('selected_goals') and plan.get('confirmed_preferences')
@@ -85,7 +88,7 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
                 if not restore_source:
                     _j._check_production_route(project_id, plan['confirmed_analysis'], plan['selected_goals'])
                 return _j._dispatch_confirmed_plan(project_id, deepcopy(previous), previous, retry, parent, restore_source)
-        elif retry is not None:
+        elif retry is not None and parent is None:
             parent = _j._retry_parent(previous, retry.get('parent_attempt_id'))
         state = deepcopy(previous)
         state.setdefault('schema_version', 2)
@@ -1042,7 +1045,6 @@ def rescreen_project(
         _j.cancel_project(project_id)
 
     with _j.store.lock:
-        _j._cancelled_projects.discard(project_id)
         previous = _j.store.recover(project_id)
         if exclude_ranges:
             resolved_excludes = [

@@ -115,6 +115,16 @@ def _is_stale_or_cancelled_production_task(project_id: str, identity, fn_name: s
         if prep_run_id and variant.get('preparation_run_id') != prep_run_id:
             return True
         return False
+    if isinstance(identity, (tuple, list)) and len(identity) >= 2 and identity[0] == 'rescreen':
+        run_id = identity[1]
+        analysis = data.get('analysis') if isinstance(data.get('analysis'), dict) else {}
+        if run_id and analysis.get('run_id') not in (None, run_id):
+            return True
+        if _j._is_cancelled_record(analysis):
+            return True
+        if analysis and analysis.get('status') not in ('running', 'queued'):
+            return True
+        return False
     if isinstance(identity, (tuple, list)) and len(identity) >= 3 and identity[0] == 'analysis' and identity[2] in ('production', 'screening'):
         run_id = identity[1]
         analysis = data.get('analysis') if isinstance(data.get('analysis'), dict) else {}
@@ -165,6 +175,9 @@ def _tracked(stage):
                 bind,
                 is_stopped,
             )
+            if stage in ('production', 'screening'):
+                if _j._is_stale_or_cancelled_production_task(project_id, identity, fn.__name__, args):
+                    return None
             if project_id in _j._cancelled_projects or is_stopped(project_id):
                 if stage == 'render':
                     admitted_job_id = (
@@ -173,9 +186,6 @@ def _tracked(stage):
                         else (args[1] if len(args) >= 2 and isinstance(args[1], str) else kwargs.get('job_id'))
                     )
                     if admitted_job_id and _j._is_cancelled_render_job(project_id, admitted_job_id):
-                        return None
-                elif stage in ('production', 'screening'):
-                    if _j._is_stale_or_cancelled_production_task(project_id, identity, fn.__name__, args):
                         return None
             from backend.core import llm_telemetry
             from backend.core.desktop_env_guard import keep_awake
