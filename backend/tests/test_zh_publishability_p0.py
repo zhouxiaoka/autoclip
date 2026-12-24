@@ -117,7 +117,7 @@ def test_zh_vertical_platform_strategies_clean_defaults_and_burned_caption_guard
 
 def test_editorial_zh_paging_relaxed_to_15_chars_and_lighter_grade():
     spec = registry.get("editorial")
-    assert spec.caption_layout.screen_chars == 14
+    assert spec.caption_layout.screen_chars == 12
     assert "noise=" not in (spec.base.grade or "")
     assert spec.base.scrim.bottom_alpha <= 0.60
 

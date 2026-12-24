@@ -38,7 +38,7 @@ caption_layout:
   inset_px: 60
   source_limit: 34
   paging_mode: grouped_screen
-  screen_chars: 14
+  screen_chars: 12
   screen_sec: 2.8
   hold_slack: 2
   bilingual_align: synced
