@@ -586,8 +586,14 @@ def _apply_zero_key_portrait_framing(
     *,
     warnings_out: list[str] | None = None,
 ):
-    """Apply YuNet speaker tracking + 2-shot auto-fit for portrait crop layouts when available."""
-    if draft.aspect != "portrait" or draft.layout != "crop":
+    """Apply YuNet speaker tracking + 2-shot auto-fit for portrait layouts when available.
+
+    For `crop` layouts, writes `crop_x` + `crop_track` + `shot_states`.
+    For `blur` / `fit` layouts, populates `shot_states` (including `subject_union` for safe
+    duo wide-shot zoom) without altering the chosen `blur`/`fit` layout or warning when the
+    optional framing runtime is absent.
+    """
+    if draft.aspect != "portrait" or draft.layout not in ("crop", "blur", "fit"):
         return draft
     src_w = int(info.get("width") or 0)
     src_h = int(info.get("height") or 0)
@@ -597,14 +603,15 @@ def _apply_zero_key_portrait_framing(
         from backend.services.studio import framing
 
         if not framing.is_installed():
-            warn_msg = (
-                "竖屏智能取景已回退居中裁切（原因: framing_runtime_missing — "
-                "请先在 AutoClip 桌面端完成一次竖屏自动取景以安装人物识别组件，或确认数据目录下 framing-runtime 已就绪后重试；"
-                "也可改用 --portrait-layout blur 保留完整画面）"
-            )
-            logger.warning("Zero-key portrait framing skipped (framing_runtime_missing); falling back to center crop")
-            if warnings_out is not None and warn_msg not in warnings_out:
-                warnings_out.append(warn_msg)
+            if draft.layout == "crop":
+                warn_msg = (
+                    "竖屏智能取景已回退居中裁切（原因: framing_runtime_missing — "
+                    "请先在 AutoClip 桌面端完成一次竖屏自动取景以安装人物识别组件，或确认数据目录下 framing-runtime 已就绪后重试；"
+                    "也可改用 --portrait-layout blur 保留完整画面）"
+                )
+                logger.warning("Zero-key portrait framing skipped (framing_runtime_missing); falling back to center crop")
+                if warnings_out is not None and warn_msg not in warnings_out:
+                    warnings_out.append(warn_msg)
             return draft
         scans = framing.scan_speakers(video_path, draft.scenes)
         cues = None
@@ -641,17 +648,18 @@ def _apply_zero_key_portrait_framing(
                     ]
                 else:
                     validated_track = scene.crop_track
-                updated_scenes.append(
-                    Scene.model_validate(
-                        {
-                            **scene.model_dump(),
-                            "crop_x": track.get("crop_x", scene.crop_x),
-                            "crop_track": validated_track,
-                            "framing_source": "auto",
-                            "framing_adjusted": False,
-                        }
+                scene_payload = {
+                    **scene.model_dump(),
+                    "shot_states": track.get("shot_states") if track.get("shot_states") is not None else (scene.shot_states or []),
+                }
+                if draft.layout == "crop":
+                    scene_payload.update(
+                        crop_x=track.get("crop_x", scene.crop_x),
+                        crop_track=validated_track,
+                        framing_source="auto",
+                        framing_adjusted=False,
                     )
-                )
+                updated_scenes.append(Scene.model_validate(scene_payload))
             else:
                 updated_scenes.append(scene)
         return draft.model_copy(update={"scenes": updated_scenes})

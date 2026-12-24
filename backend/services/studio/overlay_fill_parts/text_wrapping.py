@@ -14,6 +14,48 @@ from backend.services.studio.caption_layout import (
 _EN_SCREEN = 60
 _BLINK = 0.3
 
+# English/Latin function words that should never be left dangling at the end of a
+# wrapped line or caption page when a cleaner syntactic split is available.
+_EN_NO_LINE_END = frozenset({
+    # Articles & determiners
+    'a', 'an', 'the', 'this', 'that', 'these', 'those',
+    'my', 'your', 'his', 'her', 'its', 'our', 'their',
+    'some', 'any', 'no', 'every',
+    # Prepositions & particles
+    'for', 'to', 'of', 'in', 'on', 'at', 'with', 'from', 'by',
+    'about', 'among', 'out', 'into', 'onto', 'over', 'under',
+    'through', 'between', 'without', 'within', 'after', 'before',
+    'during', 'as',
+    # Conjunctions & subordinators
+    'and', 'or', 'but', 'so', 'if', 'where', 'when', 'which', 'who',
+    'whom', 'whose', 'while', 'because', 'although', 'unless', 'until',
+    'since', 'than',
+    # Auxiliaries & linking verbs
+    'am', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
+    'have', 'has', 'had', 'do', 'does', 'did',
+    'will', 'would', 'shall', 'should', 'can', 'could', 'may', 'might', 'must',
+})
+
+# Natural English clause openers where breaking *before* the word reads cleanly.
+_EN_CLAUSE_START = frozenset({
+    'and', 'or', 'but', 'so', 'if', 'where', 'when', 'while',
+    'because', 'what', 'that', 'which', 'who', 'then', 'for',
+    'with', 'among', 'at',
+})
+
+_LATIN_WORD_RE = re.compile(r"[A-Za-z]")
+_TRAIL_CLAUSE_PUNCT_RE = re.compile(r"[,.;:!?]+$")
+
+
+def _latin_edge_word(chunk: str, *, last: bool) -> str:
+    tokens = chunk.split()
+    if not tokens:
+        return ''
+    raw = tokens[-1] if last else tokens[0]
+    if not _LATIN_WORD_RE.search(raw):
+        return ''
+    return re.sub(r"[^A-Za-z']+", '', raw).lower()
+
 
 def _of():
     from backend.services.studio import overlay_fill as m
@@ -91,6 +133,18 @@ def _wrap_units(text: str, limit: float, emphasis: str = '') -> list[str]:
                 penalty += 30
             if begin and crosses_word(''.join(units[:begin]), ''.join(units[begin:])):
                 penalty += 25
+            if end < n and not _TRAIL_CLAUSE_PUNCT_RE.search(chunk):
+                last_w = _latin_edge_word(chunk, last=True)
+                if last_w in _EN_NO_LINE_END:
+                    penalty += 45
+            if begin > 0:
+                prev_tail = ''.join(units[:begin]).rstrip()
+                if _TRAIL_CLAUSE_PUNCT_RE.search(prev_tail):
+                    penalty -= 8
+                else:
+                    first_w = _latin_edge_word(chunk, last=False)
+                    if first_w in _EN_CLAUSE_START:
+                        penalty -= 5
             lines, cost = best[begin]
             candidate = (lines + 1, cost + penalty)
             if best[end] is None or candidate < best[end]:
