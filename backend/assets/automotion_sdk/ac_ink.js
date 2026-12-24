@@ -60,35 +60,6 @@ window.inkFilm = async ({scene, onsets, width, height, theme, thread="", preview
   function panel(x,y,w,h,color,alpha=1){
     g.save();g.fillStyle=color;g.globalAlpha=alpha;g.fillRect(x,y,w,h);g.restore();
   }
-  // A printed signature opens into successive leaves. The same edge and
-  // numeral become the step markers when the second shot takes over.
-  function folio(x,y,s,spread,total){
-    g.save();g.translate(x,y);g.scale(s,s);
-    for(let k=total-1;k>=0;k--){
-      const t=k/(total-1);
-      g.save();g.rotate(sign*(t-.5)*spread*1.08+curvature*.16);
-      g.translate((t-.5)*.32*spread,0);
-      const tint=k===0?foil:paper;
-      panel(-.32,-.432,.64,.864,ink);
-      panel(-.32,-.432,.64,.864,tint,1-.32*t);
-      for(let j=0;j<48;j++){
-        const f=j/48;
-        panel(-.32+.64*f,-.432,.014,.864,ink,.07+.28*pow(1-f,6));
-      }
-      for(let j=0;j<21;j++) line(-.275+j*.003,-.43,-.275+j*.003,.43,ink,.5*pow(1-j/21,2),.0015);
-      line(-.18,-.33,.26,-.33,ink,.7,.002);
-      // Etched quarter-fold on the cover. As leaves spread, the print unfolds.
-      for(let j=0;j<42;j++){
-        const f=j/42, r=.04+.35*f;
-        const a=spread*.45+t*1.4;
-        stroke(c=>c.arc(.26,.372,r,Math.PI,Math.PI+a+f*.55),ink,.0018+f*.002,.85);
-      }
-      g.scale(.001,.001);
-      type(String(k+1).padStart(2,'0'),88,-232,134,310,display,ink,1);
-      g.restore();
-    }
-    g.restore();
-  }
   // Split a single engraved disk on the same axis as the comparison.
   function split(x,y,r,spread,vertical,phase){
     g.save();g.translate(x,y);if(vertical)g.rotate(TAU/4);
@@ -132,8 +103,8 @@ window.inkFilm = async ({scene, onsets, width, height, theme, thread="", preview
         stroke(c=>{c.moveTo(tip-d*.55,y-d);c.lineTo(tip,y);c.lineTo(tip-d*.55,y+d)},
                j%6===0?paper:foil,4+4*t,.23+.77*pow(sin(p*4-t*2),2));
       }
-    }else if(kind==='process'&&!horizontal){
-      // Separate the layers along the axis of the later breakdown.
+    }else if(kind==='process'){
+      // Preview the structure, never a numbered list of unspoken points.
       for(let j=0;j<count;j++){
         const d=(j/(count-1)-.5)*s*(.09+.46*k+.07*drift);
         const r=s*.51;
@@ -144,8 +115,7 @@ window.inkFilm = async ({scene, onsets, width, height, theme, thread="", preview
         }
         for(let f=1;f<12;f++)stroke(c=>c.ellipse(x,y+d-27,r*f/12,r*(.2+.09*drift)*f/12,-.16,0,TAU),ink,1.5,.5);
       }
-    }else if(kind==='process')folio(x,y,s,.15+k*.74+.17*drift,count||2);
-    else if(kind==='contrast')split(x,y,s*.47,k,!horizontal||tall,p);
+    }else if(kind==='contrast')split(x,y,s*.47,k,!horizontal||tall,p);
     else {
       dial(x,y,s*.55,p);
       for(let j=0;j<3;j++){
@@ -160,7 +130,11 @@ window.inkFilm = async ({scene, onsets, width, height, theme, thread="", preview
     line(tx-w*k/2,ty+span*.151,tx+w*k/2,ty+span*.151,foil,.8);
   }
   function unfold(p,reveal){
-    const stack=tall||!horizontal, seq=scene.relation==='sequence';
+    // Stack long labels rather than compressing them below the reading floor.
+    g.font='58px "'+display+'", "SC", sans-serif';
+    const stack=tall||!horizontal||(kind==='process'&&
+      beats.some(b=>g.measureText(b.label).width>X/n*.78));
+    const seq=scene.relation==='sequence';
     const a=top+span*(thread?.19:.04), area=B-a;
     const width=stack?X:X/n,h=stack?area/n:area;
     if(thread)type(thread,W/2,top+.074*span,tall?70:58,X*.92,display,foil,1);
@@ -186,33 +160,24 @@ window.inkFilm = async ({scene, onsets, width, height, theme, thread="", preview
         line(cx-len,cy+min(108,h*.23),cx+len,cy+min(108,h*.23),color,.77,2);
         continue;
       }
-      const size=min(stack?width*.215:width*.38,h*.67);
-      const cx=x+(stack?width*.145:width*.5),cy=y+(stack?h*.5:h*.35);
-      if(seq&&i&&p>.18){
-        const u=stack?cx:x, v=stack?y:cy;
-        const d=(stack?h:width)*.22;
-        arrow(u-(stack?0:d),v-(stack?d:0),u+(stack?0:d*r),v+(stack?d*r:0),r);
+      // Each leaf carries its own spoken label. Never paint an empty
+      // future slot or generate an index independent of its content.
+      if(!r)continue;
+      const cx=x+width/2,cy=y+h/2;
+      const w=width*(stack?.90:.87), bh=min(h*.72,w*.77);
+      if(seq&&i){
+        const d=(stack?h-bh:width-w)*.32;
+        if(stack)arrow(cx,y-d,cx,y+d,r);
+        else arrow(x-d,cy,x+d,cy,r);
       }
-      g.save();
-      const expand=thread?smooth(p*3):1;
-      g.translate(W/2+(cx-W/2)*expand,center+(cy-center)*expand);
-      g.rotate((1-r)*sign*.52);
-      g.scale(.78+.22*expand,.78+.22*expand);
-      const sw=size*(.66+.34*r);
-      if(!horizontal&&!seq){
-        for(let f=0;f<7;f++){
-          g.beginPath();g.ellipse(0,12-f*2,sw*.48,sw*.379,-.16,0,TAU);
-          g.fillStyle=f===6?color:ink;g.fill();
-          g.strokeStyle=color;g.lineWidth=.8;g.stroke();
-        }
-      }else{
-      panel(-sw*.36,-sw*.46,sw*.72,sw*.92,color,.09+.88*r);
-      for(let k=1;k<15;k++)panel(-sw*.36+sw*k*.006,-sw*.46,sw*.004,sw*.92,ink,.52*r/k);
+      const lift=sign*(1-r)*bh*.12;
+      panel(cx-w/2,cy-bh/2+lift,w,bh,color,r);
+      const edge=w*.4*r;
+      for(const side of [-1,1]){
+        const rule=cy+lift+side*bh*.36;
+        line(cx-edge,rule,cx+edge,rule,ink,.55*r,1.5);
       }
-      type(String(i+1).padStart(2,'0'),0,0,sw*.56,sw*.55,display,ink,r);
-      g.restore();
-      type(beats[i].label,x+width*(stack?.636:.5),y+h*(stack?.5:.789),
-           tall?104:109,width*(stack?.69:.87),display,color,r);
+      type(beats[i].label,cx,cy+lift,min(bh*.48,tall?104:109),w*.9,display,ink,r);
     }
   }
   function focus(p,reveal){
