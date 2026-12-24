@@ -269,18 +269,35 @@ _NEGATION = re.compile(
 )
 
 
-def _find_quote(label, text):
-    return re.search(
-        r"(?<![a-z0-9.,$£€])" + re.escape(label) + r"(?![a-z0-9%]|[.,]\d)",
-        text,
+def _find_quote(label, text, start=0):
+    pattern = re.compile(
+        r"(?<![a-z0-9.,$£€])" + re.escape(label) + r"(?![a-z0-9%]|[.,]\d)"
     )
+    return pattern.search(text, start)
 
 
-def _check_quote(label, text, previous, cue_text, *, following=""):
-    found = _find_quote(label, text)
+def _count_subject(label):
+    # Alphanumeric identifiers such as IPv6 are not quantities. A standalone
+    # amount (including percentages and spelled-out numbers) is not a subject.
+    without_ids = re.sub(r"\b[a-z]+[a-z0-9]*\d[a-z0-9]*\b", "", _norm(label))
+    return not _has_number(without_ids)
+
+
+def _check_quote(label, text, previous, cue_text, *, following="", start=0):
+    found = _find_quote(label, text, start)
+    if start and (found is None or found.start() >= len(_norm(cue_text))):
+        require(not _find_quote(label, text), "reverse_time")
     require(found is not None, "missing_quote")
     before = _norm(previous + " " + text[: found.start()])
     require(not _NEGATION.search(before), "missing_negation")
+    # A bare coordinated object can share a negative verb. Do not turn
+    # "no A or B" into a positive B, or carry scope across clause breaks.
+    if re.search(r"\b(?:or|nor)$", before):
+        clause = re.split(r"[,.;:!?，。！？；]", before)[-1]
+        require(
+            not re.search(r"\b(?:not|no|never|neither|cannot)\b|n['’]t\b", clause),
+            "missing_negation",
+        )
     if _has_number(label):
         # Context may veto a quote, never extend the quotable span.
         after_text = (text[found.end() :] + " " + following).lstrip()
@@ -344,9 +361,13 @@ def _compile(scene, windows, cues, previous, following, context_only, shots):
     labels = set()
     onsets = []
     beats = []
+    cue_order = {key: index for index, key in enumerate(cues)}
     last_offset = -1
     for i, b in enumerate(scene.beats):
         q = cues[b.cue]
+        if i:
+            require(cue_order[b.cue] >= cue_order[beats[-1].cue], "reverse_time")
+        start = last_offset + 1 if i and b.cue == beats[-1].cue else 0
         if b.cue in w.cues:
             pos = w.cues.index(b.cue)
             span = w.cues[pos : pos + 2]
@@ -361,7 +382,7 @@ def _compile(scene, windows, cues, previous, following, context_only, shots):
         before = prev.text if prev else ""
         # Preserve the exact spoken polarity. Numbers still require all
         # qualifiers to be present in the director's own quote.
-        if scene.kind != "metric" and (hit := _find_quote(label, text)):
+        if scene.kind != "metric" and (hit := _find_quote(label, text, start)):
             prefix = _NEGATION.search(text[: hit.start()].rstrip())
             if (
                 prefix
@@ -388,7 +409,7 @@ def _compile(scene, windows, cues, previous, following, context_only, shots):
             has_metric_subject=scene.kind == "metric"
             and scene.relation == "focus"
             and i == 1
-            and not _has_number(_norm(beats[0].label)),
+            and _count_subject(beats[0].label),
         )
         beats.append(b)
         require(label and label not in labels, "repetition")
@@ -399,14 +420,11 @@ def _compile(scene, windows, cues, previous, following, context_only, shots):
             before,
             q.text,
             following=following.get(span[-1], ""),
+            start=start,
         )
-        require(not i or q.start >= cues[scene.beats[i - 1].cue].start, "reverse_time")
         # Compare offsets in the original cue, excluding a restored prefix
         # from the preceding cue. Cue clocks alone cannot order two phrases.
-        offset = max(0, hit.start() - (cue_length - len(_norm(q.text))))
-        if i and b.cue == beats[i - 1].cue:
-            require(offset > last_offset, "reverse_time")
-        last_offset = offset
+        last_offset = max(0, hit.start() - (cue_length - len(_norm(q.text))))
         reveal = q.start
         # On a callback the first label is already visible, so hold the
         # payoff until its concluding cue. Local scenes keep their own clock.

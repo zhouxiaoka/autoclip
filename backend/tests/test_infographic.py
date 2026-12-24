@@ -273,13 +273,15 @@ require(process.argv[2]);
  }
  const label='MINIMUM MAXIMUM MEMORY BANDWIDTH';
  ctx.measureText=s=>({width:s.length*0.62*parseFloat(ctx.font.split(" ")[1])});
- const draw=await window.inkFilm({width:1080,height:1920,
-   theme:{foil:'#dfceaa',paper:'#ffffff',ink:'#000000',display:'A',body:'B',side:.18},
-   scene:{kind:'process',relation:'parts',emphasis:1,beats:[{label},{label:'storage'}]},
-   onsets:[0,.26]});
- calls.length=0; draw(.9);
- const rows=calls.filter(([key])=>key==='fillText').map(([,s])=>s);
- if(rows.length!==3||rows.join(' ')!==label+' storage')throw Error('narrow card lost text');
+ for(const [kind,relation] of [['process','parts'],['contrast','pair'],['metric','focus']]){
+   const draw=await window.inkFilm({width:1080,height:1920,
+     theme:{foil:'#dfceaa',paper:'#ffffff',ink:'#000000',display:'A',body:'B',side:.18},
+     scene:{kind,relation,emphasis:1,beats:[{label},{label:'30%'}]},
+     onsets:[0,.26]});
+   calls.length=0; draw(.9);
+   const rows=calls.filter(([key])=>key==='fillText').map(([,s])=>s);
+   if(rows.length!==3||rows.join(' ')!==label+' 30%')throw Error(kind+' lost text');
+ }
 })().catch(e=>{console.error(e);process.exitCode=1});
 """,
         encoding="utf-8",
@@ -797,3 +799,44 @@ def test_recall_preserves_four_word_negation(callback_job):
     result = am.direct(**callback_job)
     assert result.status == "planned"
     assert result.cuts[0].scene.beats[0].label == "not expect a delay"
+
+
+@pytest.mark.parametrize("join", ["or", "nor"])
+def test_coordinated_negation_cannot_become_positive(job, join):
+    scene = _split_limitation(job)
+    scene["beats"] = [{"cue": "b", "label": s} for s in ("human review", "monitoring")]
+    job["context"]["cues"][1]["text"] = f"human review {join} monitoring."
+    assert am.direct(**job).detail_reason == "missing_negation"
+    job["context"]["cues"][1]["text"] = "human review. We added monitoring."
+    assert am.direct(**job).status == "planned"
+
+
+def test_count_anchor_may_include_an_identifier(job):
+    job["context"]["cues"][0]["text"] = "The number of IPv6 hosts was"
+    job["context"]["cues"][1]["text"] = "120 at launch"
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    beats[0]["label"], beats[1]["label"] = "IPv6 hosts", "120"
+    assert am.direct(**job).status == "planned"
+
+
+def test_sequence_validates_the_later_occurrence(job):
+    scene = job["director"].return_value["scenes"][0]
+    scene.update(kind="process", relation="sequence")
+    scene["beats"] = [{"cue": "a", "label": s} for s in ("run tests", "warm cache")]
+    cue = job["context"]["cues"][0]
+    cue["text"] = "Warm cache, run tests, then warm cache again."
+    assert am.direct(**job).status == "planned"
+    cue["text"] = "Warm cache, run tests, then never warm cache."
+    result = am.direct(**job)
+    assert result.cuts[0].scene.beats[1].label == "never warm cache"
+
+
+def test_same_frame_cues_keep_transcript_order(callback_job):
+    ctx = callback_job["context"]
+    ctx["cues"].insert(
+        3, {"id": "sibling", "start": 480, "end": 550, "text": "Sell afterwards."}
+    )
+    scene = callback_job["director"].return_value["scenes"][0]
+    scene.update(kind="process", relation="sequence")
+    scene["beats"].insert(1, {"cue": "sibling", "label": "Sell"})
+    assert am.direct(**callback_job).detail_reason == "reverse_time"
