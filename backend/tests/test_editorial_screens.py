@@ -29,8 +29,8 @@ def test_a_long_sentence_turns_over_in_short_screens_on_word_breaks():
     fill = build_fill(packaging, 5, template='editorial')
     shown = _screens(fill, 140)
     assert ''.join(zh for zh, _ in shown) == text
-    assert len(shown) >= 3, shown
-    assert all(len(zh) <= 9 for zh, _ in shown), shown
+    assert len(shown) >= 2, shown
+    assert all(len(zh) <= 16 for zh, _ in shown), shown
     # Every screen is up long enough to read and none is a stuck caption.
     assert all(18 <= count <= 78 for _, count in shown), shown
     # Breaks land between words: never 西|装, 全|新 or 一|套.

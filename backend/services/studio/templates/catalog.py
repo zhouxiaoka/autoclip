@@ -165,11 +165,25 @@ class CatalogManifest(BaseModel):
     removed_ids: list[str] = Field(default_factory=list)
 
 
-def catalog_urls() -> list[str]:
-    """Return ordered list of catalog.json URLs (primary + mirrors). Empty when disabled."""
+def _is_zh_locale(locale: str | None) -> bool:
+    if not locale:
+        return False
+    norm = locale.strip().lower().replace('_', '-')
+    return norm == 'zh' or norm.startswith('zh-')
+
+
+def catalog_urls(*, locale: str | None = None) -> list[str]:
+    """Return ordered list of catalog.json URLs (primary + mirrors). Empty when disabled.
+
+    For Chinese locales, prioritize domestic COS mirrors before GitHub Releases so cold-start
+    catalog sync does not stall 6s on GitHub timeouts.
+    """
     raw = os.getenv('AUTOCLIP_TEMPLATE_CATALOG_URL')
     if raw is None:
-        primary = [DEFAULT_CATALOG_URL, *DEFAULT_CATALOG_MIRRORS]
+        if _is_zh_locale(locale):
+            primary = [*DEFAULT_CATALOG_MIRRORS, DEFAULT_CATALOG_URL]
+        else:
+            primary = [DEFAULT_CATALOG_URL, *DEFAULT_CATALOG_MIRRORS]
     else:
         cleaned = raw.strip()
         if not cleaned or cleaned.lower() in {'off', 'none', 'disabled', '0', 'false'}:
@@ -354,6 +368,7 @@ def sync_catalog(
     urls: list[str] | None = None,
     user_root: Path | None = None,
     fetcher: Fetcher | None = None,
+    locale: str | None = None,
 ) -> CatalogManifest:
     """Fetch remote ``catalog.json`` with ETag/TTL caching and multi-mirror fallback."""
     with _catalog_sync_lock:
@@ -363,6 +378,7 @@ def sync_catalog(
             urls=urls,
             user_root=user_root,
             fetcher=fetcher,
+            locale=locale,
         )
 
 
@@ -373,6 +389,7 @@ def _sync_catalog_locked(
     urls: list[str] | None = None,
     user_root: Path | None = None,
     fetcher: Fetcher | None = None,
+    locale: str | None = None,
 ) -> CatalogManifest:
     """Fetch remote ``catalog.json`` with ETag/TTL caching and multi-mirror fallback."""
     if urls is not None:
@@ -380,7 +397,7 @@ def _sync_catalog_locked(
     elif url is not None:
         candidates = [url] if url else []
     else:
-        candidates = catalog_urls()
+        candidates = catalog_urls(locale=locale)
     cached, meta = read_cached_catalog(user_root=user_root)
     if not candidates:
         return cached or CatalogManifest()
@@ -429,10 +446,10 @@ def _sync_catalog_locked(
     return cached or CatalogManifest()
 
 
-def trigger_background_sync(*, user_root: Path | None = None) -> bool:
+def trigger_background_sync(*, user_root: Path | None = None, locale: str | None = None) -> bool:
     """Silently refresh a stale catalog in a daemon thread without blocking callers."""
     global _bg_sync_running
-    if os.getenv('PYTEST_CURRENT_TEST') or not catalog_urls():
+    if os.getenv('PYTEST_CURRENT_TEST') or not catalog_urls(locale=locale):
         return False
     cached, meta = read_cached_catalog(user_root=user_root)
     if cached is not None and (time.time() - meta.get('fetched_at', 0)) < CATALOG_CACHE_TTL_SEC:
@@ -445,7 +462,7 @@ def trigger_background_sync(*, user_root: Path | None = None) -> bool:
     def _run() -> None:
         global _bg_sync_running
         try:
-            sync_catalog(force=False, user_root=user_root)
+            sync_catalog(force=False, user_root=user_root, locale=locale)
         except Exception:
             pass
         finally:

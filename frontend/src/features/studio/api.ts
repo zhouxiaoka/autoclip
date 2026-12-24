@@ -283,12 +283,19 @@ signal); every HTTP answer (even a 500) is seen. */
     })
   },
   recommendTemplate: (
-    input: { url?: string; file?: File | null },
+    input: { url?: string; file?: File | null; locale?: string },
     signal?: AbortSignal,
   ): Promise<unknown> => {
     const body = new FormData()
     if (input.url) body.append('url', input.url)
     if (input.file) body.append('header', input.file.slice(0, 1024 * 1024), 'clip.mp4')
+    let savedLocale: string | null = null
+    try {
+      const stored = typeof localStorage !== 'undefined' ? localStorage.getItem('autoclip.language') : null
+      if (stored && stored !== 'system') savedLocale = stored
+    } catch { /* storage unavailable */ }
+    const locale = input.locale || savedLocale || (typeof navigator !== 'undefined' ? navigator.language : '')
+    if (locale) body.append('locale', locale)
     return api.post('/studio/template-recommend', body, {
       headers: { 'Content-Type': 'multipart/form-data' },
       signal,

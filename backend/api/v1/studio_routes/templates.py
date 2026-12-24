@@ -5,7 +5,7 @@ from pathlib import Path
 import uuid
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
@@ -16,10 +16,27 @@ router = APIRouter()
 _ALLOWED_URL_DOMAINS = ("youtube.com", "youtu.be", "bilibili.com", "b23.tv")
 
 
+def _infer_recommend_locale(locale: str | None, url: str | None, accept_language: str | None) -> str | None:
+    cleaned = locale.strip() if isinstance(locale, str) else ""
+    if cleaned:
+        return cleaned[:32]
+    if isinstance(url, str) and url:
+        host = (urlparse(url).hostname or "").lower()
+        if host in ("bilibili.com", "b23.tv") or host.endswith(".bilibili.com") or host.endswith(".b23.tv"):
+            return "zh"
+    if isinstance(accept_language, str) and accept_language:
+        first = accept_language.split(",", 1)[0].split(";", 1)[0].strip()
+        if first and first != "*":
+            return first[:32]
+    return None
+
+
 @router.post("/template-recommend")
 async def template_recommend(
     url: str | None = Form(None),
     header: UploadFile | None = File(None),
+    locale: str | None = Form(None),
+    request: Request = None,
 ):
     """Recommend an editing style from a link or a file header. No download."""
     if url:
@@ -40,10 +57,22 @@ async def template_recommend(
             await header.close()
     if not url and not blob:
         raise HTTPException(422, "请提供一个视频链接或文件")
+    accept_lang = request.headers.get("accept-language") if request is not None else None
+    resolved_locale = _infer_recommend_locale(locale, url, accept_lang)
+    import inspect
     from starlette.concurrency import run_in_threadpool
     from backend.services.studio.template_recommend import recommend_template
 
-    return await run_in_threadpool(recommend_template, url=url, header=blob)
+    kwargs = {"url": url, "header": blob}
+    try:
+        sig = inspect.signature(recommend_template)
+        if "locale" in sig.parameters or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        ):
+            kwargs["locale"] = resolved_locale
+    except (TypeError, ValueError):
+        kwargs["locale"] = resolved_locale
+    return await run_in_threadpool(recommend_template, **kwargs)
 
 
 @router.get("/templates")
@@ -52,7 +81,7 @@ def list_templates(include_remote: bool = True, locale: str | None = None):
     from backend.services.studio.templates import catalog
 
     if include_remote:
-        catalog.trigger_background_sync()
+        catalog.trigger_background_sync(locale=locale)
     return catalog.list_template_items(include_remote=include_remote, locale=locale)
 
 
@@ -62,7 +91,7 @@ def sync_templates(force: bool = True, locale: str | None = None):
     from backend.services.studio.templates import catalog
 
     try:
-        catalog.sync_catalog(force=force)
+        catalog.sync_catalog(force=force, locale=locale)
     except catalog.TemplateCatalogError as error:
         raise HTTPException(502, str(error)) from None
     return catalog.list_template_items(include_remote=True, locale=locale)
