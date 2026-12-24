@@ -398,7 +398,7 @@ def _sync_variant_status(project_id, job_id, status, error=None):
         if changed:
             _j._finish_generation(data)
             new_gen_status = (data.get('generation') or {}).get('status') if isinstance(data.get('generation'), dict) else None
-            if status == 'completed' and new_gen_status == 'completed':
+            if new_gen_status in ('completed', 'partial'):
                 # Fast zero-DB, zero-subprocess pre-filter: only offload to the background executor
                 # when at least one completed variant actually has a rendered MP4 on disk.
                 studio_out = _j.store.directory(project_id) / 'output' / 'studio'
