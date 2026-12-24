@@ -2,7 +2,7 @@ import { ERROR_CODE } from './failureCodes'
 export { ERROR_CODE }
 /** Versioned business telemetry. Only explicit UI operations enroll projects. */
 export type Properties = Record<string, string | number | boolean | null | undefined>
-export type Watch = { kind: 'project' | 'export' | 'bilibili' | 'youtube' | 'studio-screen' | 'studio-production' | 'studio-export' | 'studio-generation' | 'studio-cover' | 'studio-variant' | 'framing-runtime'; id: string; projectId?: string; since: number; seen: string[]; settled?: boolean; properties?: Properties; token?: string; runId?: string; attemptId?: string }
+export type Watch = { kind: 'project' | 'export' | 'bilibili' | 'youtube' | 'studio-screen' | 'studio-production' | 'studio-export' | 'studio-generation' | 'studio-cover' | 'studio-variant' | 'framing-runtime'; id: string; projectId?: string; since: number; seen: string[]; settled?: boolean; properties?: Properties; token?: string; runId?: string; attemptId?: string; rescreen?: boolean }
 export const WORKFLOW_KEY = 'autoclip.analytics.workflow.v2'
 const TTL = 7 * 86400000
 const LIMIT = 50
@@ -80,7 +80,7 @@ export function safeStudioProperties(value: Record<string, unknown> | null = {})
       'visual_empty_local_quick_cut_fallback', 'subtitle_local_quick_cut_fallback',
     ],
     subtitle_status: ['available', 'missing', 'invalid', 'unreadable', 'too_large'],
-    outcome: ['success', 'error', 'partial', 'downgraded', 'skipped', 'recommended', 'manual', 'fallback', 'scheduled', 'inbox', 'unknown', 'auto_started'],
+    outcome: ['success', 'error', 'empty', 'partial', 'downgraded', 'skipped', 'recommended', 'manual', 'fallback', 'scheduled', 'inbox', 'unknown', 'auto_started'],
     download_mode: ['native', 'browser'], gateway: ['bilibili', 'upload-post', 'zernio', 'bluesky'],
     platform: ['youtube', 'tiktok', 'instagram', 'x', 'linkedin', 'threads', 'facebook', 'pinterest', 'reddit', 'bluesky', 'bilibili', 'douyin', 'xiaohongshu', 'wechat_channels', 'kuaishou', 'multi'],
     title_style: ['plain', 'impact', 'card', 'comic', 'neon', 'arena', 'editorial', 'pixel', 'frosted'],
@@ -138,6 +138,7 @@ export function safeStudioProperties(value: Record<string, unknown> | null = {})
     hook_angle: ['contrarian', 'result', 'question', 'custom'],
     source_surface: ['output_variant_card'],
     version: ['original', 'enhanced'],
+    render_variant: ['automotion_enhanced', 'packaging_only', 'raw'],
     reason: ['missing_packaging_runtime', 'kept_live', 'no_cutaways', 'timeout', 'render_failed', 'llm_failed', 'fallback', 'unknown'],
   }
   const TEMPLATE_KEYS = new Set(['template', 'requested_template', 'from_template', 'to_template', 'recommended', 'recommended_template'])
@@ -153,11 +154,11 @@ export function safeStudioProperties(value: Record<string, unknown> | null = {})
     const raw = input[key]
     if (typeof raw === 'string' && TEMPLATE_SLUG.test(raw)) out[key] = raw
   }
-  for (const key of ['outro_applied', 'brand_outro_enabled', 'reused_content_profile', 'has_crop_track', 'has_manual_adjustment', 'auto_frame_retained', 'tags_enabled', 'packaging_fallback', 'burned_captions', 'subtitle_enabled', 'has_subtitle', 'has_platform_subtitle', 'has_lead_in', 'blocked', 'goal_content', 'goal_highlight', 'goal_promo', 'allow_visual_screening', 'scheduled', 'is_recommended', 'accepted_recommendation', 'is_first_success_device', 'exploration_slot', ...['requested', 'succeeded', 'failed'].flatMap(p => ['content', 'highlight', 'promo'].map(g => `${p}_${g}`))]) {
+  for (const key of ['outro_applied', 'brand_outro_enabled', 'reused_content_profile', 'has_crop_track', 'has_manual_adjustment', 'auto_frame_retained', 'tags_enabled', 'packaging_fallback', 'burned_captions', 'subtitle_enabled', 'has_subtitle', 'has_platform_subtitle', 'has_lead_in', 'blocked', 'goal_content', 'goal_highlight', 'goal_promo', 'allow_visual_screening', 'scheduled', 'is_recommended', 'accepted_recommendation', 'is_first_success_device', 'exploration_slot', 'automotion_available', 'completed_playback', ...['requested', 'succeeded', 'failed'].flatMap(p => ['content', 'highlight', 'promo'].map(g => `${p}_${g}`))]) {
     if (typeof input[key] === 'boolean') out[key] = input[key] as boolean
   }
   if (typeof input.downgraded === 'boolean') out.downgraded = input.downgraded
-  for (const key of ['warning_count', 'outro_applied_count', 'outro_fallback_count', 'outro_unknown_count', 'full_frame_count', 'framing_pending_count', 'framing_captions_count', 'example_version', 'framed_count', 'scene_count', 'fit_count', 'created_versions', 'duration_ms', 'request_duration_ms', 'ttfc_ms', 'stage_ms_download', 'stage_ms_transcribe', 'stage_ms_analyze', 'stage_ms_render', 'latency_ms', 'first_frame_ms', 'variant_count', 'completed_variant_count', 'failed_variant_count', 'skipped_variant_count', 'on_demand_variant_count', 'interview_count', 'podcast_count', 'landscape_count', 'editorial_count', 'street_count', 'news_count', 'cinema_count', 'classic_count', 'html_downgrade_count', 'speaker_framed_count', 'packaging_fallback_count', 'trimmed_count', 'platform_count', 'source_duration_sec', 'attempt_index_on_device', 'result_count', 'requested_count', 'succeeded_count', 'failed_count', 'cpu_count', 'retry_count', 'degrade_count', 'billable_calls_before_failure', 'prompt_tokens', 'completion_tokens', 'reasoning_tokens', 'llm_calls', 'eta_initial_min', 'eta_error_ratio', 'running_count', 'candidate_rank', 'slot_index', 'cutaway_count']) {
+  for (const key of ['warning_count', 'outro_applied_count', 'outro_fallback_count', 'outro_unknown_count', 'full_frame_count', 'framing_pending_count', 'framing_captions_count', 'example_version', 'framed_count', 'scene_count', 'fit_count', 'created_versions', 'duration_ms', 'request_duration_ms', 'ttfc_ms', 'stage_ms_download', 'stage_ms_transcribe', 'stage_ms_analyze', 'stage_ms_render', 'latency_ms', 'first_frame_ms', 'variant_count', 'completed_variant_count', 'failed_variant_count', 'skipped_variant_count', 'on_demand_variant_count', 'interview_count', 'podcast_count', 'landscape_count', 'editorial_count', 'street_count', 'news_count', 'cinema_count', 'classic_count', 'html_downgrade_count', 'speaker_framed_count', 'packaging_fallback_count', 'trimmed_count', 'platform_count', 'source_duration_sec', 'attempt_index_on_device', 'result_count', 'requested_count', 'succeeded_count', 'failed_count', 'cpu_count', 'retry_count', 'degrade_count', 'billable_calls_before_failure', 'prompt_tokens', 'completion_tokens', 'reasoning_tokens', 'llm_calls', 'eta_initial_min', 'eta_error_ratio', 'running_count', 'candidate_rank', 'slot_index', 'cutaway_count', 'clip_duration_ms', 'watch_duration_ms', 'watch_ratio', 'clip_count_after']) {
     if (typeof input[key] === 'number' && Number.isFinite(input[key]) && (input[key] as number) >= 0) out[key] = input[key] as number
   }
   for (const prefix of ['requested', 'succeeded', 'failed']) {
@@ -231,10 +232,10 @@ export interface StudioSnapshot {
   analysis_history?: { run_id: string; plan?: StudioSnapshot['plan']; analysis: StudioSnapshot['analysis'] }[]
   plan?: { id: string; mode?: string; confirmed_analysis?: string; recommended_analysis?: string; degrade_reason?: 'vision_unavailable_subtitle_fallback' | 'vision_invalid_subtitle_fallback' | 'frame_extract_subtitle_fallback' | 'source_too_long_subtitle_route' | 'visual_production_subtitle_fallback' | 'visual_local_quick_cut_fallback' | 'visual_empty_local_quick_cut_fallback' | 'subtitle_local_quick_cut_fallback'; local_evidence?: { subtitle_status?: string } }
   analysis?: { run_id?: string; phase?: string; status: string; outcome?: string; duration_ms?: number; error_code?: string; failure_stage?: string; http_status?: number; provider?: string; config_source?: string; screening_identity?: { provider?: string; config_source?: string }; shutdown_kind?: string; model?: string; base_url_host?: string; upstream_error_type?: string; attribution_source?: string; billable_calls_before_failure?: number; retry_count?: number; degrade_count?: number; llm_calls?: number; prompt_tokens?: number; completion_tokens?: number; requested_goals?: string[]; succeeded_goals?: string[]; failed_goals?: string[]; result_count?: number } | null
-  jobs?: { job_id: string; status: string; duration_ms?: number; finished_at?: string; error_code?: string; brand_outro?: boolean; result?: { outro_applied?: boolean; warnings?: string[]; template_render?: { template?: string; requested_template?: string; downgraded?: boolean; downgrade_reason?: string; encoder?: string; duration_ms?: number; failure_reason?: string; outcome?: string; os?: string; cpu_count?: number } }; qa?: StudioQa | null }[]
+  jobs?: { job_id: string; draft_id?: string; status: string; duration_ms?: number; finished_at?: string; error_code?: string; brand_outro?: boolean; result?: { outro_applied?: boolean; warnings?: string[]; template_render?: { template?: string; requested_template?: string; downgraded?: boolean; downgrade_reason?: string; encoder?: string; duration_ms?: number; failure_reason?: string; outcome?: string; os?: string; cpu_count?: number } }; qa?: StudioQa | null }[]
   generation?: { auto_start?: boolean; attempt_id?: string; status?: string; screening_identity?: { provider?: string; config_source?: string }; error_code?: string; failure_stage?: string; http_status?: number; provider?: string; config_source?: string; shutdown_kind?: string; restart_reason?: 'user_quit' | 'update' | 'unknown' | 'crash'; model?: string; base_url_host?: string; upstream_error_type?: string; attribution_source?: string; billable_calls_before_failure?: number; retry_count?: number; degrade_count?: number; llm_calls?: number; prompt_tokens?: number; completion_tokens?: number; route?: string; portrait_style?: string; branding?: { outro_enabled?: boolean }; requested_platforms?: string[]; completed_variant_count?: number; skipped?: unknown[]; source_has_burned_subtitles?: boolean; created_at?: string; finished_at?: string; recommended_template?: string; accepted_recommendation?: boolean } | null
-  output_variants?: { id?: string; draft_id: string; render_job_id?: string; render_attempt_id?: string; preparation_run_id?: string; strategy_id: string; status: string; framing?: string; branding?: { outro_enabled?: boolean }; trimmed_to_sec?: number; cover_job?: { job_id: string; status: string } | null; qa?: StudioQa | null }[]
-  drafts?: { id: string; packaging?: { template?: string; fallback?: boolean } | null }[]
+  output_variants?: { id?: string; draft_id: string; render_job_id?: string; render_attempt_id?: string; preparation_run_id?: string; strategy_id: string; status: string; framing?: string; branding?: { outro_enabled?: boolean }; trimmed_to_sec?: number; cover_job?: { job_id: string; status: string } | null; automotion_beta?: { status?: string; active_version?: string; enhanced_job_id?: string | null } | null; qa?: StudioQa | null }[]
+  drafts?: { id: string; html_template?: string | null; packaging?: { template?: string; fallback?: boolean } | null }[]
 }
 
 /** Aggregate counts for one automatic generation; no titles, captions, names or IDs. */
@@ -393,14 +394,14 @@ export class WorkflowTracker {
     this.prune()
     return [...this.watches]
   }
-  watch(kind: Watch['kind'], id: string, projectId?: string, since = this.now(), properties: Properties = {}, restart = false, runId?: string, attemptId?: string): void {
+  watch(kind: Watch['kind'], id: string, projectId?: string, since = this.now(), properties: Properties = {}, restart = false, runId?: string, attemptId?: string, rescreen = false): void {
     if (!this.enabled() || !id) return
     this.prune()
     // restart = a new run of this subject: it supersedes every earlier watch, whatever run it watched.
     const existing = this.watches.find(w => w.kind === kind && w.id === id && (restart || !runId || w.runId === runId))
     if (existing && (!existing.settled || kind === 'studio-export') && !restart) return
     if (existing) this.watches = this.watches.filter(w => w !== existing)
-    this.watches.push({ kind, id, runId, attemptId: attemptId && TOKEN.test(attemptId) ? attemptId : undefined, projectId, since, seen: [], properties: safeStudioProperties({ ...this.context(projectId || id), ...properties }), token: telemetryId() })
+    this.watches.push({ kind, id, runId, attemptId: attemptId && TOKEN.test(attemptId) ? attemptId : undefined, projectId, since, seen: [], properties: safeStudioProperties({ ...this.context(projectId || id), ...properties }), token: telemetryId(), ...(rescreen ? { rescreen: true } : {}) })
     this.prune()
     this.persist()
   }
@@ -475,7 +476,25 @@ export class WorkflowTracker {
     } else if (w.kind === 'studio-export') {
       const job = snapshot.jobs?.find(j => j.job_id === w.id)
       if (job && ['completed', 'failed'].includes(job.status)) {
-        event = 'studio_export_finished'; outcome = job.status; details = { duration_ms: job.duration_ms, error_code: job.error_code, outro_applied: job.result?.outro_applied, warning_count: job.result?.warnings?.length }
+        const matchedVariant = snapshot.output_variants?.find(v => v.render_job_id === job.job_id || v.automotion_beta?.enhanced_job_id === job.job_id)
+        const matchedDraft = snapshot.drafts?.find(d => d.id === (job.draft_id || matchedVariant?.draft_id))
+        const automotionAvailable = Boolean(matchedVariant?.automotion_beta?.status === 'enhanced' && matchedVariant.automotion_beta.enhanced_job_id)
+        const renderedTemplate = job.result?.template_render?.template
+        const renderVariant = matchedVariant?.automotion_beta?.enhanced_job_id === job.job_id
+          ? 'automotion_enhanced'
+          : (renderedTemplate || matchedDraft?.packaging ? 'packaging_only' : 'raw')
+        event = 'studio_export_finished'
+        outcome = job.status
+        details = {
+          duration_ms: job.duration_ms,
+          error_code: job.error_code,
+          outro_applied: job.result?.outro_applied,
+          warning_count: job.result?.warnings?.length,
+          template: renderedTemplate || matchedDraft?.packaging?.template || matchedDraft?.html_template || undefined,
+          framing: matchedVariant?.framing,
+          render_variant: renderVariant,
+          automotion_available: automotionAvailable,
+        }
       }
     } else if (w.kind === 'studio-screen') {
       // the screen event carries the analysis record's attribution (incl. attribution_source) via
@@ -494,6 +513,17 @@ export class WorkflowTracker {
       }
     } else if (v4) return
     if (event) {
+      if (event === 'studio_screen_finished' && w.rescreen) {
+        const clipCountAfter = snapshot.analysis?.result_count ?? snapshot.drafts?.length ?? snapshot.output_variants?.length ?? 0
+        const rescreenOutcome = outcome === 'failed' ? 'error' : (clipCountAfter > 0 ? 'success' : 'empty')
+        const rescreenDurationMs = snapshot.analysis?.duration_ms ?? Math.max(0, this.now() - w.since)
+        this.emitOnce(w, 'rescreen_completed', 'studio_rescreen_completed', safeStudioProperties({
+          ...this.context(w.projectId || w.id),
+          outcome: rescreenOutcome,
+          clip_count_after: clipCountAfter,
+          duration_ms: rescreenDurationMs,
+        }))
+      }
       this.emitOnce(w, 'finished', event, safeStudioProperties({ ...this.context(w.projectId || w.id), ...details, outcome }))
       if (w.seen.includes('finished')) { w.settled = true; this.persist() }
     }
