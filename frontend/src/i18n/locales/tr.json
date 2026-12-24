@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "Dışa aktarım bitince en uygun konuşma klibini otomatik zenginleştirir.",
   "automotion.mode.hint_all": "Dışa aktarım sonrası tüm konuşma kliplerini arka planda sırayla zenginleştirir.",
   "automotion.mode.hint_off": "Yalnızca proje sayfasında elle tıklandığında oluşturur.",
-  "automotion.mode.saved": "Otomatik hareketli grafik tercihi kaydedildi"
+  "automotion.mode.saved": "Otomatik hareketli grafik tercihi kaydedildi",
+  "studio.rescreen.button": "Başka klipler",
+  "studio.rescreen.running": "Yeni klipler aranıyor…",
+  "studio.rescreen.angle_menu": "Yeni klipler için açı seç",
+  "studio.rescreen.angle.sharper_hook": "Daha güçlü giriş",
+  "studio.rescreen.angle.golden_quote": "Vurucu alıntı",
+  "studio.rescreen.angle.practical_takeaway": "Pratik çıkarım",
+  "studio.rescreen.angle.different_topic": "Farklı konu",
+  "studio.rescreen.angle.shorter_punchy": "Daha kısa ve tempolu",
+  "studio.rescreen.transcript_missing": "Deşifre henüz hazır değil — yeni klip aramadan önce deşifreyi tamamlayın"
 }

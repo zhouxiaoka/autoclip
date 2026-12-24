@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "เพิ่มกราฟิกเคลื่อนไหวให้คลิปพูดที่เหมาะสมที่สุด 1 คลิปโดยอัตโนมัติหลังส่งออกเสร็จ",
   "automotion.mode.hint_all": "ทยอยเพิ่มกราฟิกเคลื่อนไหวให้ทุกคลิปพูดในพื้นหลังหลังส่งออกเสร็จ",
   "automotion.mode.hint_off": "สร้างเฉพาะเมื่อคลิกด้วยตนเองในหน้ารายละเอียดโปรเจกต์",
-  "automotion.mode.saved": "บันทึกการตั้งค่ากราฟิกเคลื่อนไหวอัตโนมัติแล้ว"
+  "automotion.mode.saved": "บันทึกการตั้งค่ากราฟิกเคลื่อนไหวอัตโนมัติแล้ว",
+  "studio.rescreen.button": "หาคลิปชุดใหม่",
+  "studio.rescreen.running": "กำลังหาคลิปชุดใหม่…",
+  "studio.rescreen.angle_menu": "เลือกมุมมองสำหรับคลิปชุดใหม่",
+  "studio.rescreen.angle.sharper_hook": "เปิดเรื่องให้ดึงดูดขึ้น",
+  "studio.rescreen.angle.golden_quote": "ประโยคเด็ดน่าจำ",
+  "studio.rescreen.angle.practical_takeaway": "สาระนำไปใช้ได้จริง",
+  "studio.rescreen.angle.different_topic": "เปลี่ยนประเด็น",
+  "studio.rescreen.angle.shorter_punchy": "สั้นกระชับและเร้าใจ",
+  "studio.rescreen.transcript_missing": "ยังถอดเสียงไม่เสร็จ — กรุณาถอดเสียงให้เรียบร้อยก่อนหาคลิปชุดใหม่"
 }

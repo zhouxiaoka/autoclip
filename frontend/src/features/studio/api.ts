@@ -195,22 +195,66 @@ signal); every HTTP answer (even a 500) is seen. */
   correctPlan: (pid: string, body: ImportOptions) => observeStudioOperation('studio_plan_update', () => api.put<unknown, { analysis_run_id?: string }>(`/studio/${pid}/plan`, body), (_result, props) => workflow.watch('studio-screen', pid, undefined, undefined, props, true, _result.analysis_run_id), {...workflow.context(pid), goal: body.goal, aspect: body.aspect || 'auto'}),
   /** Persist the first ETA so studio_generation_finished can carry eta_initial_min / eta_error_ratio. */
   reportEta: (pid: string, etaInitialMin: number) => api.put(`/studio/${pid}/eta`, { eta_initial_min: etaInitialMin }),
-  analyze: (pid: string, automatic = false) => observeStudioOperation('studio_rescreen', () => api.post<unknown, { analysis_run_id?: string }>(`/studio/${pid}/analyze`), (_result, props) => {
-    workflow.watch('studio-screen', pid, undefined, undefined, props, true, _result.analysis_run_id, undefined, true)
+  analyze: (pid: string, automatic = false) => observeStudioOperation('studio_retry', () => api.post<unknown, { analysis_run_id?: string }>(`/studio/${pid}/analyze`), (_result, props) => {
+    workflow.watch('studio-screen', pid, undefined, undefined, props, true, _result.analysis_run_id, undefined, false)
     if (automatic) workflow.watch('studio-generation', pid, undefined, undefined, props, false, _result.analysis_run_id)
   }, workflow.context(pid)),
   /** The failed-state 「重试」/「继续制作」 (#419): one backend retry command; the receipt carries retry_of. A manual
    * project's production receipt is bound immediately when the list resumes a confirmed plan,
    * or at the next confirmation when screening is required. */
-  retry: (pid: string, opts?: { scope?: 'project'; retry_kind?: 'same' | 'switch_model' | 'after_install'; fresh?: boolean }) => observeStudioOperation('studio_rescreen', () => api.post<unknown, RetryReceipt & { analysis_run_id?: string }>(`/studio/${pid}/retry`, { scope: opts?.scope || 'analysis', idempotency_key: retryKey(), fresh: !!opts?.fresh }), (result, props) => {
+  retry: (pid: string, opts?: { scope?: 'project'; retry_kind?: 'same' | 'switch_model' | 'after_install'; fresh?: boolean }) => observeStudioOperation('studio_retry', () => api.post<unknown, RetryReceipt & { analysis_run_id?: string }>(`/studio/${pid}/retry`, { scope: opts?.scope || 'analysis', idempotency_key: retryKey(), fresh: !!opts?.fresh }), (result, props) => {
     const link = result.attempt?.retry_of ? { retry_of: result.attempt.retry_of } : {}
     if (result.attempt?.kind === 'production' && result.attempt.run_id) {
       workflow.watchAttempt(pid, result.attempt, props)
       return
     }
-    workflow.watch('studio-screen', pid, undefined, undefined, { ...props, ...link }, true, result.analysis_run_id, undefined, true)
+    workflow.watch('studio-screen', pid, undefined, undefined, { ...props, ...link }, true, result.analysis_run_id, undefined, false)
     if (result.attempt?.kind === 'generation') workflow.watchAttempt(pid, result.attempt, props)
   }, { ...workflow.context(pid), retry_kind: opts?.retry_kind || 'same' }),
+  /** P1-4: Fast transcript-reusing "more clips" rescreen that excludes existing draft ranges and prepends new candidates. */
+  rescreen: (
+    pid: string,
+    opts: {
+      exclude_ranges?: { start: number; end: number }[]
+      angle_hint?: '' | 'sharper_hook' | 'golden_quote' | 'practical_takeaway' | 'different_topic' | 'shorter_punchy'
+      direction?: string
+      max_clips?: number
+    } = {},
+  ) => {
+    const payload: Record<string, unknown> = {}
+    if (opts.exclude_ranges?.length) payload.exclude_ranges = opts.exclude_ranges
+    if (opts.angle_hint) payload.angle_hint = opts.angle_hint
+    if (opts.direction?.trim()) payload.direction = opts.direction.trim()
+    if (typeof opts.max_clips === 'number' && opts.max_clips > 0) payload.max_clips = opts.max_clips
+    const telemetryProps = {
+      ...workflow.context(pid),
+      ...(opts.angle_hint ? { angle_hint: opts.angle_hint } : {}),
+    }
+    return observeStudioOperation(
+      'studio_rescreen',
+      () => api.post<unknown, { ok: boolean; run_id?: string; status: string; excluded_count?: number; reused_transcript?: boolean; rescreen_round?: number }>(`/studio/${pid}/rescreen`, payload),
+      (result, props) => {
+        workflow.watch(
+          'studio-screen',
+          pid,
+          undefined,
+          undefined,
+          {
+            ...props,
+            ...(opts.angle_hint ? { angle_hint: opts.angle_hint } : {}),
+            reused_transcript: result?.reused_transcript ?? true,
+            ...(typeof result?.excluded_count === 'number' ? { excluded_count: result.excluded_count } : {}),
+            ...(typeof result?.rescreen_round === 'number' ? { rescreen_round: result.rescreen_round } : {}),
+          },
+          true,
+          result?.run_id,
+          undefined,
+          true,
+        )
+      },
+      telemetryProps,
+    )
+  },
   create: (pid: string, clip_ids: string[], title: string, reuse_existing = false): Promise<Draft> => observeStudioOperation('studio_draft_create', () => api.post(`/studio/${pid}/drafts`, { clip_ids, title, reuse_existing }), undefined, {...workflow.context(pid), source_type: 'content_clip'}),
   eventDraft: (pid: string, id: string): Promise<Draft> => observeStudioOperation('studio_draft_create', () => api.post(`/studio/${pid}/events/${id}/draft`), undefined, {...workflow.context(pid), source_type: 'visual_event'}),
   save: (pid: string, draft: Draft): Promise<Draft> => observeStudioOperation('studio_draft_save', () => api.put(`/studio/${pid}/drafts/${draft.id}`, draft), undefined, { ...workflow.context(pid), ...draftProperties(draft) }),

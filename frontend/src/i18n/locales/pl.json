@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "Automatycznie wzbogaca najlepszy klip mówiony po zakończeniu eksportu.",
   "automotion.mode.hint_all": "Wzbogaca kolejno wszystkie klipy mówione w tle po eksporcie.",
   "automotion.mode.hint_off": "Generuj tylko po ręcznym kliknięciu na stronie projektu.",
-  "automotion.mode.saved": "Zapisano preferencję automatycznych grafik"
+  "automotion.mode.saved": "Zapisano preferencję automatycznych grafik",
+  "studio.rescreen.button": "Inne klipy",
+  "studio.rescreen.running": "Szukanie nowych klipów…",
+  "studio.rescreen.angle_menu": "Wybierz ujęcie dla nowych klipów",
+  "studio.rescreen.angle.sharper_hook": "Mocniejszy wstęp",
+  "studio.rescreen.angle.golden_quote": "Mocny cytat",
+  "studio.rescreen.angle.practical_takeaway": "Praktyczna wskazówka",
+  "studio.rescreen.angle.different_topic": "Inny temat",
+  "studio.rescreen.angle.shorter_punchy": "Krótsze i konkretniejsze",
+  "studio.rescreen.transcript_missing": "Transkrypcja nie jest jeszcze gotowa — ukończ ją przed szukaniem kolejnych klipów"
 }

@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "Автоматически добавляет инфографику к лучшему разговорному клипу после экспорта.",
   "automotion.mode.hint_all": "Последовательно добавляет инфографику ко всем разговорным клипам в фоне.",
   "automotion.mode.hint_off": "Создавать только при ручном нажатии на странице проекта.",
-  "automotion.mode.saved": "Настройка авто-инфографики сохранена"
+  "automotion.mode.saved": "Настройка авто-инфографики сохранена",
+  "studio.rescreen.button": "Другие клипы",
+  "studio.rescreen.running": "Ищем новые клипы…",
+  "studio.rescreen.angle_menu": "Выбрать фокус для новых клипов",
+  "studio.rescreen.angle.sharper_hook": "Ярче начало",
+  "studio.rescreen.angle.golden_quote": "Сильная цитата",
+  "studio.rescreen.angle.practical_takeaway": "Практическая польза",
+  "studio.rescreen.angle.different_topic": "Другая тема",
+  "studio.rescreen.angle.shorter_punchy": "Короче и динамичнее",
+  "studio.rescreen.transcript_missing": "Расшифровка ещё не готова — завершите транскрибацию перед поиском новых клипов"
 }

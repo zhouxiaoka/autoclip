@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "Автоматично додає інфографіку до найкращого розмовного кліпу після експорту.",
   "automotion.mode.hint_all": "Послідовно додає інфографіку до всіх розмовних кліпів у фоні.",
   "automotion.mode.hint_off": "Створювати лише за ручним натисканням на сторінці проєкту.",
-  "automotion.mode.saved": "Налаштування авто-інфографіки збережено"
+  "automotion.mode.saved": "Налаштування авто-інфографіки збережено",
+  "studio.rescreen.button": "Інші кліпи",
+  "studio.rescreen.running": "Шукаємо нові кліпи…",
+  "studio.rescreen.angle_menu": "Обрати фокус для нових кліпів",
+  "studio.rescreen.angle.sharper_hook": "Яскравіший початок",
+  "studio.rescreen.angle.golden_quote": "Влучна цитата",
+  "studio.rescreen.angle.practical_takeaway": "Практична користь",
+  "studio.rescreen.angle.different_topic": "Інша тема",
+  "studio.rescreen.angle.shorter_punchy": "Коротше й динамічніше",
+  "studio.rescreen.transcript_missing": "Розшифровка ще не готова — завершіть транскрибацію перед пошуком нових кліпів"
 }

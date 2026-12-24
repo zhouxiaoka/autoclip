@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "پس از اتمام خروجی، به‌صورت خودکار بهترین کلیپ گفتاری را با گرافیک متحرک تقویت می‌کند.",
   "automotion.mode.hint_all": "پس از خروجی، همه کلیپ‌های گفتاری را به ترتیب در پس‌زمینه تقویت می‌کند.",
   "automotion.mode.hint_off": "فقط هنگام کلیک دستی در صفحه پروژه ساخته شود.",
-  "automotion.mode.saved": "تنظیم گرافیک متحرک خودکار ذخیره شد"
+  "automotion.mode.saved": "تنظیم گرافیک متحرک خودکار ذخیره شد",
+  "studio.rescreen.button": "کلیپ‌های بیشتر",
+  "studio.rescreen.running": "در حال یافتن کلیپ‌های جدید…",
+  "studio.rescreen.angle_menu": "انتخاب زاویه برای کلیپ‌های جدید",
+  "studio.rescreen.angle.sharper_hook": "شروع جذاب‌تر",
+  "studio.rescreen.angle.golden_quote": "نقل‌قول کلیدی",
+  "studio.rescreen.angle.practical_takeaway": "نکته کاربردی",
+  "studio.rescreen.angle.different_topic": "موضوع متفاوت",
+  "studio.rescreen.angle.shorter_punchy": "کوتاه‌تر و کوبنده‌تر",
+  "studio.rescreen.transcript_missing": "متن گفتار هنوز آماده نیست؛ ابتدا رونویسی را کامل کنید"
 }

@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "Arricchisce automaticamente il miglior clip parlato al termine dell'esportazione.",
   "automotion.mode.hint_all": "Arricchisce in sequenza tutti i clip parlati in background dopo l'esportazione.",
   "automotion.mode.hint_off": "Genera solo con clic manuale nella pagina del progetto.",
-  "automotion.mode.saved": "Preferenza grafica animata salvata"
+  "automotion.mode.saved": "Preferenza grafica animata salvata",
+  "studio.rescreen.button": "Altri clip",
+  "studio.rescreen.running": "Ricerca di nuovi clip…",
+  "studio.rescreen.angle_menu": "Scegli un taglio per altri clip",
+  "studio.rescreen.angle.sharper_hook": "Apertura più forte",
+  "studio.rescreen.angle.golden_quote": "Citazione chiave",
+  "studio.rescreen.angle.practical_takeaway": "Consiglio pratico",
+  "studio.rescreen.angle.different_topic": "Argomento diverso",
+  "studio.rescreen.angle.shorter_punchy": "Più breve e incisivo",
+  "studio.rescreen.transcript_missing": "Trascrizione non ancora pronta: completala prima di cercare altri clip"
 }

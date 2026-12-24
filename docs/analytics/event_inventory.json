@@ -361,6 +361,18 @@
       "status": "keep",
       "domain": "studio"
     },
+    "studio_retry_requested": {
+      "status": "keep",
+      "domain": "studio"
+    },
+    "studio_retry_accepted": {
+      "status": "keep",
+      "domain": "studio"
+    },
+    "studio_retry_request_failed": {
+      "status": "keep",
+      "domain": "studio"
+    },
     "studio_plan_update_requested": {
       "status": "keep",
       "domain": "studio"

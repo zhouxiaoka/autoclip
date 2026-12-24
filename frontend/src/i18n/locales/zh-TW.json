@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "原片完成後自動為最適合的一條口播補充動態圖解",
   "automotion.mode.hint_all": "原片完成後在背景依序為所有口播片段補充",
   "automotion.mode.hint_off": "僅在詳情頁手動點擊時產生",
-  "automotion.mode.saved": "已更新動態圖解自動增強偏好"
+  "automotion.mode.saved": "已更新動態圖解自動增強偏好",
+  "studio.rescreen.button": "換一批",
+  "studio.rescreen.running": "正在換一批…",
+  "studio.rescreen.angle_menu": "按角度換一批",
+  "studio.rescreen.angle.sharper_hook": "更強開場",
+  "studio.rescreen.angle.golden_quote": "金句觀點",
+  "studio.rescreen.angle.practical_takeaway": "實用乾貨",
+  "studio.rescreen.angle.different_topic": "換個話題",
+  "studio.rescreen.angle.shorter_punchy": "更短更高能",
+  "studio.rescreen.transcript_missing": "目前專案尚未完成字幕轉寫，暫無法換一批"
 }

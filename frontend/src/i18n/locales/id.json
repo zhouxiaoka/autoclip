@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "Otomatis memperkaya klip bicara terbaik setelah ekspor selesai.",
   "automotion.mode.hint_all": "Memperkaya semua klip bicara secara berurutan di latar belakang.",
   "automotion.mode.hint_off": "Buat hanya saat diklik manual di halaman proyek.",
-  "automotion.mode.saved": "Preferensi grafik gerak otomatis disimpan"
+  "automotion.mode.saved": "Preferensi grafik gerak otomatis disimpan",
+  "studio.rescreen.button": "Klip lainnya",
+  "studio.rescreen.running": "Mencari klip baru…",
+  "studio.rescreen.angle_menu": "Pilih sudut pandang untuk klip baru",
+  "studio.rescreen.angle.sharper_hook": "Pembuka lebih kuat",
+  "studio.rescreen.angle.golden_quote": "Kutipan menarik",
+  "studio.rescreen.angle.practical_takeaway": "Tips praktis",
+  "studio.rescreen.angle.different_topic": "Topik berbeda",
+  "studio.rescreen.angle.shorter_punchy": "Lebih singkat & padat",
+  "studio.rescreen.transcript_missing": "Transkrip belum siap — selesaikan transkripsi sebelum mencari klip baru"
 }

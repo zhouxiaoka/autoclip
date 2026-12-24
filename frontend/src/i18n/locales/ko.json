@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "원본 완성 후 가장 적합한 1개 클립에 자동으로 모션 그래픽을 추가합니다.",
   "automotion.mode.hint_all": "원본 완성 후 백그라운드에서 모든 토크 클립에 순차적으로 추가합니다.",
   "automotion.mode.hint_off": "상세 페이지에서 수동으로 클릭할 때만 생성합니다.",
-  "automotion.mode.saved": "모션 그래픽 자동 강화 설정이 저장되었습니다"
+  "automotion.mode.saved": "모션 그래픽 자동 강화 설정이 저장되었습니다",
+  "studio.rescreen.button": "다른 구간 찾기",
+  "studio.rescreen.running": "새 구간을 찾는 중…",
+  "studio.rescreen.angle_menu": "관점을 골라 다른 구간 찾기",
+  "studio.rescreen.angle.sharper_hook": "더 강한 오프닝",
+  "studio.rescreen.angle.golden_quote": "핵심 명언",
+  "studio.rescreen.angle.practical_takeaway": "실용적 인사이트",
+  "studio.rescreen.angle.different_topic": "다른 주제",
+  "studio.rescreen.angle.shorter_punchy": "더 짧고 강렬하게",
+  "studio.rescreen.transcript_missing": "자막 전사가 아직 완료되지 않아 새 구간을 찾을 수 없습니다"
 }

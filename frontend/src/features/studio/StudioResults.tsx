@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Project } from '../../store/useProjectStore'
 import { Btn, Section, Dialog, fmtDuration } from '../../ui'
-import { studioApi, errorText, exportPoster } from './api'
+import { studioApi, errorCode, errorText, exportPoster } from './api'
 import StudioTranscriptionRecovery, { type RecoveryTrigger } from './StudioTranscriptionRecovery'
 import { sourceFailure } from './importReadiness'
 import { browserCookieRecovery, stageBrowserCookieRecovery } from './browserCookieRecovery'
@@ -106,6 +106,15 @@ function GameplayReview({ projectId, variants, drafts }: { projectId: string; va
   </>
 }
 
+const RESCREEN_ANGLES = [
+  'sharper_hook',
+  'golden_quote',
+  'practical_takeaway',
+  'different_topic',
+  'shorter_punchy',
+] as const
+type RescreenAngle = (typeof RESCREEN_ANGLES)[number]
+
 export default function StudioResults({ project, onReload }: { project: Project; onCreateCollection?: () => void; onReload: () => void }) {
   useTranslation()
   const navigate = useNavigate()
@@ -113,6 +122,8 @@ export default function StudioResults({ project, onReload }: { project: Project;
   const resumeAfterSettings = new URLSearchParams(location.search || '').get('continue') === '1'
   const {workspace,error,loading,loaded,refresh} = useWorkspace(project.id)
   const [remaking, setRemaking] = useState<{ platforms?: string[] } | null>(null)
+  const [rescreenMenuOpen, setRescreenMenuOpen] = useState(false)
+  const [rescreenPrepend, setRescreenPrepend] = useState(false)
   const [history, setHistory] = useState(false)
   const [batchOpen, setBatchOpen] = useState(false)
   const [screeningOpen, setScreeningOpen] = useState(false)
@@ -375,6 +386,27 @@ export default function StudioResults({ project, onReload }: { project: Project;
   }
   const canRemake = loaded && workspace.analysis?.status !== 'awaiting_confirmation'
     && (automatic ? genDone : (managed && (!hideLegacy || variants.length > 0)))
+  const canRescreen = loaded && !taskFailed && workspace.analysis?.status !== 'awaiting_confirmation'
+    && (variants.length > 0 || workspace.drafts.length > 0)
+  const rescreening = busy === 'rescreen' || workspace.analysis?.status === 'running'
+  const handleRescreen = async (angleHint?: RescreenAngle) => {
+    setRescreenMenuOpen(false)
+    if (busyRef.current || workspace.analysis?.status === 'running') return
+    busyRef.current = 'rescreen'
+    setBusy('rescreen')
+    setActionError('')
+    try {
+      await studioApi.rescreen(project.id, angleHint ? { angle_hint: angleHint } : {})
+      setRescreenPrepend(true)
+      refresh()
+    } catch (e) {
+      const code = errorCode(e)
+      setActionError(code === 'transcript_missing' ? t('studio.rescreen.transcript_missing') : t(errorText(e)))
+    } finally {
+      busyRef.current = ''
+      setBusy('')
+    }
+  }
   const variantScreeningClips: ScreeningClipItem[] = variants
     .filter(v => v.status === 'completed' && v.render_job_id)
     .map((v, idx) => {
@@ -445,6 +477,56 @@ export default function StudioResults({ project, onReload }: { project: Project;
         {automatic && workspace.plan?.content_type === 'gameplay' && <GameplayReview key={project.id} projectId={project.id} variants={variants} drafts={workspace.drafts} />}
         {screeningClips.length > 0 && <Btn size="sm" onClick={() => setScreeningOpen(true)}>{t('share.v4.open_screening_room')}</Btn>}
         {variants.some(v => v.status === 'completed' && v.render_job_id) && <Btn size="sm" onClick={() => setBatchOpen(true)}>{t('publish.batch.open_btn')}</Btn>}
+        {canRescreen && (
+          <div
+            className="studio-rescreen-split"
+            onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setRescreenMenuOpen(false)
+            }}
+            onKeyDown={event => {
+              if (event.key === 'Escape') setRescreenMenuOpen(false)
+            }}
+          >
+            <Btn
+              size="sm"
+              data-testid="studio-rescreen-btn"
+              disabled={rescreening || !!busy || loading}
+              loading={busy === 'rescreen'}
+              onClick={() => void handleRescreen()}
+            >
+              {rescreening ? t('studio.rescreen.running') : t('studio.rescreen.button')}
+            </Btn>
+            <button
+              type="button"
+              className="studio-rescreen-caret"
+              aria-label={t('studio.rescreen.angle_menu')}
+              aria-expanded={rescreenMenuOpen}
+              data-testid="studio-rescreen-angle-toggle"
+              disabled={rescreening || !!busy || loading}
+              onClick={() => setRescreenMenuOpen(v => !v)}
+            >
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4.5 6.25L8 9.75l3.5-3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+            {rescreenMenuOpen && (
+              <div className="studio-rescreen-menu" role="menu" data-testid="studio-rescreen-angles">
+                {RESCREEN_ANGLES.map(angle => (
+                  <button
+                    key={angle}
+                    type="button"
+                    role="menuitem"
+                    className="studio-rescreen-menu-item"
+                    data-testid={`studio-rescreen-angle-${angle}`}
+                    onClick={() => void handleRescreen(angle)}
+                  >
+                    {t(`studio.rescreen.angle.${angle}`)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {canRemake && <Btn size="sm" disabled={loading || workspace.analysis?.status === 'running'} onClick={() => openRemake(alreadyPlatforms.length ? alreadyPlatforms : [morePlatformId])}>{t('重做')}</Btn>}
         {!automatic && completedExportCount > 0 && <Btn size="sm" onClick={()=>setHistory(true)}>{t("导出记录")} <span className="ac-mono">{completedExportCount}</span></Btn>}</div>}>
       {progress && <div className="ac-empty studio-processing ac-results-mist">
@@ -509,7 +591,7 @@ export default function StudioResults({ project, onReload }: { project: Project;
         </div>
       </div>}
       {error && <div className="ac-empty"><b>{t("成片草稿加载失败")}</b>{t(error)}<Btn onClick={refresh}>{t("重试")}</Btn></div>}
-      <div className="ac-grid-3 studio-result-grid">{[...variants].sort((a, b) => Number(a.status === 'on_demand') - Number(b.status === 'on_demand')).map(variant => <OutputVariantCard key={variant.id} projectId={project.id} variant={variant} draft={variantDraft(variant.draft_id)} job={variantJob(variant.render_job_id)} billable={billable > 0} recommendation={{ recommended_template: workspace.generation?.recommended_template, accepted_recommendation: workspace.generation?.accepted_recommendation }} onRefresh={refresh} onRetry={()=>act(`retry-${variant.id}`, async()=>{await studioApi.retryOutputVariant(project.id, variant.id)})} onProduce={()=>act(`produce-${variant.id}`, async()=>{await studioApi.produceOutputVariant(project.id, variant.id, variant.strategy_id)})}/>)}{visibleStandaloneDrafts.map(d => <DraftResultCard key={d.id} projectId={project.id} draft={d} jobs={workspace.jobs}
+      <div className="ac-grid-3 studio-result-grid">{(rescreenPrepend ? variants : [...variants].sort((a, b) => Number(a.status === 'on_demand') - Number(b.status === 'on_demand'))).map(variant => <OutputVariantCard key={variant.id} projectId={project.id} variant={variant} draft={variantDraft(variant.draft_id)} job={variantJob(variant.render_job_id)} billable={billable > 0} recommendation={{ recommended_template: workspace.generation?.recommended_template, accepted_recommendation: workspace.generation?.accepted_recommendation }} onRefresh={refresh} onRetry={()=>act(`retry-${variant.id}`, async()=>{await studioApi.retryOutputVariant(project.id, variant.id)})} onProduce={()=>act(`produce-${variant.id}`, async()=>{await studioApi.produceOutputVariant(project.id, variant.id, variant.strategy_id)})}/>)}{visibleStandaloneDrafts.map(d => <DraftResultCard key={d.id} projectId={project.id} draft={d} jobs={workspace.jobs}
         onEdit={()=>navigate(`/project/${project.id}/studio/${d.id}`)} allowExport={!hideLegacy} onExport={()=>{ noteLegacy('export_confirm'); setExporting(d) }} onHistory={()=>setHistory(true)} />)}</div>
       {project.status!=='processing'&&!project.clipsIncomplete&&!loading&&!error&&!taskFailed&&workspace.generation?.status!=='rendering'&&!variants.length&&!workspace.drafts.length&&!project.clips?.length&&!project.collections?.length&&workspace.analysis?.status!=='running'&&!sourceUnusable&&!cookieRecovery&&<div className="ac-empty"><b>{t("暂时没有可用成片")}</b>{managed?t("可以重试，或修改制作方案。"):t("可调整最低评分后重试内容处理。")}</div>}
     </Section>}

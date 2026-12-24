@@ -3374,5 +3374,14 @@
   "automotion.mode.hint_top1": "書き出し後、最適な1本に自動でモーショングラフィックスを追加します。",
   "automotion.mode.hint_all": "書き出し後、すべてのトーククリップにバックグラウンドで順次追加します。",
   "automotion.mode.hint_off": "詳細ページで手動クリックしたときのみ生成します。",
-  "automotion.mode.saved": "モーショングラフィックス自動強化設定を保存しました"
+  "automotion.mode.saved": "モーショングラフィックス自動強化設定を保存しました",
+  "studio.rescreen.button": "別の候補を探す",
+  "studio.rescreen.running": "新しい候補を探索中…",
+  "studio.rescreen.angle_menu": "切り口を選んで別の候補を探す",
+  "studio.rescreen.angle.sharper_hook": "冒頭の引きを強く",
+  "studio.rescreen.angle.golden_quote": "印象的な一言",
+  "studio.rescreen.angle.practical_takeaway": "実用的な学び",
+  "studio.rescreen.angle.different_topic": "別の話題",
+  "studio.rescreen.angle.shorter_punchy": "短くテンポよく",
+  "studio.rescreen.transcript_missing": "文字起こしが未完了のため、今は別の候補を探せません"
 }
