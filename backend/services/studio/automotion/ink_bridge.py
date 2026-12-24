@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 from concurrent.futures import Future
 from contextvars import copy_context
@@ -20,6 +21,8 @@ from .ink_context import ClipContext, freeze
 # A hung third-party synchronous callback cannot be forcibly interrupted.
 # Bound orphan work and never let a late response create files or a receipt.
 _slots = BoundedSemaphore(4)
+logger = logging.getLogger("backend.services.studio.automotion.ink_bridge")
+DEFAULT_INK_BUDGET_SEC = 40.0
 
 
 @dataclass(frozen=True)
@@ -33,9 +36,13 @@ class RenderReceipt:
     template_id: str | None = None
     tokens_digest: str | None = None
     phase: Literal["prepare"] = "prepare"
+    detail_reason: str | None = None
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        out = asdict(self)
+        if out.get("detail_reason") is None:
+            out.pop("detail_reason", None)
+        return out
 
 
 @dataclass(frozen=True)
@@ -62,7 +69,7 @@ class InkPreparation:
 def _prepare(c, tokens, llm_call, start, deadline):
     revision = digest = theme = None
 
-    def done(status, reason, result=None):
+    def done(status, reason, result=None, *, detail_reason: str | None = None):
         receipt = RenderReceipt(
             status,
             reason,
@@ -70,6 +77,7 @@ def _prepare(c, tokens, llm_call, start, deadline):
             revision,
             c.template_id,
             digest,
+            detail_reason=detail_reason,
         )
         return InkPreparation(receipt, result, theme if result else None)
 
@@ -141,9 +149,10 @@ def _prepare(c, tokens, llm_call, start, deadline):
         ],
     }
     error = None
+    error_detail: str | None = None
 
     def direct(prompt, data):
-        nonlocal error
+        nonlocal error, error_detail
         try:
             raw = ink_provider.invoke(llm_call, prompt, data, deadline)
         except TimeoutError:
@@ -176,8 +185,18 @@ def _prepare(c, tokens, llm_call, start, deadline):
                     KeyError,
                     AttributeError,
                     RecursionError,
-                ):
+                ) as exc:
                     error = "schema_invalid"
+                    if isinstance(exc, json.JSONDecodeError):
+                        error_detail = "invalid_json"
+                    else:
+                        msg = str(exc).strip()
+                        error_detail = msg[:80] if msg else type(exc).__name__
+                    logger.info(
+                        "AutoMotion ink decision parse rejected: template=%s detail=%s",
+                        template,
+                        error_detail,
+                    )
         return {"scenes": []}
 
     result = am.direct(
@@ -190,7 +209,11 @@ def _prepare(c, tokens, llm_call, start, deadline):
         context_only=blocked,
     )
     if error:
-        return done("kept_live" if error == "llm_timeout" else "fallback", error)
+        return done(
+            "kept_live" if error == "llm_timeout" else "fallback",
+            error,
+            detail_reason=error_detail,
+        )
     if result.status == "planned":
         return done("enhanced", "ok", result)
     if result.status in ("keep_live", "no_window", "preserve_policy"):
@@ -198,11 +221,18 @@ def _prepare(c, tokens, llm_call, start, deadline):
             "kept_live",
             "no_cutaway_needed" if result.status == "keep_live" else result.status,
         )
-    return done("fallback", "schema_invalid")
+    detail = result.detail_reason or result.status
+    logger.info(
+        "AutoMotion ink design rejected: template=%s status=%s detail=%s",
+        template,
+        result.status,
+        detail,
+    )
+    return done("fallback", "schema_invalid", detail_reason=detail)
 
 
 def prepare_ink_cutaways(
-    clip_context, design_tokens, llm_call, budget_sec=25.0
+    clip_context, design_tokens, llm_call, budget_sec=DEFAULT_INK_BUDGET_SEC
 ) -> InkPreparation:
     """Plan once, with a hard caller deadline. No browser, disk IO or host writes."""
     start = monotonic()
@@ -222,7 +252,7 @@ def prepare_ink_cutaways(
         c = ClipContext.model_validate(clip_context)
     except (ValueError, TypeError):
         return stop("fallback", "invalid_context")
-    deadline = start + min(25.0, budget_sec, c.llm_policy.timeout_s)
+    deadline = start + min(DEFAULT_INK_BUDGET_SEC, budget_sec, c.llm_policy.timeout_s)
     if monotonic() >= deadline:
         return stop("kept_live", "llm_timeout")
     if not _slots.acquire(blocking=False):

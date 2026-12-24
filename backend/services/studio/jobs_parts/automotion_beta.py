@@ -22,9 +22,11 @@ import hashlib
 import logging
 import shutil
 import tempfile
+import threading
 import time
 import uuid
 from contextlib import suppress
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -37,8 +39,47 @@ from backend.services.studio.models import Draft
 
 logger = logging.getLogger("backend.services.studio.jobs")
 
-AUTOMOTION_BETA_BUDGET_SEC = 25.0
+AUTOMOTION_BETA_BUDGET_SEC = 40.0
 AUTOMOTION_BETA_FPS = 30
+_ACTIVE_RUN_LOCK = threading.Lock()
+_ACTIVE_RUN_TOKENS: set[str] = set()
+_STALE_SAME_INSTANCE_GRACE_SEC = 30.0
+
+
+def _register_active_run(run_token: str) -> None:
+    if run_token:
+        with _ACTIVE_RUN_LOCK:
+            _ACTIVE_RUN_TOKENS.add(run_token)
+
+
+def _unregister_active_run(run_token: str) -> None:
+    if run_token:
+        with _ACTIVE_RUN_LOCK:
+            _ACTIVE_RUN_TOKENS.discard(run_token)
+
+
+def _is_zombie_running_state(existing: Any, current_instance: str) -> bool:
+    """Return True when a persisted `running` state belongs to a dead process or orphaned token."""
+    if not isinstance(existing, dict) or existing.get("status") != "running":
+        return False
+    saved_instance = str(existing.get("instance_id") or existing.get("instance") or "").strip()
+    if saved_instance and saved_instance != current_instance:
+        return True
+    tok = str(existing.get("_run_token") or "").strip()
+    with _ACTIVE_RUN_LOCK:
+        if tok and tok in _ACTIVE_RUN_TOKENS:
+            return False
+    updated_raw = str(existing.get("updated_at") or "").strip()
+    if not updated_raw:
+        return True
+    try:
+        dt = datetime.fromisoformat(updated_raw.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        age = (datetime.now(timezone.utc) - dt).total_seconds()
+        return age >= _STALE_SAME_INSTANCE_GRACE_SEC
+    except ValueError:
+        return True
 AUTOMOTION_BETA_STATUSES = frozenset(
     ("idle", "running", "enhanced", "kept_live", "fallback", "failed")
 )
@@ -258,7 +299,15 @@ def request_automotion_beta(
 
         existing = variant.get("automotion_beta")
         if isinstance(existing, dict) and existing.get("status") == "running":
-            return public_automotion_beta(existing)
+            if not _is_zombie_running_state(existing, _j.store.INSTANCE):
+                return public_automotion_beta(existing)
+            logger.info(
+                "AutoMotion Beta recovering stale running state on %s/%s (saved_instance=%s current=%s)",
+                project_id,
+                variant_id,
+                existing.get("instance_id") or existing.get("instance") or "",
+                _j.store.INSTANCE,
+            )
 
         prev_enhanced = existing.get("enhanced_job_id") if isinstance(existing, dict) else None
         state = {
@@ -275,6 +324,7 @@ def request_automotion_beta(
             "export_receipt": {},
             "updated_at": _j.store.now(),
             "instance": _j.store.INSTANCE,
+            "instance_id": _j.store.INSTANCE,
             "_run_token": run_token,
         }
         variant["automotion_beta"] = state
@@ -284,6 +334,7 @@ def request_automotion_beta(
     with _j.store.lock:
         snapshot = _j.store.change(project_id, claim)
         if started_new:
+            _register_active_run(run_token)
             req_props: dict[str, Any] = {
                 "source_surface": "output_variant_card",
                 "template_id": resolved_template,
@@ -303,6 +354,7 @@ def request_automotion_beta(
                     _io_receipt=("automotion_beta", variant_id, run_token),
                 )
             except Exception as error:  # noqa: BLE001 - preserve original variant on dispatch failure
+                _unregister_active_run(run_token)
                 _j.store.remember_submission_rejection(
                     project_id,
                     ("automotion_beta", variant_id, run_token),
@@ -833,7 +885,7 @@ def _composite_single_caption_pass(
         "-i",
         str(overlay_path),
         "-filter_complex",
-        "[0:v][1:v]overlay=0:0:shortest=1:eof_action=repeat,format=yuv420p[v]",
+        "[0:v][1:v]overlay=0:0:eof_action=repeat,format=yuv420p[v]",
         "-map",
         "[v]",
     ]
@@ -843,6 +895,8 @@ def _composite_single_caption_pass(
         cmd.append("-an")
     cmd.extend(
         [
+            "-frames:v",
+            str(expected_frames),
             "-c:v",
             "libx264",
             "-preset",
@@ -1235,10 +1289,13 @@ def _run_automotion_beta_job(
         if enhanced_mp4 is not None:
             with suppress(OSError):
                 enhanced_mp4.unlink(missing_ok=True)
-        logger.warning("AutoMotion Beta failed on %s/%s: %s", project_id, variant_id, type(error).__name__)
-        export_receipt = {"status": "failed", "applied": False, "error": type(error).__name__}
+        raw_msg = str(error).strip()
+        err_detail = f"{type(error).__name__}: {raw_msg}"[:240] if raw_msg else type(error).__name__
+        logger.warning("AutoMotion Beta failed on %s/%s: %s", project_id, variant_id, err_detail)
+        export_receipt = {"status": "failed", "applied": False, "error": err_detail}
         _finish("failed", studio_error_code(error) or "automotion_failed")
     finally:
+        _unregister_active_run(run_token)
         shutil.rmtree(scratch_dir, ignore_errors=True)
 
 
@@ -1353,8 +1410,11 @@ def _select_progressive_candidates(
         if not (studio_out / f"{render_job_id}.mp4").is_file():
             continue
         am = variant.get("automotion_beta")
-        if isinstance(am, dict) and am.get("status") in ("running", "enhanced"):
-            continue
+        if isinstance(am, dict):
+            if am.get("status") == "enhanced":
+                continue
+            if am.get("status") == "running" and not _is_zombie_running_state(am, _j.store.INSTANCE):
+                continue
         orig_job = jobs_by_id.get(render_job_id) or {}
         draft_dict = orig_job.get("snapshot") or drafts_by_id.get(variant.get("draft_id"))
         if not isinstance(draft_dict, dict):
@@ -1529,8 +1589,11 @@ def _run_progressive_automotion_batch(
                 except Exception:  # noqa: BLE001
                     return
                 existing = variant.get("automotion_beta")
-                if isinstance(existing, dict) and existing.get("status") in ("running", "enhanced"):
-                    return
+                if isinstance(existing, dict):
+                    if existing.get("status") == "enhanced":
+                        return
+                    if existing.get("status") == "running" and not _is_zombie_running_state(existing, _j.store.INSTANCE):
+                        return
                 aspect = str(draft_dict.get("aspect") or variant.get("aspect") or "portrait")
                 if aspect not in ("portrait", "landscape"):
                     res = orig_job.get("result") or {}
@@ -1551,6 +1614,7 @@ def _run_progressive_automotion_batch(
                     "export_receipt": {},
                     "updated_at": _j.store.now(),
                     "instance": _j.store.INSTANCE,
+                    "instance_id": _j.store.INSTANCE,
                     "_run_token": run_token,
                 }
                 should_run = True
@@ -1561,6 +1625,7 @@ def _run_progressive_automotion_batch(
                 return
             if not should_run:
                 continue
+            _register_active_run(run_token)
 
             _emit_beta_event(
                 "automotion_beta_requested",
