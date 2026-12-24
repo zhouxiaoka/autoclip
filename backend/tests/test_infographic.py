@@ -257,11 +257,12 @@ require(process.argv[2]);
       onsets:[0,.3,.55].slice(0,n)});
     for(const t of [1,0,.4,.8]){
       calls.length=0; draw(t);
+      if(calls.some(([key])=>key==='ellipse'||key==='arc'))throw Error('decorative disk');
       const text=calls.filter(([key])=>key==='fillText').map(([,value])=>value);
       if(text.some(s=>/^0[1-3]$/.test(s))) throw Error('detached number: '+text);
       if(preview&&text.some(s=>s!=='test')) throw Error('premature reveal: '+text);
       if(kind==='process'&&!preview){
-        const spoken=[0,.3,.55].slice(0,n).filter(start=>start<t).length;
+        const spoken=[0,.3,.55].slice(0,n).filter(start=>start===0||start<t).length;
         const cards=calls.filter(([key,,,w])=>key==='fillRect'&&w<width).length;
         if(cards!==spoken||text.length!==spoken+1)throw Error('unlabelled or premature card');
       }
@@ -269,6 +270,17 @@ require(process.argv[2]);
     }
     }
    }
+ }
+ const label='MINIMUM MAXIMUM MEMORY BANDWIDTH';
+ ctx.measureText=s=>({width:s.length*0.62*parseFloat(ctx.font.split(" ")[1])});
+ for(const [kind,relation] of [['process','parts'],['contrast','pair'],['metric','focus']]){
+   const draw=await window.inkFilm({width:1080,height:1920,
+     theme:{foil:'#dfceaa',paper:'#ffffff',ink:'#000000',display:'A',body:'B',side:.18},
+     scene:{kind,relation,emphasis:1,beats:[{label},{label:'30%'}]},
+     onsets:[0,.26]});
+   calls.length=0; draw(.9);
+   const rows=calls.filter(([key])=>key==='fillText').map(([,s])=>s);
+   if(rows.length!==3||rows.join(' ')!==label+' 30%')throw Error(kind+' lost text');
  }
 })().catch(e=>{console.error(e);process.exitCode=1});
 """,
@@ -522,3 +534,435 @@ def test_no_placeholder_or_fragment_even_if_quoted(job, label):
     scene.update(kind="process", relation="parts")
     scene["beats"][1]["label"] = label
     assert am.direct(**job).status == "invalid_design"
+
+
+def test_director_can_supply_just_grounded_content(job):
+    scene = job["director"].return_value["scenes"][0]
+    for field in ("axis", "curvature", "emphasis", "sweep"):
+        scene.pop(field)
+    result = am.direct(**job)
+    assert result.status == "planned"
+    assert result.cuts[0].scene.emphasis == 1
+
+
+@pytest.mark.parametrize(
+    "text,label,expected",
+    [
+        (
+            "Models are not multimodal enough.",
+            "multimodal enough",
+            "not multimodal enough",
+        ),
+        ("They can’t do computer use yet.", "computer use", "can’t do computer use"),
+        ("该系统无法处理视频。", "处理视频", "无法处理视频"),
+    ],
+)
+def test_restore_literal_same_cue_negation(job, text, label, expected):
+    job["context"]["cues"][1]["text"] = text
+    scene = job["director"].return_value["scenes"][0]
+    scene.update(kind="process", relation="parts")
+    scene["beats"][1]["label"] = label
+    result = am.direct(**job)
+    assert result.status == "planned"
+    assert result.cuts[0].scene.beats[1].label == expected
+
+
+def test_bad_independent_point_does_not_veto_valid_scene(job):
+    from copy import deepcopy
+
+    raw = _opening_job(job)
+    raw.pop("opening")
+    extra = deepcopy(raw["scenes"][0])
+    extra.update(window="w0", kind="process", relation="parts")
+    extra["beats"] = [{"cue": "intro", "label": s} for s in ("步骤", "重点")]
+    job["context"]["cues"][0]["text"] = "步骤和重点"
+    raw["scenes"].insert(0, extra)
+    result = am.direct(**job)
+    assert result.status == "planned"
+    assert [cut.window.start for cut in result.cuts] == [440]
+    assert result.detail_reason == "dropped_incomplete_label"
+
+
+@pytest.mark.parametrize("foreground", ["#838383", "#202020"])
+def test_ink_preserves_v1_input_floor_and_enhances_output_contrast(foreground):
+    import hashlib
+
+    cfg = ink.default_design_tokens("editorial_landscape")
+    cfg.pop("tokens_digest")
+    cfg["palette"]["text_primary"] = foreground
+    cfg["tokens_digest"] = hashlib.sha256(
+        json.dumps(cfg, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    if foreground == "#202020":
+        with pytest.raises(ValueError, match="low_contrast"):
+            ink._theme("editorial_landscape", False, cfg, None)
+        return
+    theme = ink._theme("editorial_landscape", False, cfg, None)
+    assert cfg["palette"]["text_primary"] == foreground
+    assert theme["digest"] == cfg["tokens_digest"]
+    assert theme["paper"] != foreground
+
+    def luminance(color):
+        channels = (int(color[i : i + 2], 16) / 255 for i in (1, 3, 5))
+        linear = [
+            v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+            for v in channels
+        ]
+        return sum(x * w for x, w in zip(linear, (0.2126, 0.7152, 0.0722))) + 0.05
+
+    for role in ("paper", "foil"):
+        assert luminance(theme[role]) / luminance(theme["ink"]) >= 7
+
+
+@pytest.mark.parametrize(
+    "quantity,expected", [("120", "planned"), ("01", "invalid_design")]
+)
+def test_grounded_count_with_explicit_subject(job, quantity, expected):
+    job["context"]["cues"][0]["text"] = "The total team size was"
+    job["context"]["cues"][1]["text"] = quantity + " at launch"
+    scene = job["director"].return_value["scenes"][0]
+    scene["beats"][0]["label"] = "team size"
+    scene["beats"][1]["label"] = quantity
+    assert am.direct(**job).status == expected
+
+
+def test_same_cue_repair_cannot_drop_units_or_prior_negation(job):
+    job["context"]["cues"][0]["text"] = "A forecast is not"
+    job["context"]["cues"][1]["text"] = "guaranteed revenue or wages"
+    scene = job["director"].return_value["scenes"][0]
+    scene.update(
+        kind="contrast",
+        relation="pair",
+        window="w1",
+        beats=[
+            {"cue": "b", "label": "guaranteed revenue"},
+            {"cue": "b", "label": "wages"},
+        ],
+    )
+    assert am.direct(**job).detail_reason == "missing_negation"
+
+
+@pytest.fixture
+def callback_job(job):
+    ctx = job["context"]
+    ctx.update(frames=750, fps_num=30, fps_den=1)
+    ctx["shots"][0].update(end=750, source_end_us=35200000)
+    ctx["cues"] = [
+        {
+            "id": "early",
+            "start": 30,
+            "end": 95,
+            "text": "They predicted a single quarter.",
+        },
+        {"id": "aside", "start": 180, "end": 230, "text": "We ran a trial."},
+        {
+            "id": "now",
+            "start": 480,
+            "end": 565,
+            "text": "Instead it took several years.",
+        },
+        {"id": "later", "start": 650, "end": 710, "text": "New forecast"},
+    ]
+    job["director"].return_value["scenes"][0].update(
+        kind="contrast",
+        relation="pair",
+        window="w1",
+        beats=[
+            {"cue": "early", "label": "single quarter"},
+            {"cue": "now", "label": "several years"},
+        ],
+    )
+    return job
+
+
+def test_explanation_can_recall_a_finished_quote_without_covering_the_intro(
+    callback_job,
+):
+    result = am.direct(**callback_job)
+    assert result.status == "planned", result.detail_reason
+    (cut,) = result.cuts
+    assert cut.window.start == 480 and cut.window.end == 630
+    assert cut.onsets[0] == 0 < cut.onsets[1] <= 0.72
+    assert [b.cue for b in cut.scene.beats] == ["early", "now"]
+    assert [
+        (a.start, a.cue) for a in result.direction.plan.actions if a.mode == "cutaway"
+    ] == [(480, "now")]
+
+
+@pytest.mark.parametrize(
+    "fault",
+    ["future", "hidden", "overlap", "stale", "fabricated", "negated", "reversed"],
+)
+def test_recall_requires_both_verifiable_history_and_current_evidence(
+    callback_job, fault
+):
+    job = callback_job
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    if fault == "future":
+        beats[1].update(cue="later", label="New forecast")
+    elif fault == "hidden":
+        job["context_only"] = frozenset({"early"})
+    elif fault == "overlap":
+        job["context"]["cues"][0]["end"] = 481
+    elif fault == "stale":
+        beats[1].update(cue="aside", label="ran a trial")
+    elif fault == "fabricated":
+        beats[0]["label"] = "single month"
+    elif fault == "negated":
+        job["context"]["cues"][0]["text"] = "They did not expect a single quarter."
+        beats[0]["label"] = "expect a single quarter"
+    else:
+        beats.reverse()
+    assert am.direct(**job).status == "invalid_design"
+
+
+def _split_limitation(job):
+    job["context"]["cues"][0]["text"] = "Today we don't have"
+    job["context"]["cues"][1]["text"] = "continuous monitoring. No human review."
+    scene = job["director"].return_value["scenes"][0]
+    scene.update(
+        kind="process",
+        relation="parts",
+        window="w1",
+        beats=[
+            {"cue": "b", "label": "continuous monitoring"},
+            {"cue": "b", "label": "No human review"},
+        ],
+    )
+    return scene
+
+
+def test_restore_adjacent_split_negation_without_earlier_display(job):
+    _split_limitation(job)
+    result = am.direct(**job)
+    assert result.status == "planned", result.detail_reason
+    assert result.cuts[0].scene.beats[0].label == "don't have continuous monitoring"
+    assert result.cuts[0].window.start == 154
+
+
+@pytest.mark.parametrize("fault", ["pause", "blocked", "duo", "numeric"])
+def test_do_not_infer_split_negation_when_ambiguous(job, fault):
+    scene = _split_limitation(job)
+    if fault == "pause":
+        job["context"]["cues"][0]["end"] -= 30
+    elif fault == "blocked":
+        job["context_only"] = frozenset({"a"})
+    elif fault == "duo":
+        job["context"]["shots"][0]["people_count"] = "duo"
+    else:
+        job["context"]["cues"][1]["text"] = "20 units. No human review."
+        scene["beats"][0]["label"] = "20 units"
+    assert am.direct(**job).status == "invalid_design"
+
+
+def test_recalled_pair_waits_for_the_end_of_a_split_quote(callback_job):
+    ctx = callback_job["context"]
+    ctx["cues"][2].update(text="Instead we don't have", end=550)
+    ctx["cues"].insert(
+        3, {"id": "tail", "start": 551, "end": 620, "text": "continuous monitoring."}
+    )
+    scene = callback_job["director"].return_value["scenes"][0]
+    scene["beats"][1]["label"] = "don't have continuous monitoring"
+    result = am.direct(**callback_job)
+    assert result.status == "planned", result.detail_reason
+    assert result.cuts[0].onsets[1] == (551 - 480) / 150
+
+
+@pytest.mark.parametrize("subject", ["30%", "12", "10 million", "三万"])
+def test_quantity_cannot_anchor_a_bare_count(job, subject):
+    job["context"]["cues"][0]["text"] = f"At {subject} completion"
+    job["context"]["cues"][1]["text"] = "we had 120 staff"
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    beats[0]["label"] = subject
+    beats[1]["label"] = "120"
+    assert am.direct(**job).status == "invalid_design"
+
+
+def test_callback_sequence_respects_order_inside_current_cue(callback_job):
+    callback_job["context"]["cues"][2]["text"] = "Then test before release."
+    scene = callback_job["director"].return_value["scenes"][0]
+    scene.update(kind="process", relation="sequence")
+    scene["beats"][1:] = [
+        {"cue": "now", "label": "release"},
+        {"cue": "now", "label": "test"},
+    ]
+    assert am.direct(**callback_job).detail_reason == "reverse_time"
+    scene["beats"][1:] = reversed(scene["beats"][1:])
+    assert am.direct(**callback_job).status == "planned"
+
+
+def test_recall_preserves_four_word_negation(callback_job):
+    callback_job["context"]["cues"][0]["text"] = "They did not expect a delay."
+    callback_job["director"].return_value["scenes"][0]["beats"][0]["label"] = (
+        "expect a delay"
+    )
+    result = am.direct(**callback_job)
+    assert result.status == "planned"
+    assert result.cuts[0].scene.beats[0].label == "not expect a delay"
+
+
+@pytest.mark.parametrize("join", ["or", "nor"])
+def test_coordinated_negation_cannot_become_positive(job, join):
+    scene = _split_limitation(job)
+    scene["beats"] = [{"cue": "b", "label": s} for s in ("human review", "monitoring")]
+    job["context"]["cues"][1]["text"] = f"human review {join} monitoring."
+    assert am.direct(**job).detail_reason == "missing_negation"
+    job["context"]["cues"][1]["text"] = "human review. We added monitoring."
+    assert am.direct(**job).status == "planned"
+
+
+def test_count_anchor_may_include_an_identifier(job):
+    job["context"]["cues"][0]["text"] = "The number of IPv6 hosts was"
+    job["context"]["cues"][1]["text"] = "120 at launch"
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    beats[0]["label"], beats[1]["label"] = "IPv6 hosts", "120"
+    assert am.direct(**job).status == "planned"
+
+
+def test_sequence_validates_the_later_occurrence(job):
+    scene = job["director"].return_value["scenes"][0]
+    scene.update(kind="process", relation="sequence")
+    scene["beats"] = [{"cue": "a", "label": s} for s in ("run tests", "warm cache")]
+    cue = job["context"]["cues"][0]
+    cue["text"] = "Warm cache, run tests, then warm cache again."
+    assert am.direct(**job).status == "planned"
+    cue["text"] = "Warm cache, run tests, then never warm cache."
+    result = am.direct(**job)
+    assert result.cuts[0].scene.beats[1].label == "never warm cache"
+
+
+def test_same_frame_cues_keep_transcript_order(callback_job):
+    ctx = callback_job["context"]
+    ctx["cues"].insert(
+        3, {"id": "sibling", "start": 480, "end": 550, "text": "Sell afterwards."}
+    )
+    scene = callback_job["director"].return_value["scenes"][0]
+    scene.update(kind="process", relation="sequence")
+    scene["beats"].insert(1, {"cue": "sibling", "label": "Sell"})
+    assert am.direct(**callback_job).detail_reason == "reverse_time"
+
+
+@pytest.mark.parametrize("subject", ["USD30", "CNY30", "EUR30"])
+def test_currency_is_not_a_subject_even_before_a_copula(job, subject):
+    job["context"]["cues"][0]["text"] = f"At launch {subject} was"
+    job["context"]["cues"][1]["text"] = "120 at launch"
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    beats[0]["label"], beats[1]["label"] = subject, "120"
+    assert am.direct(**job).status == "invalid_design"
+
+
+@pytest.mark.parametrize(
+    "subject_text", ["Team size rose. Staff turnover was", "Team size was not"]
+)
+def test_bare_count_rejects_unrelated_or_negated_subject(job, subject_text):
+    job["context"]["cues"][0]["text"] = subject_text
+    job["context"]["cues"][1]["text"] = "120 at launch"
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    beats[0]["label"], beats[1]["label"] = "Team size", "120"
+    assert am.direct(**job).status == "invalid_design"
+
+
+def test_no_bare_count_from_recalled_subject(callback_job):
+    ctx = callback_job["context"]
+    ctx["cues"][0]["text"] = "We discussed team size"
+    ctx["cues"][2]["text"] = "We received 120 applications"
+    scene = callback_job["director"].return_value["scenes"][0]
+    scene.update(kind="metric", relation="focus")
+    scene["beats"][0]["label"], scene["beats"][1]["label"] = "team size", "120"
+    assert am.direct(**callback_job).status == "invalid_design"
+
+
+@pytest.mark.parametrize("transition", ["but", "yet"])
+def test_negation_does_not_cross_independent_affirmative_clause(job, transition):
+    scene = _split_limitation(job)
+    job["context"]["cues"][1]["text"] = (
+        f"We don't use gas {transition} choose solar or wind."
+    )
+    scene["beats"] = [{"cue": "b", "label": word} for word in ("solar", "wind")]
+    assert am.direct(**job).status == "planned"
+
+
+@pytest.mark.parametrize(
+    "subject,statement",
+    [("team size", "The team size was 120 at launch."), ("团队规模", "团队规模为120")],
+)
+def test_bare_count_in_local_statement(job, subject, statement):
+    job["context"]["cues"] = [dict(job["context"]["cues"][0], text=statement)]
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    beats[0]["label"] = subject
+    beats[1].update(cue="a", label="120")
+    assert am.direct(**job).status == "planned"
+
+
+@pytest.mark.parametrize("suffix", ["hours", "GB", "千瓦时", "小时", "°C"])
+@pytest.mark.parametrize("split", [True, False])
+def test_bare_metric_never_discards_following_unit(job, suffix, split):
+    a, b = job["context"]["cues"]
+    a["text"] = "Battery life is 12" + ("" if split else " " + suffix)
+    b["text"] = suffix if split else "The next model."
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    beats[0]["label"] = "Battery life"
+    beats[1].update(cue="a", label="12")
+    assert am.direct(**job).status == "invalid_design"
+
+
+@pytest.mark.parametrize("prefix", ["don't yet support", "have never yet supported"])
+def test_adverb_does_not_end_negation(job, prefix):
+    scene = _split_limitation(job)
+    job["context"]["cues"][1]["text"] = f"We {prefix} solar or wind."
+    scene["beats"] = [{"cue": "b", "label": word} for word in ("solar", "wind")]
+    assert am.direct(**job).detail_reason == "missing_negation"
+
+
+def test_reached_count_across_adjacent_cues(job):
+    job["context"]["cues"][0]["text"] = "The team size reached"
+    job["context"]["cues"][1]["text"] = "120 at launch"
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    beats[0]["label"], beats[1]["label"] = "team size", "120"
+    assert am.direct(**job).status == "planned"
+
+
+@pytest.mark.parametrize(
+    "tail, label, expected",
+    [
+        ("at most", "120", "invalid_design"),
+        ("at least", "120", "invalid_design"),
+        ("at most", "120 at most", "planned"),
+        ("in on the new model", "120", "invalid_design"),
+        ("in on the new model", "120 in", "planned"),
+        ("in 2025", "120", "planned"),
+        ("in June", "120", "planned"),
+        (", at most", "120", "invalid_design"),
+        (". At most three teams joined", "120", "planned"),
+        ("before launch", "120", "planned"),
+        ("after launch", "120", "planned"),
+        ("until launch", "120", "planned"),
+    ],
+)
+def test_preserve_quantity_suffixes(job, tail, label, expected):
+    job["context"]["cues"][0]["text"] = "The size reached"
+    job["context"]["cues"][1]["text"] = (
+        "120" + ("" if tail[0] in ",." else " ") + tail + "."
+    )
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    beats[0]["label"], beats[1]["label"] = "size", label
+    assert am.direct(**job).status == expected
+
+
+@pytest.mark.parametrize(
+    "label, expected",
+    [
+        ("IPv6", "invalid_design"),
+        ("USD30", "planned"),
+        ("CHF30", "planned"),
+        ("SGD30", "planned"),
+        ("NZD30", "planned"),
+        ("R12", "planned"),
+    ],
+)
+def test_metric_needs_a_quantity(job, label, expected):
+    job["context"]["cues"][0]["text"] = f"Here is {label}."
+    job["director"].return_value["scenes"][0].update(
+        beats=[{"cue": "a", "label": label}], emphasis=0
+    )
+    assert am.direct(**job).status == expected

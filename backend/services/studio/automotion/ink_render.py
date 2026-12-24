@@ -120,10 +120,29 @@ def _theme(template, portrait, tokens, safe):
         ]
         return sum(c * w for c, w in zip(linear, (0.2126, 0.7152, 0.0722))) + 0.05
 
-    bg = luminance(theme["ink"])
+    def contrast(a, b):
+        ratio = luminance(a) / luminance(b)
+        return max(ratio, 1 / ratio)
+
+    def tint(color, target, step):
+        channels = (int(color[i : i + 2], 16) for i in (1, 3, 5))
+        return "#" + "".join(
+            f"{round(c + (target - c) * step / 20):02X}" for c in channels
+        )
+
+    # Validate the signed v1 palette as supplied. Adjust only the working
+    # colors and preserve light/dark polarity, even on midtone backgrounds.
+    ink, paper = theme["ink"], theme["paper"]
     for role in ("paper", "foil"):
-        ratio = luminance(theme[role]) / bg
-        require(max(ratio, 1 / ratio) >= 3, "low_contrast")
+        require(contrast(ink, theme[role]) >= 3, "low_contrast")
+    dark = luminance(ink) < luminance(paper)
+    for step in range(1, 21):
+        if contrast(theme["ink"], theme["paper"]) >= 7:
+            break
+        theme["ink"] = tint(ink, 0 if dark else 255, step)
+        theme["paper"] = tint(paper, 255 if dark else 0, step)
+    if contrast(theme["ink"], theme["foil"]) < 7:
+        theme["foil"] = theme["paper"]
     margins = raw["safe_margins"]
     require(
         isinstance(margins, dict)
