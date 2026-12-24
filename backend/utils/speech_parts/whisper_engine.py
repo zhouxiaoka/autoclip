@@ -334,7 +334,7 @@ def run_whisper_local(
                     # Non-Chinese videos (en/ja/es/etc.) NEVER receive the Chinese initial_prompt.
                     detected_lang = str(getattr(info, "language", "") or "").strip().lower()
                     detected_prob = getattr(info, "language_probability", None)
-                    prob_ok = True if detected_prob is None else float(detected_prob) >= 0.65
+                    prob_ok = detected_prob is not None and float(detected_prob) >= 0.65
                     if (
                         language is None
                         and "initial_prompt" not in transcribe_kwargs
