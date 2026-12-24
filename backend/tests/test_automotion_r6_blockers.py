@@ -185,10 +185,11 @@ def test_infographic_allows_decade_of_agents_and_exposes_detail_reason():
     assert not am._has_number("decade of agents")
 
     cues = [
-        {"start": 0.0, "end": 4.0, "text": "This is the decade of agents in software."},
-        {"start": 4.5, "end": 11.5, "text": "People think it is just one year of hype."},
-        {"start": 12.5, "end": 14.8, "text": "Today models are extremely impressive already."},
-        {"start": 15.0, "end": 18.0, "text": "Yet there is still so much work ahead."},
+        {"start": 0.0, "end": 3.0, "text": "Welcome back to the studio today."},
+        {"start": 3.2, "end": 7.0, "text": "This is the decade of agents in software."},
+        {"start": 7.2, "end": 11.5, "text": "People think it is just a brief trend."},
+        {"start": 12.5, "end": 14.8, "text": "Models show strong coding speed already."},
+        {"start": 15.0, "end": 18.0, "text": "Teams still need reliable memory systems."},
     ]
     ctx = _sample_ink_clip_context(cues)
 
@@ -214,8 +215,8 @@ def test_infographic_allows_decade_of_agents_and_exposes_detail_reason():
                     "curvature": 0.2,
                     "reason": "contrast current capability against remaining work",
                     "beats": [
-                        {"cue": payoff_cues[0], "label": "extremely impressive", "detail": ""},
-                        {"cue": payoff_cues[1], "label": "so much work", "detail": ""},
+                        {"cue": payoff_cues[0], "label": "strong coding speed", "detail": ""},
+                        {"cue": payoff_cues[1], "label": "reliable memory systems", "detail": ""},
                     ],
                 }
             ],
@@ -246,7 +247,7 @@ def test_infographic_allows_decade_of_agents_and_exposes_detail_reason():
                     "reason": "contrast invented label against transcript",
                     "beats": [
                         {"cue": payoff_cues[0], "label": "invented phrase", "detail": ""},
-                        {"cue": payoff_cues[1], "label": "so much work", "detail": ""},
+                        {"cue": payoff_cues[1], "label": "reliable memory systems", "detail": ""},
                     ],
                 }
             ],
