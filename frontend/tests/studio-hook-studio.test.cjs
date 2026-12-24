@@ -144,12 +144,14 @@ test('issue #1375: formatOpeningHeadlineInput and EditorInspector preserve space
   win.document.body.innerHTML = '<div id="root"></div>'
   const prevWindow = global.window
   const prevDocument = global.document
+  const prevNavigatorDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
   const prevHTMLElement = global.HTMLElement
   const prevHTMLInputElement = global.HTMLInputElement
   const prevEvent = global.Event
   const prevActEnv = global.IS_REACT_ACT_ENVIRONMENT
   global.window = win
   global.document = win.document
+  Object.defineProperty(globalThis, 'navigator', { value: win.navigator, writable: true, configurable: true })
   global.HTMLElement = win.HTMLElement
   global.HTMLInputElement = win.HTMLInputElement
   global.Event = win.Event
@@ -182,7 +184,7 @@ test('issue #1375: formatOpeningHeadlineInput and EditorInspector preserve space
     '../TemplateCloneModal': { __esModule: true, default: () => null },
     '../outputShare': { copyText: async () => true },
     './FullTranscriptEditor': { __esModule: true, default: () => null },
-    __globals: { window: win, document: win.document },
+    __globals: { window: win, document: win.document, navigator: win.navigator },
   }).default
 
   let currentDraft = {
@@ -276,6 +278,8 @@ test('issue #1375: formatOpeningHeadlineInput and EditorInspector preserve space
     act(() => { root.unmount() })
     global.window = prevWindow
     global.document = prevDocument
+    if (prevNavigatorDesc) Object.defineProperty(globalThis, 'navigator', prevNavigatorDesc)
+    else delete globalThis.navigator
     global.HTMLElement = prevHTMLElement
     global.HTMLInputElement = prevHTMLInputElement
     global.Event = prevEvent
