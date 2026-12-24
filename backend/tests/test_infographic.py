@@ -840,3 +840,52 @@ def test_same_frame_cues_keep_transcript_order(callback_job):
     scene.update(kind="process", relation="sequence")
     scene["beats"].insert(1, {"cue": "sibling", "label": "Sell"})
     assert am.direct(**callback_job).detail_reason == "reverse_time"
+
+
+@pytest.mark.parametrize("subject", ["USD30", "CNY30", "EUR30"])
+def test_currency_is_not_a_subject_even_before_a_copula(job, subject):
+    job["context"]["cues"][0]["text"] = f"At launch {subject} was"
+    job["context"]["cues"][1]["text"] = "120 at launch"
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    beats[0]["label"], beats[1]["label"] = subject, "120"
+    assert am.direct(**job).status == "invalid_design"
+
+
+@pytest.mark.parametrize(
+    "subject_text", ["Team size rose. Staff turnover was", "Team size was not"]
+)
+def test_bare_count_rejects_unrelated_or_negated_subject(job, subject_text):
+    job["context"]["cues"][0]["text"] = subject_text
+    job["context"]["cues"][1]["text"] = "120 at launch"
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    beats[0]["label"], beats[1]["label"] = "Team size", "120"
+    assert am.direct(**job).status == "invalid_design"
+
+
+def test_no_bare_count_from_recalled_subject(callback_job):
+    ctx = callback_job["context"]
+    ctx["cues"][0]["text"] = "We discussed team size"
+    ctx["cues"][2]["text"] = "We received 120 applications"
+    scene = callback_job["director"].return_value["scenes"][0]
+    scene.update(kind="metric", relation="focus")
+    scene["beats"][0]["label"], scene["beats"][1]["label"] = "team size", "120"
+    assert am.direct(**callback_job).status == "invalid_design"
+
+
+def test_negation_does_not_cross_independent_affirmative_clause(job):
+    scene = _split_limitation(job)
+    job["context"]["cues"][1]["text"] = "We don't use gas but choose solar or wind."
+    scene["beats"] = [{"cue": "b", "label": word} for word in ("solar", "wind")]
+    assert am.direct(**job).status == "planned"
+
+
+@pytest.mark.parametrize(
+    "subject,statement",
+    [("team size", "The team size was 120 at launch."), ("团队规模", "团队规模为120")],
+)
+def test_bare_count_in_local_statement(job, subject, statement):
+    job["context"]["cues"][0]["text"] = statement
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    beats[0]["label"] = subject
+    beats[1].update(cue="a", label="120")
+    assert am.direct(**job).status == "planned"

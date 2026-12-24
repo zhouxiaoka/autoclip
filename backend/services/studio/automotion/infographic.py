@@ -276,11 +276,33 @@ def _find_quote(label, text, start=0):
     return pattern.search(text, start)
 
 
-def _count_subject(label):
-    # Alphanumeric identifiers such as IPv6 are not quantities. A standalone
-    # amount (including percentages and spelled-out numbers) is not a subject.
-    without_ids = re.sub(r"\b[a-z]+[a-z0-9]*\d[a-z0-9]*\b", "", _norm(label))
-    return not _has_number(without_ids)
+def _linked_count(subject, count, cue, previous):
+    """Only waive the bare-number ban for a local, explicit quantity statement."""
+    label = _norm(subject.label)
+    # An identifier may modify a noun ("IPv6 hosts"). A lone identifier
+    # or currency amount cannot establish what the number measures.
+    noun = re.sub(r"\b[a-z]+[a-z0-9]*\d[a-z0-9]*\b", "", label)
+    if _has_number(noun) or not any(c.isalpha() for c in noun):
+        return False
+    text = _norm(cue.text)
+    same = subject.cue == cue.id
+    if not same and (previous is None or subject.cue != previous.id):
+        return False
+    source = text if same else _norm(previous.text)
+    anchor = _find_quote(label, source)
+    if not anchor:
+        return False
+    amount = _find_quote(count, text, anchor.end() if same else 0)
+    if not amount:
+        return False
+    link = (
+        text[anchor.end() : amount.start()].strip()
+        if same
+        else _norm(source[anchor.end() :] + " " + text[: amount.start()])
+    )
+    return bool(
+        re.fullmatch(r"is|was|are|were|equals?|total(?:s|ed)?|为|是|共|有|[:：=]", link)
+    )
 
 
 def _check_quote(label, text, previous, cue_text, *, following="", start=0):
@@ -293,7 +315,9 @@ def _check_quote(label, text, previous, cue_text, *, following="", start=0):
     # A bare coordinated object can share a negative verb. Do not turn
     # "no A or B" into a positive B, or carry scope across clause breaks.
     if re.search(r"\b(?:or|nor)$", before):
-        clause = re.split(r"[,.;:!?，。！？；]", before)[-1]
+        clause = re.split(
+            r"[,.;:!?，。！？；]|\b(?:but|however|yet|instead)\b", before
+        )[-1]
         require(
             not re.search(r"\b(?:not|no|never|neither|cannot)\b|n['’]t\b", clause),
             "missing_negation",
@@ -409,7 +433,9 @@ def _compile(scene, windows, cues, previous, following, context_only, shots):
             has_metric_subject=scene.kind == "metric"
             and scene.relation == "focus"
             and i == 1
-            and _count_subject(beats[0].label),
+            and not recalled
+            and bool(re.fullmatch(r"[1-9]\d*", label))
+            and _linked_count(beats[0], label, q, prev),
         )
         beats.append(b)
         require(label and label not in labels, "repetition")
