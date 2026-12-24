@@ -884,8 +884,35 @@ def test_negation_does_not_cross_independent_affirmative_clause(job):
     [("team size", "The team size was 120 at launch."), ("团队规模", "团队规模为120")],
 )
 def test_bare_count_in_local_statement(job, subject, statement):
-    job["context"]["cues"][0]["text"] = statement
+    job["context"]["cues"] = [dict(job["context"]["cues"][0], text=statement)]
     beats = job["director"].return_value["scenes"][0]["beats"]
     beats[0]["label"] = subject
     beats[1].update(cue="a", label="120")
+    assert am.direct(**job).status == "planned"
+
+
+@pytest.mark.parametrize("suffix", ["hours", "GB", "千瓦时", "小时", "°C"])
+@pytest.mark.parametrize("split", [True, False])
+def test_bare_metric_never_discards_following_unit(job, suffix, split):
+    a, b = job["context"]["cues"]
+    a["text"] = "Battery life is 12" + ("" if split else " " + suffix)
+    b["text"] = suffix if split else "The next model."
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    beats[0]["label"] = "Battery life"
+    beats[1].update(cue="a", label="12")
+    assert am.direct(**job).status == "invalid_design"
+
+
+def test_adverb_does_not_end_negation(job):
+    scene = _split_limitation(job)
+    job["context"]["cues"][1]["text"] = "We don't yet support solar or wind."
+    scene["beats"] = [{"cue": "b", "label": word} for word in ("solar", "wind")]
+    assert am.direct(**job).detail_reason == "missing_negation"
+
+
+def test_reached_count_across_adjacent_cues(job):
+    job["context"]["cues"][0]["text"] = "The team size reached"
+    job["context"]["cues"][1]["text"] = "120 at launch"
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    beats[0]["label"], beats[1]["label"] = "team size", "120"
     assert am.direct(**job).status == "planned"

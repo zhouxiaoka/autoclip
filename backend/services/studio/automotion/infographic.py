@@ -301,7 +301,10 @@ def _linked_count(subject, count, cue, previous):
         else _norm(source[anchor.end() :] + " " + text[: amount.start()])
     )
     return bool(
-        re.fullmatch(r"is|was|are|were|equals?|total(?:s|ed)?|为|是|共|有|[:：=]", link)
+        re.fullmatch(
+            r"is|was|are|were|equals?|total(?:s|ed)?|reach(?:es|ed)?|为|是|共|有|达到|[:：=]",
+            link,
+        )
     )
 
 
@@ -315,9 +318,7 @@ def _check_quote(label, text, previous, cue_text, *, following="", start=0):
     # A bare coordinated object can share a negative verb. Do not turn
     # "no A or B" into a positive B, or carry scope across clause breaks.
     if re.search(r"\b(?:or|nor)$", before):
-        clause = re.split(
-            r"[,.;:!?，。！？；]|\b(?:but|however|yet|instead)\b", before
-        )[-1]
+        clause = re.split(r"[,.;:!?，。！？；]|\b(?:but|however|instead)\b", before)[-1]
         require(
             not re.search(r"\b(?:not|no|never|neither|cannot)\b|n['’]t\b", clause),
             "missing_negation",
@@ -325,6 +326,18 @@ def _check_quote(label, text, previous, cue_text, *, following="", start=0):
     if _has_number(label):
         # Context may veto a quote, never extend the quotable span.
         after_text = (text[found.end() :] + " " + following).lstrip()
+        # A bare integer is exceptional. Unknown suffixes may be units in
+        # any language, including the next cue. Require an explicit boundary
+        # rather than attempting to enumerate every possible measurement.
+        if re.fullmatch(r"[1-9]\d*", label):
+            require(
+                not after_text
+                or re.match(
+                    r"[,.;:!?，。！？；]|(?:at|in|on|by|during|since|as of)\s+\w",
+                    after_text,
+                ),
+                "missing_unit",
+            )
         require(
             not re.search(
                 r"(?:\b(?:up to|about|nearly|over|around|at most|at least|less than|more than|roughly|under|almost)|(?:最多|最少|至多|至少|约|近|最高|最低|超过|不到|高达)(?:增长|下降|达到)?|[+<>=−~%-])$",
