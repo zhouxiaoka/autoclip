@@ -236,6 +236,9 @@ def _tracked(stage):
                     llm_usage.stage(stage),
                     llm_telemetry.track_run(),
                 ):
+                    if stage in ('production', 'screening'):
+                        if _j._is_stale_or_cancelled_production_task(project_id, identity, fn.__name__, args):
+                            return None
                     if identity and identity[0] == 'analysis':
                         _j._freeze_phase_identity(project_id)
                     try:

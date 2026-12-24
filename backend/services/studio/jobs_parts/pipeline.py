@@ -1036,15 +1036,15 @@ def rescreen_project(
     if not srt_entries:
         raise UserFacingError('请先完成首次字幕转写后再换一批片段', code='transcript_missing')
 
-    # Cleanly cancel any superseded active run outside the write lock to avoid 409/422 walls.
-    current = _j.store.recover(project_id)
-    if (
-        (current.get('analysis') or {}).get('status') == 'running'
-        or (current.get('generation') or {}).get('status') in ('screening', 'production', 'rendering', 'running', 'queued')
-    ):
-        _j.cancel_project(project_id)
-
     with _j.store.lock:
+        # Cleanly cancel any superseded active run atomically inside store.lock so
+        # concurrent rescreen requests cannot interleave and leak an orphaned discovery run.
+        current = _j.store.recover(project_id)
+        if (
+            (current.get('analysis') or {}).get('status') == 'running'
+            or (current.get('generation') or {}).get('status') in ('screening', 'production', 'rendering', 'running', 'queued')
+        ):
+            _j.cancel_project(project_id)
         previous = _j.store.recover(project_id)
         if exclude_ranges:
             resolved_excludes = [
@@ -1098,7 +1098,7 @@ def rescreen_project(
             combined_hint,
             rescreen_round,
             max_clips,
-            _io_receipt=('rescreen', run_id),
+            _io_receipt=('analysis', run_id, 'production'),
         )
     except Exception as error:  # noqa: BLE001
         logger.warning('Studio rescreen dispatch failed: %s', type(error).__name__)
