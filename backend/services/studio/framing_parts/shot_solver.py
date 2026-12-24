@@ -589,11 +589,16 @@ def compute_safe_duo_wide_zoom(
     layout: str,
     w: int,
     h: int,
+    src_w: int | None = None,
+    src_h: int | None = None,
 ) -> dict[str, Any]:
     """Compute a conservative horizontal zoom for portrait `blur`/`fit` duo wide shots.
 
     Guardrails:
     - Portrait (`h > w`) and `layout in ('blur', 'fit')` only.
+    - When source dimensions are known, caps zoom at `(h * src_w) / (w * src_h)` so the
+      horizontally cropped foreground never exceeds the output canvas height (portrait 9:16
+      sources stay strictly 1.0x with zero vertical clipping).
     - Strictly 1.0x when 0-face, `demo_slide` / `has_demo_slide`, or any non-face
       content `protected_regions` (lower-thirds, burned-in captions, slides) force full width.
     - Requires duo/group wide shots to cover >= 40% of the scene duration and expands
@@ -605,6 +610,11 @@ def compute_safe_duo_wide_zoom(
     default = {"zoom": 1.0, "center_x": 0.5, "applied": False, "note": ""}
     if h <= w or layout not in ("blur", "fit"):
         return default
+    max_zoom = _DUO_WIDE_MAX_ZOOM
+    if src_w and src_h and src_w > 0 and src_h > 0:
+        max_zoom = min(_DUO_WIDE_MAX_ZOOM, (float(h) * float(src_w)) / (float(w) * float(src_h)))
+        if max_zoom < _DUO_WIDE_MIN_ZOOM:
+            return default
     if getattr(scene, "has_demo_slide", False):
         return default
     raw_states = getattr(scene, "shot_states", None)
@@ -675,23 +685,44 @@ def compute_safe_duo_wide_zoom(
         safe_right = max(safe_right, rr)
 
     # Avoid slicing a small top-corner channel watermark in half: cleanly crop past it if
-    # there is still >= 6% margin to the nearest face, otherwise keep it whole.
+    # there is still >= 6% margin to the nearest face and no protected region is clipped;
+    # otherwise keep it whole.
     for rx, rr in corner_watermarks:
         if rx < safe_left < rr:
-            if rr + 0.005 <= min_face_l - _DUO_WIDE_MIN_FACE_EDGE_MARGIN:
-                safe_left = rr + 0.005
+            cand = rr + 0.005
+            if (
+                cand <= min_face_l - _DUO_WIDE_MIN_FACE_EDGE_MARGIN
+                and all(cand <= px for px, _pr in protected_spans)
+                and not any(wx < cand < wr for wx, wr in corner_watermarks)
+            ):
+                safe_left = cand
             else:
                 safe_left = min(safe_left, rx)
         if rx < safe_right < rr:
-            if rx - 0.005 >= max_face_r + _DUO_WIDE_MIN_FACE_EDGE_MARGIN:
-                safe_right = rx - 0.005
+            cand = rx - 0.005
+            if (
+                cand >= max_face_r + _DUO_WIDE_MIN_FACE_EDGE_MARGIN
+                and all(cand >= pr for _px, pr in protected_spans)
+                and not any(wx < cand < wr for wx, wr in corner_watermarks)
+            ):
+                safe_right = cand
             else:
                 safe_right = max(safe_right, rr)
+
+    # Final safety pass: never violate any protected_span or slice any watermark.
+    for px, pr in protected_spans:
+        safe_left = min(safe_left, px)
+        safe_right = max(safe_right, pr)
+    for wx, wr in corner_watermarks:
+        if wx < safe_left < wr:
+            safe_left = min(safe_left, wx)
+        if wx < safe_right < wr:
+            safe_right = max(safe_right, wr)
 
     span = safe_right - safe_left
     if span <= 0.0:
         return default
-    zoom = min(_DUO_WIDE_MAX_ZOOM, 1.0 / max(span, 1.0 / _DUO_WIDE_MAX_ZOOM))
+    zoom = min(max_zoom, 1.0 / max(span, 1.0 / max_zoom))
     if zoom < _DUO_WIDE_MIN_ZOOM:
         return {"zoom": 1.0, "center_x": 0.5, "applied": False, "note": "wide_duo_subjects_small"}
 

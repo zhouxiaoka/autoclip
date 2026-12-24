@@ -296,6 +296,30 @@ def coalesce_short_latin_cues(
     def _join_text(a_text: str, b_text: str) -> str:
         return f"{a_text.strip()} {b_text.strip()}".strip()
 
+    def _merge_updates(left_item: Any, right_item: Any, combined_text: str, *, backward: bool) -> dict[str, Any]:
+        l_start = float(_get(left_item, "start", 0.0) or 0.0)
+        l_end = float(_get(left_item, "end", 0.0) or 0.0)
+        r_start = float(_get(right_item, "start", 0.0) or 0.0)
+        r_end = float(_get(right_item, "end", 0.0) or 0.0)
+        updates: dict[str, Any] = (
+            {"end": max(l_end, r_end), "text": combined_text}
+            if backward
+            else {"start": min(l_start, r_start), "text": combined_text}
+        )
+        l_orig = str(_get(left_item, "original", "") or "").strip()
+        r_orig = str(_get(right_item, "original", "") or "").strip()
+        if l_orig or r_orig:
+            updates["original"] = _join_text(l_orig, r_orig)
+        l_sec = str(_get(left_item, "secondary", "") or "").strip()
+        r_sec = str(_get(right_item, "secondary", "") or "").strip()
+        if l_sec or r_sec:
+            updates["secondary"] = _join_text(l_sec, r_sec)
+        l_spk = str(_get(left_item, "speaker", "") or "").strip()
+        r_spk = str(_get(right_item, "speaker", "") or "").strip()
+        if l_spk or r_spk:
+            updates["speaker"] = l_spk or r_spk
+        return updates
+
     items = list(cues)
     out: list[Any] = []
     i = 0
@@ -305,7 +329,6 @@ def coalesce_short_latin_cues(
             cur_text = str(_get(cur, "text", "") or "").strip()
             cur_start = float(_get(cur, "start", 0.0) or 0.0)
             cur_end = float(_get(cur, "end", 0.0) or 0.0)
-            cur_orig = str(_get(cur, "original", "") or "").strip()
 
             # Comma lead-ins ("Elon Musk,") prefer merging forward; sentence-ending interjections
             # ("Yeah.") prefer merging backward when the previous cue is closer and fits.
@@ -324,11 +347,7 @@ def coalesce_short_latin_cues(
                 ):
                     combined = _join_text(prev_text, cur_text)
                     if width(combined) <= max_combined_width + 1e-6:
-                        prev_orig = str(_get(prev, "original", "") or "").strip()
-                        updates = {"end": cur_end, "text": combined}
-                        if prev_orig or cur_orig:
-                            updates["original"] = _join_text(prev_orig, cur_orig)
-                        out[-1] = _clone(prev, **updates)
+                        out[-1] = _clone(prev, **_merge_updates(prev, cur, combined, backward=True))
                         merged = True
             if not merged and i + 1 < len(items):
                 nxt = items[i + 1]
@@ -343,11 +362,7 @@ def coalesce_short_latin_cues(
                 ):
                     combined = _join_text(cur_text, nxt_text)
                     if width(combined) <= max_combined_width + 1e-6:
-                        nxt_orig = str(_get(nxt, "original", "") or "").strip()
-                        updates: dict[str, Any] = {"start": cur_start, "text": combined}
-                        if cur_orig or nxt_orig:
-                            updates["original"] = _join_text(cur_orig, nxt_orig)
-                        items[i + 1] = _clone(nxt, **updates)
+                        items[i + 1] = _clone(nxt, **_merge_updates(cur, nxt, combined, backward=False))
                         merged = True
             if not merged and out:
                 prev = out[-1]
@@ -362,11 +377,7 @@ def coalesce_short_latin_cues(
                 ):
                     combined = _join_text(prev_text, cur_text)
                     if width(combined) <= max_combined_width + 1e-6:
-                        prev_orig = str(_get(prev, "original", "") or "").strip()
-                        updates = {"end": cur_end, "text": combined}
-                        if prev_orig or cur_orig:
-                            updates["original"] = _join_text(prev_orig, cur_orig)
-                        out[-1] = _clone(prev, **updates)
+                        out[-1] = _clone(prev, **_merge_updates(prev, cur, combined, backward=True))
                         merged = True
             if not merged:
                 out.append(cur)

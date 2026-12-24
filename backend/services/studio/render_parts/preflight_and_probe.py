@@ -308,4 +308,11 @@ def _html_picture_filter(draft, scene, w, h, overlay_spec, info, index):
         return packaging_render.street_picture(
             picture_draft, scene, int(info.get('width') or 0), int(info.get('height') or 0), index=index,
         )
-    return packaging_render.picture_only(picture_draft, scene, w, h)
+    return packaging_render.picture_only(
+        picture_draft,
+        scene,
+        w,
+        h,
+        src_w=int(info.get('width') or 0) or None,
+        src_h=int(info.get('height') or 0) or None,
+    )

@@ -264,14 +264,19 @@ def _layout_filters(
     crop_prefix = ""
     if safe_zoom > 1.001 and layout in ("blur", "fit"):
         crop_prefix = (
-            f"crop=w='trunc(iw/{safe_zoom:.4f}/2)*2':h=ih:"
+            f"crop=w='trunc(min(iw,max(iw/{safe_zoom:.4f},ih*{w}/{h}))/2)*2':h=ih:"
             f"x='max(0,min(iw-ow,round(iw*{safe_cx:.4f}-ow/2)))':y=0,"
         )
     if layout == "blur":
+        fg_scale = (
+            f"scale={w}:{h}:force_original_aspect_ratio=decrease"
+            if crop_prefix
+            else f"scale={w}:-2"
+        )
         return [
             f"[0:v]split=2[bg][fg]",
             f"[bg]{blurred_backdrop(w, h)}[bg2]",
-            f"[fg]{crop_prefix}scale={w}:-2[fg2]",
+            f"[fg]{crop_prefix}{fg_scale}[fg2]",
             f"[bg2][fg2]overlay=(W-w)/2:(H-h)/2[base]",
         ]
     if layout == "crop":

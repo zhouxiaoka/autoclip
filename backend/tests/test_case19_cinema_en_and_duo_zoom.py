@@ -123,6 +123,17 @@ def test_coalesce_short_latin_cues_preserves_emoji_emphasis_and_bare_nouns():
     assert len(meta_out) == 3
     assert meta_out[1]["text"] == "Yeah."
 
+    # Merging preserves bilingual secondary text, explicit speaker, and monotonic end time
+    bilingual = [
+        {"start": 1.0, "end": 3.5, "text": "One last question.", "secondary": "最后一个问题。", "speaker": "Host"},
+        {"start": 3.2, "end": 3.4, "text": "Yeah.", "secondary": "嗯。"},
+    ]
+    bi_out = coalesce_short_latin_cues(bilingual)
+    assert len(bi_out) == 1
+    assert bi_out[0]["end"] == 3.5  # max(prev_end, cur_end) — never moves backward
+    assert bi_out[0]["secondary"] == "最后一个问题。 嗯。"
+    assert bi_out[0]["speaker"] == "Host"
+
 
 def test_classify_shot_state_records_subject_union_and_duo_wide_safe_zoom():
     """Two-person wide studio shot (like Case 19) computes safe ~1.25-1.50x zoom keeping both speakers inside."""
@@ -156,10 +167,26 @@ def test_classify_shot_state_records_subject_union_and_duo_wide_safe_zoom():
 
     # Verify packaging_render.picture_only wires the safe horizontal crop into blur filtergraph
     draft = Draft(id="d1", title="Case 19", aspect="portrait", layout="blur", scenes=[scene])
-    graph, label = packaging_render.picture_only(draft, scene, 1080, 1920)
+    graph, label = packaging_render.picture_only(draft, scene, 1080, 1920, src_w=1920, src_h=1080)
     assert label == "base"
-    assert "crop=w='trunc(iw/" in graph
-    assert "scale=1080:-2" in graph
+    assert "crop=w='trunc(min(iw,max(iw/" in graph
+    assert "scale=1080:1920:force_original_aspect_ratio=decrease" in graph
+
+    # Portrait 1080x1920 duo source on blur layout MUST stay 1.0x (never crop horizontally and clip top/bottom!)
+    z_portrait = compute_safe_duo_wide_zoom(
+        scene, layout="blur", w=1080, h=1920, src_w=1080, src_h=1920,
+    )
+    assert z_portrait["zoom"] == 1.0
+    assert z_portrait["applied"] is False
+    graph_portrait, _ = packaging_render.picture_only(draft, scene, 1080, 1920, src_w=1080, src_h=1920)
+    assert "[fg]crop=" not in graph_portrait
+
+    # Even if _layout_filters is called with zoom=1.5 directly, the FFmpeg crop expression
+    # clamps crop width >= ih*w/h and scale uses force_original_aspect_ratio=decrease so
+    # a 1080x1920 portrait source never produces a >1920px tall foreground.
+    forced_blur = ";".join(_layout_filters("blur", 1080, 1920, zoom=1.5, center_x=0.5))
+    assert "max(iw/1.5000,ih*1080/1920)" in forced_blur
+    assert "scale=1080:1920:force_original_aspect_ratio=decrease" in forced_blur
 
 
 def test_safe_duo_wide_zoom_strictly_disabled_for_demo_0face_and_edge_protected_regions():
