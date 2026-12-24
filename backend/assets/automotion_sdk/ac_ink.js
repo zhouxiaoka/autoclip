@@ -59,6 +59,27 @@ window.inkFilm = async ({scene, onsets, width, height, theme, thread="", preview
   // Neither the random sampling of design fields nor browser time changes it.
   g.font='600 58px "'+display+'", "SC", sans-serif';
   const stack=tall||beats.some(b=>g.measureText(b.label).width>X/n*.78);
+  function cardLabel(label,x,y,w,h,r) {
+    const size=min(h*.48,tall?104:109), limit=w*.9;
+    g.font='600 '+size+'px "'+display+'", "SC", sans-serif';
+    const measure=s=>g.measureText(s).width;
+    if(measure(label)*33<=limit*size){
+      type(label,x,y,size,limit,display,ink,r);
+      return;
+    }
+    // Balance two whole-word lines between the rules. The same 33px
+    // readability floor still applies to each line separately.
+    const words=label.split(/\s+/);
+    let lines, best=Infinity;
+    for(let i=1;i<words.length;i++){
+      const pair=[words.slice(0,i).join(' '),words.slice(i).join(' ')];
+      const widest=max(...pair.map(measure));
+      if(widest<best){best=widest;lines=pair;}
+    }
+    if(!lines)throw Error('unreadable typography');
+    const fit=min(h*.26,size,limit*size/best);
+    lines.forEach((line,i)=>type(line,x,y+(i-.5)*fit*1.15,fit,limit,display,ink,r));
+  }
   function unfold(p,reveal){
     const seq=scene.relation==='sequence';
     const a=top+span*(thread?.19:.04), area=B-a;
@@ -100,7 +121,7 @@ window.inkFilm = async ({scene, onsets, width, height, theme, thread="", preview
         const rule=cy+lift+side*bh*.36;
         line(cx-edge,rule,cx+edge,rule,ink,.55*r,1.5);
       }
-      type(beats[i].label,cx,cy+lift,min(bh*.48,tall?104:109),w*.9,display,ink,r);
+      cardLabel(beats[i].label,cx,cy+lift,w,bh,r);
     }
   }
   function focus(reveal){

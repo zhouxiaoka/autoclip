@@ -67,9 +67,15 @@ class InkPreparation:
         return ink_render._materialize(self._plan, self._theme, measure, folder)
 
 
-def _prepare(c, tokens, llm_call, start, deadline):
+@dataclass
+class _Progress:
+    # One worker writes once before dispatch. The deadline path can read
+    # this snapshot without waiting for an unresponsive provider.
+    candidate_windows: int = 0
+
+
+def _prepare(c, tokens, llm_call, start, deadline, progress):
     revision = digest = theme = None
-    candidate_windows = 0
 
     def done(status, reason, result=None, *, detail_reason: str | None = None):
         receipt = RenderReceipt(
@@ -80,7 +86,7 @@ def _prepare(c, tokens, llm_call, start, deadline):
             c.template_id,
             digest,
             detail_reason=detail_reason,
-            candidate_windows=candidate_windows,
+            candidate_windows=progress.candidate_windows,
         )
         return InkPreparation(receipt, result, theme if result else None)
 
@@ -155,8 +161,8 @@ def _prepare(c, tokens, llm_call, start, deadline):
     error_detail: str | None = None
 
     def direct(prompt, data):
-        nonlocal error, error_detail, candidate_windows
-        candidate_windows = len(data["windows"])
+        nonlocal error, error_detail
+        progress.candidate_windows = len(data["windows"])
         try:
             raw = ink_provider.invoke(llm_call, prompt, data, deadline)
         except TimeoutError:
@@ -242,9 +248,16 @@ def prepare_ink_cutaways(
     """Plan once, with a hard caller deadline. No browser, disk IO or host writes."""
     start = monotonic()
 
+    progress = _Progress()
+
     def stop(status, reason):
         return InkPreparation(
-            RenderReceipt(status, reason, int((monotonic() - start) * 1000))
+            RenderReceipt(
+                status,
+                reason,
+                int((monotonic() - start) * 1000),
+                candidate_windows=progress.candidate_windows,
+            )
         )
 
     if type(budget_sec) not in (int, float) or (
@@ -266,7 +279,9 @@ def prepare_ink_cutaways(
 
     def run():
         try:
-            future.set_result(_prepare(c, design_tokens, llm_call, start, deadline))
+            future.set_result(
+                _prepare(c, design_tokens, llm_call, start, deadline, progress)
+            )
         except Exception:  # noqa: BLE001 - never leak private worker exceptions to the host
             future.set_result(stop("fallback", "invalid_context"))
         finally:

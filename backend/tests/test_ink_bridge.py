@@ -275,6 +275,7 @@ def test_timeout_does_not_wait_for_worker(clip, tmp_path):
         out = prepare_ink_cutaways(clip, None, slow)
         assert time.monotonic() - start < 0.7 and started.is_set()
         assert out.receipt.status == "kept_live" and out.receipt.reason == "llm_timeout"
+        assert out.receipt.candidate_windows == 1
         assert not out.render(folder=tmp_path, measure=None).intervals
     finally:
         release.set()

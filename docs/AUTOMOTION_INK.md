@@ -45,6 +45,8 @@ window ID, its first cue ID and a short, sourced topic. The window must begin
 within five seconds. The host reuses this title over exactly one later diagram.
 Only the topic and visual motif appear in the lead. The answer stays with its
 own spoken evidence. Independent diagrams and staying live remain valid.
+A diagram can quote an earlier completed cue alongside the current window’s first cue.
+Only the current window sets the cutaway time. Quotes follow transcript order.
 Short labels replace sentence-length captions. The renderer reserves arrows
 for sequences and keeps limits such as “up to” attached to a figure.
 
@@ -57,7 +59,11 @@ uses the v1.0 subset below. No template ZIP changes are required.
 - Hash the entire sidecar without `tokens_digest` using SHA-256 over sorted,
   compact UTF-8 JSON (unescaped Unicode). Set `tokens_digest` to lowercase hex.
 - Supply opaque six-digit hex values for `palette.bg_primary`,
-  `text_primary` and `accent`. Foreground contrast must reach 3:1.
+  `text_primary` and `accent`. Both foreground colors must reach 3:1 against the background.
+  For rendering, Ink increases text contrast to at least 7:1 by moving the
+  foreground and background toward opposite extremes, preserving polarity.
+  If the accent falls below 7:1, Ink uses the adjusted text color for it.
+  The supplied palette and digest stay unchanged.
 - `typography.display_font` and `body_font` use installed Instrument Serif,
   Inter Tight or Anton. Inter in the body role resolves to Inter Tight.
   The renderer uses bundled SC fallback. Other type and motion fields are

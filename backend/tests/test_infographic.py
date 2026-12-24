@@ -271,6 +271,15 @@ require(process.argv[2]);
     }
    }
  }
+ const label='MINIMUM MAXIMUM MEMORY BANDWIDTH';
+ ctx.measureText=s=>({width:s.length*0.62*parseFloat(ctx.font.split(" ")[1])});
+ const draw=await window.inkFilm({width:1080,height:1920,
+   theme:{foil:'#dfceaa',paper:'#ffffff',ink:'#000000',display:'A',body:'B',side:.18},
+   scene:{kind:'process',relation:'parts',emphasis:1,beats:[{label},{label:'storage'}]},
+   onsets:[0,.26]});
+ calls.length=0; draw(.9);
+ const rows=calls.filter(([key])=>key==='fillText').map(([,s])=>s);
+ if(rows.length!==3||rows.join(' ')!==label+' storage')throw Error('narrow card lost text');
 })().catch(e=>{console.error(e);process.exitCode=1});
 """,
         encoding="utf-8",
@@ -572,17 +581,35 @@ def test_bad_independent_point_does_not_veto_valid_scene(job):
     assert result.detail_reason == "dropped_incomplete_label"
 
 
-def test_ink_rejects_weak_text_contrast():
+@pytest.mark.parametrize("foreground", ["#838383", "#202020"])
+def test_ink_preserves_v1_input_floor_and_enhances_output_contrast(foreground):
     import hashlib
 
     cfg = ink.default_design_tokens("editorial_landscape")
     cfg.pop("tokens_digest")
-    cfg["palette"]["text_primary"] = "#838383"
+    cfg["palette"]["text_primary"] = foreground
     cfg["tokens_digest"] = hashlib.sha256(
         json.dumps(cfg, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
-    with pytest.raises(ValueError, match="low_contrast"):
-        ink._theme("editorial_landscape", False, cfg, None)
+    if foreground == "#202020":
+        with pytest.raises(ValueError, match="low_contrast"):
+            ink._theme("editorial_landscape", False, cfg, None)
+        return
+    theme = ink._theme("editorial_landscape", False, cfg, None)
+    assert cfg["palette"]["text_primary"] == foreground
+    assert theme["digest"] == cfg["tokens_digest"]
+    assert theme["paper"] != foreground
+
+    def luminance(color):
+        channels = (int(color[i : i + 2], 16) / 255 for i in (1, 3, 5))
+        linear = [
+            v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+            for v in channels
+        ]
+        return sum(x * w for x, w in zip(linear, (0.2126, 0.7152, 0.0722))) + 0.05
+
+    for role in ("paper", "foil"):
+        assert luminance(theme[role]) / luminance(theme["ink"]) >= 7
 
 
 @pytest.mark.parametrize(
@@ -737,3 +764,36 @@ def test_recalled_pair_waits_for_the_end_of_a_split_quote(callback_job):
     result = am.direct(**callback_job)
     assert result.status == "planned", result.detail_reason
     assert result.cuts[0].onsets[1] == (551 - 480) / 150
+
+
+@pytest.mark.parametrize("subject", ["30%", "12", "10 million", "三万"])
+def test_quantity_cannot_anchor_a_bare_count(job, subject):
+    job["context"]["cues"][0]["text"] = f"At {subject} completion"
+    job["context"]["cues"][1]["text"] = "we had 120 staff"
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    beats[0]["label"] = subject
+    beats[1]["label"] = "120"
+    assert am.direct(**job).status == "invalid_design"
+
+
+def test_callback_sequence_respects_order_inside_current_cue(callback_job):
+    callback_job["context"]["cues"][2]["text"] = "Then test before release."
+    scene = callback_job["director"].return_value["scenes"][0]
+    scene.update(kind="process", relation="sequence")
+    scene["beats"][1:] = [
+        {"cue": "now", "label": "release"},
+        {"cue": "now", "label": "test"},
+    ]
+    assert am.direct(**callback_job).detail_reason == "reverse_time"
+    scene["beats"][1:] = reversed(scene["beats"][1:])
+    assert am.direct(**callback_job).status == "planned"
+
+
+def test_recall_preserves_four_word_negation(callback_job):
+    callback_job["context"]["cues"][0]["text"] = "They did not expect a delay."
+    callback_job["director"].return_value["scenes"][0]["beats"][0]["label"] = (
+        "expect a delay"
+    )
+    result = am.direct(**callback_job)
+    assert result.status == "planned"
+    assert result.cuts[0].scene.beats[0].label == "not expect a delay"

@@ -344,6 +344,7 @@ def _compile(scene, windows, cues, previous, following, context_only, shots):
     labels = set()
     onsets = []
     beats = []
+    last_offset = -1
     for i, b in enumerate(scene.beats):
         q = cues[b.cue]
         if b.cue in w.cues:
@@ -386,7 +387,8 @@ def _compile(scene, windows, cues, previous, following, context_only, shots):
             cues[b.cue].text,
             has_metric_subject=scene.kind == "metric"
             and scene.relation == "focus"
-            and i == 1,
+            and i == 1
+            and not _has_number(_norm(beats[0].label)),
         )
         beats.append(b)
         require(label and label not in labels, "repetition")
@@ -399,6 +401,12 @@ def _compile(scene, windows, cues, previous, following, context_only, shots):
             following=following.get(span[-1], ""),
         )
         require(not i or q.start >= cues[scene.beats[i - 1].cue].start, "reverse_time")
+        # Compare offsets in the original cue, excluding a restored prefix
+        # from the preceding cue. Cue clocks alone cannot order two phrases.
+        offset = max(0, hit.start() - (cue_length - len(_norm(q.text))))
+        if i and b.cue == beats[i - 1].cue:
+            require(offset > last_offset, "reverse_time")
+        last_offset = offset
         reveal = q.start
         # On a callback the first label is already visible, so hold the
         # payoff until its concluding cue. Local scenes keep their own clock.
