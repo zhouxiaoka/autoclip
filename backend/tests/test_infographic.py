@@ -872,9 +872,12 @@ def test_no_bare_count_from_recalled_subject(callback_job):
     assert am.direct(**callback_job).status == "invalid_design"
 
 
-def test_negation_does_not_cross_independent_affirmative_clause(job):
+@pytest.mark.parametrize("transition", ["but", "yet"])
+def test_negation_does_not_cross_independent_affirmative_clause(job, transition):
     scene = _split_limitation(job)
-    job["context"]["cues"][1]["text"] = "We don't use gas but choose solar or wind."
+    job["context"]["cues"][1]["text"] = (
+        f"We don't use gas {transition} choose solar or wind."
+    )
     scene["beats"] = [{"cue": "b", "label": word} for word in ("solar", "wind")]
     assert am.direct(**job).status == "planned"
 
@@ -916,3 +919,36 @@ def test_reached_count_across_adjacent_cues(job):
     beats = job["director"].return_value["scenes"][0]["beats"]
     beats[0]["label"], beats[1]["label"] = "team size", "120"
     assert am.direct(**job).status == "planned"
+
+
+@pytest.mark.parametrize(
+    "tail, label, expected",
+    [
+        ("at most", "120", "invalid_design"),
+        ("at least", "120", "invalid_design"),
+        ("at most", "120 at most", "planned"),
+        ("in on the new model", "120", "invalid_design"),
+        ("in on the new model", "120 in", "planned"),
+        ("in 2025", "120", "planned"),
+        ("before launch", "120", "planned"),
+        ("after launch", "120", "planned"),
+        ("until launch", "120", "planned"),
+    ],
+)
+def test_preserve_quantity_suffixes(job, tail, label, expected):
+    job["context"]["cues"][0]["text"] = "The size reached"
+    job["context"]["cues"][1]["text"] = f"120 {tail}."
+    beats = job["director"].return_value["scenes"][0]["beats"]
+    beats[0]["label"], beats[1]["label"] = "size", label
+    assert am.direct(**job).status == expected
+
+
+@pytest.mark.parametrize(
+    "label, expected", [("IPv6", "invalid_design"), ("USD30", "planned")]
+)
+def test_metric_needs_a_quantity(job, label, expected):
+    job["context"]["cues"][0]["text"] = f"Here is {label}."
+    job["director"].return_value["scenes"][0].update(
+        beats=[{"cue": "a", "label": label}], emphasis=0
+    )
+    assert am.direct(**job).status == expected

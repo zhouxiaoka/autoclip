@@ -276,6 +276,18 @@ def _find_quote(label, text, start=0):
     return pattern.search(text, start)
 
 
+def _metric_quantity(label):
+    # A digit in a name does not measure anything. Preserve standard
+    # currency-prefixed amounts and digit-led values with attached units.
+    text = re.sub(
+        r"\b(?!(?:USD|EUR|GBP|CNY|RMB|JPY|CAD|AUD|HKD|INR|KRW)\d)[a-z][a-z0-9]*\d[a-z0-9]*\b",
+        "",
+        label,
+        flags=re.IGNORECASE,
+    )
+    return _has_number(text)
+
+
 def _linked_count(subject, count, cue, previous):
     """Only waive the bare-number ban for a local, explicit quantity statement."""
     label = _norm(subject.label)
@@ -318,7 +330,12 @@ def _check_quote(label, text, previous, cue_text, *, following="", start=0):
     # A bare coordinated object can share a negative verb. Do not turn
     # "no A or B" into a positive B, or carry scope across clause breaks.
     if re.search(r"\b(?:or|nor)$", before):
-        clause = re.split(r"[,.;:!?，。！？；]|\b(?:but|however|instead)\b", before)[-1]
+        # In "not yet" the adverb belongs to the negative verb. Other
+        # adversative conjunctions can start an independent positive clause.
+        scoped = re.sub(r"(?<=\bnot) yet\b|(?<=n['’]t) yet\b", "", before)
+        clause = re.split(
+            r"[,.;:!?，。！？；]|\b(?:but|however|instead|yet)\b", scoped
+        )[-1]
         require(
             not re.search(r"\b(?:not|no|never|neither|cannot)\b|n['’]t\b", clause),
             "missing_negation",
@@ -326,6 +343,7 @@ def _check_quote(label, text, previous, cue_text, *, following="", start=0):
     if _has_number(label):
         # Context may veto a quote, never extend the quotable span.
         after_text = (text[found.end() :] + " " + following).lstrip()
+        require(not re.match(r"at (?:most|least)\b", after_text), "missing_limit")
         # A bare integer is exceptional. Unknown suffixes may be units in
         # any language, including the next cue. Require an explicit boundary
         # rather than attempting to enumerate every possible measurement.
@@ -333,7 +351,8 @@ def _check_quote(label, text, previous, cue_text, *, following="", start=0):
             require(
                 not after_text
                 or re.match(
-                    r"[,.;:!?，。！？；]|(?:at|in|on|by|during|since|as of)\s+\w",
+                    r"[,.;:!?，。！？；]|in (?:\d{4}|q[1-4])\b"
+                    r"|(?:at|on|by|during|since|as of|before|after|until)\s+\w",
                     after_text,
                 ),
                 "missing_unit",
@@ -389,7 +408,7 @@ def _compile(scene, windows, cues, previous, following, context_only, shots):
         if scene.relation == "focus":
             require(scene.emphasis == count - 1, "metric_context_first")
         for b in scene.beats[-1:] if scene.relation == "focus" else scene.beats:
-            require(_has_number(b.label), "missing_metric")
+            require(_metric_quantity(b.label), "missing_metric")
     # A prior quote is evidence, never a timing instruction. Require the
     # current point on screen and never move or widen a safe window to fit it.
     recalled = any(b.cue not in w.cues for b in scene.beats)
