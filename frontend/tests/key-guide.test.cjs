@@ -239,3 +239,85 @@ test('deep link docs keep the New API placeholder line and do not log the key', 
   assert.equal(/eprintln!\([^)]*argv/.test(rust), false)
   assert.match(rust, /deep_link\(\)\.register_all/)
 })
+
+test('Web mode never calls navigator.clipboard.readText on startup or focus, while button scan still works', async () => {
+  const { Window } = await import('happy-dom')
+  const win = new Window({ url: 'http://127.0.0.1:18799/project/1' })
+  const offers = []
+  let readCount = 0
+  const nav = {
+    clipboard: {
+      readText: async () => {
+        readCount += 1
+        return OPENAI
+      },
+    },
+  }
+  const watch = loadTs('keyGuideWatch.ts', {
+    '../../utils/desktopMode': { isDesktopMode: async () => false },
+    './keyGuideBus': { publishOffer: offer => offers.push(offer) },
+    __globals: { window: win, navigator: nav },
+  })
+  watch.setKeyGuideTargets(TARGETS)
+
+  const stop = watch.startKeyGuideWatch()
+  const unregister = watch.registerAutoClipboardFocusWatch()
+  win.dispatchEvent(new win.Event('focus'))
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.equal(readCount, 0, 'Web mode must never call navigator.clipboard.readText on startup or window focus')
+  assert.equal(offers.length, 0)
+
+  const res = await watch.scanClipboard('button')
+  assert.equal(res, 'offered')
+  assert.equal(readCount, 1, 'Explicit button click must still read clipboard in Web mode')
+  assert.equal(offers.length, 1)
+  assert.equal(offers[0].key, OPENAI)
+  assert.equal(offers[0].hintedProviderId, 'openai')
+
+  unregister()
+  stop()
+  win.close()
+})
+
+test('Desktop mode only auto-reads clipboard on focus while a key-setup surface is registered', async () => {
+  const { Window } = await import('happy-dom')
+  const win = new Window({ url: 'http://127.0.0.1:18799/project/1' })
+  const offers = []
+  let tauriReadCount = 0
+  const watch = loadTs('keyGuideWatch.ts', {
+    '../../utils/desktopMode': { isDesktopMode: async () => true },
+    '@tauri-apps/plugin-clipboard-manager': {
+      readText: async () => {
+        tauriReadCount += 1
+        return GEMINI
+      },
+    },
+    '@tauri-apps/plugin-deep-link': {
+      getCurrent: async () => [],
+      onOpenUrl: async () => () => {},
+    },
+    './keyGuideBus': { publishOffer: offer => offers.push(offer) },
+    __globals: { window: win },
+  })
+  watch.setKeyGuideTargets(TARGETS)
+
+  const stop = watch.startKeyGuideWatch()
+  win.dispatchEvent(new win.Event('focus'))
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.equal(tauriReadCount, 0, 'Desktop mode must not read clipboard on focus outside Settings / FirstRunSetup')
+  assert.equal(offers.length, 0)
+
+  const unregister = watch.registerAutoClipboardFocusWatch()
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.equal(tauriReadCount, 1, 'Registering key-setup surface enables desktop focus clipboard detection')
+  assert.equal(offers.length, 1)
+  assert.equal(offers[0].hintedProviderId, 'gemini')
+
+  unregister()
+  win.dispatchEvent(new win.Event('focus'))
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.equal(tauriReadCount, 1, 'Unregistering key-setup surface stops desktop focus clipboard reads')
+
+  stop()
+  win.close()
+})
