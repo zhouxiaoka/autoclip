@@ -1259,6 +1259,11 @@ def prepare_overlay(project_id: str, template: str, packaging, duration: float, 
             'canvas': {'width': cw, 'height': ch},
             'aspect': 'landscape' if cw > ch else 'portrait',
         }
+        if cw > ch:
+            from backend.services.studio.overlay_fill_parts.landscape import landscape_shots
+
+            if shots := landscape_shots(scenes, duration):
+                fill['shot_states'] = shots
     if automotion_intervals:
         fill = {
             **fill,
