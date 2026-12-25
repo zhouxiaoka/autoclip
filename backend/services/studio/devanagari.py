@@ -12,11 +12,13 @@ import re
 import subprocess
 import tempfile
 from functools import lru_cache
+from itertools import groupby
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 from backend.core.subprocess_safe import run_subprocess
+from backend.services.studio import cover_design
 from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
 logger = logging.getLogger(__name__)
@@ -41,12 +43,20 @@ def syllables(text: str) -> list[str]:
 
 
 class ShapedFont(ImageFont.FreeTypeFont):
-    """``FONT`` with joined Devanagari, for any Pillow call that takes a font. Knows the 'la' and 'lt' anchors."""
+    """``FONT`` with joined Devanagari, for any Pillow call that takes a font. Knows the 'la' and 'lt' anchors.
+
+    Letters it lacks, such as Chinese or Russian next to Hindi, come from the covers' fallback faces.
+    """
 
     def __init__(self, size: float):
         super().__init__(str(FONT), size)
 
     def getlength(self, text, *args, **kwargs):
+        runs = _runs(text)
+        if len(runs) > 1:
+            return sum(self.getlength(run) for run in runs)
+        if face := self._stand_in(text):
+            return face.getlength(text)
         if not _needs_shaping(text):
             return super().getlength(text, *args, **kwargs)
         try:
@@ -60,22 +70,57 @@ class ShapedFont(ImageFont.FreeTypeFont):
             return super().getlength(text, *args, **kwargs)
 
     def getbbox(self, text, mode='', direction=None, features=None, language=None, stroke_width=0, anchor=None):
-        if not _needs_shaping(text):
+        if not _needs_shaping(text) and not any(map(_borrowed, text)):
             return super().getbbox(text, mode, direction, features, language, stroke_width, anchor)
         mask, (left, top) = self.getmask2(text, mode, stroke_width=stroke_width, anchor=anchor)
         return left, top, left + mask.size[0], top + mask.size[1]
 
     def getmask2(self, text, mode='', direction=None, features=None, language=None, stroke_width=0, anchor=None,
                  *args, **kwargs):
-        if _needs_shaping(text):
+        runs = _runs(text)
+        ascent = self.getmetrics()[0]
+        # Each branch gives `top` relative to the baseline, which all the faces share.
+        if len(runs) > 1:
+            pad = math.ceil(2 * self.size + stroke_width)
+            canvas = Image.new('L', (math.ceil(self.getlength(text)) + 2 * pad, 2 * pad))
+            x = pad
+            for run in runs:
+                ImageDraw.Draw(canvas).text((x, pad), run, font=self, fill=255, stroke_width=stroke_width)
+                x += self.getlength(run)
+            box = canvas.getbbox() or (pad, pad, pad + 1, pad + 1)
+            mask, left, top = canvas.crop(box).im, box[0] - pad, box[1] - pad - ascent
+        elif face := self._stand_in(text):
+            mask, (left, top) = face.getmask2(text, mode, None, None, None, stroke_width, 'ls', *args, **kwargs)
+        elif _needs_shaping(text):
             try:
                 word = text.lstrip()  # libass trims a leading space
-                mask, left, top = _ink(word, self.size, stroke_width)
-                left += round(super().getlength(text[:-len(word)]))
-                return mask.im, (left, -math.ceil(stroke_width) if anchor == 'lt' else top + self.getmetrics()[0])
+                image, left, top = _ink(word, self.size, stroke_width)
             except (OSError, subprocess.SubprocessError) as error:
                 _warn_unshaped(error)
-        return super().getmask2(text, mode, direction, features, language, stroke_width, anchor, *args, **kwargs)
+                return super().getmask2(text, mode, direction, features, language, stroke_width, anchor, *args, **kwargs)
+            mask = image.im
+            left += round(super().getlength(text[:-len(word)]))
+        else:
+            return super().getmask2(text, mode, direction, features, language, stroke_width, anchor, *args, **kwargs)
+        return mask, (left, -math.ceil(stroke_width) if anchor == 'lt' else top + ascent)
+
+    def _stand_in(self, run: str) -> ImageFont.FreeTypeFont | None:
+        path = _borrowed(run[0]) if run else None
+        return cover_design._font(self.size, 'Black', path) if path else None
+
+
+@lru_cache(maxsize=4096)
+def _borrowed(letter: str) -> Path | None:
+    """The covers' fallback face for a letter ``FONT`` lacks; None when ``FONT`` has it or no face does."""
+    if not cover_design.missing_glyphs(ImageFont.truetype(str(FONT), 32), letter):
+        return None
+    path = cover_design.font_for_text(letter)
+    return None if cover_design.missing_glyphs(ImageFont.truetype(str(path), 32), letter) else path
+
+
+def _runs(text: str) -> list[str]:
+    """`text` split where the face that has its letters changes."""
+    return [''.join(run) for _, run in groupby(text, _borrowed)]
 
 
 def save_title(lines: list[str], size: int, path: Path, *, fill: str, stroke: int, stroke_fill: str,
@@ -119,6 +164,7 @@ def _advance(word: str) -> float:
 @lru_cache(maxsize=128)
 def _ink(text: str, size: float, stroke: float = 0) -> tuple[Image.Image, int, int]:
     """Cropped coverage mask of `text`, and where its corner sits relative to the pen start on the baseline."""
+    from backend.services.publish_export import _escape_filter_path
     from backend.services.studio.packaging_render import _esc
 
     # libass sizes a face by OS/2 winAscent + winDescent and Pillow by the em; these are FONT's values in ems.
@@ -145,11 +191,13 @@ Dialogue: 0,0:00:00.00,0:00:09.00,T,{{\\pos({pad},{pad})}}{_esc(text)}
     with tempfile.TemporaryDirectory(prefix='ac-title-', ignore_cleanup_errors=True) as folder:
         # A folder with one font: libass loads every file in fontsdir, and ours hold 60 MB of CJK faces.
         (Path(folder) / FONT.name).write_bytes(FONT.read_bytes())
-        (Path(folder) / 'title.ass').write_text(script, encoding='utf-8')
+        ass = Path(folder) / 'title.ass'
+        ass.write_text(script, encoding='utf-8')
         pixels = run_subprocess(
             [get_ffmpeg_path(), '-v', 'error', '-f', 'lavfi', '-i', f'color=black:s={width}x{height}:r=1:d=1,format=rgb24',
-             '-vf', 'ass=title.ass:fontsdir=.', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
-            timeout=30, check=True, cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+             '-vf', f'ass={_escape_filter_path(ass)}:fontsdir={_escape_filter_path(Path(folder))}',
+             '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+            timeout=30, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         ).stdout
     mask = Image.frombytes('RGB', (width, height), pixels).getchannel('G')
     box = mask.getbbox() or (pad, pad, pad + 1, pad + 1)

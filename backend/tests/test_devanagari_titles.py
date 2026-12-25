@@ -5,6 +5,7 @@ import io
 import shutil
 import subprocess
 import unicodedata
+from pathlib import Path
 
 import pytest
 
@@ -55,6 +56,19 @@ def wrap(request):
 def test_face_has_every_letter_of_a_hindi_title(face, text):
     # Hindi titles mix in Latin words all the time, so the face needs both scripts.
     assert not cover_design.missing_glyphs(face(text, 64), text)
+
+
+@needs_ffmpeg
+def test_other_scripts_in_a_hindi_title_keep_their_letters(face):
+    # One face serves the whole title, so it also gets its Chinese or Russian line, or a line with both.
+    font = face("भक्ति", 200)
+    assert not cover_design.missing_glyphs(font, "भक्ति 中文 Почему")
+    assert bytes(font.getmask("中文")) != bytes(font.getmask("国家"))
+    assert bytes(font.getmask("भक्ति 中文")) != bytes(font.getmask("भक्ति 国家"))
+    # They stand on the same baseline and take up the room they are drawn in.
+    assert font.getbbox("Н")[3] == pytest.approx(font.getbbox("H")[3], abs=3)
+    left, _, right, _ = font.getbbox("भक्ति 中文")
+    assert font.getlength("भक्ति 中文") == pytest.approx(right - left, abs=30)
 
 
 @needs_ffmpeg
@@ -169,3 +183,14 @@ def test_title_is_still_drawn_when_ffmpeg_cannot_shape_it(monkeypatch, caplog):
     image = title_art.artwork("भक्ति की शक्ति", "comic", 540, 960, version=6)
     assert image.getbbox()
     assert "without joined letters" in caplog.text
+
+
+@needs_ffmpeg
+def test_relative_ffmpeg_path_still_joins_letters(monkeypatch, caplog):
+    # AUTOCLIP_FFMPEG_PATH=./bin/ffmpeg is relative to where the app runs.
+    ffmpeg = Path(shutil.which("ffmpeg"))
+    monkeypatch.chdir(ffmpeg.parent)
+    monkeypatch.setattr(devanagari, "get_ffmpeg_path", lambda: f"./{ffmpeg.name}")
+    devanagari._ink.cache_clear()
+    assert devanagari.ShapedFont(64).getmask("भक्ति")
+    assert "without joined letters" not in caplog.text
