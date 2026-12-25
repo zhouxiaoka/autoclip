@@ -303,12 +303,17 @@ def cancel_project(project_id: str) -> dict:
                 analysis['cancelled'] = True
                 stopped = True
             generation = data.get('generation')
-            if isinstance(generation, dict) and generation.get('status') in ('screening', 'production', 'rendering', 'running', 'queued'):
-                generation['status'] = 'failed'
-                generation['error'] = '已手动停止处理，可随时重试。'
-                generation['error_code'] = 'cancelled'
-                generation['cancelled'] = True
-                stopped = True
+            if isinstance(generation, dict):
+                if generation.get('automotion_auto_pending') or generation.get('automotion_auto_pending_ids'):
+                    generation['automotion_auto_pending'] = False
+                    generation['automotion_auto_pending_ids'] = []
+                    stopped = True
+                if generation.get('status') in ('screening', 'production', 'rendering', 'running', 'queued'):
+                    generation['status'] = 'failed'
+                    generation['error'] = '已手动停止处理，可随时重试。'
+                    generation['error_code'] = 'cancelled'
+                    generation['cancelled'] = True
+                    stopped = True
             completed_job_ids = {
                 job.get('job_id')
                 for job in (data.get('jobs') or [])
@@ -435,6 +440,9 @@ def _sync_variant_status(project_id, job_id, status, error=None):
                     if (studio_out / f'{rjid}.mp4').is_file():
                         should_schedule_automotion = True
                         break
+                if should_schedule_automotion and isinstance(data.get('generation'), dict):
+                    data['generation']['automotion_auto_pending'] = True
+                    data['generation']['automotion_auto_instance'] = _j.store.INSTANCE
     _j.store.change(project_id, update)
     _j.sync_project_completion(project_id)
     if should_schedule_automotion:
@@ -443,6 +451,14 @@ def _sync_variant_status(project_id, job_id, status, error=None):
             _j.automotion_auto_executor.submit(_j.schedule_progressive_automotion, project_id)
         except Exception as exc:  # noqa: BLE001 - progressive AutoMotion must never affect delivered originals
             logger.debug('Progressive AutoMotion dispatch skipped on %s (%s)', project_id, type(exc).__name__)
+            try:
+                def _clear_pending(d):
+                    g = d.get('generation')
+                    if isinstance(g, dict) and g.get('automotion_auto_pending'):
+                        g['automotion_auto_pending'] = False
+                _j.store.change(project_id, _clear_pending)
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def _finish_generation(data):

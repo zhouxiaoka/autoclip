@@ -602,16 +602,19 @@ def export_job_kit(project_id: str, job_id: str, db: Session = Depends(get_db)):
 @router.get("/{project_id}/output-variants/{variant_id}/kit")
 def output_variant_kit(project_id: str, variant_id: str, db: Session = Depends(get_db)):
     from backend.services.platform_strategy import platform_strategy
-    from backend.services.studio import publish_kit
+    from backend.services.studio import publish_kit, publishing
 
     s = _studio()
     s.project_or_404(project_id, db)
     db.close()
-    variant, job = _variant_job(project_id, variant_id)
-    cover, _ = publish_kit.cover_file(project_id, job["job_id"], variant["strategy_id"], variant_id)
-    post = variant.get("post") or {"title": (job.get("result") or {}).get("title", "")}
+    state = s.call(s.store.read, project_id)
+    variant, orig_job = _variant_job(project_id, variant_id)
+    active_job_id = publishing.active_variant_job_id(project_id, state, variant)
+    video_job = next((j for j in state.get("jobs", []) if j.get("job_id") == active_job_id), orig_job)
+    cover, _ = publish_kit.cover_file(project_id, orig_job["job_id"], variant["strategy_id"], variant_id)
+    post = variant.get("post") or {"title": (orig_job.get("result") or {}).get("title", "")}
     strategy = platform_strategy(variant["strategy_id"])
-    return _kit_response(project_id, job, cover, post, strategy.label, english=strategy.audience_language == "en")
+    return _kit_response(project_id, video_job, cover, post, strategy.label, english=strategy.audience_language == "en")
 
 
 def _kit_response(project_id, job, cover, post, label, *, english):

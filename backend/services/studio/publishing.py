@@ -106,14 +106,41 @@ def save_export_post(project_id, job_id, post):
     return store.change(project_id, save)
 
 
+def active_variant_job_id(project_id: str, data: dict, variant: dict) -> str:
+    """Return the active MP4 job_id for a variant: enhanced when active & valid on disk, else render_job_id."""
+    base_job_id = str(variant.get('render_job_id') or '').strip()
+    am = variant.get('automotion_beta')
+    if (
+        isinstance(am, dict)
+        and am.get('status') == 'enhanced'
+        and am.get('active_version') == 'enhanced'
+    ):
+        enh_id = str(am.get('enhanced_job_id') or '').strip()
+        if enh_id and re.fullmatch(r'[a-f0-9]{32}', enh_id):
+            enh_job = next(
+                (j for j in (data.get('jobs') or []) if isinstance(j, dict) and j.get('job_id') == enh_id),
+                None,
+            )
+            if enh_job and enh_job.get('status') == 'completed':
+                enh_mp4 = store.directory(project_id) / 'output' / 'studio' / f'{enh_id}.mp4'
+                if enh_mp4.is_file() and enh_mp4.stat().st_size > 0:
+                    return enh_id
+    return base_job_id
+
+
 def output_variant_meta(project_id: str, variant_id: str):
-    """Resolve a completed automatic output variant without re-exporting it."""
+    """Resolve a completed automatic output variant (using active enhanced MP4 when selected) without re-exporting."""
     data = store.read(project_id)
     variant = next((item for item in data.get('output_variants', []) if item.get('id') == variant_id), None)
     if not variant or variant.get('status') != 'completed' or not variant.get('render_job_id'):
         raise FileNotFoundError('成片版本尚未完成或不存在')
-    job = completed_job(data, variant['render_job_id'])
+    render_job_id = variant['render_job_id']
+    active_job_id = active_variant_job_id(project_id, data, variant)
+    job = completed_job(data, active_job_id)
     snapshot = job.get('snapshot') if isinstance(job.get('snapshot'), dict) else {}
+    if not snapshot and active_job_id != render_job_id:
+        orig_job = next((j for j in data.get('jobs', []) if j.get('job_id') == render_job_id), None)
+        snapshot = orig_job.get('snapshot') if isinstance(orig_job, dict) and isinstance(orig_job.get('snapshot'), dict) else {}
     pkg_audience = (snapshot.get('packaging') or {}).get('audience_language') if isinstance(snapshot.get('packaging'), dict) else None
     if not pkg_audience:
         from backend.services.platform_strategy import platform_strategy
@@ -126,9 +153,10 @@ def output_variant_meta(project_id: str, variant_id: str):
             burned_language=burned_lang,
             requested_language=snapshot.get('language'),
         )
-    meta = export_meta(project_id, PREFIX + variant['render_job_id'])
+    meta = export_meta(project_id, PREFIX + active_job_id)
     return {
         **meta,
+        'cover_job_id': render_job_id,
         'output_variant_id': variant_id,
         'strategy_id': variant['strategy_id'],
         'branding': variant.get('branding', {}),
