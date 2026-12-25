@@ -333,6 +333,26 @@ def framing_install():
     return {**framing.start_install(manual=True), **framing.get_status()}
 
 
+@router.get("/packaging/status")
+def packaging_status():
+    from backend.services import packaging_runtime
+
+    return packaging_runtime.public_status()
+
+
+@router.post("/packaging/install")
+def packaging_install():
+    from backend.services import packaging_runtime
+
+    res = packaging_runtime.start_install()
+    snapshot = packaging_runtime.public_status()
+    return {
+        **snapshot,
+        "started": bool(res.get("started", False)),
+        **({"message": res["message"]} if res.get("message") and not snapshot.get("message") else {}),
+    }
+
+
 @router.post("/{project_id}/auto-frame")
 def auto_frame(project_id: str, body: Draft, db: Session = Depends(get_db)):
     """Centre each scene's crop window on the speaker. Pure analysis: nothing is saved."""

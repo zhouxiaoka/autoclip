@@ -484,6 +484,39 @@ def get_status() -> dict[str, Any]:
     return status
 
 
+def public_status() -> dict[str, Any]:
+    """Return sanitized runtime status for HTTP APIs without leaking local filesystem paths."""
+    raw = get_status()
+    state_str = str(raw.get("status") or "not_installed")
+    browser = raw.get("browser") if isinstance(raw.get("browser"), dict) else {}
+    browser_ready = bool(browser.get("ready"))
+    browser_mode = str(browser.get("mode") or BROWSER_PACKAGE)
+    message = str(raw.get("message") or "")
+    return {
+        "status": state_str,
+        "installed": state_str == "installed",
+        "installing": state_str == "installing",
+        "progress": int(raw.get("progress") or 0),
+        "stage": state_str,
+        "message": message,
+        "error": message if state_str == "error" else "",
+        "missing_browser": not browser_ready,
+        "browser_mode": browser_mode,
+        "browser": {
+            "mode": browser_mode,
+            "channel": browser.get("channel"),
+            "needs_download": bool(browser.get("needs_download")),
+            "ready": browser_ready,
+        },
+        "platform_supported": bool(raw.get("platform_supported", True)),
+        "fallback_template": str(raw.get("fallback_template") or CLASSIC),
+        "blocks_output": bool(raw.get("blocks_output", False)),
+    }
+
+
+status = public_status
+
+
 def _child_env() -> dict[str, str]:
     ensured = ensure_environment()
     env = os.environ.copy()
