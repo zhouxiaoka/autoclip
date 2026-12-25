@@ -15,7 +15,7 @@ _FINAL = re.compile(r'[。！？!?؟۔।॥…]$|\.$')
 
 
 def _sentence_final(text: str) -> bool:
-    token = text.strip().strip('\"\'“”‘’')
+    token = text.strip().strip('\"\'“”‘’«»')
     return bool(token) and bool(_FINAL.search(token))
 
 

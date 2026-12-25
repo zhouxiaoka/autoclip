@@ -88,6 +88,24 @@ def test_an_end_is_not_extended_over_a_question_with_the_arabic_question_mark(te
     assert end <= 5.4
 
 
+@pytest.mark.parametrize('first, second', [
+    ('لهذا السبب تركت عملي.', 'كان ذلك صعبا. متى حدث؟'),  # Arabic
+    ('پہلا جواب۔', 'یہ جواب ہے۔ کب ہوا؟'),                 # Urdu
+    ('That is why I left.', 'It was hard. When was it?'),
+    ('That is why I left.', 'It was hard. >> Go on.'),
+])
+def test_an_end_inside_a_row_is_not_extended_over_the_question_that_follows_it(first, second):
+    rows = [(0.0, 5.0, first), (5.0, 8.0, second), (12.0, 16.0, first)]
+    _, end = b.sentence_bounds(rows, 0.0, 5.0, lambda lo, hi: [(6.7, 7.3), (8.0, 10.0)])
+    assert end == 7.0
+
+
+def test_an_end_inside_a_row_still_reaches_the_end_of_the_passage():
+    rows = [(0.0, 5.0, 'That is why I left.'), (5.0, 8.0, 'It was hard. I was tired.'), (12.0, 16.0, 'Later.')]
+    _, end = b.sentence_bounds(rows, 0.0, 5.0, lambda lo, hi: [(6.7, 7.3), (8.0, 10.0)])
+    assert end == 8.3
+
+
 def test_japanese_question_endings_are_recognised():
     rows = [(0.0, 4.0, 'ゲーム業界に来た'), (4.0, 6.0, 'という事でございます'), (6.4, 8.0, '最も影響を与えた監督は誰だと思いますか')]
     _, end = b.sentence_bounds(rows, 0.0, 8.0)

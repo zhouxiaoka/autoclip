@@ -469,14 +469,14 @@ def _snap_end(
     """
     gaps = [g for g in silences(estimate - MATCH_SEC, estimate + END_SEARCH_FORWARD + PARAGRAPH_REACH + 2) if g[0] >= min_end]
     lo, hi = _cut_window(rows, row, offset, estimate)
-    pause, end_row = _pause_in(gaps, lo, hi, estimate), row
+    pause, end_row, end_offset = _pause_in(gaps, lo, hi, estimate), row, offset
     if pause is None and allow_extend:
         later = list(_later_ends(rows, row, offset, estimate + END_SEARCH_FORWARD))
         for min_sec in (BREATH_SEC, 0.0):
             for i, o, t in later:
                 pause = _pause_in(gaps, *_cut_window(rows, i, o, t), t, min_sec)
                 if pause:
-                    end_row = i
+                    end_row, end_offset = i, o
                     break
             if pause:
                 break
@@ -486,7 +486,8 @@ def _snap_end(
         for s, e in gaps:  # the passage ends in a long pause just after: keep it whole
             if pause[0] < s <= pause[0] + PARAGRAPH_REACH and e - s >= PARAGRAPH_SEC:
                 rows_before = [r for r in rows[end_row:] if r[0] < s]
-                if rows_before and abs(rows_before[-1][1] - s) <= 0.6 and not any(r[2].lstrip().startswith('>>') or QUESTION.search(r[2]) or re.search(r'[?？؟]', r[2]) for r in rows_before[1:]):
+                added = [rows[end_row][2][end_offset:], *(r[2] for r in rows_before[1:])]
+                if rows_before and abs(rows_before[-1][1] - s) <= 0.6 and not any(t.lstrip().startswith('>>') or QUESTION.search(t) or re.search(r'[?？؟]', t) for t in added):
                     pause = (s, e)
                 break
     return pause[0] + min(0.3, (pause[1] - pause[0]) / 2)

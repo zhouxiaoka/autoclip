@@ -284,6 +284,30 @@ def test_rollback_unpunctuated_zh_multirow_question() -> None:
     assert report["rolled_back"] == 1
 
 
+@pytest.mark.parametrize("question, answer, kept", [
+    ("متى اتخذت هذا القرار؟", "قبل عامين.", True),
+    ("آپ نے یہ فیصلہ کب کیا؟", "دو سال پہلے۔", True),
+    ("When did you decide that?", "Two years ago.", True),
+    ("متى اتخذت هذا القرار؟", "قبل عامين كنت", False),  # the answer goes on after the clip
+    ("When did you decide that?", "Two years ago I was", False),
+])
+def test_rollback_keeps_a_question_with_its_short_finished_answer(question: str, answer: str, kept: bool) -> None:
+    doc = _make_doc(
+        [
+            (0.0, 30.0, "I worked there for many years.", 0, "S1", "ANS"),
+            (30.0, 32.0, question, 1, "S2", "Q"),
+            (32.0, 35.0, answer, 2, "S1", "ANS"),
+        ],
+        [
+            (0, 0, 0, "S1", "substantive_speech_turn", None),
+            (1, 1, 1, "S2", "question_turn", 1),
+            (2, 2, 2, "S1", "substantive_speech_turn", None),
+        ],
+    )
+    end_row, _, ops = rollback_trailing_leak(doc, 0, 2)
+    assert (end_row, "rollback_multirow_question" in ops) == ((2, False) if kept else (0, True))
+
+
 def test_rollback_inner_row_topic_pivot_with_valley_snap(monkeypatch: pytest.MonkeyPatch) -> None:
     # Ensure ZERO ffmpeg subprocess calls during snapping
     def _forbid_subprocess(*args: Any, **kwargs: Any) -> Any:

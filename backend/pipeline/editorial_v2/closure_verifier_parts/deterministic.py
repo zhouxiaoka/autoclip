@@ -10,6 +10,7 @@ from ..contracts import (
     VerifierAction,
 )
 from ..discourse_rules import (
+    is_answered_question,
     is_backchannel_utterance,
     is_dangling_eof_clause,
     is_intro_outro_monologue,
@@ -375,7 +376,9 @@ def _find_trailing_multirow_question_start(
         # Must not cross a speaker/turn boundary into a substantive answer
         if cand_row.turn_id != end_row_obj.turn_id:
             end_role = cv._turn_role_for_row(doc, end_row_obj)
-            if end_role == "substantive_speech_turn" and end_row_obj.duration >= 4.0:
+            if end_role == "substantive_speech_turn" and (
+                end_row_obj.duration >= 4.0 or is_answered_question(cand_row.text, end_row_obj.text)
+            ):
                 continue
         if is_question_clause(cand_row.text) or is_topic_pivot_opener(cand_row.text):
             return idx
