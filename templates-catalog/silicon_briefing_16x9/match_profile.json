@@ -1,0 +1,22 @@
+{
+  "collection": "knowledge",
+  "archetype": "chapter_briefing",
+  "match_profile": {
+    "aspects": [
+      "landscape"
+    ],
+    "formats": {
+      "keynote": 0.97,
+      "interview": 0.86
+    },
+    "language_fit": [
+      "en",
+      "zh",
+      "bilingual"
+    ],
+    "ordinary_footage_verified": true,
+    "framing": "full_face",
+    "energy": "moderate",
+    "caption_density": "standard"
+  }
+}

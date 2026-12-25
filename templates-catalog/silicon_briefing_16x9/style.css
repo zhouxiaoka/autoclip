@@ -1,0 +1,62 @@
+@font-face{font-family:"Inter Tight";src:url(fonts/701d4a6439db.woff2);font-weight:400 700;font-display:block}
+*{margin:0;box-sizing:border-box}
+html,body{width:1920px;height:1080px;overflow:hidden;background:transparent}
+body{font:500 30px "Inter Tight","PingFang SC","Microsoft YaHei",sans-serif;color:#f4fafc}
+[hidden], #sub:empty, small:empty{display:none!important}
+#shade,header,#cap{position:absolute;overflow:hidden}
+#shade{inset:auto 0 0;height:320px;background:linear-gradient(0deg,#060403b3,rgba(8,5,3,.5) 44%,transparent)}
+header{isolation:isolate;left:48px;top:148px;width:610px;height:554px;display:flex;flex-direction:column;justify-content:center;padding:40px 52px;align-items:flex-start}
+h1{font:400 180px/.89 "Instrument Serif","Songti SC",SimSun,serif;letter-spacing:-.04em;white-space:nowrap;text-shadow:0 2px 16px #11070177}
+h1 span{display:block;width:max-content}
+h1 span+span{font-style:italic;margin-left:.34em;color:#ffd69c}
+small{font:500 27px/1.2 "Inter Tight",sans-serif;margin:38px 0 0 8px;letter-spacing:.035em;white-space:nowrap;text-shadow:0 2px 6px black}
+h1.cn{letter-spacing:.06em;font-weight:600;line-height:1.12}
+h1.cn span+span{font-style:normal;margin-left:.72em}
+#cap{width:max-content;text-align:center;text-wrap:balance;overflow-wrap:anywhere;padding:14px 28px 15px;line-height:1.16;text-shadow:0 2px 5px #000c,0 0 2px #000a}
+#lead{font:400 1em/1.11 "Instrument Serif","Songti SC",SimSun,serif;letter-spacing:.004em}
+#lead.cjk{font-weight:600;line-height:1.19}
+#sub{font:400 .67em/1.22 "Inter Tight","PingFang SC","Microsoft YaHei",sans-serif;margin-top:11px;color:#f1ede7}
+em{color:#ffd59c;font-style:italic}
+.cjk em{font-style:normal}
+#cap.protect{background:#0c1115eb;border-radius:7px}
+#cap.beat{text-align:left;text-wrap:pretty;padding:28px 32px 34px;overflow:visible}
+.beat #lead{letter-spacing:-.013em;line-height:1.05}
+.beat #lead.cjk{line-height:1.27}
+.beat #sub{font-size:33px;line-height:1.32;margin-top:26px}
+.beat em{display:block;font-size:1.36em;line-height:1.03;letter-spacing:-.02em}
+.beat .cjk em{display:inline;font-size:1em}
+canvas{position:absolute;pointer-events:none}
+#mist{inset:0;z-index:-1}
+#ink{left:0;bottom:0}
+body.warm{color:#fff6e5}
+.tech h1{font:600 126px/.95 "Inter Tight","PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:-.058em}
+.tech h1 span+span{font-style:normal;margin-left:0;color:#8bffe2}
+.tech h1.cn{letter-spacing:-.034em;line-height:1.07}
+.tech #lead{font:550 1em/1.17 "Inter Tight","PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:-.012em}
+.tech em{font-style:normal;color:#90fee6}
+.tech .beat #lead{line-height:1.08;letter-spacing:-.035em}
+.tech .beat em{letter-spacing:-.04em;font-weight:650}
+.tech .beat #lead.cjk{line-height:1.25;letter-spacing:.01em}
+.tech #sub{color:#edf5f7}
+.tech #cap.beat.numeric #lead{font-weight:470;line-height:1.15;letter-spacing:-.01em}
+.tech .numeric em{font-size:2.12em;margin:.1em 0}
+.tech #shade{background:linear-gradient(0deg,#01060ed1,#020b155e 55%,transparent)}
+#mist{mask-image:radial-gradient(ellipse closest-side,black 56%,transparent)}
+#cap.beat{overflow:hidden}
+#cap.beat:has(.cjk){text-align:center;text-wrap:balance}
+#cap.beat #sub{text-wrap:balance}
+.warm #cap.beat:not(:has(.cjk)) #lead{line-height:1.14}
+.warm .beat em{font-size:1.22em;line-height:1.06}
+.tech .beat:not(.numeric) em{line-height:1.11}
+.tech #cap.beat:not(:has(.cjk)){text-align:right}
+.tech .numeric em{font-size:1.92em;white-space:nowrap}
+.tech .numeric #sub{font-size:34px}
+.warm header:has(.cn){width:545px}
+#cap.protect{padding:9px 21px 10px}
+#cap.protect #sub{margin-top:6px}
+
+#cap.beat.left:not(:has(.cjk)){text-align:left}
+#cap.beat.right:not(:has(.cjk)){text-align:right}
+#veil{position:absolute;pointer-events:none;background:linear-gradient(90deg,rgba(6,8,12,.72),rgba(6,8,12,.68) 57%,rgba(6,8,12,.56) 78%,transparent);
+ mask-image:linear-gradient(transparent,#0005 6%,#000c 13%,black 20%,black 80%,#000c 87%,#0005 94%,transparent)}
+#veil.right{transform:scaleX(-1)}
