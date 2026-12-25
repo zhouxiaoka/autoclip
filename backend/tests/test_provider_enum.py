@@ -19,7 +19,7 @@ PRESET_IDS = list(json.loads((ROOT / 'backend/presets/provider_presets.json').re
 
 
 def test_catalog_has_all_presets_and_generated_copies_are_fresh():
-    assert len(PRESET_IDS) == 44
+    assert len(PRESET_IDS) == 45
     assert list(telemetry_provider_slugs()) == PRESET_IDS + ['compatible', 'other']
     done = subprocess.run([sys.executable, str(ROOT / 'scripts/gen_provider_slugs.py'), '--check'], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
@@ -40,6 +40,7 @@ def test_every_preset_is_its_own_slug_everywhere(preset, monkeypatch):
 
 def test_aliases_resolve_and_unknown_is_other(monkeypatch):
     assert llm_telemetry.sanitize_provider('moonshot') == 'kimi'
+    assert llm_telemetry.sanitize_provider('xindu.xyz') == 'xindu'
     assert llm_telemetry.sanitize_provider('my-gateway') is None
     connection = SimpleNamespace(id='c', provider='my-gateway', base_url='https://gw.example')
     monkeypatch.setattr(ai, 'load', lambda **k: SimpleNamespace(connections=[connection], analysis=SimpleNamespace(connection_id='c', model='m')))

@@ -11,7 +11,7 @@ const { loadTs } = require('./load-ts.cjs')
 const presets = Object.keys(JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../backend/presets/provider_presets.json'), 'utf8')).providers)
 
 test('R16 #41 every preset survives frontend provider sanitizing (no other for known presets)', () => {
-  assert.equal(presets.length, 44)
+  assert.equal(presets.length, 45)
   const workflow = loadTs(path.resolve(__dirname, '../src/analytics/workflow.ts'))
   const contract = loadTs(path.resolve(__dirname, '../src/analytics/successRateContract.ts'))
   for (const id of presets) {
@@ -34,7 +34,7 @@ test('R19 #96 connection-test / settings experience events keep every preset pro
     assert.equal(experience.safeExperience({ provider: id }).provider, id, id)
     assert.equal(contract.telemetryProvider(id), id, id)
   }
-  for (const id of ['siliconflow', 'openrouter', 'anthropic', 'byteplus-modelark']) assert.equal(experience.safeExperience({ provider: id }).provider, id)
+  for (const id of ['siliconflow', 'xindu', 'openrouter', 'anthropic', 'byteplus-modelark']) assert.equal(experience.safeExperience({ provider: id }).provider, id)
   assert.equal(experience.safeExperience({ provider: 'https://my-gateway.example/v1' }).provider, undefined)
   assert.equal(contract.telemetryProvider('my-gateway'), 'other')
   assert.equal(contract.telemetryProvider(undefined), 'other')

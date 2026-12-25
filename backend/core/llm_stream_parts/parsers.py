@@ -229,16 +229,45 @@ def _raise_if_envelope_error(data: dict[str, Any]) -> None:
         return
     if data.get("error"):
         err = data["error"]
-        status = _status_of_error_object(err)
+        status = _status_of_error_object(err) or _status_of_error_object(data)
         message = err.get("message") if isinstance(err, dict) else str(err)
         raise StreamError(str(message or err), status_code=status, body=data)
-    raw_code = data.get("code")
-    if raw_code is None:
-        raw_code = data.get("status")
-    status_code = _coerce_status(raw_code)
+    status_code = _status_of_error_object(data)
     if status_code is not None and status_code >= 400:
         msg = data.get("message") or data.get("msg") or f"upstream error {status_code}"
         raise StreamError(str(msg), status_code=status_code, body=data)
+
+
+def _sdk_envelope_dict(obj: Any) -> dict[str, Any] | None:
+    """Extract an HTTP-200 error envelope dict from an SDK completion object lacking ``choices``."""
+    if isinstance(obj, dict):
+        return obj
+    out: dict[str, Any] = {}
+    for method_name in ("model_dump", "to_dict"):
+        method = getattr(obj, method_name, None)
+        if callable(method):
+            try:
+                dumped = method()
+            except Exception:  # noqa: BLE001
+                dumped = None
+            if isinstance(dumped, dict):
+                out.update(dumped)
+                break
+    extra = getattr(obj, "model_extra", None)
+    if isinstance(extra, dict):
+        for key, value in extra.items():
+            if out.get(key) is None:
+                out[key] = value
+    for key in ("error", "code", "status", "type", "message", "msg"):
+        value = getattr(obj, key, None)
+        if value is not None and not callable(value) and out.get(key) is None:
+            out[key] = value
+    err = out.get("error")
+    if err is not None and not isinstance(err, (dict, str, int, float, bool)):
+        nested = _sdk_envelope_dict(err)
+        if nested is not None:
+            out["error"] = nested
+    return out or None
 
 
 def from_chat_json(data: Any) -> CollectedChat:
@@ -269,6 +298,9 @@ def from_sdk_completion(response: Any) -> CollectedChat:
         return _stream().from_chat_json(response)
     choices = getattr(response, "choices", None) or []
     if not choices:
+        envelope = _sdk_envelope_dict(response)
+        if isinstance(envelope, dict):
+            _raise_if_envelope_error(envelope)
         try:
             text = getattr(response, "text", None)
         except Exception:  # noqa: BLE001 - Gemini raises when a chunk has no text part
@@ -422,7 +454,42 @@ def _status_of(error: BaseException) -> int | None:
     return None
 
 
+_SYMBOLIC_ERROR_STATUS: dict[str, int] = {
+    "invalid_request_error": 400,
+    "invalid_api_key": 401,
+    "authentication_error": 401,
+    "insufficient_quota": 402,
+    "insufficient_balance": 402,
+    "billing_hard_limit_reached": 402,
+    "permission_denied": 403,
+    "model_not_found": 404,
+    "not_found_error": 404,
+    "rate_limit_exceeded": 429,
+    "rate_limited": 429,
+    "server_error": 500,
+    "internal_error": 500,
+    "service_unavailable": 503,
+    "overloaded": 503,
+    "overloaded_error": 503,
+    "upstream_busy": 503,
+}
+
+
+def _symbolic_status(value: Any) -> int | None:
+    if not isinstance(value, str):
+        return None
+    token = re.sub(r"[\s\-]+", "_", value.strip().lower())
+    return _SYMBOLIC_ERROR_STATUS.get(token)
+
+
 def _status_of_error_object(err: Any) -> int | None:
     if not isinstance(err, dict):
         return None
-    return _coerce_status(err.get("code")) or _coerce_status(err.get("status"))
+    numeric = _coerce_status(err.get("code")) or _coerce_status(err.get("status"))
+    if numeric is not None:
+        return numeric
+    return (
+        _symbolic_status(err.get("code"))
+        or _symbolic_status(err.get("status"))
+        or _symbolic_status(err.get("type"))
+    )

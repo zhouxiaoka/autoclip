@@ -254,6 +254,7 @@ _MULTI_VENDOR_PROVIDERS = frozenset({
     'novita',
     'poyo',
     'siliconflow',
+    'xindu',
     'ollama',
     'lmstudio',
     'shengsuanyun',
