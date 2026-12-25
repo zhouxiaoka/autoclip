@@ -120,3 +120,28 @@ def test_packaging_of_a_batch_runs_side_by_side_once_per_content(monkeypatch):
     assert sorted(calls) == [float(n) for n in range(6)] and peak[0] > 1
     assert jobs._apply_packaging('p1', clips[0], 'xiaohongshu', False, cache)['packaging'] == {'template': 'interview_zh'}
     assert len(calls) == 6  # served from the cache
+
+
+
+def test_explicit_portrait_layout_blur_respected_even_when_faces_present(monkeypatch):
+    from backend.services.studio import store
+
+    def fake_detect(value, video, *, window=None, scans=None, cues=None):
+        return [{**scene, 'crop_x': 0.4, 'crop_track': [{'start': 0, 'crop_x': 0.4, 'mode': 'crop'}]} for scene in value['scenes']], 'speaker'
+
+    monkeypatch.setattr(jobs, '_speaker_framing', fake_detect)
+
+    # 1. Explicit portrait_layout='blur' must stay full-frame blur with cleared crop_track
+    monkeypatch.setattr(store, 'read', lambda _pid: {'generation': {'portrait_layout': 'blur'}})
+    val_blur, mode_blur = jobs._apply_framing('p1', _value(), 'douyin', 'video.mp4', False, {})
+    assert val_blur['layout'] == 'blur'
+    assert mode_blur == 'full_frame'
+    assert val_blur['scenes'][0]['crop_track'] is None
+
+    # 2. Explicit portrait_layout='crop' or unset ('auto') stays full-bleed crop following speaker
+    for gen in ({'portrait_layout': 'crop'}, {}):
+        monkeypatch.setattr(store, 'read', lambda _pid, g=gen: {'generation': g})
+        val_crop, mode_crop = jobs._apply_framing('p1', _value(), 'douyin', 'video.mp4', False, {})
+        assert val_crop['layout'] == 'crop'
+        assert mode_crop == 'speaker'
+        assert val_crop['scenes'][0]['crop_track'][0]['crop_x'] == 0.4

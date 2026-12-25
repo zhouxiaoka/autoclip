@@ -143,11 +143,20 @@ def _apply_framing(project_id, value, strategy_id, video, burned, cache, portrai
         return value, None
     uses_window = strategy.template == 'interview_zh' and getattr(strategy, 'layout', None) == 'window'
     fallback_layout = 'window' if uses_window else 'blur'
+    explicit_layout = None
+    try:
+        explicit_layout = (_j.store.read(project_id).get('generation') or {}).get('portrait_layout')
+    except Exception as exc:  # noqa: BLE001 - unit tests without persisted project state
+        logger.debug('portrait_layout store read skipped (%s)', type(exc).__name__)
+        explicit_layout = None
     if burned and _j._caption_mask(project_id, strategy_id, requested_language=value.get('language')):
         burned = False  # the band is blurred out, so cropping cannot cut captions anyone reads
     if burned:
         plain = [{**scene, 'crop_x': None, 'crop_track': None, 'framing_source': None, 'framing_adjusted': False} for scene in value['scenes']]
         return {**value, 'scenes': plain, 'layout': fallback_layout}, 'full_frame_captions'
+    if explicit_layout == 'blur':
+        plain = [{**scene, 'crop_x': None, 'crop_track': None, 'framing_source': None, 'framing_adjusted': False} for scene in value['scenes']]
+        return {**value, 'scenes': plain, 'layout': 'blur'}, 'full_frame'
     window = None if portrait_crop else (_j.INTERVIEW_WINDOW if uses_window else None)
     key = (tuple((scene['start'], scene['end']) for scene in value['scenes']), window)
     if 'cues' not in cache:
@@ -166,12 +175,6 @@ def _apply_framing(project_id, value, strategy_id, video, burned, cache, portrai
         # Drop tracks inherited from another platform's framing: they were computed for a different window.
         plain = [{**scene, 'crop_x': None, 'crop_track': None, 'framing_source': None, 'framing_adjusted': False} for scene in value['scenes']]
         layout = fallback_layout
-        explicit_layout = None
-        try:
-            explicit_layout = (_j.store.read(project_id).get('generation') or {}).get('portrait_layout')
-        except Exception as exc:  # noqa: BLE001 - unit tests without persisted project state
-            logger.debug('portrait_layout store read skipped (%s)', type(exc).__name__)
-            explicit_layout = None
         if explicit_layout in ('crop', 'blur'):
             layout = explicit_layout
         elif not uses_window and layout == 'blur':
