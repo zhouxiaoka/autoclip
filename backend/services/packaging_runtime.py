@@ -484,6 +484,54 @@ def get_status() -> dict[str, Any]:
     return status
 
 
+def _safe_public_message(state_str: str, progress: int, raw_message: str) -> str:
+    """Map runtime state to a controlled, path/URL-free message safe for HTTP clients."""
+    if state_str == "installing":
+        return "正在下载无头浏览器…" if progress >= 65 else "正在安装高级包装组件…"
+    if state_str == "installed":
+        return "已安装"
+    if state_str == "error":
+        text = str(raw_message or "").strip()
+        if not text or any(tok in text for tok in ("/", "\\", "://", ".py", ".exe")):
+            return "高级包装组件安装失败，请稍后重试，或继续使用经典模板出片。"
+        return text[:160]
+    return ""
+
+
+def public_status() -> dict[str, Any]:
+    """Return sanitized runtime status for HTTP APIs without leaking local filesystem paths."""
+    raw = get_status()
+    state_str = str(raw.get("status") or "not_installed")
+    progress = int(raw.get("progress") or 0)
+    browser = raw.get("browser") if isinstance(raw.get("browser"), dict) else {}
+    browser_ready = bool(browser.get("ready"))
+    browser_mode = str(browser.get("mode") or BROWSER_PACKAGE)
+    message = _safe_public_message(state_str, progress, str(raw.get("message") or ""))
+    return {
+        "status": state_str,
+        "installed": state_str == "installed",
+        "installing": state_str == "installing",
+        "progress": progress,
+        "stage": state_str,
+        "message": message,
+        "error": message if state_str == "error" else "",
+        "missing_browser": not browser_ready,
+        "browser_mode": browser_mode,
+        "browser": {
+            "mode": browser_mode,
+            "channel": browser.get("channel"),
+            "needs_download": bool(browser.get("needs_download")),
+            "ready": browser_ready,
+        },
+        "platform_supported": bool(raw.get("platform_supported", True)),
+        "fallback_template": str(raw.get("fallback_template") or CLASSIC),
+        "blocks_output": bool(raw.get("blocks_output", False)),
+    }
+
+
+status = public_status
+
+
 def _child_env() -> dict[str, str]:
     ensured = ensure_environment()
     env = os.environ.copy()
@@ -701,12 +749,18 @@ def start_install(index_url: str | None = None) -> dict[str, Any]:
         if _state["status"] == "installing":
             return {"started": False, "message": "正在安装中"}
         _state.update(status="installing", progress=0, message="正在检查运行时…", log_tail="")
-    if is_installed():
-        _set_state(status="installed", progress=100, message="已安装")
-        return {"started": False, "message": "已安装"}
-    # None 交给 pip_index_plan：auto 先官方再镜像，PIP_INDEX_URL 则只用用户指定的源。
-    threading.Thread(target=_do_install, args=(index_url,), name="packaging-install", daemon=True).start()
-    return {"started": True, "message": "已开始安装"}
+    try:
+        if is_installed():
+            _set_state(status="installed", progress=100, message="已安装")
+            return {"started": False, "message": "已安装"}
+        # None 交给 pip_index_plan：auto 先官方再镜像，PIP_INDEX_URL 则只用用户指定的源。
+        threading.Thread(target=_do_install, args=(index_url,), name="packaging-install", daemon=True).start()
+        return {"started": True, "message": "已开始安装"}
+    except Exception as exc:  # noqa: BLE001 - never leave global status wedged in installing
+        logger.error("启动高级包装组件安装失败: %s", type(exc).__name__)
+        msg = _public_failure("安装启动失败，请稍后重试，或继续使用经典模板出片。")
+        _set_state(status="error", progress=0, message=msg)
+        return {"started": False, "message": msg}
 
 
 def install_blocking(index_url: str | None = None) -> dict[str, Any]:
