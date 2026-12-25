@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "สาระนำไปใช้ได้จริง",
   "studio.rescreen.angle.different_topic": "เปลี่ยนประเด็น",
   "studio.rescreen.angle.shorter_punchy": "สั้นกระชับและเร้าใจ",
-  "studio.rescreen.transcript_missing": "ยังถอดเสียงไม่เสร็จ — กรุณาถอดเสียงให้เรียบร้อยก่อนหาคลิปชุดใหม่"
+  "studio.rescreen.transcript_missing": "ยังถอดเสียงไม่เสร็จ — กรุณาถอดเสียงให้เรียบร้อยก่อนหาคลิปชุดใหม่",
+  "studio.source_blocked.not_ai_hint": "เว็บไซต์นี้บล็อกการดาวน์โหลดจากลิงก์ การตั้งค่าโมเดล AI ของคุณปกติ บน Windows ลองใช้คุกกี้จาก Firefox หรืออัปโหลดไฟล์วิดีโอจากเครื่องโดยตรง",
+  "studio.source_blocked.upload_local": "อัปโหลดวิดีโอจากเครื่อง",
+  "automotion.beta.install_and_run": "ติดตั้งและสร้าง",
+  "automotion.beta.installing_runtime": "กำลังติดตั้ง… {{percent}}%",
+  "automotion.beta.install_retry": "ลองติดตั้งอีกครั้ง",
+  "automotion.beta.install_failed": "ติดตั้งไม่สำเร็จ",
+  "settings.runtimes.section_title": "คอมโพเนนต์เสริมเพิ่มเติม",
+  "settings.runtimes.section_desc": "ติดตั้งคอมโพเนนต์ภาพและการจัดรูปแบบไดนามิกในเครื่องตามต้องการสำหรับการจัดเฟรมอัจฉริยะ เทมเพลต HTML และกราฟิกเคลื่อนไหว",
+  "settings.runtimes.framing_title": "คอมโพเนนต์จัดเฟรมบุคคล",
+  "settings.runtimes.framing_hint": "ใช้สำหรับจัดเฟรมแนวตั้งอัจฉริยะและหลบใบหน้าสำหรับกราฟิกเคลื่อนไหว",
+  "settings.runtimes.packaging_title": "ตัวเรนเดอร์แพ็กเกจไดนามิก",
+  "settings.runtimes.packaging_hint": "ใช้สำหรับเรนเดอร์เทมเพลต HTML และกราฟิกเคลื่อนไหว",
+  "settings.runtimes.installed": "ติดตั้งแล้ว",
+  "settings.runtimes.install_btn": "ติดตั้ง"
 }

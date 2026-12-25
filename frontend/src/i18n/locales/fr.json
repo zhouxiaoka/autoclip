@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "Conseil pratique",
   "studio.rescreen.angle.different_topic": "Autre sujet",
   "studio.rescreen.angle.shorter_punchy": "Plus court et percutant",
-  "studio.rescreen.transcript_missing": "La transcription n’est pas encore prête — terminez-la avant de chercher d’autres extraits"
+  "studio.rescreen.transcript_missing": "La transcription n’est pas encore prête — terminez-la avant de chercher d’autres extraits",
+  "studio.source_blocked.not_ai_hint": "Ce site a bloqué le téléchargement du lien — votre configuration de modèle IA est correcte. Sous Windows, essayez Firefox pour les cookies ou importez directement une vidéo locale.",
+  "studio.source_blocked.upload_local": "Importer une vidéo locale",
+  "automotion.beta.install_and_run": "Installer et générer",
+  "automotion.beta.installing_runtime": "Installation… {{percent}}%",
+  "automotion.beta.install_retry": "Réessayer l'installation",
+  "automotion.beta.install_failed": "Échec de l'installation",
+  "settings.runtimes.section_title": "Composants d'amélioration optionnels",
+  "settings.runtimes.section_desc": "Installez à la demande les composants locaux pour le cadrage intelligent, les modèles HTML et les visuels animés.",
+  "settings.runtimes.framing_title": "Composant de cadrage sujet",
+  "settings.runtimes.framing_hint": "Utilisé pour le cadrage portrait intelligent et le placement sans masquer les visages.",
+  "settings.runtimes.packaging_title": "Moteur de rendu dynamique",
+  "settings.runtimes.packaging_hint": "Utilisé pour rendre les modèles HTML et les visuels animés.",
+  "settings.runtimes.installed": "Installé",
+  "settings.runtimes.install_btn": "Installer"
 }

@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "实用干货",
   "studio.rescreen.angle.different_topic": "换个话题",
   "studio.rescreen.angle.shorter_punchy": "更短更高能",
-  "studio.rescreen.transcript_missing": "当前项目尚未完成字幕转写，暂无法换一批"
+  "studio.rescreen.transcript_missing": "当前项目尚未完成字幕转写，暂无法换一批",
+  "studio.source_blocked.not_ai_hint": "这是视频网站拦截了链接下载，你的 AI 模型配置正常。Windows 端 Chrome/Edge Cookie 加密较严，可改用 Firefox 或直接上传本地视频。",
+  "studio.source_blocked.upload_local": "上传本地视频",
+  "automotion.beta.install_and_run": "一键安装并生成",
+  "automotion.beta.installing_runtime": "正在安装组件… {{percent}}%",
+  "automotion.beta.install_retry": "重试安装",
+  "automotion.beta.install_failed": "安装失败",
+  "settings.runtimes.section_title": "可选增强组件",
+  "settings.runtimes.section_desc": "按需安装本地视觉与动态包装组件，用于智能构图、HTML 模板与动态图解。",
+  "settings.runtimes.framing_title": "人物识别组件",
+  "settings.runtimes.framing_hint": "用于智能竖屏构图与动态图解人脸避让。",
+  "settings.runtimes.packaging_title": "动态包装渲染环境",
+  "settings.runtimes.packaging_hint": "用于渲染 HTML 包装模板与动态图解。",
+  "settings.runtimes.installed": "已安装",
+  "settings.runtimes.install_btn": "一键安装"
 }

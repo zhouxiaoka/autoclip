@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "Практическая польза",
   "studio.rescreen.angle.different_topic": "Другая тема",
   "studio.rescreen.angle.shorter_punchy": "Короче и динамичнее",
-  "studio.rescreen.transcript_missing": "Расшифровка ещё не готова — завершите транскрибацию перед поиском новых клипов"
+  "studio.rescreen.transcript_missing": "Расшифровка ещё не готова — завершите транскрибацию перед поиском новых клипов",
+  "studio.source_blocked.not_ai_hint": "Сайт заблокировал скачивание по ссылке — настройки вашей ИИ-модели в порядке. В Windows попробуйте cookies из Firefox или загрузите локальный видеофайл.",
+  "studio.source_blocked.upload_local": "Загрузить локальное видео",
+  "automotion.beta.install_and_run": "Установить и создать",
+  "automotion.beta.installing_runtime": "Установка… {{percent}}%",
+  "automotion.beta.install_retry": "Повторить установку",
+  "automotion.beta.install_failed": "Ошибка установки",
+  "settings.runtimes.section_title": "Дополнительные компоненты",
+  "settings.runtimes.section_desc": "Устанавливайте локальные компоненты по запросу для умного кадрирования, HTML-шаблонов и моушн-графики.",
+  "settings.runtimes.framing_title": "Компонент распознавания объекта",
+  "settings.runtimes.framing_hint": "Используется для вертикального умного кадрирования и обхода лиц при размещении графики.",
+  "settings.runtimes.packaging_title": "Рендерер динамической упаковки",
+  "settings.runtimes.packaging_hint": "Используется для рендеринга HTML-шаблонов и моушн-графики.",
+  "settings.runtimes.installed": "Установлено",
+  "settings.runtimes.install_btn": "Установить"
 }

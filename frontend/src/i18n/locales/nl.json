@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "Praktische tip",
   "studio.rescreen.angle.different_topic": "Ander onderwerp",
   "studio.rescreen.angle.shorter_punchy": "Korter & krachtiger",
-  "studio.rescreen.transcript_missing": "Transcript is nog niet klaar — rond eerst de transcriptie af"
+  "studio.rescreen.transcript_missing": "Transcript is nog niet klaar — rond eerst de transcriptie af",
+  "studio.source_blocked.not_ai_hint": "Deze website heeft het downloaden van de link geblokkeerd — je AI-modelinstellingen zijn in orde. Gebruik op Windows Firefox voor browsercookies of upload direct een lokaal videobestand.",
+  "studio.source_blocked.upload_local": "Lokale video uploaden",
+  "automotion.beta.install_and_run": "Installeren & genereren",
+  "automotion.beta.installing_runtime": "Installeren… {{percent}}%",
+  "automotion.beta.install_retry": "Opnieuw installeren",
+  "automotion.beta.install_failed": "Installatie mislukt",
+  "settings.runtimes.section_title": "Optionele uitbreidingscomponenten",
+  "settings.runtimes.section_desc": "Installeer lokale visuele en verpakkingscomponenten op aanvraag voor slim kadreren, HTML-sjablonen en bewegende graphics.",
+  "settings.runtimes.framing_title": "Onderwerpkadrering-component",
+  "settings.runtimes.framing_hint": "Gebruikt voor slim verticaal kadreren en gezichtsveilige plaatsing van graphics.",
+  "settings.runtimes.packaging_title": "Dynamische packaging-renderer",
+  "settings.runtimes.packaging_hint": "Gebruikt voor het renderen van HTML-sjablonen en bewegende graphics.",
+  "settings.runtimes.installed": "Geïnstalleerd",
+  "settings.runtimes.install_btn": "Installeren"
 }

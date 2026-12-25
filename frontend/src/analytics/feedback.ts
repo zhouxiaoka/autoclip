@@ -24,6 +24,7 @@ import {
   captureProperties,
   githubFallbackUrl,
   newFeedbackId,
+  readRecentFailure,
   type FeedbackCategory,
   type FeedbackDraft,
 } from './feedbackDraft'
@@ -142,6 +143,9 @@ function feedbackDistinctId(draft: FeedbackDraft): string {
  */
 export async function submitFeedback(payload: FeedbackPayload): Promise<FeedbackDelivery> {
   const runtime = getRuntimeInfo()
+  const recent = payload.context.source === 'settings' && !payload.context.error_code
+    ? readRecentFailure()
+    : null
   const draft = buildFeedbackDraft({
     feedbackId: newFeedbackId(),
     category: payload.category,
@@ -151,6 +155,8 @@ export async function submitFeedback(payload: FeedbackPayload): Promise<Feedback
     stage: payload.context.stage,
     errorMessage: payload.context.error_message,
     errorCode: payload.context.error_code,
+    recentErrorCode: recent?.errorCode,
+    recentFailureStage: recent?.stage,
     unexpectedType: payload.context.unexpected_type,
     version: runtime.version,
     os: runtime.os,

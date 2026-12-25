@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "Dica prática",
   "studio.rescreen.angle.different_topic": "Outro assunto",
   "studio.rescreen.angle.shorter_punchy": "Mais curto e direto",
-  "studio.rescreen.transcript_missing": "A transcrição ainda não está pronta — conclua antes de buscar mais clipes"
+  "studio.rescreen.transcript_missing": "A transcrição ainda não está pronta — conclua antes de buscar mais clipes",
+  "studio.source_blocked.not_ai_hint": "Este site bloqueou o download do link — suas configurações de modelo de IA estão normais. No Windows, tente o Firefox para cookies do navegador ou envie um vídeo local diretamente.",
+  "studio.source_blocked.upload_local": "Enviar vídeo local",
+  "automotion.beta.install_and_run": "Instalar e gerar",
+  "automotion.beta.installing_runtime": "Instalando… {{percent}}%",
+  "automotion.beta.install_retry": "Tentar novamente",
+  "automotion.beta.install_failed": "Falha na instalação",
+  "settings.runtimes.section_title": "Componentes de melhoria opcionais",
+  "settings.runtimes.section_desc": "Instale componentes locais sob demanda para enquadramento inteligente, modelos HTML e visuais animados.",
+  "settings.runtimes.framing_title": "Componente de enquadramento",
+  "settings.runtimes.framing_hint": "Usado para enquadramento vertical inteligente e posicionamento sem cobrir rostos.",
+  "settings.runtimes.packaging_title": "Renderizador de empacotamento dinâmico",
+  "settings.runtimes.packaging_hint": "Usado para renderizar modelos HTML e visuais animados.",
+  "settings.runtimes.installed": "Instalado",
+  "settings.runtimes.install_btn": "Instalar"
 }

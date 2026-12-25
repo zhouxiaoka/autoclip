@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "Pratik çıkarım",
   "studio.rescreen.angle.different_topic": "Farklı konu",
   "studio.rescreen.angle.shorter_punchy": "Daha kısa ve tempolu",
-  "studio.rescreen.transcript_missing": "Deşifre henüz hazır değil — yeni klip aramadan önce deşifreyi tamamlayın"
+  "studio.rescreen.transcript_missing": "Deşifre henüz hazır değil — yeni klip aramadan önce deşifreyi tamamlayın",
+  "studio.source_blocked.not_ai_hint": "Bu web sitesi bağlantı indirmeyi engelledi — yapay zeka modeli ayarlarınız sorunsuz. Windows'ta tarayıcı çerezleri için Firefox'u deneyin veya yerel bir video dosyası yükleyin.",
+  "studio.source_blocked.upload_local": "Yerel video yükle",
+  "automotion.beta.install_and_run": "Kur ve oluştur",
+  "automotion.beta.installing_runtime": "Kuruluyor… {{percent}}%",
+  "automotion.beta.install_retry": "Kurulumu yeniden dene",
+  "automotion.beta.install_failed": "Kurulum başarısız",
+  "settings.runtimes.section_title": "İsteğe bağlı geliştirme bileşenleri",
+  "settings.runtimes.section_desc": "Akıllı kadraj, HTML şablonları ve hareketli grafikler için yerel bileşenleri gerektiğinde kurun.",
+  "settings.runtimes.framing_title": "Özne kadraj bileşeni",
+  "settings.runtimes.framing_hint": "Akıllı dikey kadraj ve yüzleri kapatmadan grafik yerleştirme için kullanılır.",
+  "settings.runtimes.packaging_title": "Dinamik paketleme oluşturucu",
+  "settings.runtimes.packaging_hint": "HTML paketleme şablonlarını ve hareketli grafikleri oluşturmak için kullanılır.",
+  "settings.runtimes.installed": "Kurulu",
+  "settings.runtimes.install_btn": "Kur"
 }
