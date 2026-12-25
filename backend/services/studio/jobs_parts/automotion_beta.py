@@ -1271,6 +1271,8 @@ def _run_automotion_beta_job(
                 )
             )
 
+        from backend.utils.ffmpeg_utils import get_ffmpeg_path
+
         hook_result = _j.apply_layered_cutaway_hook(
             live_plate_path=live_plate,
             output_path=substituted_plate,
@@ -1286,6 +1288,7 @@ def _run_automotion_beta_job(
             stage="layered",
             caption_owner="html_template",
             enabled=True,
+            ffmpeg_bin=get_ffmpeg_path(),
             caption_pass_fn=caption_pass,
         )
         hook_applied = str(getattr(hook_result, "outcome", "") or "") == "applied"

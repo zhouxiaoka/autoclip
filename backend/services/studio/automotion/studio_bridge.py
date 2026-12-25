@@ -624,6 +624,34 @@ class LayeredCutawayResult:
         }
 
 
+def _resolve_ffmpeg_bin(ffmpeg_bin: str | None) -> str | None:
+    prefer_exe = os.name == "nt" or bool(ffmpeg_bin and ffmpeg_bin.lower().endswith(".exe"))
+    candidate_names = ("ffmpeg.exe", "ffmpeg") if prefer_exe else ("ffmpeg", "ffmpeg.exe")
+    if ffmpeg_bin:
+        if Path(ffmpeg_bin).is_file():
+            return os.path.abspath(ffmpeg_bin)
+        which_explicit = shutil.which(ffmpeg_bin)
+        if which_explicit:
+            return which_explicit
+    try:
+        from backend.utils.ffmpeg_utils import get_ffmpeg_path
+
+        resolved = get_ffmpeg_path()
+        if resolved:
+            if Path(resolved).is_file():
+                return os.path.abspath(resolved)
+            which_resolved = shutil.which(resolved)
+            if which_resolved:
+                return which_resolved
+    except Exception:
+        pass
+    for name in candidate_names:
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
 def _resolve_ffprobe_bin(ffmpeg_bin: str | None) -> str | None:
     prefer_exe = os.name == "nt" or bool(ffmpeg_bin and ffmpeg_bin.lower().endswith(".exe"))
     candidate_names = ("ffprobe.exe", "ffprobe") if prefer_exe else ("ffprobe", "ffprobe.exe")
@@ -632,14 +660,14 @@ def _resolve_ffprobe_bin(ffmpeg_bin: str | None) -> str | None:
         for name in candidate_names:
             cand = ffmpeg_path.with_name(name)
             if cand.is_file():
-                return str(cand)
+                return os.path.abspath(str(cand))
     try:
         from backend.utils.ffmpeg_utils import get_ffprobe_path
 
         resolved = get_ffprobe_path()
         if resolved:
             if Path(resolved).is_file():
-                return resolved
+                return os.path.abspath(resolved)
             which_resolved = shutil.which(resolved)
             if which_resolved:
                 return which_resolved
@@ -908,7 +936,7 @@ def apply_layered_cutaway_before_captions(
             reason="output_must_not_overwrite_original_plate",
         )
 
-    ffmpeg = ffmpeg_bin or shutil.which("ffmpeg")
+    ffmpeg = _resolve_ffmpeg_bin(ffmpeg_bin)
     ffprobe = _resolve_ffprobe_bin(ffmpeg)
     if not ffmpeg:
         return LayeredCutawayResult(
