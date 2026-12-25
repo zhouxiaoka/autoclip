@@ -246,7 +246,7 @@ def blurred_backdrop(w: int, h: int) -> str:
     """
     sw, sh = max(2, w // 8 // 2 * 2), max(2, h // 8 // 2 * 2)
     return (f"scale={sw}:{sh}:force_original_aspect_ratio=increase,crop={sw}:{sh},gblur=sigma=6,"
-            f"colorlevels=romax=0.35:gomax=0.35:bomax=0.35,scale={w}:{h}")
+            f"colorlevels=romax=0.35:gomax=0.35:bomax=0.35,scale={w}:{h},setsar=1")
 
 
 def _layout_filters(
@@ -277,10 +277,10 @@ def _layout_filters(
             f"[0:v]split=2[bg][fg]",
             f"[bg]{blurred_backdrop(w, h)}[bg2]",
             f"[fg]{crop_prefix}{fg_scale}[fg2]",
-            f"[bg2][fg2]overlay=(W-w)/2:(H-h)/2[base]",
+            f"[bg2][fg2]overlay=(W-w)/2:(H-h)/2,setsar=1[base]",
         ]
     if layout == "crop":
-        return [f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}[base]"]
+        return [f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1[base]"]
     if layout == "fit":
         return [
             f"[0:v]{crop_prefix}scale={w}:{h}:force_original_aspect_ratio=decrease,"

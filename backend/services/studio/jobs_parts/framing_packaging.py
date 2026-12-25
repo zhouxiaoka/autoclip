@@ -106,7 +106,9 @@ def _project_strategy(project_id, strategy_id):
     from backend.services.platform_strategy import platform_strategy
     strategy = platform_strategy(strategy_id)
     style = (_j.store.read(project_id).get('generation') or {}).get('portrait_style', 'auto')
-    template = {'interview': 'interview_zh', 'podcast': 'podcast_en'}.get(style)
+    if style == 'interview' and strategy.aspect == 'portrait':
+        return replace(strategy, template='interview_zh', layout='window')
+    template = {'podcast': 'podcast_en'}.get(style)
     return replace(strategy, template=template) if template and strategy.aspect == 'portrait' else strategy
 
 
@@ -139,14 +141,23 @@ def _apply_framing(project_id, value, strategy_id, video, burned, cache, portrai
     strategy = _j._project_strategy(project_id, strategy_id)
     if strategy.aspect != 'portrait':
         return value, None
-    interview = strategy.template == 'interview_zh'
-    fallback_layout = 'window' if interview else 'blur'
+    uses_window = strategy.template == 'interview_zh' and getattr(strategy, 'layout', None) == 'window'
+    fallback_layout = 'window' if uses_window else 'blur'
+    explicit_layout = None
+    try:
+        explicit_layout = (_j.store.read(project_id).get('generation') or {}).get('portrait_layout')
+    except Exception as exc:  # noqa: BLE001 - unit tests without persisted project state
+        logger.debug('portrait_layout store read skipped (%s)', type(exc).__name__)
+        explicit_layout = None
     if burned and _j._caption_mask(project_id, strategy_id, requested_language=value.get('language')):
         burned = False  # the band is blurred out, so cropping cannot cut captions anyone reads
     if burned:
         plain = [{**scene, 'crop_x': None, 'crop_track': None, 'framing_source': None, 'framing_adjusted': False} for scene in value['scenes']]
         return {**value, 'scenes': plain, 'layout': fallback_layout}, 'full_frame_captions'
-    window = None if portrait_crop else (_j.INTERVIEW_WINDOW if interview else None)
+    if explicit_layout == 'blur':
+        plain = [{**scene, 'crop_x': None, 'crop_track': None, 'framing_source': None, 'framing_adjusted': False} for scene in value['scenes']]
+        return {**value, 'scenes': plain, 'layout': 'blur'}, 'full_frame'
+    window = None if portrait_crop else (_j.INTERVIEW_WINDOW if uses_window else None)
     key = (tuple((scene['start'], scene['end']) for scene in value['scenes']), window)
     if 'cues' not in cache:
         cache['cues'] = _j._framing_cues(project_id)
@@ -164,15 +175,9 @@ def _apply_framing(project_id, value, strategy_id, video, burned, cache, portrai
         # Drop tracks inherited from another platform's framing: they were computed for a different window.
         plain = [{**scene, 'crop_x': None, 'crop_track': None, 'framing_source': None, 'framing_adjusted': False} for scene in value['scenes']]
         layout = fallback_layout
-        explicit_layout = None
-        try:
-            explicit_layout = (_j.store.read(project_id).get('generation') or {}).get('portrait_layout')
-        except Exception as exc:  # noqa: BLE001 - unit tests without persisted project state
-            logger.debug('portrait_layout store read skipped (%s)', type(exc).__name__)
-            explicit_layout = None
         if explicit_layout in ('crop', 'blur'):
             layout = explicit_layout
-        elif not interview and layout == 'blur':
+        elif not uses_window and layout == 'blur':
             # #796: an already-vertical source (height > width) should not get blurred top/bottom
             # bars when no face track is available; keep 'crop' to fill 9:16 cleanly.
             try:
@@ -184,7 +189,7 @@ def _apply_framing(project_id, value, strategy_id, video, burned, cache, portrai
             except Exception as exc:  # noqa: BLE001
                 logger.debug('portrait source aspect probe skipped (%s)', type(exc).__name__)
         return {**value, 'scenes': plain, 'layout': layout}, framing
-    layout = 'crop' if portrait_crop or not interview else 'window'
+    layout = 'crop' if portrait_crop or not uses_window else 'window'
     return {**value, 'scenes': scenes, 'layout': layout}, framing
 
 

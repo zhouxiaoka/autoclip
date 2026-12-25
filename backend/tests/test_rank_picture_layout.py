@@ -94,7 +94,7 @@ def test_missing_detector_keeps_the_full_picture_for_html_and_classic_stays_wind
     assert tiktok[2]['framing'] == 'full_frame_pending'
     assert tiktok[2]['html_template'] == 'editorial'
     classic = [row for row in _derive(None, ['douyin'])]
-    assert classic[0][1]['layout'] == 'window'
+    assert classic[0][1]['layout'] == 'blur'
     assert 'html_fallback' not in classic[0][2]
     assert classic[0][2]['framing'] == 'full_frame_pending'
 
@@ -104,7 +104,7 @@ def test_burned_captions_keep_the_interview_window_for_html(monkeypatch):
     _arm(monkeypatch, _drafts(scores), burned=True, speaker=lambda *_a, **_k: pytest.fail('captions must not detect'))
     rows = [row for row in _derive('editorial', ['douyin'])]
     assert {variant.get('framing') for _source, _draft, variant in rows} == {'full_frame_captions'}
-    assert {draft['layout'] for _source, draft, _variant in rows} == {'window'}
+    assert {draft['layout'] for _source, draft, _variant in rows} == {'blur'}
 
 
 def test_simulated_fit_track_survives_on_later_html_clip(monkeypatch):
@@ -157,6 +157,6 @@ def test_magazine_picture_filter_preserves_automatic_full_frame_fallback(monkeyp
     _, value, variant = _derive('magazine_issue', ['douyin'])[0]
     burned = Draft.model_validate(value)
     assert variant['framing'] == 'full_frame_captions'
-    assert burned.preserve_full_frame and burned.layout == 'window'
+    assert burned.preserve_full_frame and burned.layout == 'blur'
     burned_filter, _ = render._html_picture_filter(burned, burned.scenes[0], 1080, 1920, spec, {}, 0)
-    assert 'force_original_aspect_ratio=decrease' in burned_filter
+    assert 'gblur=' in burned_filter
