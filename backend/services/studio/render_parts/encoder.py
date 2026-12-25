@@ -399,6 +399,7 @@ def _encode_draft(
                 else hook
             )
             packaging_plan = _resolve_plan()
+            effective_layout_used = draft.layout
             while True:
                 packaging_plan = _resolve_plan()
                 parts = []
@@ -521,8 +522,42 @@ def _encode_draft(
                             )
                             built = packaging_render.scene_video_graph(draft, scene, i, ass_path, w, h)
                         else:
+                            effective_layout = draft.layout
+                            src_w = int(info.get('width') or 0)
+                            src_h = int(info.get('height') or 0)
+                            if int(info.get('rotation') or 0) % 180 == 90:
+                                src_w, src_h = src_h, src_w
+                            needs_canvas_reframe = (
+                                draft.aspect in ('portrait', 'landscape')
+                                and w > 0
+                                and h > 0
+                                and (src_w != w or src_h != h)
+                            )
+                            if effective_layout not in ('crop', 'blur', 'fit') and needs_canvas_reframe:
+                                # Classic path with burned-in captions skips ASS (`burn_classic_subtitles=False`)
+                                # and `publish_export._layout_filters` only knows crop/blur/fit (not `window`).
+                                # Use `blur` on portrait (preserves full 16:9 frame + burned captions) and `fit`
+                                # on landscape so we never silently pass through raw 1920x1080 on a 9:16 target.
+                                effective_layout = 'blur' if h > w else 'fit'
+                            elif (
+                                effective_layout == 'crop'
+                                and h > w
+                                and needs_canvas_reframe
+                                and (
+                                    getattr(draft, 'preserve_full_frame', False)
+                                    or bool(draft.packaging and draft.packaging.burned_captions)
+                                )
+                            ):
+                                effective_layout = 'blur'
+                            effective_layout_used = effective_layout
+                            eff_spec = {**spec, 'layout': effective_layout}
+                            eff_req = (
+                                req
+                                if effective_layout == req.layout
+                                else r.ExportRequest(project_id, draft.id, layout=effective_layout)
+                            )
                             built = r._build_filter(
-                                req, spec,
+                                eff_req, eff_spec,
                                 srt if (body and packaging_plan.burn_classic_subtitles) else None,
                                 title if effective_hook and i == 0 and draft.title_style == 'plain' else None,
                                 font, draft.subtitle_style,
@@ -988,7 +1023,12 @@ def _encode_draft(
             track_path = out_dir / f'{job_id}.framing_track.json'
             src_w = int(info.get('width') or w)
             src_h = int(info.get('height') or h)
-            _framing.export_framing_track(draft, src_w, src_h, window=(w, h), fps=10.0, out_path=track_path)
+            track_draft = (
+                draft.model_copy(update={'layout': effective_layout_used})
+                if effective_layout_used != draft.layout
+                else draft
+            )
+            _framing.export_framing_track(track_draft, src_w, src_h, window=(w, h), fps=10.0, out_path=track_path)
             result['framing_track_path'] = str(track_path)
         except Exception as _track_exc:  # noqa: BLE001
             r.logger.debug('Framing track sidecar export skipped: %s', _track_exc)
