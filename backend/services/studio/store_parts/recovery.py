@@ -229,6 +229,16 @@ def recover(project_id: str, *, defer_auto_resume_terminal: bool = False):
         elif variant.get('status') in ('queued', 'running') and variant.get('render_job_id') in interrupted:
             variant.update(status='failed', error=s.RESTART_MESSAGE, error_code=s.RESTART_CODE)
             settle = True
+    gen = data.get('generation')
+    if (
+        isinstance(gen, dict)
+        and (gen.get('automotion_auto_pending') or gen.get('automotion_auto_pending_ids'))
+        and gen.get('automotion_auto_instance') != s.INSTANCE
+    ):
+        gen['automotion_auto_pending'] = False
+        gen['automotion_auto_pending_ids'] = []
+        gen.pop('automotion_auto_instance', None)
+        settle = True
     if settle and data.get('generation'):
         s.settle_generation(data)
         _record_restart_shutdown_kind(data, dead_instance)

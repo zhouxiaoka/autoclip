@@ -753,7 +753,7 @@ def publish_clip(req: BilibiliPublishRequest, session: requests.Session | None =
         clip = output_variant_meta(req.project_id, req.output_variant_id)
         if clip.get('strategy_id') != 'bilibili':
             raise BilibiliError('请选择 B站横版成片版本后再投稿')
-        variant_cover,_ = publish_kit.cover_file(req.project_id,clip['studio_job_id'],clip['strategy_id'],req.output_variant_id)
+        variant_cover,_ = publish_kit.cover_file(req.project_id,clip.get('cover_job_id') or clip['studio_job_id'],clip['strategy_id'],req.output_variant_id)
         export = {'ok': True, 'path': clip['video_path'], 'preset': clip['strategy_id']}
     else:
         clip = load_clip_meta(req.project_id, req.clip_id)
