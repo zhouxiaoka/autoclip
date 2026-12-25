@@ -521,8 +521,41 @@ def _encode_draft(
                             )
                             built = packaging_render.scene_video_graph(draft, scene, i, ass_path, w, h)
                         else:
+                            effective_layout = draft.layout
+                            src_w = int(info.get('width') or 0)
+                            src_h = int(info.get('height') or 0)
+                            if int(info.get('rotation') or 0) % 180 == 90:
+                                src_w, src_h = src_h, src_w
+                            needs_canvas_reframe = (
+                                draft.aspect in ('portrait', 'landscape')
+                                and w > 0
+                                and h > 0
+                                and (src_w != w or src_h != h)
+                            )
+                            if effective_layout not in ('crop', 'blur', 'fit') and needs_canvas_reframe:
+                                # Classic path with burned-in captions skips ASS (`burn_classic_subtitles=False`)
+                                # and `publish_export._layout_filters` only knows crop/blur/fit (not `window`).
+                                # Use `blur` on portrait (preserves full 16:9 frame + burned captions) and `fit`
+                                # on landscape so we never silently pass through raw 1920x1080 on a 9:16 target.
+                                effective_layout = 'blur' if h > w else 'fit'
+                            elif (
+                                effective_layout == 'crop'
+                                and h > w
+                                and needs_canvas_reframe
+                                and (
+                                    getattr(draft, 'preserve_full_frame', False)
+                                    or bool(draft.packaging and draft.packaging.burned_captions)
+                                )
+                            ):
+                                effective_layout = 'blur'
+                            eff_spec = {**spec, 'layout': effective_layout}
+                            eff_req = (
+                                req
+                                if effective_layout == req.layout
+                                else r.ExportRequest(project_id, draft.id, layout=effective_layout)
+                            )
                             built = r._build_filter(
-                                req, spec,
+                                eff_req, eff_spec,
                                 srt if (body and packaging_plan.burn_classic_subtitles) else None,
                                 title if effective_hook and i == 0 and draft.title_style == 'plain' else None,
                                 font, draft.subtitle_style,
@@ -973,11 +1006,13 @@ def _encode_draft(
             raise UserFacingError('渲染输出无效，请重新导出', code='frame_extract_failed')
         r.project_cancellation.checkpoint(project_id)
         r._replace_output(ready, output)
+        probed_w = int(validated.get('width') or w)
+        probed_h = int(validated.get('height') or h)
         result = {
             'title': draft.title,
             'duration': duration,
-            'width': w,
-            'height': h,
+            'width': probed_w,
+            'height': probed_h,
             'warnings': warnings,
             'outro_applied': outro_applied,
             'packaging_plan': packaging_plan.to_dict(),
