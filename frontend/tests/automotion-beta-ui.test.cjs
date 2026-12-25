@@ -555,9 +555,27 @@ test('AutoMotion Beta: 4-act lifecycle transitions (ignite -> stage pulse -> com
   } finally {
     silent.unmount()
   }
+
+  // autoMotionQueued=true hides manual trigger button while queued in all-mode, and restores it when dequeued
+  const queuedCard = await mountCard({
+    ...baseProps,
+    variant: { ...BASE_VARIANT },
+    autoMotionQueued: true,
+  })
+  try {
+    assert.equal(queuedCard.container.querySelector('[data-testid="automotion-beta-btn"]'), null, 'manual button hidden while autoMotionQueued=true')
+    queuedCard.rerender({
+      ...baseProps,
+      variant: { ...BASE_VARIANT },
+      autoMotionQueued: false,
+    })
+    assert.ok(queuedCard.container.querySelector('[data-testid="automotion-beta-btn"]'), 'manual button restores once autoMotionQueued=false')
+  } finally {
+    queuedCard.unmount()
+  }
 })
 
-test('pollWorkspace keeps polling while automotion_beta is running, and dual event_catalog + 21 locales stay consistent', () => {
+test('pollWorkspace keeps polling while automotion_beta is running or auto-pending, and dual event_catalog + 21 locales stay consistent', () => {
   const pollMod = loadTs(path.join(srcRoot, 'features/studio/pollWorkspace.ts'))
   assert.equal(
     pollMod.workInProgress({
@@ -575,6 +593,31 @@ test('pollWorkspace keeps polling while automotion_beta is running, and dual eve
       events: [],
       jobs: [],
       analysis: null,
+      generation: { requested_platforms: [], branding: { outro_enabled: false, outro_version: 'v1' }, auto_start: true, status: 'completed', created_at: '', automotion_auto_pending: true },
+      output_variants: [{ ...BASE_VARIANT }],
+    }),
+    true,
+    'automotion_auto_pending=true must keep polling alive',
+  )
+  assert.equal(
+    pollMod.workInProgress({
+      drafts: [],
+      events: [],
+      jobs: [],
+      analysis: null,
+      generation: { requested_platforms: [], branding: { outro_enabled: false, outro_version: 'v1' }, auto_start: true, status: 'completed', created_at: '', automotion_auto_pending: false, automotion_auto_pending_ids: ['v2'] },
+      output_variants: [{ ...BASE_VARIANT }],
+    }),
+    true,
+    'non-empty automotion_auto_pending_ids must keep polling alive',
+  )
+  assert.equal(
+    pollMod.workInProgress({
+      drafts: [],
+      events: [],
+      jobs: [],
+      analysis: null,
+      generation: { requested_platforms: [], branding: { outro_enabled: false, outro_version: 'v1' }, auto_start: true, status: 'completed', created_at: '', automotion_auto_pending: false, automotion_auto_pending_ids: [] },
       output_variants: [{ ...BASE_VARIANT, automotion_beta: { status: 'enhanced', active_version: 'enhanced', enhanced_job_id: 'job-m' } }],
     }),
     false,

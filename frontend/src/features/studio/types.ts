@@ -202,6 +202,8 @@ export interface GenerationState {
   html_template?: string
   recommended_template?: 'editorial' | 'street' | 'classic'
   accepted_recommendation?: boolean
+  automotion_auto_pending?: boolean
+  automotion_auto_pending_ids?: string[]
 }
 export interface PlatformStrategySummary {
   id: string; label: string; aspect: 'portrait' | 'landscape' | 'original'; duration_policy: 'short' | 'long' | 'adaptive'

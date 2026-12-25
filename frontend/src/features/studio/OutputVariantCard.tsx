@@ -44,7 +44,7 @@ function variantAspectLabel(variant: OutputVariant, draft?: Draft, job?: RenderJ
   return t('原画幅')
 }
 
-export default function OutputVariantCard({ projectId, variant, draft, job, onRetry, onProduce, onViewed, onRefresh, recommendation, billable }: { projectId: string; variant: OutputVariant; draft?: Draft; job?: RenderJob; onRetry: () => void; onProduce: () => void; onViewed?: () => void; onRefresh?: () => void; recommendation?: { recommended_template?: VariantProperties['recommended_template']; accepted_recommendation?: boolean }; billable?: boolean }) {
+export default function OutputVariantCard({ projectId, variant, draft, job, onRetry, onProduce, onViewed, onRefresh, recommendation, billable, autoMotionQueued = false }: { projectId: string; variant: OutputVariant; draft?: Draft; job?: RenderJob; onRetry: () => void; onProduce: () => void; onViewed?: () => void; onRefresh?: () => void; recommendation?: { recommended_template?: VariantProperties['recommended_template']; accepted_recommendation?: boolean }; billable?: boolean; autoMotionQueued?: boolean }) {
   const navigate = useNavigate()
   const post = variant.post
   const [feedbackMode, setFeedbackMode] = useState<'post_download' | 'card_dislike' | 'star_prompt' | null>(null)
@@ -196,7 +196,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
   const timedOutKeptLive = autoMotion?.status === 'kept_live' && autoMotion?.reason === 'llm_timeout'
   const autoTriggerSilent = autoMotion?.trigger === 'auto'
     && (autoMotion.status === 'kept_live' || autoMotion.status === 'fallback' || autoMotion.status === 'failed')
-  const showAutoMotionTrigger = completed && !!variant.render_job_id && !hasEnhancedVideo && !autoMotionRunning && (autoMotion?.status !== 'kept_live' || timedOutKeptLive)
+  const showAutoMotionTrigger = completed && !!variant.render_job_id && !hasEnhancedVideo && !autoMotionRunning && !autoMotionQueued && (autoMotion?.status !== 'kept_live' || timedOutKeptLive)
   const showAutoMotionNote = completed && !autoMotionRunning && !autoTriggerSilent && (autoMotion?.status === 'kept_live' || autoMotion?.status === 'fallback' || autoMotion?.status === 'failed')
   const runningStageLabel = autoMotion?.stage === 'analyzing'
     ? t('automotion.beta.stage_analyzing')
