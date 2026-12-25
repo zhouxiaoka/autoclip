@@ -783,7 +783,7 @@ def _render_clean_layered_plate(
             [
                 "-r",
                 str(fps),
-                "-vsync",
+                "-fps_mode",
                 "cfr",
                 "-c:v",
                 "libx264",
@@ -834,7 +834,7 @@ def _render_clean_layered_plate(
             "yuv420p",
             "-r",
             str(fps),
-            "-vsync",
+            "-fps_mode",
             "cfr",
         ]
         if keep_audio:
