@@ -41,6 +41,13 @@ class Beat(Record):
     detail: Literal[""] = ""
 
 
+_LEGAL_KIND_RELATIONS: dict[str, tuple[str, ...]] = {
+    "metric": ("focus", "pair"),
+    "contrast": ("pair",),
+    "process": ("sequence", "parts"),
+}
+
+
 class Scene(Record):
     window: ID
     kind: Literal["metric", "contrast", "process"]
@@ -52,6 +59,28 @@ class Scene(Record):
     sweep: Literal["inward", "outward"] = "outward"
     curvature: float = Field(default=0, ge=-1, le=1)
     reason: str = Field(min_length=1, max_length=240)
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_slash_kind(cls, data):
+        if not isinstance(data, dict):
+            return data
+        raw_kind = data.get("kind")
+        if not isinstance(raw_kind, str) or "/" not in raw_kind:
+            return data
+        parts = raw_kind.split("/")
+        if len(parts) != 2:
+            return data
+        kind, implied_relation = parts[0].strip(), parts[1].strip()
+        legal_relations = _LEGAL_KIND_RELATIONS.get(kind)
+        if not legal_relations or implied_relation not in legal_relations:
+            return data
+        normalized = dict(data)
+        normalized["kind"] = kind
+        raw_relation = normalized.get("relation")
+        if not isinstance(raw_relation, str) or raw_relation not in legal_relations:
+            normalized["relation"] = implied_relation
+        return normalized
 
     @model_validator(mode="after")
     def default_emphasis(self):
@@ -127,10 +156,12 @@ Example structure only, if w6 starts at q8 and q1 was a prior prediction:
 {"cue":"q1","label":"rising costs"},{"cue":"q8","label":"falling costs"}],
 "reason":"The observed direction contradicts the prediction."}]}
 Replace every value with evidence from the input.
-- contrast/pair: 2 opposing concepts. process/parts: 2-3 related concepts.
-  process/sequence: 2-3 explicitly ordered actions. No inferred causality.
-- metric/focus: a quantity, optionally preceded by its subject. metric/pair:
-  two comparable quantities. Use digits with units, never vague durations.
+- kind="contrast" with relation="pair": 2 opposing concepts. kind="process" with
+  relation="parts": 2-3 related concepts. kind="process" with relation="sequence":
+  2-3 explicitly ordered actions. No inferred causality.
+- kind="metric" with relation="focus": a quantity, optionally preceded by its
+  subject. kind="metric" with relation="pair": two comparable quantities. Use
+  digits with units, never vague durations.
 Copy exact contiguous quotes of 1-4 words (up to 8 Chinese characters)
 beginning in the cited cue. A local quote may continue into the next cue
 of that window. Use the original language.

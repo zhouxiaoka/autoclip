@@ -625,11 +625,31 @@ class LayeredCutawayResult:
 
 
 def _resolve_ffprobe_bin(ffmpeg_bin: str | None) -> str | None:
+    prefer_exe = os.name == "nt" or bool(ffmpeg_bin and ffmpeg_bin.lower().endswith(".exe"))
+    candidate_names = ("ffprobe.exe", "ffprobe") if prefer_exe else ("ffprobe", "ffprobe.exe")
     if ffmpeg_bin:
-        cand = Path(ffmpeg_bin).with_name("ffprobe")
-        if cand.is_file():
-            return str(cand)
-    return shutil.which("ffprobe")
+        ffmpeg_path = Path(ffmpeg_bin)
+        for name in candidate_names:
+            cand = ffmpeg_path.with_name(name)
+            if cand.is_file():
+                return str(cand)
+    try:
+        from backend.utils.ffmpeg_utils import get_ffprobe_path
+
+        resolved = get_ffprobe_path()
+        if resolved:
+            if Path(resolved).is_file():
+                return resolved
+            which_resolved = shutil.which(resolved)
+            if which_resolved:
+                return which_resolved
+    except Exception:
+        pass
+    for name in candidate_names:
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
 
 
 def _probe_media_stats(path: Path, *, ffprobe_bin: str | None) -> dict[str, Any] | None:

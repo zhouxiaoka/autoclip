@@ -65,7 +65,7 @@ def _sample_region_rgb(video: Path, frame_idx: int, *, crop_expr: str) -> tuple[
         [
             "ffmpeg", "-v", "error", "-i", str(video),
             "-vf", f"select='eq(n\\,{frame_idx})',{crop_expr},scale=1:1",
-            "-vsync", "0", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+            "-fps_mode", "passthrough", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
         ]
     )
     assert len(raw) >= 3, f"failed to decode frame {frame_idx}"
