@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "نکته کاربردی",
   "studio.rescreen.angle.different_topic": "موضوع متفاوت",
   "studio.rescreen.angle.shorter_punchy": "کوتاه‌تر و کوبنده‌تر",
-  "studio.rescreen.transcript_missing": "متن گفتار هنوز آماده نیست؛ ابتدا رونویسی را کامل کنید"
+  "studio.rescreen.transcript_missing": "متن گفتار هنوز آماده نیست؛ ابتدا رونویسی را کامل کنید",
+  "studio.source_blocked.not_ai_hint": "این وب‌سایت دانلود لینک را مسدود کرده است — تنظیمات مدل هوش مصنوعی شما مشکلی ندارد. در ویندوز کوکی‌های Firefox را امتحان کنید یا فایل ویدیوی محلی را مستقیماً آپلود کنید.",
+  "studio.source_blocked.upload_local": "آپلود ویدیوی محلی",
+  "automotion.beta.install_and_run": "نصب و تولید",
+  "automotion.beta.installing_runtime": "در حال نصب… {{percent}}%",
+  "automotion.beta.install_retry": "تلاش مجدد برای نصب",
+  "automotion.beta.install_failed": "نصب ناموفق بود",
+  "settings.runtimes.section_title": "اجزای بهبود اختیاری",
+  "settings.runtimes.section_desc": "اجزای محلی پردازش تصویر و بسته‌بندی پویا را در صورت نیاز برای کادربندی هوشمند، قالب‌های HTML و گرافیک متحرک نصب کنید.",
+  "settings.runtimes.framing_title": "جزء کادربندی سوژه",
+  "settings.runtimes.framing_hint": "برای کادربندی عمودی هوشمند و جلوگیری از پوشاندن چهره در گرافیک متحرک استفاده می‌شود.",
+  "settings.runtimes.packaging_title": "موتور رندر بسته‌بندی پویا",
+  "settings.runtimes.packaging_hint": "برای رندر قالب‌های HTML و گرافیک متحرک استفاده می‌شود.",
+  "settings.runtimes.installed": "نصب شده",
+  "settings.runtimes.install_btn": "نصب"
 }

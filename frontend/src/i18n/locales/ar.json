@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "فائدة عملية",
   "studio.rescreen.angle.different_topic": "موضوع مختلف",
   "studio.rescreen.angle.shorter_punchy": "أقصر وأكثر حيوية",
-  "studio.rescreen.transcript_missing": "لم يكتمل النص الصوتي بعد؛ أكمل التفريغ أولاً قبل طلب دفعة جديدة"
+  "studio.rescreen.transcript_missing": "لم يكتمل النص الصوتي بعد؛ أكمل التفريغ أولاً قبل طلب دفعة جديدة",
+  "studio.source_blocked.not_ai_hint": "حظر هذا الموقع تنزيل الرابط — إعدادات نموذج الذكاء الاصطناعي سليمة. على Windows، جرّب ملفات تعريف ارتباط Firefox أو ارفع ملف فيديو محليًا مباشرة.",
+  "studio.source_blocked.upload_local": "رفع فيديو محلي",
+  "automotion.beta.install_and_run": "تثبيت وإنشاء",
+  "automotion.beta.installing_runtime": "جارٍ التثبيت… {{percent}}%",
+  "automotion.beta.install_retry": "إعادة محاولة التثبيت",
+  "automotion.beta.install_failed": "فشل التثبيت",
+  "settings.runtimes.section_title": "مكونات التحسين الاختيارية",
+  "settings.runtimes.section_desc": "ثبّت مكونات المعالجة البصرية والتغليف الديناميكي محليًا عند الحاجة للتأطير الذكي وقوالب HTML والرسوم المتحركة.",
+  "settings.runtimes.framing_title": "مكون تأطير الشخص",
+  "settings.runtimes.framing_hint": "يُستخدم للتأطير العمودي الذكي وتجنب تغطية الوجوه في الرسوم المتحركة.",
+  "settings.runtimes.packaging_title": "محرك عرض التغليف الديناميكي",
+  "settings.runtimes.packaging_hint": "يُستخدم لعرض قوالب HTML والرسوم المتحركة.",
+  "settings.runtimes.installed": "مثبّت",
+  "settings.runtimes.install_btn": "تثبيت"
 }

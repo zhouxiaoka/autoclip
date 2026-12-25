@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "Практична користь",
   "studio.rescreen.angle.different_topic": "Інша тема",
   "studio.rescreen.angle.shorter_punchy": "Коротше й динамічніше",
-  "studio.rescreen.transcript_missing": "Розшифровка ще не готова — завершіть транскрибацію перед пошуком нових кліпів"
+  "studio.rescreen.transcript_missing": "Розшифровка ще не готова — завершіть транскрибацію перед пошуком нових кліпів",
+  "studio.source_blocked.not_ai_hint": "Цей сайт заблокував завантаження за посиланням — налаштування вашої ШІ-моделі в порядку. У Windows спробуйте cookies із Firefox або завантажте локальне відео.",
+  "studio.source_blocked.upload_local": "Завантажити локальне відео",
+  "automotion.beta.install_and_run": "Встановити й створити",
+  "automotion.beta.installing_runtime": "Встановлення… {{percent}}%",
+  "automotion.beta.install_retry": "Повторити встановлення",
+  "automotion.beta.install_failed": "Помилка встановлення",
+  "settings.runtimes.section_title": "Додаткові компоненти покращення",
+  "settings.runtimes.section_desc": "Встановлюйте локальні компоненти за потреби для розумного кадрування, HTML-шаблонів і моушн-графіки.",
+  "settings.runtimes.framing_title": "Компонент кадрування об'єкта",
+  "settings.runtimes.framing_hint": "Використовується для вертикального кадрування та розміщення графіки без перекриття облич.",
+  "settings.runtimes.packaging_title": "Рендерер динамічного пакування",
+  "settings.runtimes.packaging_hint": "Використовується для рендерингу HTML-шаблонів і моушн-графіки.",
+  "settings.runtimes.installed": "Встановлено",
+  "settings.runtimes.install_btn": "Встановити"
 }

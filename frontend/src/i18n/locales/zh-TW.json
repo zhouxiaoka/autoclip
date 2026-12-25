@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "實用乾貨",
   "studio.rescreen.angle.different_topic": "換個話題",
   "studio.rescreen.angle.shorter_punchy": "更短更高能",
-  "studio.rescreen.transcript_missing": "目前專案尚未完成字幕轉寫，暫無法換一批"
+  "studio.rescreen.transcript_missing": "目前專案尚未完成字幕轉寫，暫無法換一批",
+  "studio.source_blocked.not_ai_hint": "這是影片網站攔截了連結下載，你的 AI 模型設定正常。Windows 上 Chrome/Edge 的 Cookie 加密較嚴，可改用 Firefox 或直接上傳本機影片。",
+  "studio.source_blocked.upload_local": "上傳本機影片",
+  "automotion.beta.install_and_run": "一鍵安裝並產生",
+  "automotion.beta.installing_runtime": "正在安裝元件… {{percent}}%",
+  "automotion.beta.install_retry": "重試安裝",
+  "automotion.beta.install_failed": "安裝失敗",
+  "settings.runtimes.section_title": "選用增強元件",
+  "settings.runtimes.section_desc": "依需求安裝本機視覺與動態包裝元件，用於智慧構圖、HTML 範本與動態圖解。",
+  "settings.runtimes.framing_title": "人物辨識元件",
+  "settings.runtimes.framing_hint": "用於智慧直式構圖與動態圖解人臉避讓。",
+  "settings.runtimes.packaging_title": "動態包裝算繪環境",
+  "settings.runtimes.packaging_hint": "用於算繪 HTML 包裝範本與動態圖解。",
+  "settings.runtimes.installed": "已安裝",
+  "settings.runtimes.install_btn": "一鍵安裝"
 }

@@ -51,6 +51,8 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
   const [feedbackSent, setFeedbackSent] = useState(false)
   const [localAutoMotion, setLocalAutoMotion] = useState<AutoMotionBetaState | null>(variant.automotion_beta ?? null)
   const [autoMotionBusy, setAutoMotionBusy] = useState(false)
+  const [runtimeInstall, setRuntimeInstall] = useState<{ kind: 'framing' | 'packaging'; percent: number | null; error?: string } | null>(null)
+  const runtimePollRef = useRef<number | null>(null)
   const [switchingVersion, setSwitchingVersion] = useState(false)
   const [revealPhase, setRevealPhase] = useState<'idle' | 'celebrating' | 'exhaling'>('idle')
   const [stagePulsing, setStagePulsing] = useState(false)
@@ -170,6 +172,65 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
       }
     } finally {
       setAutoMotionBusy(false)
+    }
+  }
+  useEffect(() => () => {
+    if (runtimePollRef.current !== null) {
+      window.clearInterval(runtimePollRef.current)
+      runtimePollRef.current = null
+    }
+  }, [])
+  const handleInlineRuntimeInstall = async (kind: 'framing' | 'packaging') => {
+    if (runtimeInstall && !runtimeInstall.error) return
+    if (runtimePollRef.current !== null) {
+      window.clearInterval(runtimePollRef.current)
+      runtimePollRef.current = null
+    }
+    setRuntimeInstall({ kind, percent: 0 })
+    const startInstall = kind === 'framing' ? studioApi.framingInstall : studioApi.packagingInstall
+    const readStatus = kind === 'framing' ? studioApi.framingStatus : studioApi.packagingStatus
+    if (typeof startInstall !== 'function' || typeof readStatus !== 'function') {
+      setRuntimeInstall({ kind, percent: null, error: t('automotion.beta.install_failed') })
+      return
+    }
+    const finishInstalled = () => {
+      if (runtimePollRef.current !== null) {
+        window.clearInterval(runtimePollRef.current)
+        runtimePollRef.current = null
+      }
+      setRuntimeInstall(null)
+      void handleTriggerAutoMotion()
+    }
+    try {
+      const initial = await startInstall()
+      if (initial?.status === 'installed') {
+        finishInstalled()
+        return
+      }
+      if (initial?.status === 'error') {
+        setRuntimeInstall({ kind, percent: null, error: t('automotion.beta.install_failed') })
+        return
+      }
+      setRuntimeInstall({ kind, percent: typeof initial?.progress === 'number' ? Math.round(initial.progress) : 0 })
+      runtimePollRef.current = window.setInterval(() => {
+        void readStatus()
+          .then(next => {
+            if (next?.status === 'installed') {
+              finishInstalled()
+            } else if (next?.status === 'error') {
+              if (runtimePollRef.current !== null) {
+                window.clearInterval(runtimePollRef.current)
+                runtimePollRef.current = null
+              }
+              setRuntimeInstall({ kind, percent: null, error: t('automotion.beta.install_failed') })
+            } else if (typeof next?.progress === 'number') {
+              setRuntimeInstall({ kind, percent: Math.round(next.progress) })
+            }
+          })
+          .catch(() => { /* keep polling transient errors */ })
+      }, 1500)
+    } catch {
+      setRuntimeInstall({ kind, percent: null, error: t('automotion.beta.install_failed') })
     }
   }
   const handleSwitchVersion = async (nextVersion: 'original' | 'enhanced') => {
@@ -359,16 +420,34 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
                     {t('automotion.beta.missing_llm')}{' · '}
                     <Link className="ac-link" to="/settings?section=ai">{t('automotion.beta.configure_llm')}</Link>
                   </>
-                : autoMotion?.reason === 'missing_packaging_runtime'
-                  ? <>
-                      {t('automotion.beta.missing_runtime')}{' · '}
-                      <Link className="ac-link" to="/settings?section=app">{t('automotion.beta.install_runtime')}</Link>
-                    </>
-                  : autoMotion?.reason === 'missing_framing_runtime'
-                    ? <>
-                        {t('automotion.beta.missing_framing')}{' · '}
+                : autoMotion?.reason === 'missing_packaging_runtime' || autoMotion?.reason === 'missing_framing_runtime'
+                  ? (() => {
+                      const kind = autoMotion.reason === 'missing_packaging_runtime' ? 'packaging' : 'framing'
+                      const installing = runtimeInstall?.kind === kind && !runtimeInstall.error
+                      const failedMsg = runtimeInstall?.kind === kind ? runtimeInstall.error : ''
+                      return <>
+                        {t(kind === 'packaging' ? 'automotion.beta.missing_runtime' : 'automotion.beta.missing_framing')}
+                        {' · '}
+                        <button
+                          type="button"
+                          className="ac-link"
+                          style={{ background: 'none', border: 'none', padding: 0, cursor: installing ? 'wait' : 'pointer', font: 'inherit' }}
+                          disabled={installing}
+                          data-testid="automotion-inline-install-btn"
+                          data-runtime-kind={kind}
+                          onClick={() => void handleInlineRuntimeInstall(kind)}
+                        >
+                          {installing
+                            ? t('automotion.beta.installing_runtime', { percent: runtimeInstall?.percent ?? 0 })
+                            : failedMsg
+                              ? t('automotion.beta.install_retry')
+                              : t('automotion.beta.install_and_run')}
+                        </button>
+                        {' · '}
                         <Link className="ac-link" to="/settings?section=app">{t('automotion.beta.install_runtime')}</Link>
+                        {failedMsg && <> ({failedMsg})</>}
                       </>
+                    })()
                     : t('automotion.beta.fallback')}
         </p>
       )}

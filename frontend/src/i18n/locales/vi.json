@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "Mẹo thực tế",
   "studio.rescreen.angle.different_topic": "Chủ đề khác",
   "studio.rescreen.angle.shorter_punchy": "Ngắn gọn & bùng nổ hơn",
-  "studio.rescreen.transcript_missing": "Chưa có bản chép lời — hãy hoàn tất chép lời trước khi tìm thêm clip"
+  "studio.rescreen.transcript_missing": "Chưa có bản chép lời — hãy hoàn tất chép lời trước khi tìm thêm clip",
+  "studio.source_blocked.not_ai_hint": "Trang web này đã chặn tải xuống qua liên kết — cài đặt mô hình AI của bạn vẫn bình thường. Trên Windows, hãy thử cookie từ Firefox hoặc tải trực tiếp tệp video cục bộ.",
+  "studio.source_blocked.upload_local": "Tải video cục bộ lên",
+  "automotion.beta.install_and_run": "Cài đặt & tạo",
+  "automotion.beta.installing_runtime": "Đang cài đặt… {{percent}}%",
+  "automotion.beta.install_retry": "Thử cài đặt lại",
+  "automotion.beta.install_failed": "Cài đặt thất bại",
+  "settings.runtimes.section_title": "Thành phần nâng cao tùy chọn",
+  "settings.runtimes.section_desc": "Cài đặt các thành phần xử lý hình ảnh và đóng gói động cục bộ theo nhu cầu cho khung hình thông minh, mẫu HTML và đồ họa chuyển động.",
+  "settings.runtimes.framing_title": "Thành phần căn khung chủ thể",
+  "settings.runtimes.framing_hint": "Dùng cho căn khung dọc thông minh và đặt đồ họa chuyển động tránh khuôn mặt.",
+  "settings.runtimes.packaging_title": "Trình kết xuất đóng gói động",
+  "settings.runtimes.packaging_hint": "Dùng để kết xuất mẫu đóng gói HTML và đồ họa chuyển động.",
+  "settings.runtimes.installed": "Đã cài đặt",
+  "settings.runtimes.install_btn": "Cài đặt"
 }

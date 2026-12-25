@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "실용적 인사이트",
   "studio.rescreen.angle.different_topic": "다른 주제",
   "studio.rescreen.angle.shorter_punchy": "더 짧고 강렬하게",
-  "studio.rescreen.transcript_missing": "자막 전사가 아직 완료되지 않아 새 구간을 찾을 수 없습니다"
+  "studio.rescreen.transcript_missing": "자막 전사가 아직 완료되지 않아 새 구간을 찾을 수 없습니다",
+  "studio.source_blocked.not_ai_hint": "동영상 사이트가 링크 다운로드를 차단했습니다(AI 모델 설정은 정상입니다). Windows에서는 Firefox 쿠키를 사용하거나 로컬 동영상을 직접 업로드해 주세요.",
+  "studio.source_blocked.upload_local": "로컬 동영상 업로드",
+  "automotion.beta.install_and_run": "설치 후 생성",
+  "automotion.beta.installing_runtime": "설치 중… {{percent}}%",
+  "automotion.beta.install_retry": "설치 재시도",
+  "automotion.beta.install_failed": "설치 실패",
+  "settings.runtimes.section_title": "선택적 향상 구성 요소",
+  "settings.runtimes.section_desc": "스마트 프레이밍, HTML 템플릿, 모션 그래픽을 위한 로컬 구성 요소를 필요에 따라 설치합니다.",
+  "settings.runtimes.framing_title": "인물 인식 구성 요소",
+  "settings.runtimes.framing_hint": "스마트 세로 구도와 모션 그래픽 얼굴 회피에 사용됩니다.",
+  "settings.runtimes.packaging_title": "동적 패키징 렌더러",
+  "settings.runtimes.packaging_hint": "HTML 패키징 템플릿과 모션 그래픽 렌더링에 사용됩니다.",
+  "settings.runtimes.installed": "설치됨",
+  "settings.runtimes.install_btn": "설치"
 }

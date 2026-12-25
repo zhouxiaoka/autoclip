@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "Praktischer Tipp",
   "studio.rescreen.angle.different_topic": "Anderes Thema",
   "studio.rescreen.angle.shorter_punchy": "Kürzer & prägnanter",
-  "studio.rescreen.transcript_missing": "Transkript ist noch nicht fertig — bitte zuerst die Transkription abschließen"
+  "studio.rescreen.transcript_missing": "Transkript ist noch nicht fertig — bitte zuerst die Transkription abschließen",
+  "studio.source_blocked.not_ai_hint": "Diese Website hat den Link-Download blockiert — deine KI-Modelleinstellungen sind in Ordnung. Nutze unter Windows Firefox für Browser-Cookies oder lade direkt eine lokale Videodatei hoch.",
+  "studio.source_blocked.upload_local": "Lokales Video hochladen",
+  "automotion.beta.install_and_run": "Installieren & generieren",
+  "automotion.beta.installing_runtime": "Wird installiert… {{percent}}%",
+  "automotion.beta.install_retry": "Installation wiederholen",
+  "automotion.beta.install_failed": "Installation fehlgeschlagen",
+  "settings.runtimes.section_title": "Optionale Erweiterungskomponenten",
+  "settings.runtimes.section_desc": "Installiere lokale Bild- und Verpackungskomponenten bei Bedarf für Smart Framing, HTML-Vorlagen und Motion-Grafiken.",
+  "settings.runtimes.framing_title": "Motiverkennungs-Komponente",
+  "settings.runtimes.framing_hint": "Für intelligentes Hochformat-Framing und gesichtsschonende Grafikplatzierung.",
+  "settings.runtimes.packaging_title": "Dynamischer Packaging-Renderer",
+  "settings.runtimes.packaging_hint": "Zum Rendern von HTML-Vorlagen und Motion-Grafiken.",
+  "settings.runtimes.installed": "Installiert",
+  "settings.runtimes.install_btn": "Installieren"
 }

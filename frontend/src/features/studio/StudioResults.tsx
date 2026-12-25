@@ -12,6 +12,7 @@ import { diagnoseInsteadOfRetry, pageFailureAction, presentedFailure, RECHARGE_L
 import { countPreservedResults, presentFailure, resolveFailureCause } from './failurePresentation'
 import { openExternalLink } from '../../utils/externalLinks'
 import { trackSponsorLinkOpened } from '../../analytics/events'
+import { recordRecentFailure } from '../../analytics/feedbackDraft'
 import { hasTrackingParam } from '../../analytics/trackingUrl'
 import DiagnosePanel from './DiagnosePanel'
 import SwitchModelDialog from './SwitchModelDialog'
@@ -170,6 +171,10 @@ export default function StudioResults({ project, onReload }: { project: Project;
     if (step.failed) setLiveFailure(true)
   }, [project.id, taskFailed])
   const failedCode = workspace.analysis?.error_code || workspace.generation?.error_code
+  const failedStage = workspace.analysis?.failure_stage || workspace.analysis?.phase || undefined
+  useEffect(() => {
+    if (taskFailed && failedCode) recordRecentFailure(failedCode, failedStage)
+  }, [taskFailed, failedCode, failedStage])
   const sourceUnusable = workspace.analysis?.status === 'failed' && sourceFailure(failedCode)
   const cookieRecovery = workspace.analysis?.status === 'failed' && browserCookieRecovery(failedCode, workspace.analysis?.error)
   // the generation status covers this round only; earlier rounds' failures stay listed (count from settle)
@@ -553,6 +558,7 @@ export default function StudioResults({ project, onReload }: { project: Project;
         <b>{t(detailView.status)}</b>
         <p className="ac-failure-reason">{detailView.step ? <>{t(detailView.step)}：{t(detailView.reason)}</> : t(detailView.reason)}</p>
         <p className="ac-failure-outcome">{t(detailView.outcome, { count: preservedCount })}</p>
+        {cookieRecovery && <p className="ac-note" data-testid="source-blocked-not-ai-hint">{t('studio.source_blocked.not_ai_hint')}</p>}
         {failureBilling && <p className="studio-billing">{t(failureBilling)}</p>}
         {showSponsorRechargeHint && <p className="ac-note ac-note--warn" data-testid="quota-recharge-resume-hint">{t('quota.recharge_resume_hint')}</p>}
         <div className="studio-actions">
@@ -567,6 +573,7 @@ export default function StudioResults({ project, onReload }: { project: Project;
             if (action.id === 'switch_model') { setSwitchOpen(true); return }
             void act('retry-analysis', async () => { await studioApi.retry(project.id, { retry_kind: 'same' }) })
           }}>{t(resumePoint?.label || detailView.primary.label)}</Btn>}
+          {cookieRecovery && <Btn disabled={!!busy} data-testid="source-blocked-upload-local-btn" onClick={() => navigate('/?source=file')}>{t('studio.source_blocked.upload_local')}</Btn>}
           {rechargeUrl && <Btn disabled={!!busy} data-testid="studio-quota-recharge-btn" onClick={() => {
             if (rawFailureAction.kind === 'recharge') {
               trackSponsorLinkOpened({

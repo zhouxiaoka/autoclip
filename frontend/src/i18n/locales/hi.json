@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "व्यावहारिक सीख",
   "studio.rescreen.angle.different_topic": "अलग विषय",
   "studio.rescreen.angle.shorter_punchy": "छोटा और असरदार",
-  "studio.rescreen.transcript_missing": "ट्रांसक्रिप्ट अभी तैयार नहीं है — नई क्लिप्स से पहले ट्रांसक्रिप्शन पूरा करें"
+  "studio.rescreen.transcript_missing": "ट्रांसक्रिप्ट अभी तैयार नहीं है — नई क्लिप्स से पहले ट्रांसक्रिप्शन पूरा करें",
+  "studio.source_blocked.not_ai_hint": "इस वेबसाइट ने लिंक डाउनलोड ब्लॉक किया है — आपकी AI मॉडल सेटिंग्स ठीक हैं। Windows पर Firefox कुकीज़ आज़माएँ या सीधे स्थानीय वीडियो फ़ाइल अपलोड करें।",
+  "studio.source_blocked.upload_local": "स्थानीय वीडियो अपलोड करें",
+  "automotion.beta.install_and_run": "इंस्टॉल करें और बनाएँ",
+  "automotion.beta.installing_runtime": "इंस्टॉल हो रहा है… {{percent}}%",
+  "automotion.beta.install_retry": "फिर से इंस्टॉल करें",
+  "automotion.beta.install_failed": "इंस्टॉलेशन विफल रहा",
+  "settings.runtimes.section_title": "वैकल्पिक संवर्द्धन घटक",
+  "settings.runtimes.section_desc": "स्मार्ट फ़्रेमिंग, HTML टेम्प्लेट और मोशन ग्राफ़िक्स के लिए आवश्यकतानुसार स्थानीय घटक इंस्टॉल करें।",
+  "settings.runtimes.framing_title": "विषय फ़्रेमिंग घटक",
+  "settings.runtimes.framing_hint": "स्मार्ट वर्टिकल फ़्रेमिंग और चेहरे को बिना ढके मोशन ग्राफ़िक्स लगाने के लिए उपयोग किया जाता है।",
+  "settings.runtimes.packaging_title": "डायनामिक पैकेजिंग रेंडरर",
+  "settings.runtimes.packaging_hint": "HTML पैकेजिंग टेम्प्लेट और मोशन ग्राफ़िक्स रेंडर करने के लिए उपयोग किया जाता है।",
+  "settings.runtimes.installed": "इंस्टॉल है",
+  "settings.runtimes.install_btn": "इंस्टॉल करें"
 }

@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "Consejo práctico",
   "studio.rescreen.angle.different_topic": "Otro tema",
   "studio.rescreen.angle.shorter_punchy": "Más corto y directo",
-  "studio.rescreen.transcript_missing": "La transcripción aún no está lista; complétala antes de buscar más clips"
+  "studio.rescreen.transcript_missing": "La transcripción aún no está lista; complétala antes de buscar más clips",
+  "studio.source_blocked.not_ai_hint": "Este sitio bloqueó la descarga del enlace; tu configuración de modelo de IA está bien. En Windows, prueba Firefox para las cookies del navegador o sube un video local directamente.",
+  "studio.source_blocked.upload_local": "Subir video local",
+  "automotion.beta.install_and_run": "Instalar y generar",
+  "automotion.beta.installing_runtime": "Instalando… {{percent}}%",
+  "automotion.beta.install_retry": "Reintentar instalación",
+  "automotion.beta.install_failed": "Error de instalación",
+  "settings.runtimes.section_title": "Componentes de mejora opcionales",
+  "settings.runtimes.section_desc": "Instala componentes locales bajo demanda para encuadre inteligente, plantillas HTML y gráficos en movimiento.",
+  "settings.runtimes.framing_title": "Componente de encuadre de sujeto",
+  "settings.runtimes.framing_hint": "Se usa para encuadre vertical inteligente y colocación de gráficos sin tapar rostros.",
+  "settings.runtimes.packaging_title": "Renderizador de empaquetado dinámico",
+  "settings.runtimes.packaging_hint": "Se usa para renderizar plantillas HTML y gráficos en movimiento.",
+  "settings.runtimes.installed": "Instalado",
+  "settings.runtimes.install_btn": "Instalar"
 }

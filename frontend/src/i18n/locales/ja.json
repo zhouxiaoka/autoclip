@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "実用的な学び",
   "studio.rescreen.angle.different_topic": "別の話題",
   "studio.rescreen.angle.shorter_punchy": "短くテンポよく",
-  "studio.rescreen.transcript_missing": "文字起こしが未完了のため、今は別の候補を探せません"
+  "studio.rescreen.transcript_missing": "文字起こしが未完了のため、今は別の候補を探せません",
+  "studio.source_blocked.not_ai_hint": "動画サイトがリンクのダウンロードをブロックしました（AIモデルの設定は正常です）。WindowsではFirefoxのCookieを使用するか、ローカル動画を直接アップロードしてください。",
+  "studio.source_blocked.upload_local": "ローカル動画をアップロード",
+  "automotion.beta.install_and_run": "インストールして生成",
+  "automotion.beta.installing_runtime": "インストール中… {{percent}}%",
+  "automotion.beta.install_retry": "再インストール",
+  "automotion.beta.install_failed": "インストールに失敗しました",
+  "settings.runtimes.section_title": "オプション拡張コンポーネント",
+  "settings.runtimes.section_desc": "スマートフレーミング、HTMLテンプレート、モーショングラフィックス用のローカルコンポーネントを必要に応じてインストールします。",
+  "settings.runtimes.framing_title": "被写体認識コンポーネント",
+  "settings.runtimes.framing_hint": "縦型スマート構図とモーショングラフィックスの顔回避に使用します。",
+  "settings.runtimes.packaging_title": "動的パッケージングレンダラー",
+  "settings.runtimes.packaging_hint": "HTMLパッケージングテンプレートとモーショングラフィックスの描画に使用します。",
+  "settings.runtimes.installed": "インストール済み",
+  "settings.runtimes.install_btn": "インストール"
 }

@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "Practical takeaway",
   "studio.rescreen.angle.different_topic": "Different topic",
   "studio.rescreen.angle.shorter_punchy": "Shorter & punchier",
-  "studio.rescreen.transcript_missing": "Transcript is not ready yet — finish transcription before finding more clips"
+  "studio.rescreen.transcript_missing": "Transcript is not ready yet — finish transcription before finding more clips",
+  "studio.source_blocked.not_ai_hint": "This website blocked the link download — your AI model settings are fine. On Windows, try Firefox for browser cookies or upload a local video file directly.",
+  "studio.source_blocked.upload_local": "Upload local video",
+  "automotion.beta.install_and_run": "Install & generate",
+  "automotion.beta.installing_runtime": "Installing… {{percent}}%",
+  "automotion.beta.install_retry": "Retry install",
+  "automotion.beta.install_failed": "Install failed",
+  "settings.runtimes.section_title": "Optional enhancement components",
+  "settings.runtimes.section_desc": "Install local visual and dynamic packaging components on demand for smart framing, HTML templates, and motion visuals.",
+  "settings.runtimes.framing_title": "Subject framing component",
+  "settings.runtimes.framing_hint": "Used for smart portrait framing and face-safe motion visual placement.",
+  "settings.runtimes.packaging_title": "Dynamic packaging renderer",
+  "settings.runtimes.packaging_hint": "Used to render HTML packaging templates and motion visuals.",
+  "settings.runtimes.installed": "Installed",
+  "settings.runtimes.install_btn": "Install"
 }

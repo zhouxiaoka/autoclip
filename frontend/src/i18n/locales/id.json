@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "Tips praktis",
   "studio.rescreen.angle.different_topic": "Topik berbeda",
   "studio.rescreen.angle.shorter_punchy": "Lebih singkat & padat",
-  "studio.rescreen.transcript_missing": "Transkrip belum siap — selesaikan transkripsi sebelum mencari klip baru"
+  "studio.rescreen.transcript_missing": "Transkrip belum siap — selesaikan transkripsi sebelum mencari klip baru",
+  "studio.source_blocked.not_ai_hint": "Situs ini memblokir unduhan tautan — pengaturan model AI Anda baik-baik saja. Di Windows, coba cookie dari Firefox atau unggah file video lokal secara langsung.",
+  "studio.source_blocked.upload_local": "Unggah video lokal",
+  "automotion.beta.install_and_run": "Pasang & buat",
+  "automotion.beta.installing_runtime": "Memasang… {{percent}}%",
+  "automotion.beta.install_retry": "Coba pasang lagi",
+  "automotion.beta.install_failed": "Pemasangan gagal",
+  "settings.runtimes.section_title": "Komponen peningkatan opsional",
+  "settings.runtimes.section_desc": "Pasang komponen visual dan pengemasan dinamis lokal sesuai kebutuhan untuk pembingkaian pintar, templat HTML, dan grafik gerak.",
+  "settings.runtimes.framing_title": "Komponen pembingkaian subjek",
+  "settings.runtimes.framing_hint": "Digunakan untuk pembingkaian potret pintar dan penempatan grafik gerak yang tidak menutupi wajah.",
+  "settings.runtimes.packaging_title": "Perender pengemasan dinamis",
+  "settings.runtimes.packaging_hint": "Digunakan untuk merender templat HTML dan grafik gerak.",
+  "settings.runtimes.installed": "Terpasang",
+  "settings.runtimes.install_btn": "Pasang"
 }

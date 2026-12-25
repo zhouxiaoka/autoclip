@@ -3383,5 +3383,19 @@
   "studio.rescreen.angle.practical_takeaway": "Praktyczna wskazówka",
   "studio.rescreen.angle.different_topic": "Inny temat",
   "studio.rescreen.angle.shorter_punchy": "Krótsze i konkretniejsze",
-  "studio.rescreen.transcript_missing": "Transkrypcja nie jest jeszcze gotowa — ukończ ją przed szukaniem kolejnych klipów"
+  "studio.rescreen.transcript_missing": "Transkrypcja nie jest jeszcze gotowa — ukończ ją przed szukaniem kolejnych klipów",
+  "studio.source_blocked.not_ai_hint": "Ta strona zablokowała pobieranie z linku — ustawienia modelu AI są w porządku. W systemie Windows wypróbuj ciasteczka z Firefox lub prześlij lokalny plik wideo.",
+  "studio.source_blocked.upload_local": "Prześlij lokalne wideo",
+  "automotion.beta.install_and_run": "Zainstaluj i wygeneruj",
+  "automotion.beta.installing_runtime": "Instalowanie… {{percent}}%",
+  "automotion.beta.install_retry": "Ponów instalację",
+  "automotion.beta.install_failed": "Instalacja nie powiodła się",
+  "settings.runtimes.section_title": "Opcjonalne komponenty rozszerzeń",
+  "settings.runtimes.section_desc": "Instaluj lokalne komponenty na żądanie do inteligentnego kadrowania, szablonów HTML i animowanych grafik.",
+  "settings.runtimes.framing_title": "Komponent kadrowania postaci",
+  "settings.runtimes.framing_hint": "Używany do inteligentnego kadrowania pionowego i omijania twarzy w animacjach.",
+  "settings.runtimes.packaging_title": "Renderer dynamicznej oprawy",
+  "settings.runtimes.packaging_hint": "Używany do renderowania szablonów HTML i animowanych grafik.",
+  "settings.runtimes.installed": "Zainstalowano",
+  "settings.runtimes.install_btn": "Zainstaluj"
 }
