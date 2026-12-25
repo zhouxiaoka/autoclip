@@ -228,6 +228,7 @@ _KNOWN_THINKING_RELAY_HOSTS = frozenset({
     "poyo.ai",
     "cometapi.com",
     "novita.ai",
+    "xindu.xyz",
 })
 
 

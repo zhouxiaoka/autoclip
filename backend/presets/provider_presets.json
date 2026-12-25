@@ -63,7 +63,8 @@
     "whisper_local": "whisper",
     "sensevoice_local": "sensevoice",
     "google": "gemini",
-    "azure-openai-responses": "azure-openai"
+    "azure-openai-responses": "azure-openai",
+    "xindu.xyz": "xindu"
   },
   "providers": {
     "apimart": {
@@ -506,6 +507,41 @@
       "candidates": {
         "analysis": [],
         "vision": [],
+        "asr": [],
+        "image": []
+      },
+      "auth": "api_key",
+      "locked": true
+    },
+    "xindu": {
+      "display_name": "星渡 Xindu",
+      "short_name": "星渡 Xindu",
+      "group": "popular",
+      "protocol": "openai-completions",
+      "base_url": "https://xindu.xyz/v1",
+      "accepted_hosts": [
+        "xindu.xyz"
+      ],
+      "capabilities": [
+        "language",
+        "image"
+      ],
+      "docs_url": "https://xindu.xyz",
+      "default_model": "",
+      "api_key_setting": "xindu_api_key",
+      "placeholder": "sk-...",
+      "hint": "星渡 Xindu 聚合网关。国内直连，OpenAI 兼容。",
+      "kind": "preset",
+      "candidates": {
+        "analysis": [
+          "qwen3.8-flash",
+          "gemini-3.8-flash",
+          "deepseek-flash"
+        ],
+        "vision": [
+          "qwen3.8-flash",
+          "gemini-3.8-flash"
+        ],
         "asr": [],
         "image": []
       },

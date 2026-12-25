@@ -3421,5 +3421,7 @@
   "editor.more_landscape_templates": "Thêm mẫu ngang →",
   "editor.more_portrait_templates": "Thêm mẫu dọc →",
   "styles_lib.dual_tab_landscape": "16:9 Ngang · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Dọc · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Dọc · {{name}}",
+  "星渡 Xindu": "Xindu",
+  "星渡 Xindu 聚合网关。国内直连，OpenAI 兼容。": "Cổng tổng hợp Xindu. Kết nối trực tiếp tại Trung Quốc. Tương thích OpenAI."
 }

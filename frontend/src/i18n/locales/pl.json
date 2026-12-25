@@ -3421,5 +3421,7 @@
   "editor.more_landscape_templates": "Więcej poziomych →",
   "editor.more_portrait_templates": "Więcej pionowych →",
   "styles_lib.dual_tab_landscape": "16:9 Poziomo · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Pionowo · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Pionowo · {{name}}",
+  "星渡 Xindu": "Xindu",
+  "星渡 Xindu 聚合网关。国内直连，OpenAI 兼容。": "Brama agregująca Xindu. Bezpośredni dostęp w Chinach. Zgodne z OpenAI."
 }

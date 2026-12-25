@@ -3421,5 +3421,7 @@
   "editor.more_landscape_templates": "Altri orizzontali →",
   "editor.more_portrait_templates": "Altri verticali →",
   "styles_lib.dual_tab_landscape": "16:9 Orizzontale · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Verticale · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Verticale · {{name}}",
+  "星渡 Xindu": "Xindu",
+  "星渡 Xindu 聚合网关。国内直连，OpenAI 兼容。": "Gateway di aggregazione Xindu. Accesso diretto in Cina. Compatibile con OpenAI."
 }

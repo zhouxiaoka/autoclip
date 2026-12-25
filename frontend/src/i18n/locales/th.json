@@ -3421,5 +3421,7 @@
   "editor.more_landscape_templates": "เทมเพลตแนวนอนเพิ่มเติม →",
   "editor.more_portrait_templates": "เทมเพลตแนวตั้งเพิ่มเติม →",
   "styles_lib.dual_tab_landscape": "16:9 แนวนอน · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 แนวตั้ง · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 แนวตั้ง · {{name}}",
+  "星渡 Xindu": "Xindu",
+  "星渡 Xindu 聚合网关。国内直连，OpenAI 兼容。": "เกตเวย์รวมโมเดล Xindu เชื่อมต่อตรงในจีน เข้ากันได้กับ OpenAI"
 }

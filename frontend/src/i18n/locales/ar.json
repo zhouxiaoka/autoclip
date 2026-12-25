@@ -3421,5 +3421,7 @@
   "editor.more_landscape_templates": "المزيد من 16:9 →",
   "editor.more_portrait_templates": "المزيد من 9:16 →",
   "styles_lib.dual_tab_landscape": "16:9 أفقي · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 عمودي · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 عمودي · {{name}}",
+  "星渡 Xindu": "Xindu",
+  "星渡 Xindu 聚合网关。国内直连，OpenAI 兼容。": "بوابة تجميع Xindu. وصول مباشر في الصين. متوافق مع OpenAI."
 }

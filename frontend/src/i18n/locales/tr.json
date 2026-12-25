@@ -3421,5 +3421,7 @@
   "editor.more_landscape_templates": "Daha fazla yatay →",
   "editor.more_portrait_templates": "Daha fazla dikey →",
   "styles_lib.dual_tab_landscape": "16:9 Yatay · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Dikey · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Dikey · {{name}}",
+  "星渡 Xindu": "Xindu",
+  "星渡 Xindu 聚合网关。国内直连，OpenAI 兼容。": "Xindu birleştirme ağ geçidi. Çin'de doğrudan erişim. OpenAI uyumlu."
 }
