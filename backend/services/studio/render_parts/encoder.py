@@ -560,7 +560,7 @@ def _encode_draft(
                                 eff_req, eff_spec,
                                 srt if (body and packaging_plan.burn_classic_subtitles) else None,
                                 title if effective_hook and i == 0 and draft.title_style == 'plain' else None,
-                                font, draft.subtitle_style,
+                                font, draft.subtitle_style, title_size=r.plain_hook_fontsize(w, h),
                             )
                         clip_path = folder / f'{i}.mkv'
                         artwork = None
@@ -619,7 +619,6 @@ def _encode_draft(
                             graph, last = built
                             graph = (
                                 graph.replace(':reload=0', ':expansion=none:reload=0')
-                                .replace(':fontsize=42:', f':fontsize={r.plain_hook_fontsize(w, h)}:')
                                 .replace(f'[fg]scale={w}:-2,setsar=1[fg2]', f'[fg]scale={w}:{h}:force_original_aspect_ratio=decrease,setsar=1[fg2]')
                                 .replace(f'[fg]scale={w}:-2[fg2]', f'[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[fg2]')
                             )

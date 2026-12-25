@@ -6,6 +6,7 @@ import io
 from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFilter, ImageFont
 
 from backend.core.failure_codes import UserFacingError
+from backend.services.studio import devanagari
 
 
 def _mix(
@@ -319,8 +320,11 @@ def frosted_layers(
     gap = max(3, round(w * (0.018 if v6 else 0.016)))
 
     while True:
-        font = ImageFont.truetype(str(FONTS / "NotoSansSC.ttf"), size)
-        font.set_variation_by_axes([900 if v6 else 700])
+        if devanagari.has_devanagari(text):
+            font = devanagari.ShapedFont(size)
+        else:
+            font = ImageFont.truetype(str(FONTS / "NotoSansSC.ttf"), size)
+            font.set_variation_by_axes([900 if v6 else 700])
         lines = lines_for(text, font, w * (0.68 if v6 else 0.70))
         faces = [glyph_mask(line, font) for line in lines] if v6 else []
         heights = (
