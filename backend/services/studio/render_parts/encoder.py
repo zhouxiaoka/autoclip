@@ -620,11 +620,16 @@ def _encode_draft(
                             graph = (
                                 graph.replace(':reload=0', ':expansion=none:reload=0')
                                 .replace(':fontsize=42:', f':fontsize={r.plain_hook_fontsize(w, h)}:')
+                                .replace(f'[fg]scale={w}:-2,setsar=1[fg2]', f'[fg]scale={w}:{h}:force_original_aspect_ratio=decrease,setsar=1[fg2]')
                                 .replace(f'[fg]scale={w}:-2[fg2]', f'[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[fg2]')
                             )
                             if draft.layout == 'crop':
                                 from backend.services.studio.framing import layout_filter
-                                graph = graph.replace(f'[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}[base]', layout_filter(scene, draft.crop_x, w, h))
+                                lf = layout_filter(scene, draft.crop_x, w, h)
+                                graph = (
+                                    graph.replace(f'[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1[base]', lf)
+                                    .replace(f'[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}[base]', lf)
+                                )
                             if backdrop:
                                 # Keep all three inputs on one clock and use RGB masks:
                                 # a gray mask converted to YUV has neutral chroma (128),

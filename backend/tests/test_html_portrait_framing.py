@@ -164,19 +164,17 @@ def test_html_9x16_crop_contains_an_off_center_face(tmp_path, monkeypatch, templ
 
     for strategy_id in HTML_PLATFORMS:
         classic_draft, classic_variant = classic[(strategy_id, 0.0)]
-        assert classic_draft['layout'] == 'window'
+        assert classic_draft['layout'] == 'crop'
         assert 'html_template' not in classic_variant
         classic_crop = classic_draft['scenes'][0]['crop_x']
-        assert _covers(classic_crop, interview_fraction, FACE)
-        # The fixture only discriminates when the 4:3 crop, reused as 9:16, misses the stripe.
-        assert not _covers(classic_crop, portrait_fraction, MARKER)
-        assert _red_pixels(still, classic_crop, PORTRAIT) == 0
+        assert _covers(classic_crop, portrait_fraction, FACE)
+        assert _red_pixels(still, _crop_used(classic_draft), PORTRAIT) > 0
 
         last_draft, last_variant = html[(strategy_id, last_start)]
         assert last_variant['html_template'] == template
         assert 'html_fallback' not in last_variant
         assert last_draft['layout'] == 'crop'
-        assert last_draft['scenes'][0]['crop_x'] != classic[(strategy_id, last_start)][0]['scenes'][0]['crop_x']
+        assert last_draft['scenes'][0]['crop_x'] == classic[(strategy_id, last_start)][0]['scenes'][0]['crop_x']
         assert last_draft['scenes'][0]['crop_x'] == html[(strategy_id, html_starts[0])][0]['scenes'][0]['crop_x']
         assert _covers(last_draft['scenes'][0]['crop_x'], portrait_fraction, FACE)
         assert _red_pixels(still, _crop_used(last_draft), PORTRAIT) > 0
@@ -191,7 +189,7 @@ def test_html_9x16_crop_contains_an_off_center_face(tmp_path, monkeypatch, templ
             classic_crop = classic[(strategy_id, start)][0]['scenes'][0]['crop_x']
             podcast_crop = html[('tiktok', start)][0]['scenes'][0]['crop_x']
             assert crop_x == podcast_crop
-            assert crop_x != classic_crop
+            assert crop_x == classic_crop
             assert _covers(crop_x, portrait_fraction, FACE)
             assert _covers(crop_x, portrait_fraction, (CENTER, CENTER))
             # Downgraded classic renders this draft through layout_filter and does not reframe.

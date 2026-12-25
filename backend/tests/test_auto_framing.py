@@ -13,7 +13,7 @@ def test_burned_captions_keep_the_full_frame_without_running_detection(monkeypat
     value, framed = jobs._apply_framing('p1', _value(), 'tiktok', 'video.mp4', True, {})
     assert framed == 'full_frame_captions' and value['layout'] == 'blur'
     value, framed = jobs._apply_framing('p1', _value(), 'douyin', 'video.mp4', True, {})
-    assert framed == 'full_frame_captions' and value['layout'] == 'window'
+    assert framed == 'full_frame_captions' and value['layout'] == 'blur'
 
 
 def test_landscape_outputs_are_not_reframed(monkeypatch):
@@ -29,12 +29,12 @@ def test_faces_give_speaker_crop_and_one_detection_per_window_shape(monkeypatch)
         return [{**scene, 'crop_x': .3, 'crop_track': [{'start': 0, 'crop_x': .3, 'mode': 'crop'}]} for scene in value['scenes']], 'speaker'
     monkeypatch.setattr(jobs, '_speaker_framing', detect)
     cache = {}
-    expected = {'douyin': 'window', 'xiaohongshu': 'window', 'tiktok': 'crop', 'youtube_shorts': 'crop'}
+    expected = {'douyin': 'crop', 'xiaohongshu': 'crop', 'tiktok': 'crop', 'youtube_shorts': 'crop'}
     for strategy_id, layout in expected.items():
         value, framed = jobs._apply_framing('p1', _value(), strategy_id, 'video.mp4', False, cache)
         draft = jobs._apply_strategy(value, strategy_id, layout=value['layout'])
         assert framed == 'speaker' and draft.layout == layout and draft.scenes[0].crop_track[0].crop_x == .3
-    assert calls == [jobs.INTERVIEW_WINDOW, None]  # 4:3 interview window once, 9:16 once
+    assert calls == [None]  # all default vertical platforms share one 9:16 crop detection pass
 
 
 def test_both_window_shapes_share_one_face_detection_pass(monkeypatch):
@@ -88,8 +88,8 @@ def test_detection_errors_never_fail_the_output_and_drop_inherited_tracks(monkey
     inherited = _value()
     inherited['scenes'][0]['crop_track'] = [{'start': 0, 'crop_x': .9, 'mode': 'crop'}]
     value, framed = jobs._apply_framing('p1', inherited, 'douyin', 'video.mp4', False, {})
-    assert framed == 'full_frame' and value['layout'] == 'window'
-    assert value['scenes'][0]['crop_track'] is None  # 9:16 tracks must not drive the 4:3 window
+    assert framed == 'full_frame' and value['layout'] == 'blur'
+    assert value['scenes'][0]['crop_track'] is None  # fallback drops stale inherited tracks
 
 
 def test_packaging_of_a_batch_runs_side_by_side_once_per_content(monkeypatch):
