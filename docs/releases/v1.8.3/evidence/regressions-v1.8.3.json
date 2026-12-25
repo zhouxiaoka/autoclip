@@ -1,0 +1,70 @@
+{
+  "tag": "v1.8.3",
+  "version": "1.8.3",
+  "commit": "d29c1b008e3b0dfc75d514b98b1c07604428dc33",
+  "build_run_id": 51833224728,
+  "verified_at": "2026-12-25T20:11:39Z",
+  "regressions": [
+    {
+      "id": "v183-pr1413-pr1414-automotion-ffmpeg9-and-clean-path",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1413 (FFmpeg 9.0.2 -fps_mode cfr compatibility) and #1414 (bundled _resolve_ffmpeg_bin/_resolve_ffprobe_bin under clean desktop PATH) on official v1.8.3 packages: macOS arm64 automotion_status=enhanced (frames=None, outro=None, kit_zip=True) and Windows x64 Session 2 automotion_status=enhanced (frames=None, outro=None, kit_zip=True)."
+    },
+    {
+      "id": "v183-live-style-parity-rescreen-and-export-guard",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified v1.8.3 live Studio pillars & regressions on both official packages: zh_default_classic -> interview_zh (1080x1920 SAR 1:1), classic_blur (1080x1920 SAR 1:1 + vertical alignment), #1393 re-screen (HTTP 200), #1399 empty workspace connection prompt / AI recommendation fallback, plus #1375 / #1388 / #1384 / #1396 runtime parity."
+    },
+    {
+      "id": "v183-gemini-live-e2e-podcast-dark-and-grok-r5",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified live Gemini E2E (gemini-3.5-flash-lite) end-to-end MP4 render using podcast_dark on official v1.8.3 macOS arm64 and Windows x64 packages (0 ffprobe decode errors), plus Grok Round 5 and official Provider E2E Gate workflow."
+    },
+    {
+      "id": "v183-pr1357-windows-watchdog-heartbeat-and-health",
+      "platforms": [
+        "windows-x64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1357 official Windows Session 2 live screening->analysis->render under concurrent /api/v1/health polling (103 HTTP 200 responses, 0 failures, max latency 104.6ms, 70 heartbeat sidecars, 0 watchdog health failures, 0 service restarts)."
+    },
+    {
+      "id": "v183-pr1330-real-desktop-external-browser-first-click",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1330 external browser link first-click inside official installed Tauri windows on both macOS arm64 (Chrome) and Windows x64 Session 2 WebView2 (MSEdgeHTM): settings_model sponsor link, home_setup ModelGo CTA, and ChatGPT OAuth login button (plus chatgpt-copy-auth-link fallback)."
+    },
+    {
+      "id": "v183-pr1341-model-presets-and-pr1331-curtain-wall",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified model presets, home style curtain wall, and style catalog parity (374/380 macOS, 334/402 Windows)."
+    },
+    {
+      "id": "v183-macos-notarization-quarantine-and-ui-visual-audit",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified official v1.8.3 Apple Developer ID notarized DMG stapling, spctl & codesign --deep --strict under real com.apple.quarantine without xattr -cr, clean first-import audit (0/0/0), 0 orphans on close, and visual screenshot audit."
+    }
+  ]
+}

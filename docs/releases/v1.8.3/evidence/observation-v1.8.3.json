@@ -1,0 +1,20 @@
+{
+  "tag": "v1.8.3",
+  "commit": "d29c1b008e3b0dfc75d514b98b1c07604428dc33",
+  "build_run_id": 51833224728,
+  "status": "passed",
+  "started_at": "2026-12-25T19:32:34Z",
+  "ended_at": "2026-12-25T20:08:42Z",
+  "devices": {
+    "windows-x64": 1,
+    "macos-arm64": 1
+  },
+  "completed_flows": {
+    "windows-x64": 8,
+    "macos-arm64": 9
+  },
+  "telemetry_opt_out_verified": true,
+  "crashes": 0,
+  "orphaned_processes": 0,
+  "dedup_note": "1 distinct Apple Silicon macOS device running official notarized v1.8.3 DMG under clean PATH (9 real OpenAI & Gemini MP4 flows incl. link_import, 16:9 editorial_landscape, Gemini gemini-3.5-flash-lite podcast_dark, zh_default_classic, classic_blur & AutoMotion Beta enhanced) + 1 distinct Windows x64 Session 2 device running official NSIS installer under clean PATH (8 real OpenAI & Gemini MP4 flows incl. link_import, zh_default_classic, classic_blur, AutoMotion Beta enhanced & #1357 concurrent /health monitoring), all 20/20 required cases passed without waiver, 0 crashes, 0 orphans."
+}
