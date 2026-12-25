@@ -303,12 +303,17 @@ def cancel_project(project_id: str) -> dict:
                 analysis['cancelled'] = True
                 stopped = True
             generation = data.get('generation')
-            if isinstance(generation, dict) and generation.get('status') in ('screening', 'production', 'rendering', 'running', 'queued'):
-                generation['status'] = 'failed'
-                generation['error'] = '已手动停止处理，可随时重试。'
-                generation['error_code'] = 'cancelled'
-                generation['cancelled'] = True
-                stopped = True
+            if isinstance(generation, dict):
+                if generation.get('automotion_auto_pending') or generation.get('automotion_auto_pending_ids'):
+                    generation['automotion_auto_pending'] = False
+                    generation['automotion_auto_pending_ids'] = []
+                    stopped = True
+                if generation.get('status') in ('screening', 'production', 'rendering', 'running', 'queued'):
+                    generation['status'] = 'failed'
+                    generation['error'] = '已手动停止处理，可随时重试。'
+                    generation['error_code'] = 'cancelled'
+                    generation['cancelled'] = True
+                    stopped = True
             completed_job_ids = {
                 job.get('job_id')
                 for job in (data.get('jobs') or [])

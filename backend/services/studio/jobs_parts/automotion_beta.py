@@ -1607,6 +1607,7 @@ def schedule_progressive_automotion(
     try:
         data = _j.store.read(project_id)
     except Exception:  # noqa: BLE001
+        _clear_automotion_auto_pending(project_id)
         return False
 
     def _bail() -> bool:
@@ -1733,8 +1734,8 @@ def _run_progressive_automotion_batch(
 ) -> None:
     """Serially execute AutoMotion enhancement for queued variants (strict concurrency=1)."""
     _j = jobs_facade()
-    with project_cancellation.bind(project_id):
-        try:
+    try:
+        with project_cancellation.bind(project_id):
             for variant_id in variant_ids:
                 try:
                     # Check cancellation & project existence between every clip.
@@ -1862,5 +1863,6 @@ def _run_progressive_automotion_batch(
                         continue
                 finally:
                     _remove_automotion_auto_pending_id(project_id, variant_id)
-        finally:
-            _clear_automotion_auto_pending(project_id, remove_ids=tuple(variant_ids))
+    finally:
+        # Run outside project_cancellation.bind(project_id) so a user stop never blocks pending cleanup.
+        _clear_automotion_auto_pending(project_id, remove_ids=tuple(variant_ids))
