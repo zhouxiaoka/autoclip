@@ -1,0 +1,54 @@
+{
+  "version": "1.8.3",
+  "stage": "internal",
+  "commit": "d29c1b008e3b0dfc75d514b98b1c07604428dc33",
+  "build_run_id": 51821690589,
+  "verified_at": "2026-12-25T18:58:28Z",
+  "regressions": [
+    {
+      "id": "v183-automotion-beta-and-optional-runtimes",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified AutoMotion Beta default top1 & top1/all/off toggle, sanitized /studio/packaging/status & /studio/framing/status runtime readiness, Settings #optional-runtimes-settings UI, and live AutoMotion editorial pass (macOS=enhanced, Windows=enhanced) with untouched source, brand outro retention, version switcher, and strict WYSIWYG kit ZIP verification."
+    },
+    {
+      "id": "v183-zh-publishability-classic-crop-blur-and-rescreen",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified Chinese default produce routes to clean classic/interview_zh full-bleed crop at 1080x1920 SAR 1:1 with 0 ffprobe decode errors, portrait blur hard-subtitled export enforces 1080x1920 SAR 1:1, and POST /studio/{pid}/rescreen reuses persisted transcripts cleanly with zero 409/422 conflicts."
+    },
+    {
+      "id": "v183-issues-1375-1388-1399-and-gemini-live-e2e",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1375 EditorInspector headline space preservation in real browser DOM, #1388 quote_aligner cross-row payoff alignment, #1399 source_blocked fallback & Settings feedback context, Gemini Live E2E (gemini-3.5-flash-lite + podcast_dark), and Windows /health stability (81 HTTP 200s, 0 restarts)."
+    },
+    {
+      "id": "v183-pr1413-pr1414-ffmpeg9-no-path-and-automotion-enhanced",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1413/#1414 fixes on bundled FFmpeg 9.0.2 (-fps_mode cfr replacing removed -vsync), clean desktop execution without PATH FFmpeg injection via get_ffmpeg_path()/get_ffprobe_path() in studio_bridge & cloner_parts, Windows ffprobe.exe frame-count verification, and infographic normalize_slash_kind; live AutoMotion Beta completed status=enhanced (macOS) / enhanced (Windows) with cutaway_count=1, switcher, and kit ZIP verified."
+    },
+    {
+      "id": "v183-macos-notarization-quarantine-and-real-desktop-links",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified macOS DMG/APP codesign --verify --deep --strict, spctl Notarized Developer ID, and xcrun stapler validate under real com.apple.quarantine without xattr -cr, 0 orphans on exit, 5 UI screenshots audited, and 3/3 external browser first-click tests on both Mac Chrome and Win Edge."
+    }
+  ]
+}
