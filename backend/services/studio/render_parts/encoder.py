@@ -399,6 +399,7 @@ def _encode_draft(
                 else hook
             )
             packaging_plan = _resolve_plan()
+            effective_layout_used = draft.layout
             while True:
                 packaging_plan = _resolve_plan()
                 parts = []
@@ -548,6 +549,7 @@ def _encode_draft(
                                 )
                             ):
                                 effective_layout = 'blur'
+                            effective_layout_used = effective_layout
                             eff_spec = {**spec, 'layout': effective_layout}
                             eff_req = (
                                 req
@@ -1006,13 +1008,11 @@ def _encode_draft(
             raise UserFacingError('渲染输出无效，请重新导出', code='frame_extract_failed')
         r.project_cancellation.checkpoint(project_id)
         r._replace_output(ready, output)
-        probed_w = int(validated.get('width') or w)
-        probed_h = int(validated.get('height') or h)
         result = {
             'title': draft.title,
             'duration': duration,
-            'width': probed_w,
-            'height': probed_h,
+            'width': w,
+            'height': h,
             'warnings': warnings,
             'outro_applied': outro_applied,
             'packaging_plan': packaging_plan.to_dict(),
@@ -1023,7 +1023,12 @@ def _encode_draft(
             track_path = out_dir / f'{job_id}.framing_track.json'
             src_w = int(info.get('width') or w)
             src_h = int(info.get('height') or h)
-            _framing.export_framing_track(draft, src_w, src_h, window=(w, h), fps=10.0, out_path=track_path)
+            track_draft = (
+                draft.model_copy(update={'layout': effective_layout_used})
+                if effective_layout_used != draft.layout
+                else draft
+            )
+            _framing.export_framing_track(track_draft, src_w, src_h, window=(w, h), fps=10.0, out_path=track_path)
             result['framing_track_path'] = str(track_path)
         except Exception as _track_exc:  # noqa: BLE001
             r.logger.debug('Framing track sidecar export skipped: %s', _track_exc)
