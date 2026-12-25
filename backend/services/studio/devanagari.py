@@ -11,6 +11,7 @@ import math
 import re
 import subprocess
 import tempfile
+import unicodedata
 from functools import lru_cache
 from itertools import groupby
 from pathlib import Path
@@ -56,7 +57,7 @@ class ShapedFont(ImageFont.FreeTypeFont):
         if len(runs) > 1:
             return sum(self.getlength(run) for run in runs)
         if face := self._stand_in(text):
-            return face.getlength(text)
+            return face.getlength(runs[0])
         if not _needs_shaping(text):
             return super().getlength(text, *args, **kwargs)
         try:
@@ -90,7 +91,7 @@ class ShapedFont(ImageFont.FreeTypeFont):
             box = canvas.getbbox() or (pad, pad, pad + 1, pad + 1)
             mask, left, top = canvas.crop(box).im, box[0] - pad, box[1] - pad - ascent
         elif face := self._stand_in(text):
-            mask, (left, top) = face.getmask2(text, mode, None, None, None, stroke_width, 'ls', *args, **kwargs)
+            mask, (left, top) = face.getmask2(runs[0], mode, None, None, None, stroke_width, 'ls', *args, **kwargs)
         elif _needs_shaping(text):
             try:
                 word = text.lstrip()  # libass trims a leading space
@@ -119,8 +120,8 @@ def _borrowed(letter: str) -> Path | None:
 
 
 def _runs(text: str) -> list[str]:
-    """`text` split where the face that has its letters changes."""
-    return [''.join(run) for _, run in groupby(text, _borrowed)]
+    """`text` split where the face that has its letters changes; accents are first merged into their letter."""
+    return [''.join(run) for _, run in groupby(unicodedata.normalize('NFC', text), _borrowed)]
 
 
 def save_title(lines: list[str], size: int, path: Path, *, fill: str, stroke: int, stroke_fill: str,

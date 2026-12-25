@@ -67,6 +67,9 @@ def test_other_scripts_in_a_hindi_title_keep_their_letters(face):
     assert bytes(font.getmask("भक्ति 中文")) != bytes(font.getmask("भक्ति 国家"))
     # They stand on the same baseline and take up the room they are drawn in.
     assert font.getbbox("Н")[3] == pytest.approx(font.getbbox("H")[3], abs=3)
+    # И followed by a separate breve is the same letter as Й.
+    assert bytes(font.getmask("भक्ति И\u0306")) == bytes(font.getmask("भक्ति Й"))
+    assert bytes(font.getmask("И\u0306")) == bytes(font.getmask("Й"))
     left, _, right, _ = font.getbbox("भक्ति 中文")
     assert font.getlength("भक्ति 中文") == pytest.approx(right - left, abs=30)
 
@@ -192,5 +195,6 @@ def test_relative_ffmpeg_path_still_joins_letters(monkeypatch, caplog):
     monkeypatch.chdir(ffmpeg.parent)
     monkeypatch.setattr(devanagari, "get_ffmpeg_path", lambda: f"./{ffmpeg.name}")
     devanagari._ink.cache_clear()
-    assert devanagari.ShapedFont(64).getmask("भक्ति")
+    font = devanagari.ShapedFont(200)
+    assert font.getbbox("शक्ति")[3] <= font.getbbox("म")[3] + 10
     assert "without joined letters" not in caplog.text
