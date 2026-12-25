@@ -91,8 +91,20 @@ def _ffmpeg_bin() -> str:
     cl = _cl()
     env_ff = (cl.os.getenv('AUTOCLIP_FFMPEG_PATH') or '').strip()
     if env_ff and Path(env_ff).is_file():
-        return env_ff
-    found = cl.shutil.which('ffmpeg')
+        return cl.os.path.abspath(env_ff)
+    try:
+        from backend.utils.ffmpeg_utils import get_ffmpeg_path
+
+        resolved = get_ffmpeg_path()
+        if resolved:
+            if Path(resolved).is_file():
+                return cl.os.path.abspath(resolved)
+            which_resolved = cl.shutil.which(resolved)
+            if which_resolved:
+                return which_resolved
+    except Exception:
+        pass
+    found = cl.shutil.which('ffmpeg') or cl.shutil.which('ffmpeg.exe')
     if not found:
         raise UserFacingError('未找到 ffmpeg，无法抽取参考画面')
     return found
@@ -102,8 +114,20 @@ def _ffprobe_bin() -> str | None:
     cl = _cl()
     env_fp = (cl.os.getenv('AUTOCLIP_FFPROBE_PATH') or '').strip()
     if env_fp and Path(env_fp).is_file():
-        return env_fp
-    return cl.shutil.which('ffprobe')
+        return cl.os.path.abspath(env_fp)
+    try:
+        from backend.utils.ffmpeg_utils import get_ffprobe_path
+
+        resolved = get_ffprobe_path()
+        if resolved:
+            if Path(resolved).is_file():
+                return cl.os.path.abspath(resolved)
+            which_resolved = cl.shutil.which(resolved)
+            if which_resolved:
+                return which_resolved
+    except Exception:
+        pass
+    return cl.shutil.which('ffprobe') or cl.shutil.which('ffprobe.exe')
 
 
 def extract_reference_frames(video_path: Path, out_dir: Path, *, count: int = 6) -> list[Path]:
