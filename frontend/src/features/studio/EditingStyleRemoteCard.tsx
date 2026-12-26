@@ -25,10 +25,15 @@ export default function EditingStyleRemoteCard({
   const poster = posterForTemplate(id, item)
   const remoteVideo = item.preview_mp4_url || item.preview_webm_url || ''
   const busy = installingId === id
+  const triggerInstall = () => {
+    if (disabled || Boolean(installingId)) return
+    onInstall(id)
+  }
   return (
     <div
       data-style={id}
       className="studio-style-card studio-style-card--remote"
+      onClick={triggerInstall}
       onMouseEnter={e => {
         if (reducedMotion || !remoteVideo) return
         const v = e.currentTarget.querySelector('video')
@@ -48,11 +53,15 @@ export default function EditingStyleRemoteCard({
         {remoteVideo ? <span className="studio-style-mark" aria-hidden="true">{t('editing_style.preview_mark')}</span> : null}
         <button
           type="button"
-          className="studio-style-preview-btn"
+          className="studio-style-preview-btn studio-style-install-btn"
+          data-testid="remote-style-install-btn"
           disabled={disabled || Boolean(installingId)}
-          onClick={() => onInstall(id)}
+          onClick={event => {
+            event.stopPropagation()
+            triggerInstall()
+          }}
         >
-          {busy ? t('editing_style.installing') : t('editing_style.install')}
+          {busy ? t('editing_style.installing') : `↓ ${t('styles_lib.action_get')}`}
         </button>
       </div>
       <div className="studio-style-name">{name}</div>

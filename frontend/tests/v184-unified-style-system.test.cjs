@@ -617,3 +617,58 @@ test('Round 2 P2: editorial_landscape & classic 16:9 covers, VarsBar cleanup, du
     }
   }
 })
+
+test('Round 2 hotfix: remote style install pill sits top-right with nowrap (never blocks captions) and dual-tab uses :focus-visible', async () => {
+  await withHappyDom(async win => {
+    const installed = []
+    const RemoteCard = loadTs(path.join(srcRoot, 'features/studio/EditingStyleRemoteCard.tsx'), {
+      '../../i18n': { t: k => k },
+      './editingStyleMedia': { posterForTemplate: id => `/poster/${id}.webp` },
+      './templateCatalogClient': { resolveLocalizedCopy: c => c?.zh || '' },
+      __globals: { window: win, document: win.document, navigator: win.navigator },
+    }).default
+
+    const container = win.document.getElementById('root')
+    const root = createRoot(container)
+    await act(async () => {
+      root.render(React.createElement(RemoteCard, {
+        item: { id: 'depth_zen', name: { zh: '禅意景深', en: 'Depth Zen' }, desc: { zh: '云端模板', en: 'Remote' }, badge: null, preview_mp4_url: null, preview_webm_url: null },
+        locale: 'zh',
+        reducedMotion: true,
+        installingId: null,
+        onInstall: id => installed.push(id),
+      }))
+    })
+
+    const btn = container.querySelector('[data-testid="remote-style-install-btn"]')
+    assert.ok(btn, 'top-right install pill should render')
+    assert.match(btn.textContent, /↓\s*styles_lib\.action_get/)
+
+    // Clicking pill invokes onInstall once (stopPropagation prevents double call from card)
+    await act(async () => { btn.click() })
+    assert.deepEqual(installed, ['depth_zen'])
+
+    // Clicking card itself also triggers install
+    await act(async () => { container.querySelector('.studio-style-card--remote').click() })
+    assert.deepEqual(installed, ['depth_zen', 'depth_zen'])
+
+    await act(async () => { root.unmount() })
+  })
+
+  const pickerCss = fs.readFileSync(path.join(srcRoot, 'features/studio/styles/quick-output-style-picker.css'), 'utf8')
+  assert.match(
+    pickerCss,
+    /\.studio-style-card--remote\s+\.studio-style-preview-btn,\s*\.studio-style-install-btn\s*\{[\s\S]*top:\s*8px;[\s\S]*right:\s*8px;[\s\S]*bottom:\s*auto;[\s\S]*left:\s*auto;[\s\S]*transform:\s*none;[\s\S]*white-space:\s*nowrap;/,
+  )
+  assert.doesNotMatch(pickerCss, /bottom:\s*36px/)
+
+  const launcherCss = fs.readFileSync(path.join(srcRoot, 'features/studio/styles/quick-output-launcher.css'), 'utf8')
+  assert.match(launcherCss, /\.ac-launcher-dual-tab:focus\s*\{\s*outline:\s*none;\s*\}/)
+  assert.match(launcherCss, /\.ac-launcher-dual-tab:focus-visible\s*\{/)
+  assert.match(launcherCss, /\.ac-launcher-dual-thumbs\s*\{[\s\S]*display:\s*inline-flex;[\s\S]*gap:\s*3px;/)
+  assert.match(launcherCss, /\.ac-launcher-dual-thumb\s*\{[\s\S]*position:\s*static;/)
+
+  const wallCss = fs.readFileSync(path.join(srcRoot, 'features/home/HomeStyleCurtainWall.css'), 'utf8')
+  assert.match(wallCss, /\.ac-glass-stream__row--landscape/)
+  assert.match(wallCss, /\.ac-glass-tile--landscape\s*\{[\s\S]*width:\s*264px\s*!important;[\s\S]*height:\s*148px\s*!important;/)
+})

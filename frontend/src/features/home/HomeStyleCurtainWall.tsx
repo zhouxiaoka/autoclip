@@ -720,18 +720,40 @@ export default function HomeStyleCurtainWall({
     }
   }
 
-  const renderLandscapeTile = (item: TemplateCatalogItem) => {
+  const landscapeMarqueeEntries = useMemo(() => {
+    if (!landscapeItems.length) return []
+    const minTiles = 8
+    const out: { item: TemplateCatalogItem; stableKey: string; isPrimaryOccurrence: boolean }[] = []
+    const seen = new Map<string, number>()
+    const count = Math.max(landscapeItems.length, minTiles)
+    for (let i = 0; i < count; i += 1) {
+      const item = landscapeItems[i % landscapeItems.length]
+      const occ = seen.get(item.id) ?? 0
+      seen.set(item.id, occ + 1)
+      out.push({ item, stableKey: `ls-${item.id}::occ-${occ}`, isPrimaryOccurrence: occ === 0 })
+    }
+    return out
+  }, [landscapeItems])
+
+  const renderLandscapeTile = (
+    entry: { item: TemplateCatalogItem; stableKey: string; isPrimaryOccurrence: boolean },
+    isDuplicate: boolean,
+  ) => {
+    const { item, stableKey, isPrimaryOccurrence } = entry
+    const key = isDuplicate ? `${stableKey}-dup` : stableKey
     const name = resolveTemplateDisplayName(item, locale, item.id)
-    const isSelected = item.installed && item.id === activeLandscapeId
+    const isSelected = !isDuplicate && isPrimaryOccurrence && item.installed && item.id === activeLandscapeId
     const isInstalling = installingId === item.id
     const poster = posterForTemplate(item.id, item, 'landscape')
     if (!item.installed) {
       return (
         <div
-          key={`ls-${item.id}`}
+          key={key}
           role="option"
           aria-selected="false"
-          data-testid="home-wall-landscape-card"
+          aria-hidden={isDuplicate || undefined}
+          tabIndex={isDuplicate ? -1 : 0}
+          data-testid={!isDuplicate && isPrimaryOccurrence ? 'home-wall-landscape-card' : undefined}
           data-style-id={item.id}
           data-selected="false"
           data-installed="false"
@@ -757,6 +779,7 @@ export default function HomeStyleCurtainWall({
                 className="ac-glass-chip"
                 data-testid="style-wall-download-btn"
                 data-style-id={item.id}
+                tabIndex={isDuplicate ? -1 : 0}
                 disabled={Boolean(installingId)}
                 onClick={event => {
                   event.stopPropagation()
@@ -775,11 +798,13 @@ export default function HomeStyleCurtainWall({
     }
     return (
       <button
-        key={`ls-${item.id}`}
+        key={key}
         type="button"
         role="option"
         aria-selected={isSelected}
-        data-testid="home-wall-landscape-card"
+        aria-hidden={isDuplicate || undefined}
+        tabIndex={isDuplicate ? -1 : 0}
+        data-testid={!isDuplicate && isPrimaryOccurrence ? 'home-wall-landscape-card' : undefined}
         data-style-id={item.id}
         data-selected={isSelected ? 'true' : 'false'}
         data-installed="true"
@@ -862,16 +887,26 @@ export default function HomeStyleCurtainWall({
       </div>
 
       {aspectMode === 'landscape' ? (
-        <div className="ac-glass-landscape-grid" role="listbox" aria-label={t('styles_lib.aspect_landscape_kicker')} data-testid="home-wall-landscape-grid">
-          {landscapeItems.map(renderLandscapeTile)}
+        <div className="ac-glass-stream__stage" role="listbox" aria-label={t('styles_lib.aspect_landscape_kicker')}>
+          <div className="ac-glass-stream__lane" data-testid="home-wall-landscape-grid">
+            <div className="ac-glass-stream__row ac-glass-stream__row--r1 ac-glass-stream__row--landscape">
+              {landscapeMarqueeEntries.map(entry => renderLandscapeTile(entry, false))}
+              {landscapeMarqueeEntries.map(entry => renderLandscapeTile(entry, true))}
+            </div>
+          </div>
         </div>
       ) : aspectMode === 'dual' ? (
         <div className="ac-glass-dual-wrap" data-testid="home-wall-dual-wrap">
-          {landscapeItems.length > 0 && (
+          {landscapeMarqueeEntries.length > 0 && (
             <div className="ac-glass-dual-block">
               <div className="ac-glass-dual-subhead">{t('styles_lib.section_featured_landscape')}</div>
-              <div className="ac-glass-landscape-grid" role="listbox" aria-label={t('styles_lib.aspect_landscape_kicker')} data-testid="home-wall-landscape-grid">
-                {landscapeItems.slice(0, 6).map(renderLandscapeTile)}
+              <div className="ac-glass-stream__stage" role="listbox" aria-label={t('styles_lib.aspect_landscape_kicker')}>
+                <div className="ac-glass-stream__lane" data-testid="home-wall-landscape-grid">
+                  <div className="ac-glass-stream__row ac-glass-stream__row--r1 ac-glass-stream__row--landscape">
+                    {landscapeMarqueeEntries.map(entry => renderLandscapeTile(entry, false))}
+                    {landscapeMarqueeEntries.map(entry => renderLandscapeTile(entry, true))}
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -879,7 +914,7 @@ export default function HomeStyleCurtainWall({
             <div className="ac-glass-dual-subhead">{t('styles_lib.section_featured_portrait')}</div>
             <div className="ac-glass-stream__stage" role="listbox" aria-label={t('styles_lib.aspect_portrait_kicker')}>
               <div className="ac-glass-stream__lane">
-                <div className="ac-glass-stream__row ac-glass-stream__row--r1">
+                <div className="ac-glass-stream__row ac-glass-stream__row--r2">
                   {row1.map(entry => renderTile(entry, false))}
                   {row1.map(entry => renderTile(entry, true))}
                 </div>

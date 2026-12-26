@@ -314,7 +314,13 @@
   cursor: pointer;
   font: inherit;
   font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
   transform: translateX(-50%);
+}
+
+.studio-style-card--remote {
+  cursor: pointer;
 }
 
 .studio-style-card--remote .studio-style-thumb {
@@ -327,12 +333,46 @@
   opacity: 1;
 }
 
-.studio-style-card--remote .studio-style-preview-btn {
-  bottom: 36px;
-  background: var(--ac-accent);
+.studio-style-card--remote .studio-style-preview-btn,
+.studio-style-install-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  bottom: auto;
+  left: auto;
+  transform: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 9px;
+  border: 1px solid rgba(255, 255, 255, .28);
+  border-radius: 999px;
+  background: rgba(15, 17, 22, .58);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   color: #fff;
+  font: inherit;
+  font-size: 11px;
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, .24);
+  line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .2);
+  transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.studio-style-card--remote:hover .studio-style-preview-btn:not(:disabled),
+.studio-style-card--remote .studio-style-preview-btn:hover:not(:disabled),
+.studio-style-install-btn:hover:not(:disabled) {
+  background: var(--ac-accent);
+  border-color: var(--ac-accent);
+}
+
+.studio-style-card--remote .studio-style-preview-btn:disabled,
+.studio-style-install-btn:disabled {
+  opacity: .72;
+  cursor: wait;
 }
 
 .studio-style-card--remote .studio-style-mark {
