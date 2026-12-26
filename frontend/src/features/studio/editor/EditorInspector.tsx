@@ -156,11 +156,27 @@ export default function EditorInspector({
   }, [canRemix, tab, transcriptMode, onRemixModeChange])
 
   const clonerEnabled = useFlag('studio_template_cloner_v1') === true
-  const { items: catalogItems, installed } = useTemplateCatalog()
+  const { items: rawCatalogItems, installed: rawInstalled } = useTemplateCatalog()
   const locale = getLocale()
+
+  const draftTemplateAspect: 'landscape' | 'portrait' = draft.aspect === 'landscape' ? 'landscape' : 'portrait'
+  const matchesDraftAspect = (item: (typeof rawCatalogItems)[number]) => {
+    if (Array.isArray(item.aspects) && item.aspects.length > 0) {
+      return item.aspects.includes(draftTemplateAspect)
+    }
+    if (item.id === 'classic') return true
+    const isLandscapeSlug = /_16x9$|_landscape$|^landscape_/.test(item.id)
+    return draftTemplateAspect === 'landscape' ? isLandscapeSlug : !isLandscapeSlug
+  }
+  const catalogItems = useMemo(() => rawCatalogItems.filter(matchesDraftAspect), [rawCatalogItems, draftTemplateAspect])
+  const installed = useMemo(() => rawInstalled.filter(matchesDraftAspect), [rawInstalled, draftTemplateAspect])
 
   const showTemplate = Boolean(templateEditable)
   const selectTemplate = (templateId: string) => {
+    if (draft.aspect === 'landscape') {
+      patch({ html_template: templateId })
+      return
+    }
     if (draft.aspect !== 'portrait') {
       patch({
         html_template: templateId,
@@ -356,9 +372,14 @@ export default function EditorInspector({
         {tab === 'frame' ? (
           <div className="studio-wb-stack">
             {showTemplate && installed.length > 0 && (
-              <div className="studio-wb-section">
+              <div className="studio-wb-section" data-testid="editor-template-section" data-template-aspect={draftTemplateAspect}>
                 <div className="studio-wb-sec-head">
-                  <span className="studio-wb-sec-label">{t('模板')}</span>
+                  <span className="studio-wb-sec-label">
+                    {t('模板')}
+                    <span className="studio-wb-aspect-lock" data-testid="editor-aspect-lock-badge">
+                      {draftTemplateAspect === 'landscape' ? t('editor.aspect_lock_16_9') : t('editor.aspect_lock_9_16')}
+                    </span>
+                  </span>
                   <div className="studio-wb-sec-actions">
                     {clonerEnabled && (
                       <button type="button" className="studio-wb-pill-btn" onClick={() => setCloneOpen(true)}>
@@ -371,9 +392,34 @@ export default function EditorInspector({
                         {t('editing_style.view_all', { count: catalogItems.length })} ›
                       </button>
                     )}
+                    <button
+                      type="button"
+                      className="studio-wb-pill-btn"
+                      data-testid="editor-more-templates-link"
+                      onClick={() => {
+                        const target = `/styles?aspect=${draftTemplateAspect}`
+                        if (typeof window === 'undefined') return
+                        if (window.location?.hash?.startsWith('#/')) {
+                          window.location.hash = `#${target}`
+                        } else if (typeof window.history?.pushState === 'function') {
+                          window.history.pushState(null, '', target)
+                          window.dispatchEvent(new PopStateEvent('popstate'))
+                        } else {
+                          window.location.assign(target)
+                        }
+                      }}
+                    >
+                      {draftTemplateAspect === 'landscape' ? t('editor.more_landscape_templates') : t('editor.more_portrait_templates')}
+                    </button>
                   </div>
                 </div>
-                <div className="studio-wb-tpl-grid-916" role="radiogroup" aria-label={t('模板')}>
+                <div
+                  className={draftTemplateAspect === 'landscape' ? 'studio-wb-tpl-grid-169' : 'studio-wb-tpl-grid-916'}
+                  data-testid="editor-template-grid"
+                  data-aspect={draftTemplateAspect}
+                  role="radiogroup"
+                  aria-label={t('模板')}
+                >
                   {featuredTemplates.map(item => {
                     const checked = selectedTemplateId === item.id
                     return (
@@ -382,10 +428,11 @@ export default function EditorInspector({
                         key={item.id}
                         role="radio"
                         aria-checked={checked}
-                        className="studio-wb-tpl-card"
+                        data-style-id={item.id}
+                        className={`studio-wb-tpl-card${draftTemplateAspect === 'landscape' ? ' is-landscape' : ''}`}
                         onClick={() => selectTemplate(item.id)}
                       >
-                        <div className="studio-wb-tpl-thumb-916">
+                        <div className={draftTemplateAspect === 'landscape' ? 'studio-wb-tpl-thumb-169' : 'studio-wb-tpl-thumb-916'}>
                           <img src={posterForTemplate(item.id, item)} alt="" loading="lazy" />
                         </div>
                         <span className="studio-wb-tpl-name">{templateName(item)}</span>
@@ -863,7 +910,7 @@ export default function EditorInspector({
                   }
                 }}
               >
-                <div className="studio-style-thumb studio-style-thumb--916">
+                <div className={`studio-style-thumb ${draftTemplateAspect === 'landscape' ? 'studio-style-thumb--169' : 'studio-style-thumb--916'}`}>
                   <img src={posterForTemplate(item.id, item)} alt="" loading="lazy" />
                   {!item.installed && (
                     <button

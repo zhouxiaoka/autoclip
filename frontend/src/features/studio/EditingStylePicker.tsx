@@ -24,7 +24,7 @@ import { useEditingStyleRecommendation } from './useEditingStyleRecommendation'
 type Trigger = 'hover' | 'focus' | 'keyboard' | 'button' | 'select'
 
 export default function EditingStylePicker({
-  value, disabled, onChange, sourceKey, url, file, hideLegend = false,
+  value, disabled, onChange, sourceKey, url, file, hideLegend = false, aspect,
 }: {
   value: string | undefined
   disabled?: boolean
@@ -33,6 +33,7 @@ export default function EditingStylePicker({
   url?: string
   file?: File | null
   hideLegend?: boolean
+  aspect?: 'portrait' | 'landscape'
 }) {
   const clonerEnabled = useFlag('studio_template_cloner_v1') === true
   const [hover, setHover] = useState<EditingStyle | null>(null)
@@ -52,10 +53,10 @@ export default function EditingStylePicker({
   const lastIndex = useRef<number | null>(null)
 
   const rec = useEditingStyleRecommendation({
-    value, disabled, onChange, sourceKey, url, file, onResetPinned: () => setPinned(null),
+    value, disabled, onChange, sourceKey, url, file, aspect, onResetPinned: () => setPinned(null),
   })
   const { manual, recommendation, selected, hidden, intelMac, degraded, setDegraded, lastInput, choose, restore } = rec
-  const catalog = useEditingStyleCatalog({ disabled, sourceKey, selected, onChoose: choose })
+  const catalog = useEditingStyleCatalog({ disabled, sourceKey, selected, onChoose: choose, aspect })
   const { installedIds, itemById, visibleAll, categories, activeCategory, setActiveCategory, locale, remote } = catalog
   const index = installedIds.indexOf(selected)
 
@@ -281,7 +282,7 @@ export default function EditingStylePicker({
           </svg>
         </button>
       ) : null}
-      <div ref={catalog.rowRef} className="studio-style-row" role="radiogroup" aria-label={t('editing_style.title')} aria-disabled={disabled || undefined} onScroll={catalog.updateScrollArrows}>
+      <div ref={catalog.rowRef} className={`studio-style-row${aspect === 'landscape' ? ' is-landscape-grid' : ''}`} data-aspect={aspect || 'portrait'} role="radiogroup" aria-label={t('editing_style.title')} aria-disabled={disabled || undefined} onScroll={catalog.updateScrollArrows}>
         {visibleAll.map(item => {
           const id = item.id
           if (!item.installed) {

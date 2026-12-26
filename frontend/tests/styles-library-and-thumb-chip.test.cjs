@@ -393,7 +393,7 @@ test('Composer thumb-chip, Header /styles tab, App route, and 21 UI locales are 
   assert.match(creativeImport, /data-testid="launcher-style-thumb"/)
   assert.match(creativeImport, /data-testid="launcher-style-name"/)
   assert.match(creativeImport, /data-testid="launcher-style-popover"/)
-  assert.match(creativeImport, /setStyleHoverPinned\(prev => !prev\)/)
+  assert.match(creativeImport, /setStyleOpen\(true\)/)
   assert.match(homePage, /selectedStyleMeta=\{selectedStyleMeta\}/)
   assert.doesNotMatch(homePage, /onOpenStyles=\{templatesOn/)
   assert.match(homePage, /onOpenAllStyles=\{\(\) => navigate\('\/styles'\)\}/)

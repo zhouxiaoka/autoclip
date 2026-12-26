@@ -329,12 +329,13 @@ signal); every HTTP answer (even a 500) is seen. */
     })
   },
   recommendTemplate: (
-    input: { url?: string; file?: File | null; locale?: string },
+    input: { url?: string; file?: File | null; locale?: string; aspect?: 'portrait' | 'landscape' },
     signal?: AbortSignal,
   ): Promise<unknown> => {
     const body = new FormData()
     if (input.url) body.append('url', input.url)
     if (input.file) body.append('header', input.file.slice(0, 1024 * 1024), 'clip.mp4')
+    if (input.aspect) body.append('aspect', input.aspect)
     let savedLocale: string | null = null
     try {
       const stored = typeof localStorage !== 'undefined' ? localStorage.getItem('autoclip.language') : null

@@ -17,6 +17,7 @@ export function useEditingStyleRecommendation({
   sourceKey,
   url,
   file,
+  aspect,
   onResetPinned,
 }: {
   value: string | undefined
@@ -25,6 +26,7 @@ export function useEditingStyleRecommendation({
   sourceKey: string | null
   url?: string
   file?: File | null
+  aspect?: 'portrait' | 'landscape'
   onResetPinned: () => void
 }) {
   const [snap, setSnap] = useState<StyleSnapshot>(() => readStyle())
@@ -65,10 +67,10 @@ export function useEditingStyleRecommendation({
     if (!sourceKey) return
     const delay = sourceKey.startsWith('url:') ? 400 : 0
     const handle = window.setTimeout(() => {
-      beginStyleRecommendation(sourceKey, signal => requestStyleRecommendation({ url, file }, signal))
+      beginStyleRecommendation(sourceKey, signal => requestStyleRecommendation({ url, file, aspect }, signal))
     }, delay)
     return () => window.clearTimeout(handle)
-  }, [sourceKey, url, file])
+  }, [sourceKey, url, file, aspect])
 
   useEffect(() => {
     if (!sourceKey || snap.key !== sourceKey || !snap.result || manualRef.current) return

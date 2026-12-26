@@ -31,7 +31,12 @@ import {
   useTemplateCatalog,
   type TemplateCatalogItem,
 } from '../features/studio/templateCatalogClient'
-import { readRememberedTemplate, writeRememberedTemplate } from '../features/studio/templateMemory'
+import {
+  readRememberedTemplate,
+  readRememberedTemplateForAspect,
+  writeRememberedTemplate,
+  writeRememberedTemplateForAspect,
+} from '../features/studio/templateMemory'
 import {
   nextProgressiveCount,
   sliceProgressiveItems,
@@ -42,8 +47,48 @@ import TemplateCloneModal from '../features/studio/TemplateCloneModal'
 import './StylesLibraryPage.css'
 
 type StatusFilter = 'all' | 'installed' | 'remote'
+type AspectTab = 'featured' | 'landscape' | 'portrait'
 
 const LIBRARY_CATEGORY_ORDER = ['knowledge', 'interview', 'gaming', 'general'] as const
+
+function readInitialAspectTab(): AspectTab {
+  if (typeof window === 'undefined') return 'featured'
+  const readParam = (raw: string) => {
+    const q = (raw.startsWith('?') ? raw.slice(1) : raw).split('#')[0]
+    if (!q) return null
+    try { return new URLSearchParams(q).get('aspect') } catch { return null }
+  }
+  const search = window.location?.search || ''
+  const hash = window.location?.hash || ''
+  const qIdx = hash.indexOf('?')
+  const val = readParam(search) || (qIdx >= 0 ? readParam(hash.slice(qIdx)) : null)
+  if (val === 'landscape' || val === 'portrait' || val === 'featured') return val
+  return 'featured'
+}
+
+function itemSupportsAspect(item: TemplateCatalogItem, aspect: 'portrait' | 'landscape'): boolean {
+  if (Array.isArray(item.aspects) && item.aspects.length > 0) {
+    return item.aspects.includes(aspect)
+  }
+  if (item.id === 'classic') return true
+  const isLandscapeSlug = /_16x9$|_landscape$|^landscape_/.test(item.id)
+  return aspect === 'landscape' ? isLandscapeSlug : !isLandscapeSlug
+}
+
+function navigateToHomeWithAspect(aspect: 'landscape' | 'portrait') {
+  if (typeof window === 'undefined') return
+  const target = aspect === 'landscape' ? '/?aspect=landscape' : '/'
+  if (window.location?.hash?.startsWith('#/')) {
+    window.location.hash = `#${target}`
+    return
+  }
+  if (typeof window.history?.pushState === 'function') {
+    window.history.pushState(null, '', target)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+    return
+  }
+  window.location.assign(target)
+}
 
 function buildSearchBlob(item: TemplateCatalogItem, locale: string): string {
   return [
@@ -67,7 +112,12 @@ export default function StylesLibraryPage() {
   const clonerEnabled = useFlag('studio_template_cloner_v1') === true
   const { items, installed, remote } = useTemplateCatalog()
 
+  const [aspectTab, setAspectTab] = useState<AspectTab>(() => readInitialAspectTab())
   const [selectedId, setSelectedId] = useState<string>(() => chosenTemplate(readRememberedTemplate() ?? undefined))
+  const [selectedLandscapeId, setSelectedLandscapeId] = useState<string>(() => (
+    (typeof readRememberedTemplateForAspect === 'function' ? readRememberedTemplateForAspect('landscape') : null)
+    || 'studio_luxe_16x9'
+  ))
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState<string>('all')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
@@ -195,12 +245,19 @@ export default function StylesLibraryPage() {
     }
   }, [hoveredId, items, reducedMotion])
 
-  const selectTemplate = (id: string, rank?: number, isExploration?: boolean, item?: TemplateCatalogItem) => {
+  const selectTemplate = (
+    id: string,
+    rank?: number,
+    isExploration?: boolean,
+    item?: TemplateCatalogItem,
+    targetAspect: 'portrait' | 'landscape' = 'portrait',
+  ) => {
     selectionSeqRef.current += 1
-    if (id !== selectedId) {
+    const prevSelected = targetAspect === 'landscape' ? selectedLandscapeId : selectedId
+    if (id !== prevSelected) {
       const snap = realRecommendation()
       trackTemplateOverride({
-        from_template: selectedId,
+        from_template: prevSelected,
         to_template: id,
         template: id,
         stage: 'pre_import',
@@ -213,21 +270,34 @@ export default function StylesLibraryPage() {
         ...(snap?.result?.template ? { recommended: snap.result.template, recommended_template: snap.result.template } : {}),
       })
     }
+    if (targetAspect === 'landscape') {
+      if (typeof writeRememberedTemplateForAspect === 'function') {
+        writeRememberedTemplateForAspect('landscape', id)
+      }
+      setSelectedLandscapeId(id)
+      return
+    }
     writeRememberedTemplate(id)
     setSelectedId(id)
   }
 
-  const handleExplicitDownload = async (item: TemplateCatalogItem, rank?: number, isExploration?: boolean) => {
+  const handleExplicitDownload = async (
+    item: TemplateCatalogItem,
+    rank?: number,
+    isExploration?: boolean,
+    targetAspect: 'portrait' | 'landscape' = 'portrait',
+  ) => {
     if (installingId || item.installed) return
     const ownerSeq = ++selectionSeqRef.current
     setInstallingId(item.id)
     try {
       await installRemoteTemplate(item.id)
       if (selectionSeqRef.current === ownerSeq) {
-        if (item.id !== selectedId) {
+        const prevSelected = targetAspect === 'landscape' ? selectedLandscapeId : selectedId
+        if (item.id !== prevSelected) {
           const snap = realRecommendation()
           trackTemplateOverride({
-            from_template: selectedId,
+            from_template: prevSelected,
             to_template: item.id,
             template: item.id,
             stage: 'pre_import',
@@ -240,8 +310,15 @@ export default function StylesLibraryPage() {
             ...(snap?.result?.template ? { recommended: snap.result.template, recommended_template: snap.result.template } : {}),
           })
         }
-        writeRememberedTemplate(item.id)
-        setSelectedId(item.id)
+        if (targetAspect === 'landscape') {
+          if (typeof writeRememberedTemplateForAspect === 'function') {
+            writeRememberedTemplateForAspect('landscape', item.id)
+          }
+          setSelectedLandscapeId(item.id)
+        } else {
+          writeRememberedTemplate(item.id)
+          setSelectedId(item.id)
+        }
       }
       acToast.success(t('styles_lib.installed_toast', { name: resolveTemplateDisplayName(item, locale, item.id) }))
     } catch {
@@ -319,9 +396,18 @@ export default function StylesLibraryPage() {
     return map
   }, [items, locale])
 
+  const landscapeAllCount = useMemo(() => items.filter(it => itemSupportsAspect(it, 'landscape')).length, [items])
+  const portraitAllCount = useMemo(() => items.filter(it => itemSupportsAspect(it, 'portrait')).length, [items])
+
+  const aspectScopedItems = useMemo(() => {
+    if (aspectTab === 'landscape') return items.filter(it => itemSupportsAspect(it, 'landscape'))
+    if (aspectTab === 'portrait') return items.filter(it => itemSupportsAspect(it, 'portrait'))
+    return items
+  }, [items, aspectTab])
+
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return items.filter(item => {
+    return aspectScopedItems.filter(item => {
       if (statusFilter === 'installed' && !item.installed) return false
       if (statusFilter === 'remote' && item.installed) return false
       if (category === 'mine') {
@@ -332,15 +418,27 @@ export default function StylesLibraryPage() {
       if (!q) return true
       return (searchIndex.get(item.id) || '').includes(q)
     })
-  }, [items, statusFilter, category, search, searchIndex])
+  }, [aspectScopedItems, statusFilter, category, search, searchIndex])
+
+  const featuredLandscapeItems = useMemo(() => {
+    if (aspectTab !== 'featured') return []
+    const native = filteredItems.filter(it => itemSupportsAspect(it, 'landscape') && it.id !== 'classic')
+    return native.sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)) || a.order - b.order)
+  }, [aspectTab, filteredItems])
+
+  const featuredPortraitSource = useMemo(() => {
+    if (aspectTab !== 'featured' || featuredLandscapeItems.length === 0) return filteredItems
+    const landscapeNativeIds = new Set(featuredLandscapeItems.map(it => it.id))
+    return filteredItems.filter(it => !landscapeNativeIds.has(it.id))
+  }, [aspectTab, filteredItems, featuredLandscapeItems])
 
   const { items: orderedItems, explorationIds } = useMemo(
-    () => applyColdStartExplorationSlots(filteredItems, {
+    () => applyColdStartExplorationSlots(featuredPortraitSource, {
       searchQuery: search,
       statusFilter,
       category,
     }),
-    [filteredItems, search, statusFilter, category],
+    [featuredPortraitSource, search, statusFilter, category],
   )
   const orderedItemsRef = useRef(orderedItems)
   orderedItemsRef.current = orderedItems
@@ -349,7 +447,7 @@ export default function StylesLibraryPage() {
 
   useEffect(() => {
     setVisibleCount(STYLES_LIBRARY_BATCH_SIZE)
-  }, [search, category, statusFilter])
+  }, [search, category, statusFilter, aspectTab])
 
   const { visibleItems, remainingCount, hasMore } = useMemo(
     () => sliceProgressiveItems(orderedItems, visibleCount),
@@ -433,6 +531,41 @@ export default function StylesLibraryPage() {
           </div>
         </header>
 
+        <div className="ac-styles-lib__aspect-bar" role="tablist" aria-label={t('styles_lib.aspect_switcher')} data-testid="styles-lib-aspect-tabs">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={aspectTab === 'featured'}
+            data-testid="styles-lib-aspect-featured"
+            className={`ac-styles-lib__aspect-tab${aspectTab === 'featured' ? ' is-active' : ''}`}
+            onClick={() => setAspectTab('featured')}
+          >
+            ✦ {t('styles_lib.tab_featured')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={aspectTab === 'landscape'}
+            data-testid="styles-lib-aspect-landscape"
+            className={`ac-styles-lib__aspect-tab${aspectTab === 'landscape' ? ' is-active' : ''}`}
+            onClick={() => setAspectTab('landscape')}
+          >
+            ▭ {t('styles_lib.tab_landscape')}
+            <span className="ac-styles-lib__cat-count">{landscapeAllCount}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={aspectTab === 'portrait'}
+            data-testid="styles-lib-aspect-portrait"
+            className={`ac-styles-lib__aspect-tab${aspectTab === 'portrait' ? ' is-active' : ''}`}
+            onClick={() => setAspectTab('portrait')}
+          >
+            ▯ {t('styles_lib.tab_portrait')}
+            <span className="ac-styles-lib__cat-count">{portraitAllCount}</span>
+          </button>
+        </div>
+
         <div className="ac-styles-lib__filters">
           <div className="ac-styles-lib__cats" role="tablist" aria-label={t('styles_lib.category_filter')}>
             {visibleCategories.map(cat => {
@@ -503,139 +636,211 @@ export default function StylesLibraryPage() {
           </div>
         ) : (
           <>
-            <div className="ac-styles-lib__grid" data-testid="styles-lib-grid">
-              {visibleItems.map((item, idx) => {
-              const name = resolveTemplateDisplayName(item, locale, item.id)
-              const poster = posterForTemplate(item.id, item)
-              const isSelected = item.installed && item.id === selectedId
-              const isInstalling = installingId === item.id
-              const isUninstalling = uninstallingId === item.id
-              const catLabel = categoryLabel(itemCategory(item))
-              const rank = idx + 1
-              const isExploration = explorationIds.has(item.id)
+            {(() => {
+              const renderCard = (item: TemplateCatalogItem, idx: number, cardAspect: 'landscape' | 'portrait') => {
+                const name = resolveTemplateDisplayName(item, locale, item.id)
+                const poster = posterForTemplate(item.id, item)
+                const isSelected = item.installed && (cardAspect === 'landscape' ? item.id === selectedLandscapeId : item.id === selectedId)
+                const isInstalling = installingId === item.id
+                const isUninstalling = uninstallingId === item.id
+                const catLabel = categoryLabel(itemCategory(item))
+                const rank = idx + 1
+                const isExploration = explorationIds.has(item.id)
+                const useLabel = cardAspect === 'landscape'
+                  ? t('styles_lib.action_use_landscape')
+                  : aspectTab === 'portrait'
+                    ? t('styles_lib.action_use_portrait')
+                    : t('styles_lib.action_use')
 
-              return (
-                <article
-                  key={item.id}
-                  className={`ac-styles-card${isSelected ? ' is-selected' : ''}${isInstalling ? ' is-installing' : ''}`}
-                  data-testid="styles-lib-card"
-                  data-style-id={item.id}
-                  data-installed={item.installed ? 'true' : 'false'}
-                  data-selected={isSelected ? 'true' : 'false'}
-                  data-exploration-slot={isExploration ? 'true' : undefined}
-                  onMouseEnter={() => setHoveredId(item.id)}
-                  onMouseLeave={() => setHoveredId(prev => prev === item.id ? null : prev)}
-                  onFocus={() => setHoveredId(item.id)}
-                  onBlur={event => {
-                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                      setHoveredId(prev => prev === item.id ? null : prev)
-                    }
-                  }}
-                >
-                  <div
-                    className={`ac-styles-card__frame${isSelected ? ' is-selected' : ''}${item.installed ? ' is-clickable' : ''}`}
-                    onClick={item.installed ? () => selectTemplate(item.id, rank, isExploration, item) : undefined}
+                return (
+                  <article
+                    key={`${cardAspect}-${item.id}`}
+                    className={`ac-styles-card${cardAspect === 'landscape' ? ' ac-styles-card--landscape' : ''}${isSelected ? ' is-selected' : ''}${isInstalling ? ' is-installing' : ''}`}
+                    data-testid="styles-lib-card"
+                    data-style-id={item.id}
+                    data-card-aspect={cardAspect}
+                    data-installed={item.installed ? 'true' : 'false'}
+                    data-selected={isSelected ? 'true' : 'false'}
+                    data-exploration-slot={isExploration ? 'true' : undefined}
+                    onMouseEnter={() => setHoveredId(item.id)}
+                    onMouseLeave={() => setHoveredId(prev => prev === item.id ? null : prev)}
+                    onFocus={() => setHoveredId(item.id)}
+                    onBlur={event => {
+                      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                        setHoveredId(prev => prev === item.id ? null : prev)
+                      }
+                    }}
                   >
-                    <img
-                      className="ac-styles-card__poster"
-                      src={poster}
-                      alt={name}
-                      loading="lazy"
-                      decoding="async"
-                      draggable={false}
-                      onError={event => applyPosterFallback?.(event.currentTarget, item.id, item)}
-                    />
-                    <video
-                      ref={node => { videosRef.current[item.id] = node }}
-                      className="ac-styles-card__video"
-                      muted
-                      loop
-                      playsInline
-                      preload="none"
-                      aria-hidden="true"
-                    />
+                    <div
+                      className={`ac-styles-card__frame${cardAspect === 'landscape' ? ' is-landscape' : ''}${isSelected ? ' is-selected' : ''}${item.installed ? ' is-clickable' : ''}`}
+                      onClick={item.installed ? () => selectTemplate(item.id, rank, isExploration, item, cardAspect) : undefined}
+                    >
+                      <img
+                        className="ac-styles-card__poster"
+                        src={poster}
+                        alt={name}
+                        loading="lazy"
+                        decoding="async"
+                        draggable={false}
+                        onError={event => applyPosterFallback?.(event.currentTarget, item.id, item)}
+                      />
+                      <video
+                        ref={node => { videosRef.current[item.id] = node }}
+                        className="ac-styles-card__video"
+                        muted
+                        loop
+                        playsInline
+                        preload="none"
+                        aria-hidden="true"
+                      />
 
-                    <div className={`ac-styles-card__scrim${isSelected || isInstalling ? ' is-always' : ''}`}>
-                      <div className="ac-styles-card__scrim-actions">
-                        {isInstalling ? (
-                          <span className="ac-styles-card__chip ac-styles-card__chip--busy" data-testid="styles-lib-installing-badge">
-                            <span className="ac-styles-card__spinner" aria-hidden="true" />
-                          </span>
-                        ) : item.installed ? (
-                          <>
-                            <button
-                              type="button"
-                              className={`ac-styles-card__chip${isSelected ? ' is-active' : ''}`}
-                              data-testid={isSelected ? 'styles-lib-active-badge' : 'styles-lib-use-btn'}
-                              data-style-id={item.id}
-                              onClick={event => {
-                                event.stopPropagation()
-                                selectTemplate(item.id, rank, isExploration, item)
-                              }}
-                            >
-                              {isSelected ? (
-                                <>
-                                  <span className="ac-styles-card__active-dot" aria-hidden="true" />
-                                  <span>{t('home_wall.active_badge')}</span>
-                                </>
-                              ) : (
-                                t('styles_lib.action_use')
-                              )}
-                            </button>
-                            {item.removable && (
+                      <div className={`ac-styles-card__scrim${isSelected || isInstalling ? ' is-always' : ''}`}>
+                        <div className="ac-styles-card__scrim-actions">
+                          {isInstalling ? (
+                            <span className="ac-styles-card__chip ac-styles-card__chip--busy" data-testid="styles-lib-installing-badge">
+                              <span className="ac-styles-card__spinner" aria-hidden="true" />
+                            </span>
+                          ) : item.installed ? (
+                            <>
                               <button
                                 type="button"
-                                className="ac-styles-card__icon-btn ac-styles-card__icon-btn--danger"
-                                aria-label={t('styles_lib.uninstall_style')}
-                                title={t('styles_lib.uninstall_style')}
-                                disabled={isUninstalling}
-                                data-testid="styles-lib-uninstall-btn"
+                                className={`ac-styles-card__chip${isSelected ? ' is-active' : ''}`}
+                                data-testid={isSelected ? 'styles-lib-active-badge' : 'styles-lib-use-btn'}
                                 data-style-id={item.id}
+                                data-card-aspect={cardAspect}
                                 onClick={event => {
                                   event.stopPropagation()
-                                  void handleUninstall(item)
+                                  selectTemplate(item.id, rank, isExploration, item, cardAspect)
                                 }}
                               >
-                                <Icon.Trash size={13} />
+                                {isSelected ? (
+                                  <>
+                                    <span className="ac-styles-card__active-dot" aria-hidden="true" />
+                                    <span>{t('home_wall.active_badge')}</span>
+                                  </>
+                                ) : (
+                                  useLabel
+                                )}
                               </button>
-                            )}
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            className="ac-styles-card__chip"
-                            data-testid="styles-lib-download-btn"
-                            data-style-id={item.id}
-                            disabled={Boolean(installingId)}
-                            onClick={event => {
-                              event.stopPropagation()
-                              void handleExplicitDownload(item, rank, isExploration)
-                            }}
-                          >
-                            ↓ {t('styles_lib.action_get')}
-                          </button>
-                        )}
+                              {cardAspect === 'landscape' && (
+                                <button
+                                  type="button"
+                                  className="ac-styles-card__chip ac-styles-card__chip--go"
+                                  data-testid="styles-lib-go-create-btn"
+                                  data-style-id={item.id}
+                                  onClick={event => {
+                                    event.stopPropagation()
+                                    selectTemplate(item.id, rank, isExploration, item, 'landscape')
+                                    navigateToHomeWithAspect('landscape')
+                                  }}
+                                >
+                                  {t('styles_lib.action_go_create')}
+                                </button>
+                              )}
+                              {item.removable && (
+                                <button
+                                  type="button"
+                                  className="ac-styles-card__icon-btn ac-styles-card__icon-btn--danger"
+                                  aria-label={t('styles_lib.uninstall_style')}
+                                  title={t('styles_lib.uninstall_style')}
+                                  disabled={isUninstalling}
+                                  data-testid="styles-lib-uninstall-btn"
+                                  data-style-id={item.id}
+                                  onClick={event => {
+                                    event.stopPropagation()
+                                    void handleUninstall(item)
+                                  }}
+                                >
+                                  <Icon.Trash size={13} />
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              className="ac-styles-card__chip"
+                              data-testid="styles-lib-download-btn"
+                              data-style-id={item.id}
+                              disabled={Boolean(installingId)}
+                              onClick={event => {
+                                event.stopPropagation()
+                                void handleExplicitDownload(item, rank, isExploration, cardAspect)
+                              }}
+                            >
+                              ↓ {t('styles_lib.action_get')}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="ac-styles-card__meta">
-                    <span className="ac-styles-card__name" title={name}>{name}</span>
-                    <span className="ac-styles-card__meta-right">
-                      <span>{catLabel}</span>
-                      <span aria-hidden="true">·</span>
-                      <span
-                        className={`ac-styles-card__state${item.installed ? ' is-installed' : ' is-remote'}`}
-                        data-testid="styles-lib-card-state"
-                      >
-                        {item.installed ? t('styles_lib.badge_installed') : t('styles_lib.badge_cloud')}
+                    <div className="ac-styles-card__meta">
+                      <span className="ac-styles-card__name" title={name}>{name}</span>
+                      <span className="ac-styles-card__meta-right">
+                        <span>{catLabel}</span>
+                        <span aria-hidden="true">·</span>
+                        <span
+                          className={`ac-styles-card__state${item.installed ? ' is-installed' : ' is-remote'}`}
+                          data-testid="styles-lib-card-state"
+                        >
+                          {item.installed ? t('styles_lib.badge_installed') : t('styles_lib.badge_cloud')}
+                        </span>
                       </span>
-                    </span>
+                    </div>
+                  </article>
+                )
+              }
+
+              if (aspectTab === 'featured' && featuredLandscapeItems.length > 0) {
+                return (
+                  <div className="ac-styles-lib__sections">
+                    <section className="ac-styles-lib__section" data-testid="styles-lib-featured-landscape">
+                      <div className="ac-styles-lib__section-head">
+                        <h2 className="ac-styles-lib__section-title">{t('styles_lib.section_featured_landscape')}</h2>
+                        <button
+                          type="button"
+                          className="ac-styles-lib__section-link"
+                          onClick={() => setAspectTab('landscape')}
+                        >
+                          {t('styles_lib.see_all_landscape')}
+                        </button>
+                      </div>
+                      <div className="ac-styles-lib__grid ac-styles-lib__grid--landscape" data-testid="styles-lib-grid-landscape">
+                        {featuredLandscapeItems.map((item, idx) => renderCard(item, idx, 'landscape'))}
+                      </div>
+                    </section>
+                    {visibleItems.length > 0 && (
+                      <section className="ac-styles-lib__section" data-testid="styles-lib-featured-portrait">
+                        <div className="ac-styles-lib__section-head">
+                          <h2 className="ac-styles-lib__section-title">{t('styles_lib.section_featured_portrait')}</h2>
+                          <button
+                            type="button"
+                            className="ac-styles-lib__section-link"
+                            onClick={() => setAspectTab('portrait')}
+                          >
+                            {t('styles_lib.see_all_portrait')}
+                          </button>
+                        </div>
+                        <div className="ac-styles-lib__grid" data-testid="styles-lib-grid">
+                          {visibleItems.map((item, idx) => renderCard(item, idx, 'portrait'))}
+                        </div>
+                      </section>
+                    )}
                   </div>
-                </article>
+                )
+              }
+
+              const gridAspect: 'landscape' | 'portrait' = aspectTab === 'landscape' ? 'landscape' : 'portrait'
+              return (
+                <div
+                  className={`ac-styles-lib__grid${gridAspect === 'landscape' ? ' ac-styles-lib__grid--landscape' : ''}`}
+                  data-testid="styles-lib-grid"
+                  data-grid-aspect={gridAspect}
+                >
+                  {visibleItems.map((item, idx) => renderCard(item, idx, gridAspect))}
+                </div>
               )
-            })}
-            </div>
+            })()}
             {hasMore && (
               <div
                 ref={loadMoreSentinelRef}

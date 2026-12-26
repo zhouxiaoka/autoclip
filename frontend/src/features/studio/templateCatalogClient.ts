@@ -20,12 +20,16 @@ export type TemplateVariableSpec = {
   options?: string[]
 }
 
+export type TemplateAspect = 'portrait' | 'landscape'
+
 export type TemplateCatalogItem = {
   id: string
   name: LocalizedCopy
   desc: LocalizedCopy
   tags: string[]
   category: string
+  aspects?: TemplateAspect[]
+  tier?: string | null
   collection?: string | null
   archetype?: string | null
   ordinary_footage_verified?: boolean | null
@@ -60,6 +64,7 @@ const BUILTIN_DEFAULTS: TemplateCatalogItem[] = HTML_TEMPLATE_CHOICES.map((id, i
   desc: { zh: '', en: '' },
   tags: [],
   category: id,
+  aspects: id === 'classic' ? ['portrait', 'landscape'] : ['portrait'],
   order: (idx + 1) * 10,
   version: '1.0.0',
   source: 'builtin',
@@ -84,6 +89,20 @@ const listeners = new Set<() => void>()
 
 export const DEFAULT_CATALOG_API_WAIT_MS = 15_000
 const COLD_START_RETRY_DELAY_MS = 1_200
+
+/** Single source of truth for whether a template supports portrait (9:16) or landscape (16:9). */
+export function templateSupportsAspect(
+  item: Pick<TemplateCatalogItem, 'id' | 'aspects'> | null | undefined,
+  aspect: TemplateAspect,
+): boolean {
+  if (!item) return false
+  if (Array.isArray(item.aspects) && item.aspects.length > 0) {
+    return item.aspects.includes(aspect)
+  }
+  if (item.id === 'classic') return true
+  const isLandscapeSlug = /_16x9$|_landscape$|^landscape_/.test(item.id)
+  return aspect === 'landscape' ? isLandscapeSlug : !isLandscapeSlug
+}
 
 /** Hide the misleading built-in count in the top nav while cold-starting/syncing (or offline with only built-ins). */
 export function shouldShowStylesNavCount(

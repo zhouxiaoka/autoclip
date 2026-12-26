@@ -24,7 +24,7 @@ import apiClient, { speechApi } from '../../services/api'
 import { CLOUD_TRANSCRIPTION_DESTINATION, analysisNeedsSetup, asrReadinessProperties, durationBucket, isLowSpecHardware, probeReadiness, repairDestination, submissionBlock, transcriptionRoute, visibleIssues, type ImportReadiness, type ReadinessCheck, type ReadinessIssue } from './importReadiness'
 import ImportSetupCard from './ImportSetupCard'
 import { platformLabel } from './platformLabel'
-import { clearRememberedTemplate, hasSuccessHistory, readRememberedPlatforms, readRememberedTemplate, resolvePlatforms, samePlatforms, takeReuseImport, writeRememberedPlatforms, writeRememberedTemplate, type PlatformSource } from './platformMemory'
+import { clearRememberedTemplate, clearRememberedTemplateForAspect, hasSuccessHistory, readRememberedPlatforms, readRememberedTemplate, readRememberedTemplateForAspect, resolvePlatforms, samePlatforms, takeReuseImport, writeRememberedPlatforms, writeRememberedTemplate, writeRememberedTemplateForAspect, type PlatformSource } from './platformMemory'
 import { claimBackgroundWhisperInstall, extractImportUrl, importUrlKind, isVideoFile, shouldArmAutostart, shouldAutoStart, shouldBackgroundInstallWhisper, UNDO_MS } from './pasteStart'
 import { readImportPreferences } from './importPreferencesStore'
 import TranscriptionGatePrompt from './TranscriptionGatePrompt'
@@ -222,7 +222,22 @@ export type SelectedStyleMeta = {
   previewUrl?: string | null
 }
 
-export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null, onTemplateChange, openStyleRequest = 0, selectedStyleMeta = null, onOpenStyles, onLocalPreviewFile, localPreviewBusy = false }: {
+const LANDSCAPE_PLATFORM_SET = new Set(['bilibili', 'youtube_long', 'x', 'linkedin'])
+
+function queryParamFromLocation(key: string): string | null {
+  if (typeof window === 'undefined') return null
+  const search = window.location?.search || ''
+  const hash = window.location?.hash || ''
+  const read = (raw: string) => {
+    const q = (raw.startsWith('?') ? raw.slice(1) : raw).split('#')[0]
+    if (!q) return null
+    try { return new URLSearchParams(q).get(key) } catch { return null }
+  }
+  const qIdx = hash.indexOf('?')
+  return read(search) || (qIdx >= 0 ? read(hash.slice(qIdx)) : null)
+}
+
+export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null, onTemplateChange, externalLandscapeTemplate = null, onLandscapeTemplateChange, openStyleRequest = 0, selectedStyleMeta = null, selectedLandscapeStyleMeta = null, onOpenStyles, onLocalPreviewFile, localPreviewBusy = false }: {
   onImported: () => Promise<void>
   blocked?: boolean
   onBlocked?: () => void
@@ -230,8 +245,11 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   exampleBusy?: boolean
   externalTemplate?: HtmlTemplateChoice | null
   onTemplateChange?: (next: HtmlTemplateChoice) => void
+  externalLandscapeTemplate?: HtmlTemplateChoice | null
+  onLandscapeTemplateChange?: (next: HtmlTemplateChoice) => void
   openStyleRequest?: number
   selectedStyleMeta?: SelectedStyleMeta | null
+  selectedLandscapeStyleMeta?: SelectedStyleMeta | null
   onOpenStyles?: () => void
   onLocalPreviewFile?: (file: File) => void
   localPreviewBusy?: boolean
@@ -243,26 +261,22 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const reuse = useRef(takeReuseImport())
   const restored = useRef(reuse.current ? null : settingsDraft).current
   useEffect(() => { settingsDraft = null }, [])
+  const initialAspectParam = queryParamFromLocation('aspect')
   const initialPlatforms = useRef(
     reuse.current?.platforms?.length
       ? { platforms: reuse.current.platforms, source: 'user' as PlatformSource }
-      : resolvePlatforms(remembered, uiLocale(), readRememberedPlatforms()),
+      : initialAspectParam === 'landscape'
+        ? { platforms: [uiLocale().toLowerCase().startsWith('zh') ? 'bilibili' : 'youtube_long'], source: 'user' as PlatformSource }
+        : resolvePlatforms(remembered, uiLocale(), readRememberedPlatforms()),
   )
   const initialTemplate = useRef<HtmlTemplateChoice | undefined>(
     restored?.options?.html_template ?? (remembered && typeof readRememberedTemplate === 'function' ? (readRememberedTemplate() ?? undefined) : undefined),
   )
-  const initialFileSource = (() => {
-    if (typeof window === 'undefined') return false
-    const search = window.location?.search || ''
-    const hash = window.location?.hash || ''
-    const check = (raw: string) => {
-      const q = (raw.startsWith('?') ? raw.slice(1) : raw).split('#')[0]
-      if (!q) return false
-      try { return new URLSearchParams(q).get('source') === 'file' } catch { return false }
-    }
-    const qIdx = hash.indexOf('?')
-    return check(search) || (qIdx >= 0 && check(hash.slice(qIdx)))
-  })()
+  const initialLandscapeTemplate = useRef<HtmlTemplateChoice | undefined>(
+    restored?.options?.landscape_template
+      ?? (remembered && typeof readRememberedTemplateForAspect === 'function' ? (readRememberedTemplateForAspect('landscape') ?? undefined) : undefined),
+  )
+  const initialFileSource = queryParamFromLocation('source') === 'file'
   const [source, setSource] = useState<'link' | 'file' | 'replay'>(restored?.source || (initialFileSource ? 'file' : 'link'))
   const [url, setUrl] = useState(() => {
     if (restored) return restored.url
@@ -280,23 +294,44 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const subtitleInput = useRef<HTMLInputElement>(null)
   const [options, setOptions] = useState<ImportOptions>(() => {
     const freshTemplate = remembered && typeof readRememberedTemplate === 'function' ? (readRememberedTemplate() ?? undefined) : undefined
+    const freshLandscape = remembered && typeof readRememberedTemplateForAspect === 'function' ? (readRememberedTemplateForAspect('landscape') ?? undefined) : undefined
     if (restored?.options) {
-      return { ...restored.options, ...(freshTemplate ? { html_template: freshTemplate } : {}) }
+      return {
+        ...restored.options,
+        ...(freshTemplate ? { html_template: freshTemplate } : {}),
+        ...(freshLandscape ? { landscape_template: freshLandscape } : {}),
+      }
     }
-    return { ...defaultImportOptions, ...(initialTemplate.current ? { html_template: initialTemplate.current } : {}) }
+    return {
+      ...defaultImportOptions,
+      ...(initialTemplate.current ? { html_template: initialTemplate.current } : {}),
+      ...(initialLandscapeTemplate.current ? { landscape_template: initialLandscapeTemplate.current } : {}),
+    }
   })
   const templatesOn = useFlag('pkg_templates_v1') === true
   const visualOn = useFlag('pkg_template_picker_visual') === true
   const hasExplicitTemplateChoiceRef = useRef<boolean>(Boolean(initialTemplate.current || externalTemplate))
+  const hasExplicitLandscapeChoiceRef = useRef<boolean>(Boolean(initialLandscapeTemplate.current || externalLandscapeTemplate))
   const autoRecommendedRef = useRef<string | null>(null)
   const activeStyleKeyRef = useRef<string | null>(null)
+  const activeStyleAspectRef = useRef<'portrait' | 'landscape'>('portrait')
   const onTemplateChangeRef = useRef(onTemplateChange)
   onTemplateChangeRef.current = onTemplateChange
+  const onLandscapeTemplateChangeRef = useRef(onLandscapeTemplateChange)
+  onLandscapeTemplateChangeRef.current = onLandscapeTemplateChange
   const changeTemplate = (html_template: HtmlTemplateChoice) => {
     hasExplicitTemplateChoiceRef.current = true
     setOptions(prev => ({ ...prev, html_template }))
     if (remembered && typeof writeRememberedTemplate === 'function') writeRememberedTemplate(html_template)
     onTemplateChange?.(html_template)
+  }
+  const changeLandscapeTemplate = (landscape_template: HtmlTemplateChoice) => {
+    hasExplicitLandscapeChoiceRef.current = true
+    setOptions(prev => ({ ...prev, landscape_template }))
+    if (remembered && typeof writeRememberedTemplateForAspect === 'function') {
+      writeRememberedTemplateForAspect('landscape', landscape_template)
+    }
+    onLandscapeTemplateChange?.(landscape_template)
   }
   useEffect(() => {
     if (!externalTemplate) return
@@ -306,6 +341,14 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     setOptions(prev => prev.html_template === externalTemplate ? prev : { ...prev, html_template: externalTemplate })
     if (remembered && typeof writeRememberedTemplate === 'function') writeRememberedTemplate(externalTemplate)
   }, [externalTemplate, remembered])
+  useEffect(() => {
+    if (!externalLandscapeTemplate) return
+    hasExplicitLandscapeChoiceRef.current = true
+    setOptions(prev => prev.landscape_template === externalLandscapeTemplate ? prev : { ...prev, landscape_template: externalLandscapeTemplate })
+    if (remembered && typeof writeRememberedTemplateForAspect === 'function') {
+      writeRememberedTemplateForAspect('landscape', externalLandscapeTemplate)
+    }
+  }, [externalLandscapeTemplate, remembered])
   const [browser, setBrowser] = useState(restored?.browser || '')
   const [cookieAssistLocal, setCookieAssistLocal] = useState(false)
   const assist = cookieAssistLocal || cookieAssistFromLocation(
@@ -327,7 +370,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const autoEditFlag = useFlag('studio_auto_edit_v1') === true
   const oneClickLauncher = useFlag('studio_one_click_launcher_v1') === true
 
-  // Fetch V2 template recommendation only when a real source (file or non-empty URL) is present.
+  // Fetch V2 template recommendation for both portrait and landscape when a real source is present.
   // Never call recommendTemplate on an empty home screen (avoids cold-start 2000ms timeout & 422).
   useEffect(() => {
     if (!templatesOn) {
@@ -337,12 +380,10 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
     const portrait = !explicitNonPortrait && (
       options.aspect === 'portrait'
-      || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform))
+      || platforms.some(platform => !LANDSCAPE_PLATFORM_SET.has(platform) && platform !== 'original')
     )
-    if (!portrait) {
-      activeStyleKeyRef.current = null
-      return
-    }
+    const recommendAspect: 'portrait' | 'landscape' = portrait ? 'portrait' : 'landscape'
+    activeStyleAspectRef.current = recommendAspect
     const trimmedUrl = url.trim()
     const key = effectiveSource === 'file'
       ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : null)
@@ -355,7 +396,11 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       beginStyleRecommendation(
         key,
         signal => studioApi.recommendTemplate(
-          { url: effectiveSource === 'link' && trimmedUrl ? trimmedUrl : undefined, file: effectiveSource === 'file' ? file : null },
+          {
+            url: effectiveSource === 'link' && trimmedUrl ? trimmedUrl : undefined,
+            file: effectiveSource === 'file' ? file : null,
+            aspect: recommendAspect,
+          },
           signal,
         ),
       )
@@ -368,11 +413,19 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     if (typeof subscribeStyle !== 'function') return
     const applyIfRecommended = () => {
       const key = activeStyleKeyRef.current
-      if (!key || hasExplicitTemplateChoiceRef.current) return
+      if (!key) return
       const snap = readStyle()
       if (snap.key !== key || snap.status !== 'ready' || !snap.result?.template) return
       if (snap.result.reason_code === 'timeout') return
       const nextTemplate = snap.result.template
+      if (activeStyleAspectRef.current === 'landscape') {
+        if (hasExplicitLandscapeChoiceRef.current) return
+        autoRecommendedRef.current = nextTemplate
+        setOptions(prev => prev.landscape_template === nextTemplate ? prev : { ...prev, landscape_template: nextTemplate })
+        onLandscapeTemplateChangeRef.current?.(nextTemplate)
+        return
+      }
+      if (hasExplicitTemplateChoiceRef.current) return
       autoRecommendedRef.current = nextTemplate
       setOptions(prev => prev.html_template === nextTemplate ? prev : { ...prev, html_template: nextTemplate })
       onTemplateChangeRef.current?.(nextTemplate)
@@ -835,16 +888,23 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       body.append('auto_start', 'true')
       body.append('portrait_style', options.portrait_style || 'auto')
       const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
-      const portraitChosen = !explicitNonPortrait && (options.aspect === 'portrait' || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)))
-      const styleKey = templatesOn && portraitChosen
+      const explicitPortrait = options.aspect === 'portrait'
+      const portraitChosen = !explicitNonPortrait && (explicitPortrait || platforms.some(platform => !LANDSCAPE_PLATFORM_SET.has(platform) && platform !== 'original'))
+      const landscapeChosen = !explicitPortrait && (explicitNonPortrait || platforms.some(platform => LANDSCAPE_PLATFORM_SET.has(platform) || platform === 'original'))
+      const styleKey = templatesOn
         ? (effectiveSource === 'file' ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : null) : (url.trim() ? `url:${url.trim()}` : null))
         : null
       const styleSnap = readStyle()
       const validSnap = Boolean(styleKey && styleSnap.key === styleKey && styleSnap.status === 'ready' && styleSnap.result && styleSnap.result.reason_code !== 'timeout')
       const recommendation = validSnap ? styleSnap.result?.template : undefined
-      const templateFields = portraitChosen ? templateImportFields(templatesOn, options.html_template, recommendation) : {}
-      if (templateFields.html_template) body.append('html_template', templateFields.html_template)
-      if (templateFields.recommended_template) body.append('recommended_template', templateFields.recommended_template)
+      const portraitFields = portraitChosen ? templateImportFields(templatesOn, options.html_template, recommendation) : {}
+      const landscapeTemplateValue = options.landscape_template || (landscapeChosen && !portraitChosen ? recommendation : undefined) || 'classic'
+      const landscapeFields = landscapeChosen ? templateImportFields(templatesOn, landscapeTemplateValue, !portraitChosen ? recommendation : undefined) : {}
+      const primaryHtmlTemplate = portraitChosen ? portraitFields.html_template : landscapeFields.html_template
+      const primaryRecommendedTemplate = portraitChosen ? portraitFields.recommended_template : landscapeFields.recommended_template
+      if (primaryHtmlTemplate) body.append('html_template', primaryHtmlTemplate)
+      if (landscapeChosen && landscapeFields.html_template) body.append('landscape_template', landscapeFields.html_template)
+      if (primaryRecommendedTemplate) body.append('recommended_template', primaryRecommendedTemplate)
       if (validSnap && styleSnap.result?.matcher_version) body.append('matcher_version', styleSnap.result.matcher_version)
       if (autoEditFlag) {
         body.append('workflow_mode', workflowMode)
@@ -879,11 +939,14 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
           previewRoute: source === 'link' ? preview?.preview_route : undefined,
         }),
       }, flagAssigned('one_click_paste_start') || flagAssigned('remember_platforms') || flagAssigned('link_import_without_whisper') || flagAssigned('import_drop_zone') || flagEnabled('studio_one_click_launcher_v1'))
-      trackQuickOutputPlatforms({ platform_count: platforms.length, portrait_style: options.portrait_style || 'auto' })
+      trackQuickOutputPlatforms({ platform_count: platforms.length, selected_platforms: platforms, portrait_style: options.portrait_style || 'auto' })
       if (remembered) {
         writeRememberedPlatforms(platforms)
-        if ((templateFields.html_template || options.html_template) && typeof writeRememberedTemplate === 'function') {
-          writeRememberedTemplate(templateFields.html_template || options.html_template)
+        if (portraitChosen && (portraitFields.html_template || options.html_template) && typeof writeRememberedTemplate === 'function') {
+          writeRememberedTemplate(portraitFields.html_template || options.html_template)
+        }
+        if (landscapeChosen && (landscapeFields.html_template || options.landscape_template) && typeof writeRememberedTemplateForAspect === 'function') {
+          writeRememberedTemplateForAspect('landscape', landscapeFields.html_template || options.landscape_template)
         }
       }
       // Project refresh should never make a successful import look like an upload failure.
@@ -987,7 +1050,10 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const [styleHoverPinned, setStyleHoverPinned] = useState(false)
   const lastStyleRequest = useRef(openStyleRequest)
   const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
-  const portraitChosen = !explicitNonPortrait && (options.aspect === 'portrait' || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)))
+  const explicitPortrait = options.aspect === 'portrait'
+  const portraitChosen = !explicitNonPortrait && (explicitPortrait || platforms.some(platform => !LANDSCAPE_PLATFORM_SET.has(platform) && platform !== 'original'))
+  const landscapeChosen = !explicitPortrait && (explicitNonPortrait || platforms.some(platform => LANDSCAPE_PLATFORM_SET.has(platform) || platform === 'original'))
+  const styleAspectMode: 'landscape' | 'portrait' | 'dual' = landscapeChosen && portraitChosen ? 'dual' : (landscapeChosen ? 'landscape' : 'portrait')
   useEffect(() => {
     if (openStyleRequest <= lastStyleRequest.current) return
     if (onOpenStyles) {
@@ -995,10 +1061,10 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       onOpenStyles()
       return
     }
-    if (!oneClickLauncher || batchActive || !portraitChosen) return
+    if (!oneClickLauncher || batchActive) return
     lastStyleRequest.current = openStyleRequest
     setStyleOpen(true)
-  }, [openStyleRequest, onOpenStyles, oneClickLauncher, batchActive, portraitChosen])
+  }, [openStyleRequest, onOpenStyles, oneClickLauncher, batchActive])
   useEffect(() => {
     if (!readiness?.persistent_batch_import) return
     let active = true
@@ -1150,13 +1216,37 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const platformPillText = platforms.length <= 1
     ? platformLabel(platforms[0] || 'douyin')
     : `${platformLabel(platforms[0])} +${platforms.length - 1}`
-  const matchedStyleMeta = templatesOn && selectedStyleMeta && (!options.html_template || selectedStyleMeta.id === options.html_template)
+  const matchedPortraitMeta = templatesOn && selectedStyleMeta && (!options.html_template || selectedStyleMeta.id === options.html_template)
     ? selectedStyleMeta
     : null
-  const resolvedStyleName = matchedStyleMeta
-    ? matchedStyleMeta.name
+  const matchedLandscapeMeta = templatesOn && selectedLandscapeStyleMeta && (!options.landscape_template || selectedLandscapeStyleMeta.id === options.landscape_template)
+    ? selectedLandscapeStyleMeta
+    : null
+  const matchedStyleMeta = styleAspectMode === 'landscape'
+    ? matchedLandscapeMeta
+    : styleAspectMode === 'portrait'
+      ? matchedPortraitMeta
+      : null
+  const resolvedPortraitName = matchedPortraitMeta
+    ? matchedPortraitMeta.name
     : (templatesOn ? styleDisplayName(options.html_template) : portraitStyleDisplayName(options.portrait_style))
-  const stylePillText = t('风格：{{name}}', { name: resolvedStyleName })
+  const resolvedLandscapeName = matchedLandscapeMeta
+    ? matchedLandscapeMeta.name
+    : styleDisplayName(options.landscape_template || 'classic')
+  const resolvedStyleName = styleAspectMode === 'dual'
+    ? t('styles_lib.dual_aspect_summary')
+    : styleAspectMode === 'landscape'
+      ? resolvedLandscapeName
+      : resolvedPortraitName
+  const styleKickerText = styleAspectMode === 'dual'
+    ? t('styles_lib.dual_aspect_kicker')
+    : styleAspectMode === 'landscape'
+      ? t('styles_lib.aspect_landscape_kicker')
+      : t('styles_lib.aspect_portrait_kicker')
+  const stylePillText = styleAspectMode === 'dual'
+    ? t('styles_lib.dual_aspect_summary')
+    : t('风格：{{name}}', { name: resolvedStyleName })
+  const styleLibraryTarget = `/styles?aspect=${styleAspectMode === 'dual' ? 'featured' : styleAspectMode}`
   const customOptionsCount = [
     Boolean(options.instruction.trim()),
     Boolean(subtitle),
@@ -1260,10 +1350,12 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
           </>}
           {subtitle && <Btn size="sm" variant="text" disabled={busy} onClick={() => setSubtitle(null)}>{t('移除')}</Btn>}
         </div>}
-        {templatesOn && visualOn && portraitChosen && <StyleProbeLine sourceKey={styleSourceKey} />}
+        {templatesOn && visualOn && <StyleProbeLine sourceKey={styleSourceKey} />}
         {collapseClassicPlatforms ? <div className="ac-platform-line"><p>{t('为 {{names}} 制作', { names })}</p><button type="button" className="studio-link" disabled={busy} onClick={() => setPlatformOpen(open => !open)}>{t('改')}</button></div> : null}
         {(!collapseClassicPlatforms || platformOpen) && <PlatformPicker value={platforms} onChange={changePlatforms} disabled={busy}/>}
-        {templatesOn && portraitChosen && <TemplatePicker visual={visualOn} disabled={busy} value={options.html_template} sourceKey={styleSourceKey} url={url} file={file} sourceKind={effectiveSource === 'file' ? (file ? 'file' : 'none') : (url.trim() ? 'link' : 'none')} onChange={changeTemplate}/>}
+        {templatesOn && (styleAspectMode === 'landscape'
+          ? <TemplatePicker visual={visualOn} aspect="landscape" disabled={busy} value={options.landscape_template || 'classic'} sourceKey={styleSourceKey} url={url} file={file} sourceKind={effectiveSource === 'file' ? (file ? 'file' : 'none') : (url.trim() ? 'link' : 'none')} onChange={changeLandscapeTemplate}/>
+          : <TemplatePicker visual={visualOn} aspect="portrait" disabled={busy} value={options.html_template} sourceKey={styleSourceKey} url={url} file={file} sourceKind={effectiveSource === 'file' ? (file ? 'file' : 'none') : (url.trim() ? 'link' : 'none')} onChange={changeTemplate}/>)}
         {!templatesOn && portraitChosen && <div className="studio-field"><span>{t('竖版版式')}</span><Select aria-label={t('竖版版式')} disabled={busy} value={options.portrait_style || 'auto'} options={[{value:'auto',label:t('按平台默认')},{value:'interview',label:t('访谈式（人物窗口）')},{value:'podcast',label:t('播客式（满屏）')}]} onChange={portrait_style=>setOptions({...options,portrait_style})}/><small>{t('仅调整竖版布局，字幕与发布文案语言仍按平台。')}</small></div>}
         {templatesOn && chosenTemplate(options.html_template) === 'classic' && portraitChosen && <div className="studio-field"><span>{t('竖版版式')}</span><Select aria-label={t('竖版版式')} disabled={busy} value={options.portrait_style || 'auto'} options={[{value:'auto',label:t('按平台默认')},{value:'interview',label:t('访谈式（人物窗口）')},{value:'podcast',label:t('播客式（满屏）')}]} onChange={portrait_style=>setOptions({...options,portrait_style})}/><small>{t('仅调整竖版布局，字幕与发布文案语言仍按平台。')}</small></div>}
         <OutputCaptionsSwitch label={t('成片显示字幕')} hint={t('关闭后成片不带字幕。标题只在封面上，不会烧进视频。')} />
@@ -1716,96 +1808,113 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
             <span className="ac-launcher-caret" aria-hidden="true"><Icon.ChevronDown size={14} /></span>
           </button>
 
-          {portraitChosen && (
-            <span
-              className="ac-launcher-style-wrap"
-              onMouseEnter={() => { if (matchedStyleMeta) setStyleHoverOpen(true) }}
-              onMouseLeave={() => setStyleHoverOpen(false)}
-              onFocus={() => { if (matchedStyleMeta) setStyleHoverOpen(true) }}
-              onBlur={event => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                  setStyleHoverOpen(false)
-                  setStyleHoverPinned(false)
-                }
-              }}
-              onKeyDown={event => {
-                if (event.key === 'Escape') {
-                  setStyleHoverOpen(false)
-                  setStyleHoverPinned(false)
-                }
+          <span
+            className="ac-launcher-style-wrap"
+            onMouseEnter={() => { if (matchedStyleMeta) setStyleHoverOpen(true) }}
+            onMouseLeave={() => setStyleHoverOpen(false)}
+            onFocus={() => { if (matchedStyleMeta) setStyleHoverOpen(true) }}
+            onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                setStyleHoverOpen(false)
+                setStyleHoverPinned(false)
+              }
+            }}
+            onKeyDown={event => {
+              if (event.key === 'Escape') {
+                setStyleHoverOpen(false)
+                setStyleHoverPinned(false)
+              }
+            }}
+          >
+            <button
+              type="button"
+              className={`ac-launcher-pill${(matchedStyleMeta || styleAspectMode === 'dual' || styleAspectMode === 'landscape') ? ' ac-launcher-pill--style-thumb' : ''}${styleAspectMode === 'dual' ? ' ac-launcher-pill--dual-style' : ''}`}
+              data-testid="launcher-style-pill"
+              data-aspect-mode={styleAspectMode}
+              title={styleAspectMode === 'dual' ? `16:9 ${resolvedLandscapeName} · 9:16 ${resolvedPortraitName}` : resolvedStyleName}
+              aria-haspopup={onOpenStyles ? undefined : 'dialog'}
+              aria-expanded={onOpenStyles ? undefined : styleOpen}
+              disabled={busy}
+              onClick={() => {
+                setStyleHoverOpen(false)
+                setStyleHoverPinned(false)
+                if (onOpenStyles) onOpenStyles()
+                else setStyleOpen(true)
               }}
             >
-              <button
-                type="button"
-                className={`ac-launcher-pill${matchedStyleMeta ? ' ac-launcher-pill--style-thumb' : ''}`}
-                data-testid="launcher-style-pill"
-                aria-haspopup={matchedStyleMeta ? undefined : (onOpenStyles ? undefined : 'dialog')}
-                aria-expanded={matchedStyleMeta ? (styleHoverOpen || styleHoverPinned) : (onOpenStyles ? undefined : styleOpen)}
-                disabled={busy}
-                onClick={() => {
-                  if (matchedStyleMeta) {
-                    setStyleHoverPinned(prev => !prev)
-                    return
-                  }
-                  if (onOpenStyles) onOpenStyles()
-                  else setStyleOpen(true)
-                }}
-              >
-                {matchedStyleMeta ? (
-                  <>
-                    {matchedStyleMeta.poster && (
-                      <img
-                        className="ac-launcher-style-thumb"
-                        src={matchedStyleMeta.poster}
-                        alt=""
-                        aria-hidden="true"
-                        draggable={false}
-                        data-testid="launcher-style-thumb"
-                      />
-                    )}
-                    <span className="ac-launcher-style-copy">
-                      <span className="ac-launcher-style-kicker">{t('styles_lib.current_style')}</span>
-                      <strong className="ac-launcher-style-name" data-testid="launcher-style-name">{resolvedStyleName}</strong>
+              {styleAspectMode === 'dual' ? (
+                <>
+                  <span className="ac-launcher-dual-thumbs" data-testid="launcher-style-dual-thumbs" aria-hidden="true">
+                    <span className="ac-launcher-dual-thumb is-landscape">
+                      {matchedLandscapeMeta?.poster && <img src={matchedLandscapeMeta.poster} alt="" draggable={false} />}
                     </span>
-                  </>
-                ) : (
-                  <>
-                    <span>{stylePillText}</span>
-                    <span className="ac-launcher-caret" aria-hidden="true"><Icon.ChevronDown size={14} /></span>
-                  </>
-                )}
-              </button>
-              {matchedStyleMeta && matchedStyleMeta.poster && (
-                <div
-                  className={`ac-launcher-style-popover${(styleHoverOpen || styleHoverPinned) ? ' is-open' : ''}`}
-                  data-testid="launcher-style-popover"
-                  aria-hidden="true"
-                >
-                  <div className="ac-launcher-style-popover-media">
+                    <span className="ac-launcher-dual-thumb is-portrait">
+                      {matchedPortraitMeta?.poster && <img src={matchedPortraitMeta.poster} alt="" draggable={false} />}
+                    </span>
+                  </span>
+                  <span className="ac-launcher-style-copy">
+                    <span className="ac-launcher-style-kicker">{styleKickerText}</span>
+                    <strong className="ac-launcher-style-name" data-testid="launcher-style-name">{resolvedStyleName}</strong>
+                  </span>
+                  <span className="ac-launcher-caret" aria-hidden="true"><Icon.ChevronDown size={14} /></span>
+                </>
+              ) : (matchedStyleMeta || styleAspectMode === 'landscape') ? (
+                <>
+                  {matchedStyleMeta?.poster ? (
                     <img
-                      className="ac-launcher-style-popover-poster"
+                      className={`ac-launcher-style-thumb${styleAspectMode === 'landscape' ? ' ac-launcher-style-thumb--landscape' : ''}`}
                       src={matchedStyleMeta.poster}
                       alt=""
+                      aria-hidden="true"
                       draggable={false}
+                      data-testid="launcher-style-thumb"
                     />
-                    {(styleHoverOpen || styleHoverPinned) && matchedStyleMeta.previewUrl && (
-                      <video
-                        className="ac-launcher-style-popover-video"
-                        src={matchedStyleMeta.previewUrl}
-                        muted
-                        loop
-                        playsInline
-                        autoPlay
-                      />
-                    )}
-                    <div className="ac-launcher-style-popover-scrim">
-                      <span className="ac-launcher-style-popover-name">{resolvedStyleName}</span>
-                    </div>
+                  ) : styleAspectMode === 'landscape' ? (
+                    <span className="ac-launcher-style-thumb ac-launcher-style-thumb--landscape ac-launcher-style-thumb--placeholder" aria-hidden="true" data-testid="launcher-style-thumb" />
+                  ) : null}
+                  <span className="ac-launcher-style-copy">
+                    <span className="ac-launcher-style-kicker">{styleKickerText}</span>
+                    <strong className="ac-launcher-style-name" data-testid="launcher-style-name">{resolvedStyleName}</strong>
+                  </span>
+                  <span className="ac-launcher-caret" aria-hidden="true"><Icon.ChevronDown size={14} /></span>
+                </>
+              ) : (
+                <>
+                  <span>{stylePillText}</span>
+                  <span className="ac-launcher-caret" aria-hidden="true"><Icon.ChevronDown size={14} /></span>
+                </>
+              )}
+            </button>
+            {matchedStyleMeta && matchedStyleMeta.poster && (
+              <div
+                className={`ac-launcher-style-popover${(styleHoverOpen || styleHoverPinned) ? ' is-open' : ''}${styleAspectMode === 'landscape' ? ' is-landscape' : ''}`}
+                data-testid="launcher-style-popover"
+                aria-hidden="true"
+              >
+                <div className="ac-launcher-style-popover-media">
+                  <img
+                    className="ac-launcher-style-popover-poster"
+                    src={matchedStyleMeta.poster}
+                    alt=""
+                    draggable={false}
+                  />
+                  {(styleHoverOpen || styleHoverPinned) && matchedStyleMeta.previewUrl && (
+                    <video
+                      className="ac-launcher-style-popover-video"
+                      src={matchedStyleMeta.previewUrl}
+                      muted
+                      loop
+                      playsInline
+                      autoPlay
+                    />
+                  )}
+                  <div className="ac-launcher-style-popover-scrim">
+                    <span className="ac-launcher-style-popover-name">{resolvedStyleName}</span>
                   </div>
                 </div>
-              )}
-            </span>
-          )}
+              </div>
+            )}
+          </span>
 
           {(rangeDurationSec != null && rangeDurationSec > 0 || activeRange !== null) && (
             <button
@@ -1872,22 +1981,72 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       closable
       closeLabel={t('关闭')}
       className="ac-launcher-dialog ac-launcher-dialog--wide"
-      footer={<div className="ac-launcher-dialog-foot is-end"><Btn variant="cta" onClick={() => setStyleOpen(false)}>{t('完成')}</Btn></div>}
+      footer={
+        <div className="ac-launcher-dialog-foot is-end" style={{ justifyContent: 'space-between' }}>
+          <button
+            type="button"
+            className="studio-link"
+            data-testid="launcher-open-styles-lib"
+            onClick={() => {
+              setStyleOpen(false)
+              settingsDraft = latestDraft.current
+              navigate(styleLibraryTarget)
+            }}
+          >
+            {t('styles_lib.open_all_link')}
+          </button>
+          <Btn variant="cta" onClick={() => setStyleOpen(false)}>{t('完成')}</Btn>
+        </div>
+      }
     >
-      {templatesOn && visualOn && portraitChosen && <StyleProbeLine sourceKey={styleSourceKey} />}
-      {templatesOn && portraitChosen && (
+      {templatesOn && visualOn && <StyleProbeLine sourceKey={styleSourceKey} />}
+      {templatesOn && styleAspectMode === 'dual' ? (
+        <div className="ac-launcher-dual-sections" data-testid="launcher-dual-style-sections">
+          <div className="ac-launcher-dual-section">
+            <h4 className="ac-launcher-dual-heading">{t('styles_lib.aspect_landscape_kicker')}</h4>
+            <TemplatePicker
+              visual={visualOn}
+              aspect="landscape"
+              disabled={busy}
+              value={options.landscape_template || 'classic'}
+              sourceKey={styleSourceKey}
+              url={url}
+              file={file}
+              sourceKind={effectiveSource === 'file' ? (file ? 'file' : 'none') : (url.trim() ? 'link' : 'none')}
+              hideLegend
+              onChange={changeLandscapeTemplate}
+            />
+          </div>
+          <div className="ac-launcher-dual-section">
+            <h4 className="ac-launcher-dual-heading">{t('styles_lib.aspect_portrait_kicker')}</h4>
+            <TemplatePicker
+              visual={visualOn}
+              aspect="portrait"
+              disabled={busy}
+              value={options.html_template}
+              sourceKey={styleSourceKey}
+              url={url}
+              file={file}
+              sourceKind={effectiveSource === 'file' ? (file ? 'file' : 'none') : (url.trim() ? 'link' : 'none')}
+              hideLegend
+              onChange={changeTemplate}
+            />
+          </div>
+        </div>
+      ) : templatesOn ? (
         <TemplatePicker
           visual={visualOn}
+          aspect={styleAspectMode === 'landscape' ? 'landscape' : 'portrait'}
           disabled={busy}
-          value={options.html_template}
+          value={styleAspectMode === 'landscape' ? (options.landscape_template || 'classic') : options.html_template}
           sourceKey={styleSourceKey}
           url={url}
           file={file}
           sourceKind={effectiveSource === 'file' ? (file ? 'file' : 'none') : (url.trim() ? 'link' : 'none')}
           hideLegend
-          onChange={changeTemplate}
+          onChange={styleAspectMode === 'landscape' ? changeLandscapeTemplate : changeTemplate}
         />
-      )}
+      ) : null}
       {(!templatesOn || chosenTemplate(options.html_template) === 'classic') && portraitChosen && (
         <div className="studio-field">
           <span>{t('竖版版式')}</span>
@@ -1917,7 +2076,13 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       className="ac-launcher-dialog"
       footer={
         <div className="ac-launcher-dialog-foot">
-          <Btn onClick={() => { if (typeof clearRememberedTemplate === 'function') clearRememberedTemplate(); setOptions({ ...defaultImportOptions }); setSubtitle(null); setBrowser('') }}>{t("恢复自动")}</Btn>
+          <Btn onClick={() => {
+            if (typeof clearRememberedTemplate === 'function') clearRememberedTemplate()
+            if (typeof clearRememberedTemplateForAspect === 'function') clearRememberedTemplateForAspect('landscape')
+            setOptions({ ...defaultImportOptions })
+            setSubtitle(null)
+            setBrowser('')
+          }}>{t("恢复自动")}</Btn>
           <Btn variant="cta" onClick={() => setPreferences(false)}>{t("完成")}</Btn>
         </div>
       }

@@ -1,7 +1,7 @@
 import { ERROR_CODE } from './failureCodes'
 export { ERROR_CODE }
 /** Versioned business telemetry. Only explicit UI operations enroll projects. */
-export type Properties = Record<string, string | number | boolean | null | undefined>
+export type Properties = Record<string, string | number | boolean | string[] | null | undefined>
 export type Watch = { kind: 'project' | 'export' | 'bilibili' | 'youtube' | 'studio-screen' | 'studio-production' | 'studio-export' | 'studio-generation' | 'studio-cover' | 'studio-variant' | 'framing-runtime'; id: string; projectId?: string; since: number; seen: string[]; settled?: boolean; properties?: Properties; token?: string; runId?: string; attemptId?: string; rescreen?: boolean }
 export const WORKFLOW_KEY = 'autoclip.analytics.workflow.v2'
 const TTL = 7 * 86400000
@@ -180,6 +180,11 @@ export function safeStudioProperties(value: Record<string, unknown> | null = {})
   const codes = causes(input.secondary_error_codes), upstreams = causes(input.secondary_upstream_error_types)
   if (codes) out.secondary_error_codes = codes.slice(0, 3).map(c => typeof c === 'string' && ERROR_CODE.test(c) ? c : 'unknown').join(',')
   if (upstreams) out.secondary_upstream_error_types = upstreams.slice(0, 3).map(c => typeof c === 'string' && enums.upstream_error_type.includes(c) ? c : '').join(',')
+  const rawPlatforms = causes(input.selected_platforms)
+  if (rawPlatforms) {
+    const validPlatforms = [...new Set(rawPlatforms.filter((p): p is string => typeof p === 'string' && enums.strategy_id.includes(p)))]
+    if (validPlatforms.length) out.selected_platforms = validPlatforms
+  }
   const ISSUE_TAGS = ['text_overlap', 'cover_text', 'bad_crop', 'bad_selection', 'audio_sync']
   const rawTags = causes(input.issue_tags)
   if (rawTags) {
