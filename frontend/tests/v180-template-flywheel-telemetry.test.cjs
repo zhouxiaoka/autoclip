@@ -81,7 +81,8 @@ test('HomeStyleCurtainWall, StylesLibraryPage, and CreativeImport wire all 4 fly
   assert.match(creativeImport, /beginStyleRecommendation/)
   assert.match(creativeImport, /subscribeStyle/)
   assert.match(creativeImport, /studioApi\.recommendTemplate/)
-  assert.match(creativeImport, /templateImportFields\(templatesOn, options\.html_template, recommendation\)/)
+  assert.match(creativeImport, /templateImportFields\(templatesOn, options\.html_template, portraitRecommendation\)/)
+  assert.match(creativeImport, /templateImportFields\(templatesOn, landscapeTemplateValue, landscapeRecommendation\)/)
 })
 
 test('v1.8.1 P1: empty source never calls home:default recommend, dirty timeout never leaks as v2, remote selection highlights, and 4 telemetry props sync with event_catalog', () => {
@@ -95,8 +96,9 @@ test('v1.8.1 P1: empty source never calls home:default recommend, dirty timeout 
   assert.doesNotMatch(creativeImport, /'home:default'/)
   assert.match(creativeImport, /if \(!key\) return/)
   // 2. Fixed cross-file ternary bug (must return undefined when snap key mismatches)
-  assert.doesNotMatch(creativeImport, /styleSnap\.result\?\.template\s*:\s*styleSnap\.result\?\.template/)
-  assert.match(creativeImport, /validSnap \? styleSnap\.result\?\.template : undefined/)
+  assert.doesNotMatch(creativeImport, /portraitSnap\.result\?\.template\s*:\s*portraitSnap\.result\?\.template/)
+  assert.match(creativeImport, /validPortraitSnap \? portraitSnap\.result\?\.template : undefined/)
+  assert.match(creativeImport, /validLandscapeSnap \? landscapeSnap\.result\?\.template : undefined/)
   // 3. Auto-applies V2 recommendation via subscribeStyle while respecting explicit user choice
   assert.match(creativeImport, /hasExplicitTemplateChoiceRef/)
   assert.match(creativeImport, /subscribeStyle\(applyIfRecommended\)/)
