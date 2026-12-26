@@ -345,7 +345,7 @@ def _caption_frame(req: ExportRequest, spec: Dict[str, Any], video: Path) -> tup
 
 def _build_filter(req: ExportRequest, spec: Dict[str, Any], srt_path: Optional[Path],
                   title_path: Optional[Path], font: Optional[Path], subtitle_style: str = "clean",
-                  frame: Optional[tuple[int, int]] = None) -> Optional[str]:
+                  frame: Optional[tuple[int, int]] = None, title_size: int = 42) -> Optional[str]:
     layout = req.layout or spec["layout"]
     parts = _layout_filters(layout, spec.get("w"), spec.get("h"))
     last = "base" if parts else "0:v"
@@ -363,12 +363,23 @@ def _build_filter(req: ExportRequest, spec: Dict[str, Any], srt_path: Optional[P
         )
         last = nxt
     if title_path is not None and font is not None:
+        from backend.services.studio import devanagari
         nxt = "out"
-        parts.append(
-            f"[{last}]drawtext=fontfile={_escape_filter_path(font)}:textfile={_escape_filter_path(title_path)}"
-            f":reload=0:x=(w-text_w)/2:y=h*0.05:fontsize=42:fontcolor=white:borderw=2:bordercolor=black"
-            f":box=1:boxcolor=black@0.42:boxborderw=12:enable='lt(t\\,4)'[{nxt}]"
-        )
+        text = title_path.read_text(encoding="utf-8")
+        if devanagari.has_devanagari(text):
+            art = title_path.with_suffix(".png")
+            devanagari.save_title(text.splitlines(), title_size, art, fill="white", stroke=2, stroke_fill="black",
+                                  padding=12, background=(0, 0, 0, 107))
+            parts.append(
+                f"movie=filename={_escape_filter_path(art)}[titleart];"
+                f"[{last}][titleart]overlay=x=(W-w)/2:y=H*0.05:enable='lt(t\\,4)'[{nxt}]"
+            )
+        else:
+            parts.append(
+                f"[{last}]drawtext=fontfile={_escape_filter_path(font)}:textfile={_escape_filter_path(title_path)}"
+                f":reload=0:x=(w-text_w)/2:y=h*0.05:fontsize={title_size}:fontcolor=white:borderw=2:bordercolor=black"
+                f":box=1:boxcolor=black@0.42:boxborderw=12:enable='lt(t\\,4)'[{nxt}]"
+            )
         last = nxt
     if not parts:
         return None

@@ -7,6 +7,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+from backend.services.studio import devanagari
+
 
 def _cb():
     from backend.services import cover_brief
@@ -39,6 +41,8 @@ def typeface(recipe, chinese):
 
 
 def _font(path, size, recipe):
+    if path == devanagari.FONT:
+        return devanagari.ShapedFont(size)
     font = ImageFont.truetype(str(path), size)
     if path == _cb().cd.FONT or Path(path).name in _VARIABLE_FALLBACKS:
         try:
@@ -52,7 +56,9 @@ def _wrap(text, font, width, emphasis):
     phrase = re.escape(emphasis) + "|" if emphasis and font.getlength(emphasis) <= width else ""
     pattern = (
         phrase
-        + r"[一二三两几每这那][家个段年次张位种]|[A-Za-z][a-z]+ [A-Z]{2,}(?=\b)|[0-9]+(?:[.,][0-9]+)*(?:个月|个月份|年|天|次|%|元)?|[A-Za-z0-9]+(?:[’'-][A-Za-z0-9]+)*|\s+|."
+        + r"[一二三两几每这那][家个段年次张位种]|[A-Za-z][a-z]+ [A-Z]{2,}(?=\b)|[0-9]+(?:[.,][0-9]+)*(?:个月|个月份|年|天|次|%|元)?|[A-Za-z0-9]+(?:[’'-][A-Za-z0-9]+)*|"
+        + devanagari.WORD
+        + r"|\s+|."
     )
     lines = []
     for paragraph in text.splitlines():

@@ -78,6 +78,14 @@
     "ZCOOLQingKeHuangYou-OFL.txt": {
       "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/zcoolqingkehuangyou/OFL.txt",
       "sha256": "f1bce31b817dee01c1e4ef8bc45d8ecb95f01f4abbf0a985007cb3cd0fd8123d"
+    },
+    "NotoSansDevanagari-Bold.ttf": {
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/92d2ea744479d3379927f1fb5f8b0945dd0349b7/fonts/NotoSansDevanagari/full/ttf/NotoSansDevanagari-Bold.ttf",
+      "sha256": "6caddbb6add29ac171bc243181647fe427f4a7ed35c47cad42e3f79b37305373"
+    },
+    "NotoSansDevanagari-OFL.txt": {
+      "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosansdevanagari/OFL.txt",
+      "sha256": "a216f6f8d85c7228093e0ee5e258d9d377e6671f68acb4db1930b29583d0f331"
     }
   }
 }

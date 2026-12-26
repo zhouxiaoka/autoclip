@@ -62,6 +62,10 @@ _missing_glyphs = missing_glyphs
 def font_for_text(text: str, preferred: Path | None = None) -> Path:
     """`preferred` (the bundled face by default) unless it lacks glyphs for `text`; then the first system face that has them."""
     from PIL import ImageFont
+
+    from backend.services.studio import devanagari
+    if devanagari.has_devanagari(text):
+        return devanagari.FONT
     preferred = preferred or FONT
     if not text or not missing_glyphs(ImageFont.truetype(str(preferred), 32), text):
         return preferred
@@ -85,10 +89,14 @@ def size_for(strategy_id: str, source_w: int = 1920, source_h: int = 1080) -> tu
 
 def _font(size: int, weight: str, path: Path | str | None = None):
     from PIL import ImageFont
+
+    from backend.services.studio import devanagari
     if isinstance(path, str):
         resolved = font_for_text(path) if path else FONT
     else:
         resolved = path or FONT
+    if resolved == devanagari.FONT:
+        return devanagari.ShapedFont(size)
     font = ImageFont.truetype(str(resolved), size=size)
     try:
         font.set_variation_by_name(weight)  # variable faces (bundled, Noto Sans KR) default to Thin
