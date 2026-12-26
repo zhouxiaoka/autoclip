@@ -232,3 +232,64 @@ def test_empty_stream_non_streaming_retry_surfaces_http_200_sdk_error_envelope()
 )
 def test_cleanup_base_url_recovers_duplicate_paste(raw, expected):
     assert provider_url.cleanup_base_url(raw) == expected
+
+
+def test_generic_400_invalid_request_error_preserves_invalid_key_and_blocks_degrade():
+    from backend.core.llm_degrade import should_degrade_to_next
+    from backend.core.upstream_errors import UpstreamErrorType, classify_exception
+
+    envelope = {
+        "error": {
+            "message": "Incorrect API key provided: sk-bad-secret",
+            "type": "invalid_request_error",
+            "code": None,
+        }
+    }
+    with pytest.raises(llm_stream.StreamError) as caught_json:
+        llm_stream.from_chat_json(envelope)
+    assert caught_json.value.status_code == 400
+    classified_json = classify_exception(caught_json.value)
+    assert classified_json.error_type is UpstreamErrorType.INVALID_KEY
+    assert classified_json.retryable is False
+    assert should_degrade_to_next(caught_json.value) is False
+
+    sdk_obj = SimpleNamespace(choices=None, model_extra=envelope)
+    with pytest.raises(llm_stream.StreamError) as caught_sdk:
+        llm_stream.from_sdk_completion(sdk_obj)
+    assert caught_sdk.value.status_code == 400
+    classified_sdk = classify_exception(caught_sdk.value)
+    assert classified_sdk.error_type is UpstreamErrorType.INVALID_KEY
+    assert classified_sdk.retryable is False
+    assert should_degrade_to_next(caught_sdk.value) is False
+
+    mixed_envelope = {
+        "error": {
+            "message": "Authentication Fails",
+            "type": "authentication_error",
+            "code": "invalid_request_error",
+        }
+    }
+    with pytest.raises(llm_stream.StreamError) as caught_mixed:
+        llm_stream.from_chat_json(mixed_envelope)
+    assert caught_mixed.value.status_code == 401
+    assert classify_exception(caught_mixed.value).error_type is UpstreamErrorType.INVALID_KEY
+    assert should_degrade_to_next(caught_mixed.value) is False
+
+    outer_numeric_envelope = {
+        "status": 503,
+        "error": {
+            "type": "invalid_request_error",
+            "message": "upstream failure",
+        },
+    }
+    with pytest.raises(llm_stream.StreamError) as caught_outer_json:
+        llm_stream.from_chat_json(outer_numeric_envelope)
+    assert caught_outer_json.value.status_code == 503
+
+    with pytest.raises(llm_stream.StreamError) as caught_outer_sdk:
+        llm_stream.from_sdk_completion(SimpleNamespace(choices=None, model_extra=outer_numeric_envelope))
+    assert caught_outer_sdk.value.status_code == 503
+
+    with pytest.raises(llm_stream.StreamError) as caught_outer_sse:
+        llm_stream.collect_sse(f"data: {json.dumps(outer_numeric_envelope)}\n\n")
+    assert caught_outer_sse.value.status_code == 503

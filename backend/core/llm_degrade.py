@@ -77,6 +77,16 @@ _NON_DEGRADABLE_400_HINTS = (
     "content_filter",
     "content_policy",
     "prohibited_content",
+    "invalid api key",
+    "incorrect api key",
+    "invalid_api_key",
+    "invalid token",
+    "api key not valid",
+    "api_key_invalid",
+    "incorrect api-key",
+    "invalid api-key",
+    "无效的令牌",
+    "令牌无效",
 )
 _GATEWAY_TRANSIENT_STATUSES = frozenset({502, 503, 504, 524})
 _INVALID_RESULT_CODES = frozenset({"invalid_response", "output_truncated"})
