@@ -162,7 +162,7 @@ def parse_config_text(text: str) -> Tuple[Dict[str, Any], bool]:
         data = json.loads(_strip_trailing_commas(_strip_comments(text)))
         lenient = True
     if not isinstance(data, dict):
-        raise json.JSONDecodeError("opencode 配置顶层必须是 JSON 对象", text, 0)
+        raise json.JSONDecodeError("配置顶层必须是 JSON 对象", text, 0)
     return data, lenient
 
 

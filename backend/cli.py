@@ -10,6 +10,7 @@ autoclip — 命令行出片（Facade；核心子命令按职责拆至 cli_parts
     autoclip list / show <project_id> / providers / doctor
     autoclip publish <project_id> --clip 2 --platform tiktok --platform youtube   # 经 Upload-Post 发到海外平台
     autoclip mcp install opencode                  # 把 AutoClip 写进 opencode 的 MCP 配置（默认全局）
+    autoclip mcp install atomcode                  # 同上，写进 AtomCode 的 ~/.atomcode/mcp.json
 
 产物与桌面应用共用同一个数据目录（mac: ~/Library/Application Support/AutoClip），
 跑完在桌面应用首页就能看到。用 --data-dir 或 AUTOCLIP_DATA_DIR 可以换目录。

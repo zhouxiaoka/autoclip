@@ -403,14 +403,29 @@ def _print_opencode_next_steps() -> None:
     print(c._dim("  模型没配好先跑 autoclip doctor；opencode 要新开会话才会加载新的 MCP"))
 
 
+def _print_atomcode_next_steps(scope: str) -> None:
+    c = _cli()
+    print(c._dim("  在 AtomCode 里直接说：把 C:\\Videos\\talk.mp4 切片，它会调 AutoClip 的 MCP 工具"))
+    if scope == "project":
+        print(c._dim("  项目配置要先信任：在该项目里打开 AtomCode，执行 /mcp trust"))
+    print(c._dim("  模型没配好先跑 autoclip doctor；已打开的 AtomCode 会话执行 /mcp reload 才会加载"))
+
+
 def cmd_mcp_install(args: argparse.Namespace) -> int:
-    """把 AutoClip 写进 MCP 客户端配置；目前支持 opencode。"""
-    from backend.services import opencode_setup
+    """把 AutoClip 写进 MCP 客户端配置；目前支持 opencode / atomcode。"""
+    from backend.services import atomcode_setup, opencode_setup
 
     c = _cli()
-    target = opencode_setup.opencode_config_path(args.scope, Path(args.dir) if args.dir else None)
+    project_dir = Path(args.dir) if args.dir else None
+    atomcode = args.client == "atomcode"
+    setup = atomcode_setup if atomcode else opencode_setup
+    section = "mcpServers" if atomcode else "mcp"
+    if atomcode:
+        target = atomcode_setup.atomcode_config_path(args.scope, project_dir)
+    else:
+        target = opencode_setup.opencode_config_path(args.scope, project_dir)
     if args.print_only:
-        snippet = opencode_setup.render_snippet(opencode_setup.build_entry(), name=args.name)
+        snippet = setup.render_snippet(setup.build_entry(), name=args.name)
         if args.json:
             print(json.dumps({"client": args.client, "path": str(target), "snippet": snippet}, ensure_ascii=False, indent=2))
         else:
@@ -418,25 +433,35 @@ def cmd_mcp_install(args: argparse.Namespace) -> int:
             print(c._dim(f"\n把上面的片段合并进 {target}"), file=sys.stderr)
         return 0
 
-    explicit_config = args.scope == "global" and bool(os.environ.get("OPENCODE_CONFIG"))
-    report = opencode_setup.install_opencode(
-        target,
-        name=args.name,
-        force=args.force,
-        discover_jsonc=not explicit_config,
-    )
+    if atomcode:
+        report = atomcode_setup.install_atomcode(target, name=args.name, force=args.force)
+    else:
+        explicit_config = args.scope == "global" and bool(os.environ.get("OPENCODE_CONFIG"))
+        report = opencode_setup.install_opencode(
+            target,
+            name=args.name,
+            force=args.force,
+            discover_jsonc=not explicit_config,
+        )
+
+    def next_steps() -> None:
+        if atomcode:
+            _print_atomcode_next_steps(args.scope)
+        else:
+            _print_opencode_next_steps()
+
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     elif report["action"] == "created":
         print(c._c("32", "✓ ") + f"已写入 {report['path']}")
-        _print_opencode_next_steps()
+        next_steps()
     elif report["action"] == "updated":
-        print(c._c("32", "✓ ") + f"已更新 {report['path']} 的 mcp.{args.name}")
+        print(c._c("32", "✓ ") + f"已更新 {report['path']} 的 {section}.{args.name}")
         if report.get("backup"):
             print(c._dim(f"  旧配置已备份：{report['backup']}"))
-        _print_opencode_next_steps()
+        next_steps()
     elif report["action"] == "unchanged":
-        print(c._dim(f"• {report['path']} 里已有相同的 mcp.{args.name}，未改动"))
+        print(c._dim(f"• {report['path']} 里已有相同的 {section}.{args.name}，未改动"))
     else:
         c._err(report.get("error") or "写入失败")
         if report.get("hint"):

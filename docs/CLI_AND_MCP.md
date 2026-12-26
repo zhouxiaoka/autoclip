@@ -7,7 +7,7 @@
 | 形态 | 一句话 | 入口 |
 |---|---|---|
 | CLI | `autoclip produce video.mp4 --platform douyin` 一键出片；`run` 保留旧切片入口 | `backend/cli.py` |
-| MCP server | 让 opencode / Cursor / Claude Code / 任何 MCP 客户端直接调 AutoClip | `backend/mcp_server.py` |
+| MCP server | 让 opencode / AtomCode / Cursor / Claude Code / 任何 MCP 客户端直接调 AutoClip | `backend/mcp_server.py` |
 | 本地模型预设 | 设置页 / CLI 直接选 Ollama、LM Studio，不用填 key | `backend/core/local_presets.py` |
 
 1.5 一键出片共用 `backend/services/quick_output_runner.py` 与桌面 Studio；旧切片入口的共享逻辑在 `backend/services/local_runner.py`：不起 FastAPI / Celery，在当前进程里跑 `SimplePipelineAdapter`，
@@ -237,6 +237,20 @@ claude mcp add autoclip -- /path/to/autoclip/venv/bin/autoclip mcp
 也可以让 AutoClip 自己写：`autoclip mcp install opencode`（`--scope project --dir .` 写项目配置、`--print` 只打印片段、
 `--force` 在现有配置带注释时先备份再重写）。重装会保留同名条目里的 `environment` / `timeout` 等自定义字段；存在
 `opencode.jsonc` 时优先写它，两份配置冲突会在写入前直接拒绝。接入后在 opencode 里给一个视频路径即可出片，详见 `docs/OPENCODE.md`。
+
+**[AtomCode](https://github.com/atomgit-atomcode/atomcode)**（`~/.atomcode/mcp.json`，或项目里的 `.mcp.json`）：
+
+```json
+{
+  "mcpServers": {
+    "autoclip": { "command": "/path/to/autoclip/venv/bin/autoclip", "args": ["mcp"], "timeout_ms": 3600000 }
+  }
+}
+```
+
+也可以让 AutoClip 自己写：`autoclip mcp install atomcode`（选项与 opencode 相同）。重装会保留同名条目里的 `env` / `timeout_ms`
+等自定义字段。`timeout_ms` 默认只有 30 秒，`clip_video` 要几分钟，所以写成 1 小时。项目里的 `.mcp.json` 要先在 AtomCode 里执行
+`/mcp trust`；已打开的会话执行 `/mcp reload` 后生效。
 
 工具：
 

@@ -32,6 +32,14 @@ The repository also ships a [Claude Code plugin manifest](../.claude-plugin/plug
 }
 ```
 
+### AtomCode
+```bash
+autoclip mcp install atomcode                          # ~/.atomcode/mcp.json
+autoclip mcp install atomcode --scope project --dir .  # .mcp.json, then run /mcp trust in AtomCode
+```
+
+This needs the `autoclip` command (`pip install autoclip-mcp`). The entry sets `timeout_ms` to one hour, because AtomCode's default of 30 seconds is too short for `clip_video`.
+
 > **Requirements:** Python 3.10+ (3.11 recommended), `uv` (`uvx`), and `ffmpeg` in your `PATH`. Run `autoclip --version` or call MCP `get_version` to check the installed version.
 
 ---

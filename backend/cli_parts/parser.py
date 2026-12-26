@@ -129,17 +129,18 @@ def build_parser() -> argparse.ArgumentParser:
     d.set_defaults(func=c.cmd_doctor)
 
     m = sub.add_parser(
-        "mcp", help="以 MCP server（stdio）方式运行，供 Cursor / Claude / opencode 调用；install 子命令自动写客户端配置"
+        "mcp", help="以 MCP server（stdio）方式运行，供 Cursor / Claude / opencode / AtomCode 调用；install 子命令自动写客户端配置"
     )
     m.set_defaults(func=c.cmd_mcp)
     mi_sub = m.add_subparsers(dest="mcp_cmd")
-    mi = mi_sub.add_parser("install", help="把 AutoClip 写进 MCP 客户端配置（目前支持 opencode）")
-    mi.add_argument("client", nargs="?", default="opencode", choices=["opencode"], help="MCP 客户端（默认 opencode）")
+    mi = mi_sub.add_parser("install", help="把 AutoClip 写进 MCP 客户端配置（目前支持 opencode / atomcode）")
+    mi.add_argument("client", nargs="?", default="opencode", choices=["opencode", "atomcode"], help="MCP 客户端（默认 opencode）")
     mi.add_argument(
         "--scope",
         choices=["global", "project"],
         default="global",
-        help="global=~/.config/opencode/opencode.json；project=<--dir 目录>/opencode.json",
+        help="opencode：global=~/.config/opencode/opencode.json，project=<--dir 目录>/opencode.json；"
+        "atomcode：global=~/.atomcode/mcp.json，project=<--dir 目录>/.mcp.json",
     )
     mi.add_argument("--dir", help="project 模式的项目目录（默认当前目录）")
     mi.add_argument("--name", default="autoclip", help="配置里的 MCP 服务名（默认 autoclip）")
