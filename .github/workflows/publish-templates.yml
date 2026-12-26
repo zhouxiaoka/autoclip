@@ -55,10 +55,32 @@ jobs:
             fi
           done
 
+      - name: Download existing catalog.json for safe incremental merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p existing-catalog
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            HAS_CATALOG=$(gh release view "$RELEASE_TAG" --json assets --jq '[.assets[].name] | index("catalog.json") != null')
+            if [ "$HAS_CATALOG" = "true" ]; then
+              gh release download "$RELEASE_TAG" -p catalog.json -D existing-catalog --clobber
+              echo "Downloaded existing catalog.json from release $RELEASE_TAG"
+            else
+              echo "Release $RELEASE_TAG exists without catalog.json; starting fresh catalog"
+            fi
+          else
+            echo "Release $RELEASE_TAG does not exist yet; starting fresh catalog"
+          fi
+
       - name: Build catalog.json
         run: |
+          MERGE_ARGS=()
+          if [ -s existing-catalog/catalog.json ]; then
+            MERGE_ARGS=(--merge-existing existing-catalog/catalog.json)
+          fi
           python scripts/template_factory.py build-catalog dist-templates \
             --base-url "https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}" \
+            "${MERGE_ARGS[@]}" \
             --out dist-templates/catalog.json
 
       - name: Publish GitHub Release with catalog.json, template packs, and previews

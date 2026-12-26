@@ -36,9 +36,13 @@ async def template_recommend(
     url: str | None = Form(None),
     header: UploadFile | None = File(None),
     locale: str | None = Form(None),
+    aspect: str | None = Form(None),
     request: Request = None,
 ):
     """Recommend an editing style from a link or a file header. No download."""
+    resolved_aspect = (aspect or "").strip().lower() or "portrait"
+    if resolved_aspect not in ("portrait", "landscape"):
+        raise HTTPException(422, "仅支持 portrait 或 landscape 画幅")
     if url:
         parsed = urlparse(url)
         host = (parsed.hostname or "").lower()
@@ -66,12 +70,14 @@ async def template_recommend(
     kwargs = {"url": url, "header": blob}
     try:
         sig = inspect.signature(recommend_template)
-        if "locale" in sig.parameters or any(
-            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
-        ):
+        has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+        if "locale" in sig.parameters or has_var_kw:
             kwargs["locale"] = resolved_locale
+        if "aspect" in sig.parameters or has_var_kw:
+            kwargs["aspect"] = resolved_aspect
     except (TypeError, ValueError):
         kwargs["locale"] = resolved_locale
+        kwargs["aspect"] = resolved_aspect
     return await run_in_threadpool(recommend_template, **kwargs)
 
 

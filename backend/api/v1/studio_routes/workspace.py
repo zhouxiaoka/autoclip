@@ -374,6 +374,8 @@ def correct_plan(project_id: str, body: ImportOptions, db: Session = Depends(get
             for key in ("html_template", "recommended_template"):
                 if key not in body.model_fields_set and saved.get(key):
                     retained[key] = saved[key]
+        if "landscape_template" not in body.model_fields_set and saved.get("landscape_template"):
+            retained["landscape_template"] = saved["landscape_template"]
         if "replay_source" not in body.model_fields_set and saved.get("replay_source"):
             retained["replay_source"] = saved["replay_source"]
         if retained:

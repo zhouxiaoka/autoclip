@@ -366,7 +366,7 @@ def save_draft(project_id, draft, *, create=False):
         value = draft.model_dump()
         if 'html_template' not in draft.model_fields_set:
             from backend.services.studio.template_choice import manual_draft_template
-            value['html_template'] = existing.get('html_template') if existing else manual_draft_template(data)
+            value['html_template'] = existing.get('html_template') if existing else manual_draft_template(data, aspect=draft.aspect)
         if existing and 'strip_caption_punctuation' not in draft.model_fields_set:
             value['strip_caption_punctuation'] = existing.get('strip_caption_punctuation', False)
         if existing and 'subtitle_mode' not in draft.model_fields_set:
@@ -456,7 +456,7 @@ def open_legacy_editor(project_id, draft, source_key, *, reuse_existing):
                 return linked
         from backend.services.studio.template_choice import manual_draft_template
         result = draft.model_dump()
-        result['html_template'] = manual_draft_template(data)
+        result['html_template'] = manual_draft_template(data, aspect=draft.aspect)
         result.update(revision=1, updated_at=s.now())
         data['drafts'].append(result)
         if reuse_existing:

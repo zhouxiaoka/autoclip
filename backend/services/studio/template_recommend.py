@@ -65,17 +65,82 @@ def _is_zh_locale(locale: str | None) -> bool:
     return norm == 'zh' or norm.startswith('zh-')
 
 
-def _default_template_for_locale(locale: str | None) -> str:
+def _normalize_aspect(aspect: str | None) -> str:
+    norm = (aspect or '').strip().lower()
+    return 'landscape' if norm == 'landscape' else 'portrait'
+
+
+def _default_template_for_locale(locale: str | None, *, aspect: str | None = None) -> str:
+    if _normalize_aspect(aspect) == 'landscape':
+        try:
+            from backend.services.studio.templates import registry as template_registry
+
+            if template_registry.template_supports_aspect('editorial_landscape', 'landscape'):
+                return 'editorial_landscape'
+        except Exception:  # noqa: BLE001 - safe fallback when registry is unavailable
+            pass
+        return 'classic'
     # Chinese vertical platforms render `interview_zh` via `classic` (50.6% zero-export vs
     # editorial's 74.2%, zero remote-download failure risk). Non-Chinese keeps `editorial`.
     return 'classic' if _is_zh_locale(locale) else 'editorial'
 
 
-def decide(signals: dict, *, locale: str | None = None) -> tuple[str, str]:
+def _landscape_fallback_candidates(
+    catalog_items,
+    *,
+    reason: str,
+    default_tpl: str,
+) -> list[dict]:
+    """Build deterministic landscape-only fallback candidates when V2 match has no profiled hit."""
+    seen: set[str] = set()
+    rows: list[dict] = []
+
+    def _push(tid: str, score: float, collection=None, archetype=None) -> None:
+        if not tid or tid in seen:
+            return
+        seen.add(tid)
+        rows.append({
+            'id': tid,
+            'score': score,
+            'reason_code': reason,
+            'collection': collection if isinstance(collection, str) else None,
+            'archetype': archetype if isinstance(archetype, str) else None,
+        })
+
+    _push(default_tpl, 1.0)
+    if isinstance(catalog_items, (list, tuple)):
+        for item in catalog_items:
+            if not isinstance(item, dict):
+                continue
+            tid = str(item.get('id') or '').strip()
+            if not tid or tid in seen:
+                continue
+            aspects = item.get('aspects')
+            if not aspects and isinstance(item.get('match_profile'), dict):
+                aspects = item['match_profile'].get('aspects')
+            if isinstance(aspects, (list, tuple)) and 'landscape' in [str(a).strip().lower() for a in aspects]:
+                _push(tid, 0.85, item.get('collection'), item.get('archetype'))
+            if len(rows) >= 3:
+                break
+    if len(rows) < 3:
+        _push('classic', 0.5)
+    return rows[:3]
+
+
+def decide(signals: dict, *, locale: str | None = None, aspect: str | None = None) -> tuple[str, str]:
     """Street when the picture is a short vertical or the pace is fast."""
     scene = signals.get('scene')
     pace = signals.get('pace')
-    default_tpl = _default_template_for_locale(locale)
+    norm_aspect = _normalize_aspect(aspect)
+    default_tpl = _default_template_for_locale(locale, aspect=norm_aspect)
+    if norm_aspect == 'landscape':
+        if scene == 'seated_interview':
+            return default_tpl, 'seated_interview'
+        if scene == 'speech':
+            return default_tpl, 'speech'
+        if scene == 'street' or pace == 'fast':
+            return default_tpl, 'street_quick'
+        return default_tpl, 'default'
     if scene == 'street' or pace == 'fast':
         # Avoid dumping Chinese local talking-head clips into 64px punchy `street` by default.
         return (default_tpl if _is_zh_locale(locale) else 'street'), 'street_quick'
@@ -118,8 +183,27 @@ def pack(
     }
 
 
-def fallback(reason: str = 'default', *, locale: str | None = None) -> dict:
-    return pack(_default_template_for_locale(locale), reason, signals_from_media(None, None, None), matcher_version='v1')
+def fallback(
+    reason: str = 'default',
+    *,
+    locale: str | None = None,
+    aspect: str | None = None,
+    catalog_items=None,
+) -> dict:
+    norm_aspect = _normalize_aspect(aspect)
+    default_tpl = _default_template_for_locale(locale, aspect=norm_aspect)
+    candidates = (
+        _landscape_fallback_candidates(catalog_items, reason=reason, default_tpl=default_tpl)
+        if norm_aspect == 'landscape'
+        else None
+    )
+    return pack(
+        default_tpl,
+        reason,
+        signals_from_media(None, None, None),
+        candidates=candidates,
+        matcher_version='v1',
+    )
 
 
 def probe_header(header: bytes, budget: float) -> dict:
@@ -169,23 +253,26 @@ def recommend_template(
     probe=None,
     clock=None,
     locale: str | None = None,
+    aspect: str | None = None,
     catalog_items=None,
 ) -> dict:
     """Return before `budget` seconds. `url` is not fetched."""
     del url  # accepted so the route can validate it; the probe never opens it
     clock = time.monotonic if clock is None else clock
     probe = probe_header if probe is None else probe
+    norm_aspect = _normalize_aspect(aspect)
     started = clock()
     if not header:
-        if locale:
+        if locale or norm_aspect == 'landscape':
             try:
                 from backend.services.studio.template_matcher_v2 import match_templates_v2
 
                 empty_sig = signals_from_media(None, None, None)
                 matcher_ver, matched = match_templates_v2(
-                    empty_sig,
+                    {**empty_sig, 'aspect': norm_aspect},
                     catalog_items=catalog_items,
                     locale=locale,
+                    aspect=norm_aspect,
                     top_k=3,
                 )
                 if matcher_ver == 'v2' and matched:
@@ -199,25 +286,26 @@ def recommend_template(
                     )
             except Exception:  # noqa: BLE001 - V2 matching never breaks V1 recommendation
                 pass
-        return fallback('default', locale=locale)
+        return fallback('default', locale=locale, aspect=norm_aspect, catalog_items=catalog_items)
     remaining = budget - (clock() - started)
     if remaining <= 0:
-        return fallback('timeout', locale=locale)
+        return fallback('timeout', locale=locale, aspect=norm_aspect, catalog_items=catalog_items)
     try:
         signals = probe(header, remaining)
     except TimeoutError:
-        return fallback('timeout', locale=locale)
+        return fallback('timeout', locale=locale, aspect=norm_aspect, catalog_items=catalog_items)
     if clock() - started > budget:
-        return fallback('timeout', locale=locale)
+        return fallback('timeout', locale=locale, aspect=norm_aspect, catalog_items=catalog_items)
     norm_signals = signals if isinstance(signals, dict) else {}
-    v1_template, v1_reason = decide(norm_signals, locale=locale)
+    v1_template, v1_reason = decide(norm_signals, locale=locale, aspect=norm_aspect)
     try:
         from backend.services.studio.template_matcher_v2 import match_templates_v2
 
         matcher_ver, matched = match_templates_v2(
-            norm_signals,
+            {**norm_signals, 'aspect': norm_aspect},
             catalog_items=catalog_items,
             locale=locale,
+            aspect=norm_aspect,
             top_k=3,
         )
         if matcher_ver == 'v2' and matched:
@@ -231,4 +319,9 @@ def recommend_template(
             )
     except Exception:  # noqa: BLE001 - V2 matching never breaks V1 recommendation
         pass
-    return pack(v1_template, v1_reason, norm_signals, matcher_version='v1')
+    candidates = (
+        _landscape_fallback_candidates(catalog_items, reason=v1_reason, default_tpl=v1_template)
+        if norm_aspect == 'landscape'
+        else None
+    )
+    return pack(v1_template, v1_reason, norm_signals, candidates=candidates, matcher_version='v1')
