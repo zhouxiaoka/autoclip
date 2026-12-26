@@ -1,0 +1,22 @@
+{
+  "collection": "creator_interview",
+  "archetype": "interview_lower_third",
+  "match_profile": {
+    "aspects": [
+      "landscape"
+    ],
+    "formats": {
+      "interview": 1.0,
+      "podcast": 0.96
+    },
+    "language_fit": [
+      "en",
+      "zh",
+      "bilingual"
+    ],
+    "ordinary_footage_verified": true,
+    "framing": "full_face",
+    "energy": "calm",
+    "caption_density": "standard"
+  }
+}

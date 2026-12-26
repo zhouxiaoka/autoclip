@@ -1,0 +1,99 @@
+id: studio_luxe_16x9
+version: 1
+name:
+  zh: 暗金会客室
+  en: Studio Luxe
+motion_policy: allow_automotion
+fit:
+  formats:
+    sit_down_interview: 1.0
+    podcast_studio: 0.98
+  needs_face: false
+canvas:
+  aspects:
+  - landscape
+  overlay_px:
+  - 1920
+  - 1080
+  fps: 30
+base:
+  framing: full_face
+  face_y: 0.42
+  head_zone:
+  - 140
+  - 620
+  zoom:
+    mode: creep
+    creep: 0.0
+  transitions:
+    broll: zoomblur
+    max: 0
+  grade: eq=saturation=1.0:contrast=1.0
+  scrim:
+    enabled: false
+  progress_bar:
+    enabled: false
+overlay:
+  entry: index.html
+  slots:
+    hook:
+      top: 585
+      alt_top: 64
+    subtitle:
+      top: 850
+      max_rows: 2
+  safe_area: youtube_long
+  limits:
+    effect_text_max: 6
+    emphasis_gap_s: 3.0
+fields:
+  required:
+  - title_lines
+  - cues
+  optional:
+  - kicker
+  - speakers
+  - emphasis
+  - numbers
+audio:
+  bgm: none
+cover:
+  layout: editorial_3x4
+  from_overlay: false
+caption_layout:
+  font_px: 44
+  inset_px: 166
+  source_limit: 100
+  paging_mode: sentence
+  screen_sec: 5.0
+  bilingual_align: per_cue
+  keep_punctuation: true
+  burn_cover_title: true
+  en_key_propagates: false
+meta:
+  desc:
+    zh: 暖色掠光揭开片名，访谈原话落在实景留白处。
+    en: Warm light reveals the title. Spoken lines settle into the space beside the guest.
+  tags:
+  - interview
+  - podcast
+  - landscape
+  - bilingual
+  category: interview
+  preview_layout: fit
+  package_version: 1.1.1
+  min_app_version: "1.8.1"
+  collection: creator_interview
+  archetype: interview_lower_third
+  match_profile:
+    aspects:
+    - landscape
+    formats:
+      interview: 1.0
+      podcast: 0.96
+    language_fit:
+    - en
+    - zh
+    - bilingual
+    ordinary_footage_verified: true
+qa: {}
