@@ -9,6 +9,8 @@ from pathlib import Path
 
 from backend.services.studio.models import Scene
 
+_SRT_UNSET = object()
+
 
 def _gh():
     from backend.services.studio import game_highlights as m
@@ -116,9 +118,10 @@ def _voiced_frames(video, start, length):
     ]
 
 
-def commentary_evidence(video, duration):
+def commentary_evidence(video, duration, srt_path=_SRT_UNSET):
     gh = _gh()
-    captions = gh.local_evidence.inspect_subtitles(video, duration)
+    subtitle = Path(video).parent / "input.srt" if srt_path is _SRT_UNSET else srt_path
+    captions = gh.local_evidence.inspect_subtitles(video, duration, subtitle)
     if (
         captions["valid_cues"] >= max(3, duration / 60)
         and captions["covered_seconds"] >= 0.35 * duration

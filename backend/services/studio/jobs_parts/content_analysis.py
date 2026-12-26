@@ -40,6 +40,22 @@ class ContentRunError(AttributedError, RuntimeError):
     """an uncoded content pipeline failure rebuilt across apply.get, with its snapshot."""
 
 
+def _resolve_project_srt(project_id, video, *, duration=None, include_generated=True):
+    """Resolve project/sibling subtitles, retaining the legacy input.srt fallback."""
+    from backend.services.studio import source_resolver
+
+    resolved = source_resolver.resolve_subtitle(
+        project_id,
+        video,
+        duration=duration,
+        include_generated=include_generated,
+    )
+    if resolved is not None:
+        return resolved
+    legacy = Path(video).parent / 'input.srt'
+    return legacy if legacy.is_file() else None
+
+
 def run_content(project_id, video, platform_min_sec=None, platform_min_label='', *, resume=True, fresh=False):
     """Run the existing content pipeline in this worker, without a second broker queue.
 
@@ -48,7 +64,9 @@ def run_content(project_id, video, platform_min_sec=None, platform_min_label='',
     `resume`/`fresh` control checkpoint reuse (``pipeline_stamp.json`` + step artifacts).
     """
     from backend.pipeline.runner import process_video_pipeline
-    srt = video.parent / 'input.srt'
+    # A generated metadata SRT is only reusable after pipeline_resume checks its
+    # source fingerprint; do not hand it to the adapter as an explicit attachment.
+    srt = _resolve_project_srt(project_id, video, include_generated=False)
     # Prefer flags stored on the open analysis (retry command), then explicit kwargs.
     if not fresh:
         try:
@@ -59,7 +77,7 @@ def run_content(project_id, video, platform_min_sec=None, platform_min_label='',
             logger.debug('analysis fresh-flag read skipped (%s)', type(exc).__name__)
     kwargs = {
         'project_id': project_id, 'input_video_path': str(video),
-        'input_srt_path': str(srt) if srt.exists() else None,
+        'input_srt_path': str(srt) if srt is not None else None,
         'clips_only': True,  # studio renders from the source: no clustering, no per-clip re-encode
         'resume': resume,
         'fresh': fresh,
@@ -442,7 +460,12 @@ def _content_drafts(project_id, plan, video, platforms=()):
                     from backend.utils.speech_recognizer import (
                         generate_subtitle_for_video,
                     )
-                    generate_subtitle_for_video(video, output_path=video.parent / 'input.srt')
+                    from backend.core.path_utils import get_project_raw_directory
+
+                    generate_subtitle_for_video(
+                        video,
+                        output_path=get_project_raw_directory(project_id) / 'input.srt',
+                    )
                 except Exception as asr_exc:  # noqa: BLE001 — keep Auto Edit resilient if ASR unavailable
                     logger.warning('Auto Edit transcription skipped on %s: %s', project_id, asr_exc)
             prefs = Preferences.model_validate(plan['preferences'])
@@ -475,9 +498,27 @@ def _content_drafts(project_id, plan, video, platforms=()):
                 and (plan.get('source_duration') or 0) <= VISUAL_MAX_SOURCE_SEC
             )
             try:
-                drafts = subtitle_drafts(video, prefs, plan['source_duration'], (plan.get('overrides') or {}).get('instruction', ''),
-                                         auto_frame_review=can_frame_review,
-                                         selection_log=selection)
+                from backend.services.studio import source_resolver
+
+                subtitle_path = (
+                    _resolve_project_srt(project_id, video)
+                    or source_resolver.project_subtitle_path(project_id)
+                )
+                call_kwargs = {
+                    'auto_frame_review': can_frame_review,
+                    'selection_log': selection,
+                }
+                import inspect
+
+                if 'srt_path' in inspect.signature(subtitle_drafts).parameters:
+                    call_kwargs['srt_path'] = subtitle_path
+                drafts = subtitle_drafts(
+                    video,
+                    prefs,
+                    plan['source_duration'],
+                    (plan.get('overrides') or {}).get('instruction', ''),
+                    **call_kwargs,
+                )
                 return (drafts, [], {'selection': selection}) if selection else drafts
             except (PipelineFailure, ModelResponseInvalid, UserFacingError) as error:
                 if isinstance(error, UserFacingError) and not _should_rescue_subtitle_analyze_with_local_quick_cut(error):
@@ -558,7 +599,7 @@ def _content_drafts(project_id, plan, video, platforms=()):
         # degrade cleanly to the native subtitle/text LLM route if subtitles or ASR are ready
         # instead of failing or dropping directly into local_quick_cut.
         vision_err = UserFacingError('视觉理解暂不可用，切换为字幕分析', code='vision_unavailable_subtitle_fallback')
-        if _j._can_fallback_visual_to_subtitle(vision_err, video, plan):
+        if _j._can_fallback_visual_to_subtitle(vision_err, video, plan, project_id):
             logger.warning(
                 'Visual model not ready on %s; switching to native subtitle LLM route (vision_unavailable_subtitle_fallback)',
                 project_id,
@@ -616,7 +657,7 @@ def _content_drafts(project_id, plan, video, platforms=()):
             # Before dropping into local_quick_cut, try the native text-LLM subtitle route when available
             # (fixes chatgpt_subscription vision_unavailable / empty visual events falling straight to LQC).
             empty_vision_err = UserFacingError('画面分析未产出片段', code='vision_unavailable_subtitle_fallback')
-            if _j._can_fallback_visual_to_subtitle(empty_vision_err, video, plan):
+            if _j._can_fallback_visual_to_subtitle(empty_vision_err, video, plan, project_id):
                 try:
                     from backend.services.platform_strategy import long_form_minimum
                     min_sec, label = long_form_minimum(platforms)
@@ -649,7 +690,7 @@ def _content_drafts(project_id, plan, video, platforms=()):
                 )
                 return rescued, [event.model_dump() for event in events], {**(coverage or {}), 'rescued': True, 'fallback_origin': 'local_quick_cut'}
     except Exception as error:
-        if _j._can_fallback_visual_to_subtitle(error, video, plan):
+        if _j._can_fallback_visual_to_subtitle(error, video, plan, project_id):
             logger.warning(
                 'Visual analysis failed on %s (%s); automatically falling back to subtitle route',
                 project_id,
@@ -676,7 +717,10 @@ def _content_drafts(project_id, plan, video, platforms=()):
             # sound and point to an SRT instead of a bare 「没有找到可用镜头」. Model/network errors
             # (VisionRequestError) keep their own message.
             from backend.pipeline import media_precheck
-            silent = media_precheck.silent_visual_failure(video, srt_available=(Path(video).parent / 'input.srt').is_file())
+            silent = media_precheck.silent_visual_failure(
+                video,
+                srt_available=_resolve_project_srt(project_id, Path(video)) is not None,
+            )
             if silent is not None:
                 raise silent from error
         analysis_mode = str(((plan or {}).get('analysis_preferences') or {}).get('analysis_mode') or '').strip().lower()

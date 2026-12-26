@@ -265,6 +265,7 @@ class AnalysisRecoveryPolicy:
         error: BaseException,
         video: Path,
         plan: dict[str, Any] | None,
+        project_id: str | None = None,
     ) -> bool:
         """True when a production visual failure can safely degrade to the subtitle analysis route.
 
@@ -314,13 +315,31 @@ class AnalysisRecoveryPolicy:
         if _is_hard_stop_upstream_error(error):
             return False
 
-        if (Path(video).parent / 'input.srt').is_file():
-            return True
+        from backend.services.studio.subtitle_codec import (
+            SUBTITLE_GENERATED_MAX_BYTES,
+            has_usable_subtitle,
+        )
+
+        subtitle = None
+        if project_id:
+            from backend.services.studio.jobs_parts.content_analysis import _resolve_project_srt
+
+            subtitle = _resolve_project_srt(project_id, Path(video))
+        else:
+            legacy = Path(video).parent / 'input.srt'
+            subtitle = legacy if legacy.is_file() else None
         try:
             probed = _j.intelligence._probe(video) or {}
         except Exception as exc:  # noqa: BLE001
             logger.debug('audio stream probe failed (%s)', type(exc).__name__)
             probed = {}
+        has_subtitle = has_usable_subtitle(
+            subtitle,
+            duration=probed.get('duration'),
+            max_bytes=SUBTITLE_GENERATED_MAX_BYTES,
+        )
+        if has_subtitle:
+            return True
         if not probed.get('audio'):
             return False
         try:
@@ -391,8 +410,18 @@ def _can_fallback_subtitle_to_visual(
     )
 
 
-def _can_fallback_visual_to_subtitle(error: BaseException, video: Path, plan: dict[str, Any] | None) -> bool:
-    return DEFAULT_RECOVERY_POLICY.can_fallback_visual_to_subtitle(error, video, plan)
+def _can_fallback_visual_to_subtitle(
+    error: BaseException,
+    video: Path,
+    plan: dict[str, Any] | None,
+    project_id: str | None = None,
+) -> bool:
+    return DEFAULT_RECOVERY_POLICY.can_fallback_visual_to_subtitle(
+        error,
+        video,
+        plan,
+        project_id,
+    )
 
 
 def _should_rescue_visual_with_local_quick_cut(error: Exception) -> bool:
@@ -486,9 +515,11 @@ def _salvage_srt_local_quick_cut_drafts(
     falling back to duration-based visual local_quick_cut when SRT is absent or slices empty."""
     _j = jobs_facade()
     window = (plan.get('overrides') or {}).get('source_window')
-    srt_candidate = Path(video).parent / 'input.srt'
+    from backend.services.studio.jobs_parts.content_analysis import _resolve_project_srt
+
+    srt_candidate = _resolve_project_srt(project_id, Path(video))
     drafts: list[dict] = []
-    if srt_candidate.is_file():
+    if srt_candidate is not None and srt_candidate.is_file():
         try:
             from backend.pipeline import local_fallback_slicer
             from backend.utils.text_processor import TextProcessor

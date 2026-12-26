@@ -96,6 +96,34 @@ def test_attached_utf16_subtitles_reach_analysis_without_asr(case, monkeypatch):
     assert srt.read_bytes() == original
 
 
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_attached_bomless_utf16_subtitles_reach_analysis_without_asr(case, monkeypatch, encoding):
+    from backend.utils.text_processor import TextProcessor
+
+    adapter, video, srt, calls = case
+    srt.write_bytes(SRT.encode(encoding))
+    original = srt.read_bytes()
+
+    def analyse(path, *_args):
+        calls.append(("analyse", TextProcessor.parse_srt(path)))
+        raise PipelineFailure("ANALYZE", "stop after subtitle acceptance", code="fixture_stop")
+
+    monkeypatch.setattr(adapter, "_find_clips_in_one_pass", analyse)
+    result = asyncio.run(adapter.process_project_sync(str(video), str(srt), clips_only=True))
+    assert result["error_code"] == "fixture_stop"
+    assert "asr" not in calls
+    assert (
+        "analyse",
+        [{
+            "start_time": "00:00:00,000",
+            "end_time": "00:01:00,000",
+            "text": "有效的人声字幕。",
+            "index": 1,
+        }],
+    ) in calls
+    assert srt.read_bytes() == original
+
+
 def test_unexpected_asr_error_is_not_reported_as_silent_source(case, monkeypatch):
     adapter, video, srt, calls = case
     def broken(*a, **k):
@@ -132,3 +160,65 @@ def test_empty_generated_subtitle_is_not_accepted_or_stamped(case, monkeypatch, 
     assert result['stage'] == 'SUBTITLE'
     assert not stamps
     assert not any(isinstance(c, tuple) for c in calls)
+
+
+def test_generated_asr_subtitle_above_upload_limit_is_still_usable(tmp_path):
+    from backend.utils.text_processor import TextProcessor
+    from backend.services.studio.subtitle_codec import has_usable_subtitle
+
+    large_text = "a" * (2 * 1024 * 1024 + 64)
+    subtitle = tmp_path / "generated.srt"
+    subtitle.write_text(
+        f"1\n00:00:00,000 --> 00:00:05,000\n{large_text}\n",
+        encoding="utf-8",
+    )
+    assert subtitle.stat().st_size > 2 * 1024 * 1024
+    assert has_usable_subtitle(subtitle) is False  # external attachment policy
+    assert TextProcessor.has_usable_srt(subtitle) is True
+    assert TextProcessor.parse_srt(subtitle)[0]["text"] == large_text
+
+
+def test_upload_limit_is_checked_after_utf8_normalization():
+    from backend.services.studio.subtitle_codec import (
+        SubtitleTooLarge,
+        normalize_subtitle_bytes,
+    )
+
+    text = "1\n00:00:00,000 --> 00:00:05,000\n" + ("中" * 700_000) + "\n"
+    raw = text.encode("gb18030")
+    assert len(raw) < 2 * 1024 * 1024
+    assert len(text.encode("utf-8")) > 2 * 1024 * 1024
+    with pytest.raises(SubtitleTooLarge):
+        normalize_subtitle_bytes(raw)
+
+
+def test_unnumbered_cue_gets_deterministic_index_and_overlapping_cues_are_clipped():
+    from backend.services.studio.subtitle_codec import inspect_subtitle_bytes
+
+    raw = (
+        b"00:00:01,000 --> 00:00:02,000\nHello\n\n"
+        b"2\n00:00:58,000 --> 00:01:01,000\nTail\n"
+    )
+    inspection = inspect_subtitle_bytes(raw, duration=60)
+    assert inspection.cues[0].index == 1
+    assert inspection.cues[0].text == "Hello"
+    assert inspection.valid_ranges[-1] == (58.0, 60.0)
+
+
+def test_intake_rejects_subtitle_that_exceeds_limit_only_after_utf8_normalization():
+    import io
+
+    from fastapi import HTTPException, UploadFile
+    from backend.api.v1.studio_routes.intake import _read_subtitle_upload
+
+    text = "1\n00:00:00,000 --> 00:00:05,000\n" + ("中" * 700_000) + "\n"
+    raw = text.encode("gb18030")
+    assert len(raw) < 2 * 1024 * 1024
+    assert len(text.encode("utf-8")) > 2 * 1024 * 1024
+    upload = UploadFile(filename="captions.srt", file=io.BytesIO(raw))
+    with pytest.raises(HTTPException) as caught:
+        asyncio.run(_read_subtitle_upload(upload))
+    assert caught.value.status_code == 422
+
+    invalid = UploadFile(filename="invalid.srt", file=io.BytesIO(b"not an srt"))
+    assert asyncio.run(_read_subtitle_upload(invalid)) == b"not an srt"

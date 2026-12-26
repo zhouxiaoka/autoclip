@@ -118,7 +118,13 @@ def _apply_source_window_to_srt(srt_path: Path, start: float, end: float, *, shi
     temp cut (relative to cut start) back onto the original timeline before filtering.
     """
     import pysrt
-    subs = pysrt.open(str(srt_path))
+    from backend.services.studio.subtitle_codec import (
+        SUBTITLE_GENERATED_MAX_BYTES,
+        read_subtitle,
+    )
+
+    inspection = read_subtitle(srt_path, max_bytes=SUBTITLE_GENERATED_MAX_BYTES)
+    subs = pysrt.from_string(inspection.canonical_bytes.decode("utf-8"))
     kept = pysrt.SubRipFile()
     for sub in subs:
         if shift:

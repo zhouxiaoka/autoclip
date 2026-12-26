@@ -125,7 +125,7 @@ def test_thumbnail_raise_does_not_fail_download_or_screening(monkeypatch, tmp_pa
     monkeypatch.setattr('backend.utils.thumbnail_generator.generate_project_thumbnail', boom)
     monkeypatch.setattr(
         'backend.services.studio.planning.recommend',
-        lambda video, options: {
+        lambda video, options, **_kwargs: {
             'preferences': {'goal': 'highlight', 'language': 'source', 'aspect': 'original', 'duration': 30},
             'recommended_analysis': 'subtitle',
         },

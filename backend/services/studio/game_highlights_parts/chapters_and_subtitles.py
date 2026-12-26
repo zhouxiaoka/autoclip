@@ -400,8 +400,15 @@ def _recover_result_windows(video, rows, duration, prefs, ranked, confirmed):
 def _commentary_rows(path, duration):
     """Preserve the entire ASR cue. Sub-cue times are estimates for scouting, verified on video."""
     gh = _gh()
+    from backend.services.studio.subtitle_codec import (
+        SUBTITLE_GENERATED_MAX_BYTES,
+        read_subtitle,
+    )
+
+    inspection = read_subtitle(path, max_bytes=SUBTITLE_GENERATED_MAX_BYTES)
+    subtitles = gh.pysrt.from_string(inspection.canonical_bytes.decode("utf-8"))
     rows = []
-    for cue in gh.pysrt.open(str(path), encoding="utf-8-sig"):
+    for cue in subtitles:
         start = cue.start.ordinal / 1000
         end = min(duration, cue.end.ordinal / 1000)
         text = " ".join(cue.text.split())
@@ -474,12 +481,21 @@ def _ordered_excerpts(parts: list[str], text: str) -> bool:
     return True
 
 
-def subtitle_drafts(video, prefs, duration, instruction="", *, auto_frame_review=False, selection_log=None):
+def subtitle_drafts(
+    video,
+    prefs,
+    duration,
+    instruction="",
+    *,
+    auto_frame_review=False,
+    selection_log=None,
+    srt_path=None,
+):
     gh = _gh()
     from backend.pipeline.failures import failure_from_speech_error
     from backend.utils.speech_recognizer import SpeechRecognitionError, generate_subtitle_for_video
 
-    path = Path(video).parent / "input.srt"
+    path = Path(srt_path) if srt_path else (Path(video).parent / "input.srt")
     if not path.is_file():
         try:
             generate_subtitle_for_video(video, output_path=path)

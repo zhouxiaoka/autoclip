@@ -206,17 +206,20 @@ def analyze_again(project_id: str, db: Session = Depends(get_db)):
         else ImportOptions.model_validate(Preferences.model_validate(config.get("creative", {})).model_dump())
     )
     url = None
+    from backend.services.studio import source_resolver
+
     try:
         s.jobs.source(project_id)
-    except FileNotFoundError:
+    except (FileNotFoundError, source_resolver.SourceReferenceError):
         url = (project.project_metadata or {}).get("source_url")
         if not url:
             raise HTTPException(404, "原素材不存在，请重新导入") from None
     if not url:
-        from backend.services.studio import preflight
+        from backend.services.studio import preflight, source_resolver
 
         video = s.jobs.source(project_id)
-        s.call(preflight.check, preflight.ResolvedInputs(video, video.parent / "input.srt", entry="studio", goal=prefs.goal))
+        subtitle = source_resolver.resolve_subtitle(project_id, video)
+        s.call(preflight.check, preflight.ResolvedInputs(video, subtitle, entry="studio", goal=prefs.goal))
     run_id = s.call(s.jobs.inspect_project, project_id, prefs, url, (project.processing_config or {}).get("creative_browser"))
     return {"ok": True, "analysis_run_id": run_id}
 
@@ -295,10 +298,11 @@ def retry_command(project_id: str, body: RetryCommand, db: Session = Depends(get
         recovered = s.call(s.store.recover, project_id)
         confirmed_visual = not prefs.auto_start and (recovered.get("plan") or {}).get("confirmed_analysis") == "visual"
         if not confirmed_visual and not attempts.by_key(recovered, body.idempotency_key):
-            from backend.services.studio import preflight
+            from backend.services.studio import preflight, source_resolver
 
             video = s.jobs.source(project_id)
-            s.call(preflight.check, preflight.ResolvedInputs(video, video.parent / "input.srt", entry="studio", goal=prefs.goal))
+            subtitle = source_resolver.resolve_subtitle(project_id, video)
+            s.call(preflight.check, preflight.ResolvedInputs(video, subtitle, entry="studio", goal=prefs.goal))
     run_id = s.call(s.jobs.inspect_project, project_id, prefs, url, config.get("creative_browser"), retry=retry)
     receipt = attempts.by_key(s.call(s.store.read, project_id), body.idempotency_key)
     return {"ok": True, "analysis_run_id": run_id, "attempt": attempts.public(receipt) if receipt else None}
@@ -352,9 +356,11 @@ def correct_plan(project_id: str, body: ImportOptions, db: Session = Depends(get
     with s.store.lock:
         recovered = s.store.recover(project_id)
         url = None
+        from backend.services.studio import source_resolver
+
         try:
             s.jobs.source(project_id)
-        except FileNotFoundError:
+        except (FileNotFoundError, source_resolver.SourceReferenceError):
             url = (project.project_metadata or {}).get("source_url")
             if not url:
                 raise HTTPException(404, "原素材不存在，请重新导入") from None
@@ -362,10 +368,11 @@ def correct_plan(project_id: str, body: ImportOptions, db: Session = Depends(get
             # Cleanly supersede the active run instead of throwing HTTP 409 lock conflicts.
             s.jobs.cancel_project(project_id)
         if not url:
-            from backend.services.studio import preflight
+            from backend.services.studio import preflight, source_resolver
 
             video = s.jobs.source(project_id)
-            s.call(preflight.check, preflight.ResolvedInputs(video, video.parent / "input.srt", entry="studio", goal=body.goal))
+            subtitle = source_resolver.resolve_subtitle(project_id, video)
+            s.call(preflight.check, preflight.ResolvedInputs(video, subtitle, entry="studio", goal=body.goal))
         previous_config = dict(project.processing_config or {})
         saved = previous_config.get("smart_import") or {}
         retained = {}

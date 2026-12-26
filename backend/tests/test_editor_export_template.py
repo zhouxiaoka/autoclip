@@ -312,7 +312,7 @@ def test_remake_freezes_composition_until_confirmation_and_export(client, monkey
         'layout': 'blur', 'revision': 2}).model_dump()
     old['id'] = 'first'
     store.write('p1', {'drafts': [old], 'jobs': [], 'analysis': {'status': 'running'}, 'output_variants': []})
-    monkeypatch.setattr(planning, 'recommend', lambda *args: {'preferences': {'duration': 15}, 'overrides': {'html_template': 'editorial'}})
+    monkeypatch.setattr(planning, 'recommend', lambda *args, **kwargs: {'preferences': {'duration': 15}, 'overrides': {'html_template': 'editorial'}})
     monkeypatch.setattr(jobs, 'mark_project', lambda *args, **kw: None)
     from backend.services.studio.models import ImportOptions
     jobs._inspect('p1', ImportOptions(duration=15, auto_start=False), None, None)

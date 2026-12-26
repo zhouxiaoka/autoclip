@@ -90,6 +90,7 @@ def test_w5_3_auto_resume_requeues_interrupted_render_phase_with_saved_checkpoin
             return [SimpleNamespace(id=project_id, processing_config={"smart_import": {"goal": "auto"}})]
 
     dispatched_calls: list[dict] = []
+    monkeypatch.setattr(store, "get_projects_directory", lambda: tmp_path)
     monkeypatch.setattr(store, "directory", lambda _pid: proj_dir)
     monkeypatch.setattr(store, "read", lambda _pid: state)
     monkeypatch.setattr(store, "change", lambda _pid, fn: fn(state))

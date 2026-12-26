@@ -245,6 +245,66 @@ def test_render_export_post_packaging_respects_resolver_for_html_vs_classic(tmp_
     assert classic_job['result']['packaging_plan']['motion_channel'] == 'automotion'
 
 
+def test_render_export_prefers_polished_source_subtitle_over_resolved(tmp_path, monkeypatch):
+    """Curated bilingual/polished/translated captions must outrank the generic resolver result."""
+    from backend.services import labs_settings
+    from backend.services.studio import jobs as studio_jobs, source_resolver
+    from backend.services.studio.automotion import studio_bridge
+    from backend.services.studio.jobs_parts import render_export
+    from backend.services.studio.models import Draft, Scene
+
+    monkeypatch.setenv('AUTOCLIP_DATA_DIR', str(tmp_path / 'data'))
+    project_dir = tmp_path / 'proj-priority'
+    out_dir = project_dir / 'output' / 'studio'
+    out_dir.mkdir(parents=True)
+    src_video = project_dir / 'input.mp4'
+    src_video.write_bytes(b'fake-mp4')
+    raw_srt = project_dir / 'raw' / 'input.srt'
+    raw_srt.parent.mkdir()
+    raw_srt.write_text('1\n00:00:00,000 --> 00:00:05,000\nraw\n', encoding='utf-8')
+    polished = project_dir / 'polished.srt'
+    polished.write_text('1\n00:00:00,000 --> 00:00:05,000\npolished\n', encoding='utf-8')
+    store_data = {'generation': {'features': {}}, 'jobs': [{'job_id': 'job-priority', 'status': 'queued'}]}
+
+    def fake_change(_pid, mutate):
+        mutate(store_data)
+
+    monkeypatch.setattr(labs_settings, 'is_automotion_enabled', lambda: True)
+    monkeypatch.setattr(studio_jobs.store, 'directory', lambda _pid: project_dir)
+    monkeypatch.setattr(studio_jobs.store, 'read', lambda _pid: store_data)
+    monkeypatch.setattr(studio_jobs.store, 'change', fake_change)
+    monkeypatch.setattr(studio_jobs, 'source', lambda _pid: src_video)
+    monkeypatch.setattr(studio_jobs, 'monotonic', lambda: 100.0)
+    monkeypatch.setattr(studio_jobs, '_design_covers', lambda *a: None)
+    monkeypatch.setattr(studio_jobs, '_sync_variant_status', lambda *a: None)
+    monkeypatch.setattr(render_export.project_cancellation, 'checkpoint', lambda *_a, **_kw: None)
+    monkeypatch.setattr(source_resolver, 'resolve_subtitle', lambda *a, **k: raw_srt)
+
+    seen = []
+    def fake_apply_automotion(mp4_path, srt_path, **kwargs):
+        seen.append(srt_path)
+        return mp4_path, {'automotion_enabled': True, 'automotion_fallback': False}
+
+    monkeypatch.setattr(studio_bridge, 'apply_automotion_post_packaging', fake_apply_automotion)
+    (out_dir / 'job-priority.mp4').write_bytes(b'rendered')
+    draft = Draft(id='d1', title='t', scenes=[Scene(id='s1', start=0, end=5)], language='zh')
+    monkeypatch.setattr(
+        studio_jobs,
+        'render_draft',
+        lambda *_a, **_kw: {
+            'title': 't', 'duration': 5.0, 'width': 1080, 'height': 1920,
+            'warnings': [], 'outro_applied': False,
+            'packaging_plan': PackagingPlanResolver.resolve(
+                html_template=None, overlay_active=False, aspect='portrait',
+                subtitles_enabled=True, automotion_enabled=True,
+            ).to_dict(),
+        },
+    )
+    render_export._render('proj-priority', draft, 'job-priority', brand_outro=False)
+    assert len(seen) == 1 and seen[0].is_file()
+    assert 'polished' in seen[0].read_text(encoding='utf-8')
+
+
 def test_builtin_templates_keep_backwards_compat_and_catalog_forwards_match_profile(tmp_path, monkeypatch):
     monkeypatch.setenv('AUTOCLIP_DATA_DIR', str(tmp_path / 'data'))
 

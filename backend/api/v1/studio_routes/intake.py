@@ -384,6 +384,36 @@ def _build_import_options(
         raise HTTPException(422, detail) from None
 
 
+async def _read_subtitle_upload(subtitle: UploadFile | None) -> bytes | None:
+    """Normalize an optional attachment while leaving invalid-SRT fallback intact."""
+    if subtitle is None:
+        return None
+    try:
+        if Path(subtitle.filename or "").suffix.lower() != ".srt":
+            raise HTTPException(422, "字幕文件仅支持 SRT")
+        subtitle_bytes = await subtitle.read(2 * 1024 * 1024 + 1)
+        if not subtitle_bytes or len(subtitle_bytes) > 2 * 1024 * 1024:
+            raise HTTPException(422, "字幕文件为空或超过 2 MB")
+        from backend.services.studio.subtitle_codec import (
+            SubtitleTooLarge,
+            SubtitleValidationError,
+            normalize_subtitle_bytes,
+        )
+
+        try:
+            return normalize_subtitle_bytes(subtitle_bytes)
+        except SubtitleTooLarge as error:
+            # The encoded upload fit, but its canonical persisted UTF-8 does
+            # not. Reject it instead of routing a supplied subtitle to ASR.
+            raise HTTPException(422, "字幕文件超过 2 MB") from error
+        except SubtitleValidationError:
+            # Keep the established fallback: preflight treats an unusable
+            # explicit subtitle as absent and applies the normal ASR gate.
+            return subtitle_bytes
+    finally:
+        await subtitle.close()
+
+
 @router.post("/import")
 @idempotent_import
 async def import_visual(
@@ -543,16 +573,7 @@ async def import_visual(
     if video and not first_chunk:
         await video.close()
         raise HTTPException(422, "视频文件为空，请重新选择")
-    subtitle_bytes = None
-    if subtitle:
-        try:
-            if Path(subtitle.filename or "").suffix.lower() != ".srt":
-                raise HTTPException(422, "字幕文件仅支持 SRT")
-            subtitle_bytes = await subtitle.read(2 * 1024 * 1024 + 1)
-            if not subtitle_bytes or len(subtitle_bytes) > 2 * 1024 * 1024:
-                raise HTTPException(422, "字幕文件为空或超过 2 MB")
-        finally:
-            await subtitle.close()
+    subtitle_bytes = await _read_subtitle_upload(subtitle)
     staged = None
     twitch_source = None
     if twitch_video_id:
@@ -655,7 +676,9 @@ async def import_visual(
         raw = s.store.directory(pid) / "raw"
         raw.mkdir(parents=True, exist_ok=True)
         if subtitle_bytes is not None:
-            (raw / "input.srt").write_bytes(subtitle_bytes)
+            from backend.services.studio.source_resolver import atomic_write_bytes
+
+            atomic_write_bytes(raw / "input.srt", subtitle_bytes)
             if not video:
                 # Upload carried an SRT but no local video yet (URL / async Twitch path); still stamp origin.
                 from backend.services.studio import pipeline_resume
