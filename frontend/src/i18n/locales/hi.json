@@ -3421,5 +3421,7 @@
   "editor.more_landscape_templates": "और लैंडस्केप →",
   "editor.more_portrait_templates": "और पोर्ट्रेट →",
   "styles_lib.dual_tab_landscape": "16:9 लैंडस्केप · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 पोर्ट्रेट · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 पोर्ट्रेट · {{name}}",
+  "星渡 Xindu": "Xindu",
+  "星渡 Xindu 聚合网关。国内直连，OpenAI 兼容。": "Xindu एग्रीगेशन गेटवे। चीन में सीधी पहुंच। OpenAI-संगत।"
 }

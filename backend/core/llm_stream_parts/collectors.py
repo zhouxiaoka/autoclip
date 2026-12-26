@@ -78,7 +78,7 @@ def collect_sse(lines: Any) -> CollectedChat:
             raise ValueError("invalid stream event")
         if data.get("error"):
             err = data["error"]
-            status = _status_of_error_object(err)
+            status = _status_of_error_object(err, data)
             message = err.get("message") if isinstance(err, dict) else str(err)
             raise StreamError(str(message or err), status_code=status, body=data)
         if isinstance(data.get("model"), str):

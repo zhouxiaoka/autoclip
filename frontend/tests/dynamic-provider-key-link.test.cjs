@@ -203,6 +203,56 @@ test('plain custom compatible connection still keeps self-hosted empty-key copy 
     const text = nodes.filter(n => typeof n === 'string').join(' ')
     assert.ok(text.includes('自建服务可留空'))
     assert.equal(nodes.some(n => n?.props?.['data-testid'] === 'dynamic-provider-key-link'), false)
+    assert.equal(nodes.some(n => n?.props?.['data-testid'] === 'catalog-provider-key-link'), false)
+    const pwd = nodes.find(n => n?.type === 'password')
+    assert.ok(pwd)
+    assert.equal(pwd.props.placeholder, 'sk-…（自建服务可留空）')
+  } finally {
+    promoState.writePromoSnapshot(null)
+  }
+})
+
+test('bundled non-legacy compatible catalog presets show direct docs_url Get API Key link and preset placeholder without sponsor tracking', () => {
+  const { Detail, presetsMod, promoState, links, tracked } = makeHarness(null)
+  try {
+    for (const [id, expectedUrl, expectedPlaceholder] of [
+      ['siliconflow', 'https://cloud.siliconflow.cn/account/ak', 'sk-…'],
+      ['openrouter', 'https://openrouter.ai/keys', 'sk-…'],
+      ['xindu', 'https://xindu.xyz', 'sk-...'],
+    ]) {
+      const preset = presetsMod.getProvider(id)
+      assert.ok(preset && !preset.dynamic, id)
+      const beforeTracked = tracked.length
+      const tree = Detail({
+        preset,
+        m: {
+          settings: { connections: [] },
+          lists: {},
+          busy: {},
+          listErrors: {},
+          lastTrialByConnection: {},
+          keyHints: {},
+          ensureCatalogProvider: () => {},
+          editConnection: () => {},
+        },
+        onBack: () => {},
+      })
+      const nodes = flatten(tree)
+      const text = nodes.filter(n => typeof n === 'string').join(' ')
+      assert.ok(text.includes('获取 API Key'), `${id}: expected Get API Key link`)
+      assert.equal(text.includes('自建服务可留空'), false, `${id}: must not show self-hosted fallback copy`)
+
+      const keyLink = nodes.find(n => n?.props?.['data-testid'] === 'catalog-provider-key-link')
+      assert.ok(keyLink, `${id}: expected catalog-provider-key-link`)
+      assert.equal(keyLink.props.href, expectedUrl)
+      keyLink.props.onClick({ preventDefault() {} })
+      assert.equal(links.at(-1), expectedUrl)
+      assert.equal(tracked.length, beforeTracked, `${id}: bundled non-sponsor docs_url must not emit sponsor tracking`)
+
+      const pwd = nodes.find(n => n?.type === 'password')
+      assert.ok(pwd)
+      assert.equal(pwd.props.placeholder, expectedPlaceholder)
+    }
   } finally {
     promoState.writePromoSnapshot(null)
   }

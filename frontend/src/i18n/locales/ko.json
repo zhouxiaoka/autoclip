@@ -3421,5 +3421,7 @@
   "editor.more_landscape_templates": "가로 템플릿 더 보기 →",
   "editor.more_portrait_templates": "세로 템플릿 더 보기 →",
   "styles_lib.dual_tab_landscape": "16:9 가로 · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 세로 · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 세로 · {{name}}",
+  "星渡 Xindu": "Xindu",
+  "星渡 Xindu 聚合网关。国内直连，OpenAI 兼容。": "Xindu 집계 게이트웨이. 중국에서 바로 연결되며 OpenAI 호환입니다."
 }

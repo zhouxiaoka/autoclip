@@ -3421,5 +3421,7 @@
   "editor.more_landscape_templates": "Plus en paysage →",
   "editor.more_portrait_templates": "Plus en portrait →",
   "styles_lib.dual_tab_landscape": "16:9 Paysage · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Portrait · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Portrait · {{name}}",
+  "星渡 Xindu": "Xindu",
+  "星渡 Xindu 聚合网关。国内直连，OpenAI 兼容。": "Passerelle d’agrégation Xindu. Accès direct en Chine. Compatible OpenAI."
 }

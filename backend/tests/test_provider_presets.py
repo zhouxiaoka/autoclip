@@ -41,13 +41,13 @@ def test_catalog_has_forty_grouped_providers():
     assert catalog.schema_version == 1
     assert catalog.version >= 1
     assert catalog.path == CATALOG_PATH
-    assert len(catalog.providers) == 44
+    assert len(catalog.providers) == 45
     groups = {}
     for item in catalog.providers.values():
         groups[item.group] = groups.get(item.group, 0) + 1
-    assert groups == {"recommended": 1, "popular": 15, "local": 4, "more": 24}
+    assert groups == {"recommended": 1, "popular": 16, "local": 4, "more": 24}
     assert set(catalog.providers) >= {
-        "api88", "infistar", "apimart", "deepseek", "dashscope", "siliconflow", "seed", "glm",
+        "api88", "infistar", "apimart", "deepseek", "dashscope", "siliconflow", "xindu", "seed", "glm",
         "kimi", "minimax-cn", "xiaomi", "openai", "gemini", "whisper", "sensevoice",
         "ollama", "lmstudio", "openrouter", "anthropic", "grok", "qianfan", "hunyuan",
     }
@@ -111,6 +111,20 @@ def test_existing_product_defaults_are_preserved():
     assert dashscope.docs_url == "https://bailian.console.aliyun.com/"
     assert dashscope.referral == "https://www.aliyun.com/benefit?userCode=qmyj6jch"
     assert dashscope.sponsor is None
+    xindu = provider_presets.get_provider("xindu")
+    assert xindu is not None
+    assert xindu.base_url == "https://xindu.xyz/v1"
+    assert xindu.docs_url == "https://xindu.xyz"
+    assert xindu.accepted_hosts == ("xindu.xyz",)
+    assert xindu.sponsor is None
+    assert xindu.referral == ""
+    assert provider_presets.resolve_provider_id("xindu.xyz") == "xindu"
+    assert provider_presets.candidates_for("xindu", "analysis") == (
+        "qwen3.8-flash", "gemini-3.8-flash", "deepseek-flash",
+    )
+    assert provider_presets.candidates_for("xindu", "vision") == (
+        "qwen3.8-flash", "gemini-3.8-flash",
+    )
 
 
 def test_unknown_schema_is_rejected_and_bad_rows_are_skipped(tmp_path):
@@ -162,7 +176,7 @@ def test_importlib_resources_finds_the_catalog():
     assert found == CATALOG_PATH
     catalog = provider_presets.load_provider_catalog()
     assert catalog.path == CATALOG_PATH
-    assert len(catalog.providers) == 44
+    assert len(catalog.providers) == 45
 
 
 def test_installed_wheel_loads_catalog_outside_the_repo(tmp_path):
@@ -215,7 +229,7 @@ assert Path(backend.__file__).resolve().is_relative_to(root)
 assert Path(provider_presets.__file__).resolve().is_relative_to(root)
 provider_presets.reset_catalog_cache()
 catalog = provider_presets.get_catalog()
-assert len(catalog.providers) == 44
+assert len(catalog.providers) == 45
 assert catalog.path.resolve().is_relative_to(root)
 resource = provider_presets._resource_presets_path()
 assert resource is not None and resource.resolve().is_relative_to(root)

@@ -3421,5 +3421,7 @@
   "editor.more_landscape_templates": "横向きをもっと見る →",
   "editor.more_portrait_templates": "縦向きをもっと見る →",
   "styles_lib.dual_tab_landscape": "16:9 横向き · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 縦向き · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 縦向き · {{name}}",
+  "星渡 Xindu": "Xindu（星渡）",
+  "星渡 Xindu 聚合网关。国内直连，OpenAI 兼容。": "Xindu の集約ゲートウェイ。国内から直接接続でき、OpenAI 互換です。"
 }

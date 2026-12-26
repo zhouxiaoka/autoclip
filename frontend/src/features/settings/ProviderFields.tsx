@@ -79,6 +79,11 @@ export default function ProviderFields({ connection, catalogPreset, ariaPrefix =
   const dynamicDocsUrl = dynamicKeyUrl && dynamicPreset?.docs_url && dynamicPreset.docs_url !== dynamicKeyUrl
     ? dynamicPreset.docs_url
     : ''
+  const bundledDocsUrl = !dynamicPreset && !preset?.keyUrl ? (catalogPreset?.docs_url?.trim() || '') : ''
+  const keyPlaceholder = dynamicPreset?.placeholder
+    || catalogPreset?.placeholder
+    || (bundledDocsUrl ? 'sk-…' : preset?.placeholder)
+    || 'sk-…'
   return <>
     {picker}
     {!preset?.local && (sharedKey && !editShared
@@ -98,11 +103,13 @@ export default function ProviderFields({ connection, catalogPreset, ariaPrefix =
               ? <>{t('在官网创建后粘贴到这里。')} <a className="ac-link" href={preset.keyUrl} onClick={e => { e.preventDefault(); openExternalLink(preset.keyUrl) }}>{t('获取 API Key')} ↗</a>
                 {keyLink && keyLink.href !== preset.keyUrl && <> · <a className="ac-link" href={keyLink.href} onClick={e => { e.preventDefault(); openExternalLink(keyLink.href) }}>{keyLink.label} ↗</a></>}
                 {preset.referralUrl && <> · <a className="ac-link" data-author-referral="1" href={preset.referralUrl} onClick={e => { e.preventDefault(); trackSponsorLinkOpened({ sponsor: key || connection.provider, target: 'referral', placement, has_tracking_param: hasTrackingParam(preset.referralUrl) }); openExternalLink(preset.referralUrl!) }}>{t('作者推荐链接')} ↗</a></>}</>
-              : t('自建服务可留空')
+              : bundledDocsUrl
+                ? <>{t('在官网创建后粘贴到这里。')} <a className="ac-link" data-testid="catalog-provider-key-link" href={bundledDocsUrl} onClick={e => { e.preventDefault(); openExternalLink(bundledDocsUrl) }}>{t('获取 API Key')} ↗</a></>
+                : t('自建服务可留空')
         }>
           <Input.Password aria-label={label(t('API 密钥'))} autoComplete="new-password" value={connection.api_key ?? ''}
             status={failed && KEY_ERRORS.has(errorType) ? 'error' : undefined}
-            placeholder={connection.has_key ? t('已保存；留空则不改') : dynamicPreset?.placeholder || preset?.placeholder || 'sk-…'}
+            placeholder={connection.has_key ? t('已保存；留空则不改') : keyPlaceholder}
             onPaste={event => {
               const text = event.clipboardData?.getData('text') || ''
               if (text && offerPastedKey(text, key || connection.provider, connection.base_url)) event.preventDefault()

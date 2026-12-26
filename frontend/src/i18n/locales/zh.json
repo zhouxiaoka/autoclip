@@ -3421,5 +3421,7 @@
   "editor.more_landscape_templates": "更多横屏模板 →",
   "editor.more_portrait_templates": "更多竖屏模板 →",
   "styles_lib.dual_tab_landscape": "16:9 横屏 · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 竖屏 · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 竖屏 · {{name}}",
+  "星渡 Xindu": "星渡 Xindu",
+  "星渡 Xindu 聚合网关。国内直连，OpenAI 兼容。": "星渡 Xindu 聚合网关。国内直连，OpenAI 兼容。"
 }

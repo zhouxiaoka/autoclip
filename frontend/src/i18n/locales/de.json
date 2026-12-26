@@ -3421,5 +3421,7 @@
   "editor.more_landscape_templates": "Mehr Querformat →",
   "editor.more_portrait_templates": "Mehr Hochformat →",
   "styles_lib.dual_tab_landscape": "16:9 Querformat · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Hochformat · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Hochformat · {{name}}",
+  "星渡 Xindu": "Xindu",
+  "星渡 Xindu 聚合网关。国内直连，OpenAI 兼容。": "Xindu-Aggregations-Gateway. Direkter Zugriff in China. OpenAI-kompatibel."
 }

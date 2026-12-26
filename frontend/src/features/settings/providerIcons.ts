@@ -41,6 +41,7 @@ import apimart from '../../assets/providers/apimart.svg'
 import cometapi from '../../assets/providers/cometapi.png'
 import novita from '../../assets/providers/novita.png'
 import poyo from '../../assets/providers/poyo.png'
+import xindu from '../../assets/providers/xindu.svg'
 
 export type ProviderIconTone = 'color' | 'monochrome'
 
@@ -66,6 +67,7 @@ export const PROVIDER_ICONS: Readonly<Partial<Record<string, ProviderIcon>>> = {
   lmstudio: mono(lmstudio),
   openrouter: mono(openrouter),
   siliconflow: color(siliconcloud),
+  xindu: color(xindu),
   'azure-openai': color(azure),
   'amazon-bedrock': color(bedrock),
   'cloudflare-ai-gateway': color(cloudflare),
