@@ -302,7 +302,7 @@ export default function EditingStylePicker({
           const recommendedCard = recommendation?.template === id
           const name = catalog.styleName(id)
           const desc = catalog.styleDesc(id)
-          const poster = posterForTemplate(id, item)
+          const poster = aspect === 'landscape' ? posterForTemplate(id, item, 'landscape') : posterForTemplate(id, item)
           const label = `${name}${recommendedCard ? `, ${t('editing_style.badge')}` : ''}, ${desc}`
           return <div
             key={id}

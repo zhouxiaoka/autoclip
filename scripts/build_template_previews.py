@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 STILLS = ROOT / 'scripts' / 'fixtures' / 'editing-style'
 OUT = ROOT / 'frontend' / 'src' / 'assets' / 'editing-style'
-STYLES = ('editorial', 'street', 'news', 'cinema', 'classic')
+STYLES = ('editorial', 'editorial_landscape', 'street', 'news', 'cinema', 'classic')
 POSTER_MAX = 30 * 1024
 VIDEO_MAX = 120 * 1024
 FILE_MAX = 300 * 1024
@@ -211,6 +211,7 @@ def outputs() -> list[Path]:
     names = []
     for style in STYLES:
         names.extend([OUT / f'{style}.poster.webp', OUT / f'{style}.preview.webm', OUT / f'{style}.preview.mp4'])
+    names.append(OUT / 'classic_landscape.poster.webp')
     return names
 
 

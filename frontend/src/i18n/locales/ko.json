@@ -3419,5 +3419,7 @@
   "editor.aspect_lock_16_9": "16:9 전용",
   "editor.aspect_lock_9_16": "9:16 전용",
   "editor.more_landscape_templates": "가로 템플릿 더 보기 →",
-  "editor.more_portrait_templates": "세로 템플릿 더 보기 →"
+  "editor.more_portrait_templates": "세로 템플릿 더 보기 →",
+  "styles_lib.dual_tab_landscape": "16:9 가로 · {{name}}",
+  "styles_lib.dual_tab_portrait": "9:16 세로 · {{name}}"
 }

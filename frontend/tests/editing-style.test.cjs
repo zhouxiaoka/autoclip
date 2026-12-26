@@ -107,7 +107,9 @@ test('bundled style previews stay inside the size budget', () => {
   assert.deepEqual(names.sort(), [
     'cinema.poster.webp', 'cinema.preview.mp4', 'cinema.preview.webm',
     'classic.poster.webp', 'classic.preview.mp4', 'classic.preview.webm',
+    'classic_landscape.poster.webp',
     'editorial.poster.webp', 'editorial.preview.mp4', 'editorial.preview.webm',
+    'editorial_landscape.poster.webp', 'editorial_landscape.preview.mp4', 'editorial_landscape.preview.webm',
     'news.poster.webp', 'news.preview.mp4', 'news.preview.webm',
     'showcase',
     'street.poster.webp', 'street.preview.mp4', 'street.preview.webm',

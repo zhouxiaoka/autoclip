@@ -101,6 +101,7 @@ export default function HomePage() {
   const [wrappedOpen, setWrappedOpen] = useState(false)
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(() => readRememberedTemplate())
   const [selectedLandscapeTemplate, setSelectedLandscapeTemplate] = useState<string | null>(() => readRememberedTemplateForAspect('landscape'))
+  const [launcherAspectMode, setLauncherAspectMode] = useState<'portrait' | 'landscape' | 'dual'>('portrait')
   const clonerEnabled = useFlag('studio_template_cloner_v1') === true
   const templatesOn = useFlag('pkg_templates_v1') === true
   const [whatsNew, setWhatsNew] = useState<WhatsNewState>({ show: false, currentVersion: '', previousVersion: null })
@@ -122,15 +123,16 @@ export default function HomePage() {
   }, [templatesOn, allTemplates, activeTemplateId, locale])
   const selectedLandscapeStyleMeta = useMemo(() => {
     if (!templatesOn || !allTemplates.length) return null
-    const targetId = selectedLandscapeTemplate || 'studio_luxe_16x9'
+    const targetId = selectedLandscapeTemplate || 'editorial_landscape'
     const match = allTemplates.find(item => item.id === targetId)
+      || allTemplates.find(item => item.id === 'studio_luxe_16x9')
       || allTemplates.find(item => item.id === 'classic')
       || allTemplates[0]
     if (!match) return null
     return {
       id: match.id,
       name: resolveTemplateDisplayName(match, locale, match.id),
-      poster: posterForTemplate(match.id, match),
+      poster: posterForTemplate(match.id, match, 'landscape'),
       previewUrl: resolveTemplateAssetUrl(match.preview_mp4_url || match.preview_webm_url),
     }
   }, [templatesOn, allTemplates, selectedLandscapeTemplate, locale])
@@ -468,16 +470,23 @@ export default function HomePage() {
           {setupNeeded === null ? (
             <div className="ac-home-boot-placeholder" data-testid="home-setup-loading" aria-busy="true" />
           ) : (
-            <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} externalLandscapeTemplate={selectedLandscapeTemplate} onLandscapeTemplateChange={id => { setSelectedLandscapeTemplate(id); writeRememberedTemplateForAspect('landscape', id) }} selectedStyleMeta={selectedStyleMeta} selectedLandscapeStyleMeta={selectedLandscapeStyleMeta} onLocalPreviewFile={f => localPreview.runWithFile(f, 'import_blocked_card')} localPreviewBusy={localPreview.busy} /></div>
+            <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} externalLandscapeTemplate={selectedLandscapeTemplate} onLandscapeTemplateChange={id => { setSelectedLandscapeTemplate(id); writeRememberedTemplateForAspect('landscape', id) }} onAspectModeChange={setLauncherAspectMode} selectedStyleMeta={selectedStyleMeta} selectedLandscapeStyleMeta={selectedLandscapeStyleMeta} onLocalPreviewFile={f => localPreview.runWithFile(f, 'import_blocked_card')} localPreviewBusy={localPreview.busy} /></div>
           )}
           {localPreview.renderHost()}
           {setupNeeded !== null && templatesOn && (
             <div className={setupNeeded ? 'ac-home-curtain--welcome' : undefined}>
               <HomeStyleCurtainWall
+                aspectMode={launcherAspectMode}
                 selectedId={selectedTemplate ?? undefined}
+                selectedLandscapeId={selectedLandscapeTemplate ?? undefined}
                 onSelect={selectHomeTemplate}
+                onSelectLandscape={id => {
+                  writeRememberedTemplateForAspect('landscape', id)
+                  setSelectedLandscapeTemplate(id)
+                }}
                 onOpenClone={() => (setupNeeded ? setSetupRequest(n => n + 1) : setCloneOpen(true))}
                 onOpenAllStyles={() => navigate('/styles')}
+                onOpenStylesForAspect={aspect => navigate(`/styles?aspect=${aspect}`)}
                 clonerEnabled={clonerEnabled}
               />
             </div>

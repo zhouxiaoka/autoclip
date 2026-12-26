@@ -3419,5 +3419,7 @@
   "editor.aspect_lock_16_9": "Solo 16:9",
   "editor.aspect_lock_9_16": "Solo 9:16",
   "editor.more_landscape_templates": "Altri orizzontali →",
-  "editor.more_portrait_templates": "Altri verticali →"
+  "editor.more_portrait_templates": "Altri verticali →",
+  "styles_lib.dual_tab_landscape": "16:9 Orizzontale · {{name}}",
+  "styles_lib.dual_tab_portrait": "9:16 Verticale · {{name}}"
 }

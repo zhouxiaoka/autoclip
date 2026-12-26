@@ -1054,3 +1054,37 @@
   font-weight: 600;
   color: var(--ac-text-secondary);
 }
+
+
+/* === v1.8.4 Round 2: Dual-Aspect Dialog Segmented Tabs === */
+.ac-launcher-dual-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--ac-surface-subtle, rgba(128, 128, 128, 0.08));
+  border: 1px solid var(--ac-border);
+  align-self: flex-start;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.ac-launcher-dual-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ac-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+.ac-launcher-dual-tab.is-active {
+  background: var(--ac-surface, #fff);
+  color: var(--ac-text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}

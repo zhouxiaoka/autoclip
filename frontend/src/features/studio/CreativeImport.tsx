@@ -237,7 +237,7 @@ function queryParamFromLocation(key: string): string | null {
   return read(search) || (qIdx >= 0 ? read(hash.slice(qIdx)) : null)
 }
 
-export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null, onTemplateChange, externalLandscapeTemplate = null, onLandscapeTemplateChange, openStyleRequest = 0, selectedStyleMeta = null, selectedLandscapeStyleMeta = null, onOpenStyles, onLocalPreviewFile, localPreviewBusy = false }: {
+export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null, onTemplateChange, externalLandscapeTemplate = null, onLandscapeTemplateChange, onAspectModeChange, openStyleRequest = 0, selectedStyleMeta = null, selectedLandscapeStyleMeta = null, onOpenStyles, onLocalPreviewFile, localPreviewBusy = false }: {
   onImported: () => Promise<void>
   blocked?: boolean
   onBlocked?: () => void
@@ -247,6 +247,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   onTemplateChange?: (next: HtmlTemplateChoice) => void
   externalLandscapeTemplate?: HtmlTemplateChoice | null
   onLandscapeTemplateChange?: (next: HtmlTemplateChoice) => void
+  onAspectModeChange?: (mode: 'portrait' | 'landscape' | 'dual') => void
   openStyleRequest?: number
   selectedStyleMeta?: SelectedStyleMeta | null
   selectedLandscapeStyleMeta?: SelectedStyleMeta | null
@@ -1063,6 +1064,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const [remoteQueue, setRemoteQueue] = useState<DurableImportQueue | null>(null)
   const [remoteQueueRevision, setRemoteQueueRevision] = useState(0)
   const [styleOpen, setStyleOpen] = useState(false)
+  const [dualStyleTab, setDualStyleTab] = useState<'landscape' | 'portrait'>('landscape')
   const [styleHoverOpen, setStyleHoverOpen] = useState(false)
   const [styleHoverPinned, setStyleHoverPinned] = useState(false)
   const lastStyleRequest = useRef(openStyleRequest)
@@ -1071,6 +1073,11 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const portraitChosen = !explicitNonPortrait && (explicitPortrait || platforms.some(platform => !LANDSCAPE_PLATFORM_SET.has(platform) && platform !== 'original'))
   const landscapeChosen = !explicitPortrait && (explicitNonPortrait || platforms.some(platform => LANDSCAPE_PLATFORM_SET.has(platform) || platform === 'original'))
   const styleAspectMode: 'landscape' | 'portrait' | 'dual' = landscapeChosen && portraitChosen ? 'dual' : (landscapeChosen ? 'landscape' : 'portrait')
+  const onAspectModeChangeRef = useRef(onAspectModeChange)
+  onAspectModeChangeRef.current = onAspectModeChange
+  useEffect(() => {
+    onAspectModeChangeRef.current?.(styleAspectMode)
+  }, [styleAspectMode])
   useEffect(() => {
     if (openStyleRequest <= lastStyleRequest.current) return
     if (onOpenStyles) {
@@ -2019,9 +2026,33 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       {templatesOn && visualOn && <StyleProbeLine sourceKey={styleSourceKey} />}
       {templatesOn && styleAspectMode === 'dual' ? (
         <div className="ac-launcher-dual-sections" data-testid="launcher-dual-style-sections">
-          <div className="ac-launcher-dual-section">
-            <h4 className="ac-launcher-dual-heading">{t('styles_lib.aspect_landscape_kicker')}</h4>
+          <div className="ac-launcher-dual-tabs" role="tablist" aria-label={t('styles_lib.dual_aspect_kicker')} data-testid="launcher-dual-style-tabs">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={dualStyleTab === 'landscape'}
+              data-testid="launcher-dual-tab-landscape"
+              className={`ac-launcher-dual-tab${dualStyleTab === 'landscape' ? ' is-active' : ''}`}
+              onClick={() => setDualStyleTab('landscape')}
+            >
+              <span aria-hidden="true">▭</span>
+              <span>{t('styles_lib.dual_tab_landscape', { name: resolvedLandscapeName })}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={dualStyleTab === 'portrait'}
+              data-testid="launcher-dual-tab-portrait"
+              className={`ac-launcher-dual-tab${dualStyleTab === 'portrait' ? ' is-active' : ''}`}
+              onClick={() => setDualStyleTab('portrait')}
+            >
+              <span aria-hidden="true">▯</span>
+              <span>{t('styles_lib.dual_tab_portrait', { name: resolvedPortraitName })}</span>
+            </button>
+          </div>
+          {dualStyleTab === 'landscape' ? (
             <TemplatePicker
+              key="dual-landscape"
               visual={visualOn}
               aspect="landscape"
               disabled={busy}
@@ -2033,10 +2064,9 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
               hideLegend
               onChange={changeLandscapeTemplate}
             />
-          </div>
-          <div className="ac-launcher-dual-section">
-            <h4 className="ac-launcher-dual-heading">{t('styles_lib.aspect_portrait_kicker')}</h4>
+          ) : (
             <TemplatePicker
+              key="dual-portrait"
               visual={visualOn}
               aspect="portrait"
               disabled={busy}
@@ -2048,7 +2078,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
               hideLegend
               onChange={changeTemplate}
             />
-          </div>
+          )}
         </div>
       ) : templatesOn ? (
         <TemplatePicker
@@ -2064,7 +2094,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
           onChange={styleAspectMode === 'landscape' ? changeLandscapeTemplate : changeTemplate}
         />
       ) : null}
-      {(!templatesOn || chosenTemplate(options.html_template) === 'classic') && portraitChosen && (
+      {(!templatesOn || chosenTemplate(options.html_template) === 'classic') && portraitChosen && (styleAspectMode !== 'dual' || dualStyleTab === 'portrait') && (
         <div className="studio-field">
           <span>{t('竖版版式')}</span>
           <Select
