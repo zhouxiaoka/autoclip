@@ -77,7 +77,7 @@ test('PlatformPicker offline fallback defaults to 6 primary platforms and expand
   rootNode = require('react-dom/client').createRoot(host)
   await React.act(async () => rootNode.render(React.createElement(PlatformPicker, { value: ['douyin'], onChange: () => {} })))
   const initialLabels = [...host.querySelectorAll('.studio-platform-option b')].map(el => el.textContent)
-  assert.deepEqual(initialLabels, ['douyin', 'xiaohongshu', 'bilibili', 'youtube_shorts', 'tiktok', 'youtube_long'])
+  assert.deepEqual(initialLabels, ['bilibili', 'youtube_long', 'douyin', 'xiaohongshu', 'youtube_shorts', 'tiktok'])
   const moreBtn = host.querySelector('.studio-platform-more-btn')
   assert.ok(moreBtn, 'expected + more platforms button')
   await React.act(async () => moreBtn.click())

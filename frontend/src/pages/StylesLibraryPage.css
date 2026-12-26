@@ -474,3 +474,74 @@
   justify-content: center;
   padding: 28px 0 12px;
 }
+
+
+/* === v1.8.4 Three-View Gallery & 16:9 Landscape Widescreen Cards === */
+.ac-styles-lib__aspect-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: var(--ac-surface-subtle, rgba(128, 128, 128, 0.08));
+  border: 1px solid var(--ac-border);
+}
+.ac-styles-lib__aspect-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ac-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease;
+}
+.ac-styles-lib__aspect-tab.is-active {
+  background: var(--ac-surface, #fff);
+  color: var(--ac-text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+.ac-styles-lib__sections {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.ac-styles-lib__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.ac-styles-lib__section-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ac-text);
+}
+.ac-styles-lib__section-link {
+  border: none;
+  background: none;
+  color: var(--ac-accent);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ac-styles-lib__section-link:hover {
+  text-decoration: underline;
+}
+.ac-styles-lib__grid--landscape {
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 18px;
+}
+.ac-styles-card__frame.is-landscape {
+  aspect-ratio: 16 / 9;
+}
+.ac-styles-card__chip--go {
+  background: var(--ac-accent, #111);
+  color: #fff;
+}

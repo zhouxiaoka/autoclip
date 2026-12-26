@@ -89,9 +89,9 @@ test('PlatformPicker shows locale-aware 6 primary platforms, auto-expands on fol
   root = require('react-dom/client').createRoot(host)
   await React.act(async () => root.render(React.createElement(PlatformPicker, { value: ['tiktok'], onChange: () => {} })))
 
-  // Overseas locale default 6
+  // Overseas locale default 6 (grouped: 16:9 landscape then 9:16 portrait)
   const labels = [...host.querySelectorAll('.studio-platform-option b')].map(el => el.textContent)
-  assert.deepEqual(labels, ['tiktok', 'youtube_shorts', 'instagram_reels', 'youtube_long', 'x', 'linkedin'])
+  assert.deepEqual(labels, ['youtube_long', 'x', 'linkedin', 'tiktok', 'youtube_shorts', 'instagram_reels'])
   // Connected count trigger shows 3 (Bilibili + YouTube + TikTok)
   const trigger = host.querySelector('.studio-connectors-trigger')
   assert.ok(trigger && trigger.textContent.includes('publish.connectors.trigger_connected:3'))

@@ -187,29 +187,52 @@ export function normalizeTemplateId(value: unknown): string | null {
   return trimmed && (trimmed === 'classic' || _TEMPLATE_SLUG_RE.test(trimmed)) ? trimmed : null
 }
 
-export function readRememberedTemplate(box: StorageLike = storage): string | null {
+export const LANDSCAPE_TEMPLATE_MEMORY_KEY = 'autoclip.template.landscape.v1'
+export type TemplateAspectSlot = 'portrait' | 'landscape'
+
+function templateKeyForAspect(aspect: TemplateAspectSlot): string {
+  return aspect === 'landscape' ? LANDSCAPE_TEMPLATE_MEMORY_KEY : TEMPLATE_MEMORY_KEY
+}
+
+export function readRememberedTemplateForAspect(aspect: TemplateAspectSlot, box: StorageLike = storage): string | null {
   try {
-    return normalizeTemplateId(box.getItem(TEMPLATE_MEMORY_KEY))
+    return normalizeTemplateId(box.getItem(templateKeyForAspect(aspect)))
   } catch {
     return null
   }
 }
 
-export function writeRememberedTemplate(id: string | undefined | null, box: StorageLike = storage): boolean {
+export function writeRememberedTemplateForAspect(
+  aspect: TemplateAspectSlot,
+  id: string | undefined | null,
+  box: StorageLike = storage,
+): boolean {
   const normalized = normalizeTemplateId(id)
   if (!normalized) return false
   try {
-    box.setItem(TEMPLATE_MEMORY_KEY, normalized)
+    box.setItem(templateKeyForAspect(aspect), normalized)
     return true
   } catch {
     return false
   }
 }
 
-export function clearRememberedTemplate(box: StorageLike = storage): void {
+export function clearRememberedTemplateForAspect(aspect: TemplateAspectSlot, box: StorageLike = storage): void {
   try {
-    box.removeItem(TEMPLATE_MEMORY_KEY)
+    box.removeItem(templateKeyForAspect(aspect))
   } catch { /* ignore */ }
+}
+
+export function readRememberedTemplate(box: StorageLike = storage): string | null {
+  return readRememberedTemplateForAspect('portrait', box)
+}
+
+export function writeRememberedTemplate(id: string | undefined | null, box: StorageLike = storage): boolean {
+  return writeRememberedTemplateForAspect('portrait', id, box)
+}
+
+export function clearRememberedTemplate(box: StorageLike = storage): void {
+  clearRememberedTemplateForAspect('portrait', box)
 }
 
 export function resolveRememberedTemplate(

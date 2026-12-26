@@ -7,6 +7,18 @@ import { errorText, studioApi } from './api'
 import { useOutputLanguages } from './outputLanguages'
 import { defaultImportOptions, type ImportPlan, type ImportOptions } from './types'
 
+const LANDSCAPE_REMAKE_PLATFORMS = new Set(['bilibili', 'youtube_long', 'x', 'linkedin', 'original'])
+
+function readSavedLandscapeTemplate(): string | undefined {
+  try {
+    if (typeof localStorage === 'undefined') return undefined
+    const raw = (localStorage.getItem('autoclip.template.landscape.v1') || '').trim()
+    return raw && (raw === 'classic' || /^[a-z][a-z0-9_-]{1,63}$/.test(raw)) ? raw : undefined
+  } catch {
+    return undefined
+  }
+}
+
 interface Props {
   projectId: string
   plan?: ImportPlan
@@ -48,8 +60,11 @@ export default function PlanEditDialog({ projectId, plan, remake, initialPlatfor
     setError('')
     try {
       if (remake) {
+        const hasLandscapePlatform = platforms.some(p => LANDSCAPE_REMAKE_PLATFORMS.has(p))
+        const landscapeTemplate = value.landscape_template || (hasLandscapePlatform ? readSavedLandscapeTemplate() : undefined)
         await studioApi.correctPlan(projectId, {
           ...value,
+          ...(landscapeTemplate ? { landscape_template: landscapeTemplate } : {}),
           ...(value.ui_locale || uiLocale ? { ui_locale: value.ui_locale || uiLocale } : {}),
           goal: 'auto',
           aspect: null,

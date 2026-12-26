@@ -17,6 +17,7 @@ export function useEditingStyleRecommendation({
   sourceKey,
   url,
   file,
+  aspect,
   onResetPinned,
 }: {
   value: string | undefined
@@ -25,9 +26,12 @@ export function useEditingStyleRecommendation({
   sourceKey: string | null
   url?: string
   file?: File | null
+  aspect?: 'portrait' | 'landscape'
   onResetPinned: () => void
 }) {
-  const [snap, setSnap] = useState<StyleSnapshot>(() => readStyle())
+  const slot: 'portrait' | 'landscape' = aspect === 'landscape' ? 'landscape' : 'portrait'
+  const scopedKey = sourceKey ? (slot === 'landscape' ? `landscape:${sourceKey}` : sourceKey) : null
+  const [snap, setSnap] = useState<StyleSnapshot>(() => readStyle(slot))
   const initialExplicit = value && isValidTemplateChoice(value) ? value : null
   const [manual, setManual] = useState<EditingStyle | null>(initialExplicit)
   const manualRef = useRef<EditingStyle | null>(initialExplicit)
@@ -44,41 +48,44 @@ export function useEditingStyleRecommendation({
   onChangeRef.current = onChange
 
   const current = chosenTemplate(value)
-  const recommendation = snap.key === sourceKey ? snap.result : null
+  const recommendation = scopedKey && snap.key === scopedKey ? snap.result : null
   const resolved = selectionAfterRecommendation(manual, recommendation?.template ?? null, current)
   const selected = resolved.selected
 
-  useEffect(() => subscribeStyle(() => setSnap(readStyle())), [])
+  useEffect(() => {
+    setSnap(readStyle(slot))
+    return subscribeStyle(() => setSnap(readStyle(slot)))
+  }, [slot])
 
-  const prevSourceKeyRef = useRef<string | null>(sourceKey)
+  const prevSourceKeyRef = useRef<string | null>(scopedKey)
   useEffect(() => {
     const prev = prevSourceKeyRef.current
-    prevSourceKeyRef.current = sourceKey
-    if (prev && prev !== sourceKey) {
+    prevSourceKeyRef.current = scopedKey
+    if (prev && prev !== scopedKey) {
       manualRef.current = null
       setManual(null)
     }
     onResetPinned()
-  }, [sourceKey])
+  }, [scopedKey])
 
   useEffect(() => {
-    if (!sourceKey) return
+    if (!scopedKey || !sourceKey) return
     const delay = sourceKey.startsWith('url:') ? 400 : 0
     const handle = window.setTimeout(() => {
-      beginStyleRecommendation(sourceKey, signal => requestStyleRecommendation({ url, file }, signal))
+      beginStyleRecommendation(scopedKey, signal => requestStyleRecommendation({ url, file, aspect }, signal), slot)
     }, delay)
     return () => window.clearTimeout(handle)
-  }, [sourceKey, url, file])
+  }, [scopedKey, sourceKey, url, file, aspect, slot])
 
   useEffect(() => {
-    if (!sourceKey || snap.key !== sourceKey || !snap.result || manualRef.current) return
+    if (!scopedKey || snap.key !== scopedKey || !snap.result || manualRef.current) return
     const next = selectionAfterRecommendation(null, snap.result.template, chosenTemplate(value))
     if (next.apply) onChangeRef.current(next.selected)
-  }, [sourceKey, snap, value])
+  }, [scopedKey, snap, value])
 
   useEffect(() => {
-    if (!sourceKey || snap.key !== sourceKey || !snap.result || shownFor.current === sourceKey) return
-    shownFor.current = sourceKey
+    if (!scopedKey || !sourceKey || snap.key !== scopedKey || !snap.result || shownFor.current === scopedKey) return
+    shownFor.current = scopedKey
     trackTemplatePickerShown({
       recommended: snap.result.template,
       reason_code: snap.result.reason_code,
@@ -86,7 +93,7 @@ export function useEditingStyleRecommendation({
       source_kind: sourceKey.startsWith('file:') ? 'file' : 'link',
       latency_ms: snap.latencyMs,
     })
-  }, [sourceKey, snap])
+  }, [scopedKey, sourceKey, snap])
 
   useEffect(() => {
     const nav = navigator as Navigator & { userAgentData?: { getHighEntropyValues?: (hints: string[]) => Promise<{ architecture?: string; platform?: string }> } }

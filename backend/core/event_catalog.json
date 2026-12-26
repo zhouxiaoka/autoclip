@@ -1587,7 +1587,14 @@
     },
     "studio_platforms_selected": {
       "status": "keep",
-      "domain": "studio"
+      "domain": "studio",
+      "optional_properties": {
+        "selected_platforms": {
+          "description": "Closed-enum list of selected target platform slugs.",
+          "type": "array",
+          "items_enum": "strategy_id"
+        }
+      }
     },
     "studio_template_overridden": {
       "status": "keep",

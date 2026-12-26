@@ -7,13 +7,14 @@ function desktopShell(): boolean {
 }
 
 /** Ask for a style. The file name is not sent. The caller aborts at 2 seconds. */
-export async function requestStyleRecommendation(input: { url?: string; file?: File | null }, signal: AbortSignal): Promise<unknown> {
+export async function requestStyleRecommendation(input: { url?: string; file?: File | null; aspect?: 'portrait' | 'landscape' }, signal: AbortSignal): Promise<unknown> {
   // The browser dev server already proxies /api. Only the desktop shell has to wait for its port.
   if (desktopShell() && !isApiReady()) await waitForApiReady(Math.min(1500, RECOMMEND_TIMEOUT_MS))
   if (signal.aborted) throw new DOMException('aborted', 'AbortError')
   const body = new FormData()
   if (input.url) body.append('url', input.url)
   if (input.file) body.append('header', input.file.slice(0, 1024 * 1024), 'clip.mp4')
+  if (input.aspect) body.append('aspect', input.aspect)
   const pref = readPreference()
   const navLangs = typeof navigator !== 'undefined'
     ? (Array.isArray(navigator.languages) && navigator.languages.length ? navigator.languages : [navigator.language].filter(Boolean))

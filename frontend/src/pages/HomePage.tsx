@@ -43,7 +43,7 @@ import { chosenTemplate } from '../features/studio/editingStyle'
 import { resolveTemplateDisplayName } from '../features/studio/editingStyleCatalogUtils'
 import { posterForTemplate } from '../features/studio/editingStyleMedia'
 import { importTemplateArchive, resolveTemplateAssetUrl, useTemplateCatalog } from '../features/studio/templateCatalogClient'
-import { readRememberedTemplate, writeRememberedTemplate } from '../features/studio/templateMemory'
+import { readRememberedTemplate, readRememberedTemplateForAspect, writeRememberedTemplate, writeRememberedTemplateForAspect } from '../features/studio/templateMemory'
 import {
   consumePendingWrappedOpen,
   DEEPLINK_STYLE_EVENT,
@@ -100,6 +100,7 @@ export default function HomePage() {
   const [cloneOpen, setCloneOpen] = useState(false)
   const [wrappedOpen, setWrappedOpen] = useState(false)
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(() => readRememberedTemplate())
+  const [selectedLandscapeTemplate, setSelectedLandscapeTemplate] = useState<string | null>(() => readRememberedTemplateForAspect('landscape'))
   const clonerEnabled = useFlag('studio_template_cloner_v1') === true
   const templatesOn = useFlag('pkg_templates_v1') === true
   const [whatsNew, setWhatsNew] = useState<WhatsNewState>({ show: false, currentVersion: '', previousVersion: null })
@@ -119,6 +120,20 @@ export default function HomePage() {
       previewUrl: resolveTemplateAssetUrl(match.preview_mp4_url || match.preview_webm_url),
     }
   }, [templatesOn, allTemplates, activeTemplateId, locale])
+  const selectedLandscapeStyleMeta = useMemo(() => {
+    if (!templatesOn || !allTemplates.length) return null
+    const targetId = selectedLandscapeTemplate || 'studio_luxe_16x9'
+    const match = allTemplates.find(item => item.id === targetId)
+      || allTemplates.find(item => item.id === 'classic')
+      || allTemplates[0]
+    if (!match) return null
+    return {
+      id: match.id,
+      name: resolveTemplateDisplayName(match, locale, match.id),
+      poster: posterForTemplate(match.id, match),
+      previewUrl: resolveTemplateAssetUrl(match.preview_mp4_url || match.preview_webm_url),
+    }
+  }, [templatesOn, allTemplates, selectedLandscapeTemplate, locale])
   const importArea = useRef<HTMLDivElement>(null)
   const chooseAnotherVideo = () => {
     importArea.current?.scrollIntoView({ block: 'start' })
@@ -453,7 +468,7 @@ export default function HomePage() {
           {setupNeeded === null ? (
             <div className="ac-home-boot-placeholder" data-testid="home-setup-loading" aria-busy="true" />
           ) : (
-            <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} selectedStyleMeta={selectedStyleMeta} onLocalPreviewFile={f => localPreview.runWithFile(f, 'import_blocked_card')} localPreviewBusy={localPreview.busy} /></div>
+            <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} externalLandscapeTemplate={selectedLandscapeTemplate} onLandscapeTemplateChange={id => { setSelectedLandscapeTemplate(id); writeRememberedTemplateForAspect('landscape', id) }} selectedStyleMeta={selectedStyleMeta} selectedLandscapeStyleMeta={selectedLandscapeStyleMeta} onLocalPreviewFile={f => localPreview.runWithFile(f, 'import_blocked_card')} localPreviewBusy={localPreview.busy} /></div>
           )}
           {localPreview.renderHost()}
           {setupNeeded !== null && templatesOn && (

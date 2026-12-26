@@ -572,3 +572,20 @@
   }
 }
 
+
+
+/* === v1.8.4 Landscape 16:9 Style Picker Grid === */
+.studio-style-row.is-landscape-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  overflow-x: visible;
+}
+.studio-style-row.is-landscape-grid .studio-style-card {
+  width: 100%;
+  min-width: 0;
+  flex: none;
+}
+.studio-style-row.is-landscape-grid .studio-style-thumb {
+  aspect-ratio: 16 / 9;
+}

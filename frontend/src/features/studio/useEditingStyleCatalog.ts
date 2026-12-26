@@ -7,8 +7,10 @@ import {
   installRemoteTemplate,
   resolveLocalizedCopy,
   syncTemplateCatalog,
+  templateSupportsAspect,
   uninstallUserTemplate,
   useTemplateCatalog,
+  type TemplateAspect,
   type TemplateCatalogItem,
 } from './templateCatalogClient'
 
@@ -17,13 +19,27 @@ export function useEditingStyleCatalog({
   sourceKey,
   selected,
   onChoose,
+  aspect,
 }: {
   disabled?: boolean
   sourceKey: string | null
   selected: EditingStyle
   onChoose: (next: EditingStyle, input: 'mouse' | 'keyboard') => void
+  aspect?: TemplateAspect
 }) {
-  const { items: catalogItems, installed, remote } = useTemplateCatalog()
+  const rawCatalog = useTemplateCatalog()
+  const catalogItems = useMemo(
+    () => (aspect ? rawCatalog.items.filter(item => templateSupportsAspect(item, aspect)) : rawCatalog.items),
+    [rawCatalog.items, aspect],
+  )
+  const installed = useMemo(
+    () => (aspect ? rawCatalog.installed.filter(item => templateSupportsAspect(item, aspect)) : rawCatalog.installed),
+    [rawCatalog.installed, aspect],
+  )
+  const remote = useMemo(
+    () => (aspect ? rawCatalog.remote.filter(item => templateSupportsAspect(item, aspect)) : rawCatalog.remote),
+    [rawCatalog.remote, aspect],
+  )
   const [syncing, setSyncing] = useState(false)
   const [importing, setImporting] = useState(false)
   const [installingId, setInstallingId] = useState<string | null>(null)
@@ -63,6 +79,12 @@ export function useEditingStyleCatalog({
     ]
     return ordered.length > 1 ? ['all', ...(hasMine ? ['mine'] : []), ...ordered] : []
   }, [installed, remote, hasMine])
+
+  useEffect(() => {
+    if (activeCategory !== 'all' && !categories.includes(activeCategory)) {
+      setActiveCategory('all')
+    }
+  }, [activeCategory, categories])
 
   const visibleAll = useMemo(
     () => activeCategory === 'all'
