@@ -997,20 +997,23 @@
   background: linear-gradient(135deg, #1b1714 0%, #2d241c 60%, #14110f 100%);
   border: 1px solid var(--ac-border);
 }
+.ac-launcher-pill--dual-style {
+  padding-left: 8px;
+  max-width: 244px;
+}
 .ac-launcher-dual-thumbs {
-  position: relative;
   display: inline-flex;
   align-items: center;
-  width: 36px;
-  height: 24px;
+  gap: 3px;
   flex-shrink: 0;
 }
 .ac-launcher-dual-thumb {
-  position: absolute;
+  position: static;
   overflow: hidden;
   border-radius: 4px;
   border: 1px solid var(--ac-border);
   background: linear-gradient(135deg, #1b1714 0%, #2a211b 100%);
+  flex-shrink: 0;
 }
 .ac-launcher-dual-thumb img {
   width: 100%;
@@ -1021,17 +1024,10 @@
 .ac-launcher-dual-thumb.is-landscape {
   width: 26px;
   height: 15px;
-  left: 0;
-  top: 4px;
-  z-index: 1;
 }
 .ac-launcher-dual-thumb.is-portrait {
-  width: 13px;
-  height: 22px;
-  right: 0;
-  top: 1px;
-  z-index: 2;
-  box-shadow: -2px 0 4px rgba(0, 0, 0, 0.25);
+  width: 14px;
+  height: 24px;
 }
 .ac-launcher-style-popover.is-landscape {
   width: 248px;
@@ -1087,4 +1083,11 @@
   background: var(--ac-surface, #fff);
   color: var(--ac-text);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+.ac-launcher-dual-tab:focus {
+  outline: none;
+}
+.ac-launcher-dual-tab:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ac-accent) 48%, transparent);
+  outline-offset: 2px;
 }

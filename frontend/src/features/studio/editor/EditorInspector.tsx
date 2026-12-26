@@ -907,6 +907,8 @@ export default function EditorInspector({
                   if (item.installed) {
                     selectTemplate(item.id)
                     setGalleryOpen(false)
+                  } else {
+                    void handleInstallAndSelect(item.id)
                   }
                 }}
               >
@@ -922,7 +924,7 @@ export default function EditorInspector({
                         void handleInstallAndSelect(item.id)
                       }}
                     >
-                      {busy ? t('editing_style.installing') : t('editing_style.install')}
+                      {busy ? t('editing_style.installing') : `↓ ${t('styles_lib.action_get')}`}
                     </button>
                   )}
                 </div>
