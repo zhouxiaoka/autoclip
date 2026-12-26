@@ -107,6 +107,7 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
             **({'workflow_mode': options.workflow_mode} if getattr(options, 'workflow_mode', 'clip') not in (None, '', 'clip') else {}),
             **({'motion_skin': options.motion_skin} if getattr(options, 'motion_skin', 'kinetic_frameless') not in (None, '', 'kinetic_frameless') else {}),
             **({'html_template': options.html_template} if getattr(options, 'html_template', None) else {}),
+            **({'landscape_template': options.landscape_template} if getattr(options, 'landscape_template', None) else {}),
             **({'recommended_template': options.recommended_template} if getattr(options, 'recommended_template', None) else {}),
             **({'accepted_recommendation': options.html_template == options.recommended_template} if getattr(options, 'recommended_template', None) and getattr(options, 'html_template', None) else {}),
             **({'max_clips': int(options.max_clips)} if getattr(options, 'max_clips', None) is not None else {}),
@@ -509,8 +510,18 @@ def _remake_layouts(data):
 def _add_confirmed_drafts(data, drafts):
     _j = jobs_facade()
     from backend.services.studio.template_choice import manual_draft_template
-    choice = manual_draft_template(data)
-    rows = [{**d, 'html_template': choice, 'updated_at': _j.store.now()} for d in drafts]
+    rows = [
+        {
+            **d,
+            'html_template': (
+                d['html_template']
+                if d.get('html_template') is not None
+                else manual_draft_template(data, aspect=d.get('aspect'))
+            ),
+            'updated_at': _j.store.now(),
+        }
+        for d in drafts
+    ]
     layouts = (data.get('plan') or {}).get('remake_layouts') or {}
     for row in rows:
         layout = layouts.get(f"{row.get('origin')}:{row.get('aspect')}")
@@ -1154,7 +1165,6 @@ def _run_rescreen_clips(
         plan = state.get('plan') if isinstance(state.get('plan'), dict) else {}
         platforms = list(generation.get('requested_platforms') or ['douyin'])
         primary_platform = platforms[0] if platforms else 'douyin'
-        html_template = generation.get('html_template') or None
 
         # Resolve target aspect from confirmed plan -> existing drafts -> primary platform.
         resolved_aspect = None
@@ -1176,6 +1186,10 @@ def _run_rescreen_clips(
                     break
         if not resolved_aspect:
             resolved_aspect = 'landscape' if primary_platform in ('youtube', 'bilibili') else 'portrait'
+
+        from backend.services.studio.template_choice import selected_template_for_aspect
+
+        html_template = selected_template_for_aspect(generation, resolved_aspect)
 
         new_drafts: list[dict] = []
         new_variants: list[dict] = []

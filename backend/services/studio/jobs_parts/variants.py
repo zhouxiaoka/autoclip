@@ -514,8 +514,7 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
         explicit_cap=explicit_cap,
     )
     _j._record_long_skips(platforms, base_drafts, skipped)
-    from backend.services.studio.template_choice import selected_template
-    chosen = selected_template(generation)
+    from backend.services.studio.template_choice import selected_template_for_aspect
     planned = []
     for base in base_drafts:
         source_id = base['id']
@@ -533,6 +532,7 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
             if explicit_aspect not in ('portrait', 'landscape', 'original'):
                 explicit_aspect = None
             effective_aspect = explicit_aspect or strategy.aspect
+            chosen = selected_template_for_aspect(generation, effective_aspect)
             use_html = bool(chosen) and template_registry.template_supports_aspect(chosen, effective_aspect)
             framed = None  # on-demand versions are framed and packaged when the user asks (produce_variant)
             if now and effective_aspect == 'portrait':
@@ -540,15 +540,15 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
                     value, framed = _j._apply_framing(
                         project_id, value, strategy_id, video, burned, framing_cache, use_html,
                     )
-            planned.append((strategy_id, value, trimmed, framed, now, use_html, source_id))
+            planned.append((strategy_id, value, trimmed, framed, now, use_html, chosen, source_id))
     with llm_usage.timed('packaging'):
-        _j._prefetch_packaging(project_id, [(strategy_id, value) for strategy_id, value, _, _, now, _, _source in planned if now], burned, packaging_cache)
+        _j._prefetch_packaging(project_id, [(strategy_id, value) for strategy_id, value, _, _, now, _, _, _source in planned if now], burned, packaging_cache)
     with llm_usage.timed('post_copy'):
-        posts = _j._posts_for(project_id, [(strategy_id, value) for strategy_id, value, _, _, now, _, _source in planned if now], packaging_cache)
+        posts = _j._posts_for(project_id, [(strategy_id, value) for strategy_id, value, _, _, now, _, _, _source in planned if now], packaging_cache)
     explicit_aspect = ((plan or {}).get('overrides') or {}).get('aspect')
     if explicit_aspect not in ('portrait', 'landscape', 'original'):
         explicit_aspect = None
-    for strategy_id, value, trimmed, framed, now, use_html, source_id in planned:
+    for strategy_id, value, trimmed, framed, now, use_html, chosen, source_id in planned:
         src_lang = _j._draft_source_language(value, packaging_cache)
         burned_lang = packaging_cache.get('burned_language')
         if now:
@@ -757,14 +757,14 @@ def _produce_on_demand(project_id, variant_id):
         burned = _j._source_has_burned_subtitles(project_id, video)
         strategy_id = variant['strategy_id']
         from backend.services.platform_strategy import platform_strategy
-        from backend.services.studio.template_choice import selected_template
+        from backend.services.studio.template_choice import selected_template_for_aspect
         generation = state.get('generation') or {}
-        chosen = variant.get('html_template') or selected_template(generation)
         saved_aspect = raw.get('aspect') if raw.get('aspect') in ('portrait', 'landscape', 'original') else None
         plan_aspect = ((state.get('plan') or {}).get('overrides') or {}).get('aspect')
         explicit_aspect = saved_aspect or (plan_aspect if plan_aspect in ('portrait', 'landscape', 'original') else None)
         effective_aspect = explicit_aspect or platform_strategy(strategy_id).aspect
-        use_html = template_registry.template_supports_aspect(chosen, effective_aspect)
+        chosen = variant.get('html_template') or selected_template_for_aspect(generation, effective_aspect)
+        use_html = bool(chosen) and template_registry.template_supports_aspect(chosen, effective_aspect)
         portrait_crop = use_html and effective_aspect == 'portrait'
         if effective_aspect == 'portrait':
             value, framed = _j._apply_framing(project_id, raw, strategy_id, video, burned, {}, portrait_crop)
@@ -803,7 +803,7 @@ def _produce_on_demand(project_id, variant_id):
                     data['drafts'][index] = {**draft, 'updated_at': _j.store.now()}
             if framed:
                 target['framing'] = framed
-            if portrait_crop:
+            if use_html and chosen:
                 target['html_template'] = chosen
             if (_j._content_key(value), strategy_id) in posts:
                 target['post'] = posts[_j._content_key(value), strategy_id]

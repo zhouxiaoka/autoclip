@@ -562,6 +562,7 @@ class ImportOptions(BaseModel):
     portrait_layout: Literal['auto', 'crop', 'blur'] = 'auto'
     max_clips: int | None = Field(default=None, ge=1, le=20)
     html_template: str | None = None
+    landscape_template: str | None = None
     recommended_template: str | None = None
     workflow_mode: Literal['clip', 'auto_edit'] = 'clip'
     motion_skin: Literal['kinetic_frameless', 'warm_paper_collage', 'swiss_editorial'] = 'kinetic_frameless'
@@ -590,7 +591,7 @@ class ImportOptions(BaseModel):
             return [_coerce_language(item, allow_source=True) for item in value]
         return value
 
-    @field_validator('html_template')
+    @field_validator('html_template', 'landscape_template')
     @classmethod
     def valid_import_template(cls, value: str | None) -> str | None:
         from backend.services.studio.templates import catalog
