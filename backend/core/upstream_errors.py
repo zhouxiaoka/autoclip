@@ -400,9 +400,7 @@ def _from_hints(blob: str, status: int | None) -> UpstreamErrorType | None:
         return UpstreamErrorType.PERMISSION_DENIED
     if status in {401, 403, None} and _contains(blob, _PERMISSION_HINTS) and status != 401:
         return UpstreamErrorType.PERMISSION_DENIED
-    if (status in {401, None} and _contains(blob, _KEY_HINTS)) or (
-        status == 400 and "api key not valid" in blob
-    ):
+    if status in {400, 401, None} and _contains(blob, _KEY_HINTS):
         return UpstreamErrorType.INVALID_KEY
     if status == 403 and _contains(blob, _PERMISSION_HINTS):
         return UpstreamErrorType.PERMISSION_DENIED

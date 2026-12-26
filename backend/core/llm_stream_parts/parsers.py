@@ -229,7 +229,7 @@ def _raise_if_envelope_error(data: dict[str, Any]) -> None:
         return
     if data.get("error"):
         err = data["error"]
-        status = _status_of_error_object(err) or _status_of_error_object(data)
+        status = _status_of_error_object(err, data)
         message = err.get("message") if isinstance(err, dict) else str(err)
         raise StreamError(str(message or err), status_code=status, body=data)
     status_code = _status_of_error_object(data)
@@ -482,14 +482,38 @@ def _symbolic_status(value: Any) -> int | None:
     return _SYMBOLIC_ERROR_STATUS.get(token)
 
 
-def _status_of_error_object(err: Any) -> int | None:
-    if not isinstance(err, dict):
+def _numeric_error_status(obj: Any) -> int | None:
+    if not isinstance(obj, dict):
         return None
-    numeric = _coerce_status(err.get("code")) or _coerce_status(err.get("status"))
+    for field in ("code", "status"):
+        found = _coerce_status(obj.get(field))
+        if found is not None and found >= 400:
+            return found
+    return None
+
+
+def _symbolic_error_status(obj: Any) -> int | None:
+    if not isinstance(obj, dict):
+        return None
+    for field in ("code", "status", "type"):
+        mapped = _symbolic_status(obj.get(field))
+        if mapped is not None and mapped != 400:
+            return mapped
+    return (
+        _symbolic_status(obj.get("code"))
+        or _symbolic_status(obj.get("status"))
+        or _symbolic_status(obj.get("type"))
+    )
+
+
+def _status_of_error_object(err: Any, envelope: dict[str, Any] | None = None) -> int | None:
+    numeric = _numeric_error_status(err) or _numeric_error_status(envelope)
     if numeric is not None:
         return numeric
-    return (
-        _symbolic_status(err.get("code"))
-        or _symbolic_status(err.get("status"))
-        or _symbolic_status(err.get("type"))
-    )
+    for candidate in (err, envelope):
+        if isinstance(candidate, dict):
+            for field in ("code", "status", "type"):
+                mapped = _symbolic_status(candidate.get(field))
+                if mapped is not None and mapped != 400:
+                    return mapped
+    return _symbolic_error_status(err) or _symbolic_error_status(envelope)
