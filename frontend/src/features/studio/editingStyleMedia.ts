@@ -3,6 +3,8 @@ import streetPoster from '../../assets/editing-style/street.poster.webp'
 import newsPoster from '../../assets/editing-style/news.poster.webp'
 import cinemaPoster from '../../assets/editing-style/cinema.poster.webp'
 import classicPoster from '../../assets/editing-style/classic.poster.webp'
+import editorialLandscapePoster from '../../assets/editing-style/editorial_landscape.poster.webp'
+import classicLandscapePoster from '../../assets/editing-style/classic_landscape.poster.webp'
 import postmarkedPoster from '../../assets/editing-style/showcase/postmarked.poster.webp'
 import sumiPoster from '../../assets/editing-style/showcase/sumi.poster.webp'
 import magazineIssuePoster from '../../assets/editing-style/showcase/magazine_issue.poster.webp'
@@ -36,6 +38,12 @@ export const STYLE_POSTERS: Record<BuiltinTemplateChoice, string> = {
   news: newsPoster,
   cinema: cinemaPoster,
   classic: classicPoster,
+}
+
+/** Dedicated 16:9 widescreen covers for built-in landscape & dual-aspect templates (zero portrait crop / sea-otter fallback). */
+export const LANDSCAPE_STYLE_POSTERS: Record<string, string> = {
+  editorial_landscape: editorialLandscapePoster,
+  classic: classicLandscapePoster,
 }
 
 /** 24 curated real template posters spanning all 15 catalog collections for 0ms local load & offline fallback. */
@@ -96,10 +104,14 @@ export const SHOWCASE_POSTER_POOL: readonly string[] = [
 
 type PreviewUrls = { webm: string; mp4: string }
 
-const loaders: Record<BuiltinTemplateChoice, () => Promise<PreviewUrls>> = {
+const loaders: Record<string, () => Promise<PreviewUrls>> = {
   editorial: async () => ({
     webm: (await import('../../assets/editing-style/editorial.preview.webm?url')).default,
     mp4: (await import('../../assets/editing-style/editorial.preview.mp4?url')).default,
+  }),
+  editorial_landscape: async () => ({
+    webm: (await import('../../assets/editing-style/editorial_landscape.preview.webm?url')).default,
+    mp4: (await import('../../assets/editing-style/editorial_landscape.preview.mp4?url')).default,
   }),
   street: async () => ({
     webm: (await import('../../assets/editing-style/street.preview.webm?url')).default,
@@ -130,8 +142,18 @@ function stablePosterIndex(seed: string, length: number): number {
   return (hash >>> 0) % length
 }
 
-/** Deterministic local fallback poster: exact match in 24 showcase or 5 built-ins, else hashed into the 24-poster showcase pool. */
-export function fallbackPosterForTemplate(id: EditingStyle, item?: TemplateCatalogItem): string {
+/** Deterministic local fallback poster: exact match in landscape/showcase/built-ins, else hashed into the 24-poster showcase pool. */
+export function fallbackPosterForTemplate(
+  id: EditingStyle,
+  item?: TemplateCatalogItem,
+  aspect?: 'portrait' | 'landscape',
+): string {
+  if (id === 'editorial_landscape') {
+    return editorialLandscapePoster
+  }
+  if (aspect === 'landscape' && Object.prototype.hasOwnProperty.call(LANDSCAPE_STYLE_POSTERS, id)) {
+    return LANDSCAPE_STYLE_POSTERS[id]
+  }
   if (Object.prototype.hasOwnProperty.call(SHOWCASE_POSTERS, id)) {
     return SHOWCASE_POSTERS[id]
   }
@@ -142,14 +164,24 @@ export function fallbackPosterForTemplate(id: EditingStyle, item?: TemplateCatal
   return SHOWCASE_POSTER_POOL[stablePosterIndex(seed, SHOWCASE_POSTER_POOL.length)]
 }
 
-export function posterForTemplate(id: EditingStyle, item?: TemplateCatalogItem): string {
+export function posterForTemplate(
+  id: EditingStyle,
+  item?: TemplateCatalogItem,
+  aspect?: 'portrait' | 'landscape',
+): string {
+  if (id === 'editorial_landscape') {
+    return editorialLandscapePoster
+  }
+  if (aspect === 'landscape' && Object.prototype.hasOwnProperty.call(LANDSCAPE_STYLE_POSTERS, id)) {
+    return LANDSCAPE_STYLE_POSTERS[id]
+  }
   // Curated 24 showcase templates always use their bundled real cover for 0ms instant paint.
   if (Object.prototype.hasOwnProperty.call(SHOWCASE_POSTERS, id)) {
     return SHOWCASE_POSTERS[id]
   }
   const remoteOrLocal = resolveTemplateAssetUrl(item?.poster_url)
   if (remoteOrLocal) return remoteOrLocal
-  return fallbackPosterForTemplate(id, item)
+  return fallbackPosterForTemplate(id, item, aspect)
 }
 
 /** Gracefully swap a failed remote poster <img> to its deterministic local fallback (at most once). */

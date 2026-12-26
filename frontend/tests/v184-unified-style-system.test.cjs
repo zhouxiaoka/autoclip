@@ -406,3 +406,214 @@ test('editingStyleSession isolates portrait and landscape recommendations concur
   const launcherCss = fs.readFileSync(path.join(srcRoot, 'features/studio/styles/quick-output-launcher.css'), 'utf8')
   assert.match(launcherCss, /\.ac-launcher-style-popover\.is-landscape\s*\{[\s\S]*height:\s*auto;[\s\S]*aspect-ratio:\s*16\s*\/\s*9;/)
 })
+
+test('Round 2 P1: StylesLibraryPage scopes category & installed/remote counts to active aspect tab and resets empty category', async () => {
+  await withHappyDom(async win => {
+    const SAMPLE = [
+      { id: 'editorial_landscape', name: { zh: '横屏杂志', en: 'Landscape Editorial' }, desc: { zh: '', en: '' }, tags: [], category: 'interview', aspects: ['landscape'], order: 1, version: '1.0.0', source: 'builtin', installed: true, removable: false, update_available: false, latest_version: '1.0.0', poster_url: null, preview_mp4_url: null, preview_webm_url: null },
+      { id: 'classic', name: { zh: '经典白字', en: 'Classic' }, desc: { zh: '', en: '' }, tags: [], category: 'general', aspects: ['portrait', 'landscape'], order: 2, version: '1.0.0', source: 'builtin', installed: true, removable: false, update_available: false, latest_version: '1.0.0', poster_url: null, preview_mp4_url: null, preview_webm_url: null },
+      { id: 'gaming_pt', name: { zh: '游戏竖屏', en: 'Gaming' }, desc: { zh: '', en: '' }, tags: [], category: 'gaming', aspects: ['portrait'], order: 3, version: '1.0.0', source: 'remote', installed: false, removable: false, update_available: false, latest_version: '1.0.0', poster_url: null, preview_mp4_url: null, preview_webm_url: null },
+    ]
+    const StylesLibraryPage = loadTs(path.join(srcRoot, 'pages/StylesLibraryPage.tsx'), {
+      'react-i18next': { useTranslation: () => ({ t: k => k }) },
+      '../i18n': { getLocale: () => 'zh', t: (k, p) => (p && typeof p.count === 'number' ? `${k}:${p.count}` : k) },
+      '../ui': { acToast: { success: () => {}, error: () => {} }, Icon: { Trash: () => null } },
+      '../analytics/flags': { useFlag: () => false },
+      '../analytics/studio': {
+        trackTemplateOverride: () => {},
+        trackTemplatePickerShown: () => {},
+        trackTemplatePreviewFailed: () => {},
+        trackTemplatePreviewPlayed: () => {},
+      },
+      '../features/studio/editingStyle': { chosenTemplate: v => v || 'classic' },
+      '../features/studio/editingStyleCatalogUtils': {
+        assignPreview: () => {},
+        CATEGORY_ORDER: ['knowledge', 'interview', 'gaming', 'general'],
+        categoryLabel: c => c,
+        classifyPreviewError: () => 'decode',
+        fallbackPreviewUrl: () => '',
+        itemCategory: it => it.category || 'general',
+        previewUrl: () => '',
+        resolveTemplateDisplayName: it => it.name.zh,
+        tryFallbackPreview: () => false,
+      },
+      '../features/studio/editingStyleMedia': {
+        applyPosterFallback: () => {},
+        loadStylePreview: async () => ({ mp4: '', webm: '' }),
+        posterForTemplate: (id, _item, aspect) => `/poster/${id}${aspect === 'landscape' ? '_ls' : ''}.jpg`,
+      },
+      '../features/studio/editingStyleSession': { readStyle: () => ({ key: null, result: null, latencyMs: 0 }) },
+      '../features/studio/templateCatalogClient': {
+        useTemplateCatalog: () => ({ items: SAMPLE, installed: SAMPLE.filter(i => i.installed), remote: SAMPLE.filter(i => !i.installed) }),
+        installRemoteTemplate: async () => SAMPLE,
+        uninstallUserTemplate: async () => SAMPLE,
+        importTemplateArchive: async () => ({ installed: 'classic' }),
+        resolveLocalizedCopy: c => c?.zh || '',
+      },
+      '../features/studio/templateMemory': {
+        readRememberedTemplate: () => 'classic',
+        readRememberedTemplateForAspect: () => 'editorial_landscape',
+        writeRememberedTemplate: () => true,
+        writeRememberedTemplateForAspect: () => true,
+      },
+      '../features/studio/stylesLibraryPagination': {
+        STYLES_LIBRARY_BATCH_SIZE: 60,
+        nextProgressiveCount: c => c + 60,
+        sliceProgressiveItems: list => ({ visibleItems: list, remainingCount: 0, hasMore: false }),
+      },
+      '../features/studio/templateExploration': {
+        applyColdStartExplorationSlots: list => ({ items: list, explorationIds: new Set() }),
+      },
+      '../features/studio/TemplateCloneModal': { __esModule: true, default: () => null },
+      './StylesLibraryPage.css': {},
+      __globals: { window: win, document: win.document, navigator: win.navigator },
+    }).default
+
+    const container = win.document.getElementById('root')
+    const root = createRoot(container)
+    await act(async () => { root.render(React.createElement(StylesLibraryPage)) })
+
+    // Select gaming category (exists in portrait/featured), then switch to Landscape tab where gaming has 0 templates
+    await act(async () => { container.querySelector('[data-testid="styles-lib-cat-gaming"]').click() })
+    await act(async () => { container.querySelector('[data-testid="styles-lib-aspect-landscape"]').click() })
+
+    // Counts reflect ONLY the 2 landscape items (2 installed, 0 remote, gaming category hidden & reset to all)
+    assert.equal(container.querySelector('[data-testid="styles-lib-cat-all"]').textContent.includes('2'), true)
+    assert.equal(container.querySelector('[data-testid="styles-lib-cat-gaming"]'), null)
+    assert.equal(container.querySelector('[data-testid="styles-lib-status-installed"]').textContent, 'styles_lib.status_installed:2')
+    assert.equal(container.querySelector('[data-testid="styles-lib-status-remote"]').textContent, 'styles_lib.status_remote:0')
+    assert.equal(container.querySelectorAll('[data-testid="styles-lib-card"]').length, 2)
+
+    await act(async () => { root.unmount() })
+  })
+})
+
+test('Round 2 P1: HomeStyleCurtainWall syncs with landscape and dual aspect modes', async () => {
+  await withHappyDom(async win => {
+    const selectedLs = []
+    const openedAspects = []
+    const ITEMS = [
+      { id: 'editorial_landscape', name: { zh: '横屏杂志', en: 'Editorial 16:9' }, desc: { zh: '', en: '' }, tags: [], category: 'interview', aspects: ['landscape'], order: 1, version: '1.0.0', source: 'builtin', installed: true, removable: false, update_available: false, latest_version: '1.0.0', poster_url: null, preview_mp4_url: null, preview_webm_url: null },
+      { id: 'classic', name: { zh: '经典白字', en: 'Classic' }, desc: { zh: '', en: '' }, tags: [], category: 'general', aspects: ['portrait', 'landscape'], order: 2, version: '1.0.0', source: 'builtin', installed: true, removable: false, update_available: false, latest_version: '1.0.0', poster_url: null, preview_mp4_url: null, preview_webm_url: null },
+      { id: 'editorial', name: { zh: '杂志访谈', en: 'Editorial' }, desc: { zh: '', en: '' }, tags: [], category: 'interview', aspects: ['portrait'], order: 3, version: '1.0.0', source: 'builtin', installed: true, removable: false, update_available: false, latest_version: '1.0.0', poster_url: null, preview_mp4_url: null, preview_webm_url: null },
+    ]
+    const Wall = loadTs(path.join(srcRoot, 'features/home/HomeStyleCurtainWall.tsx'), {
+      'react-i18next': { useTranslation: () => ({ t: k => k }) },
+      '../../i18n': { getLocale: () => 'zh', t: (k, p) => (p && typeof p.count === 'number' ? `${k}:${p.count}` : k) },
+      '../../ui': { acToast: { success: () => {}, error: () => {} } },
+      '../../analytics/studio': {
+        trackTemplateOverride: () => {},
+        trackTemplatePickerShown: () => {},
+        trackTemplatePreviewFailed: () => {},
+        trackTemplatePreviewPlayed: () => {},
+      },
+      '../../analytics/workflow': { telemetryId: () => 't-test' },
+      '../studio/editingStyle': { chosenTemplate: v => v || 'classic' },
+      '../studio/editingStyleCatalogUtils': {
+        assignPreview: () => {},
+        classifyPreviewError: () => 'decode',
+        fallbackPreviewUrl: () => '',
+        previewUrl: () => '',
+        resolveTemplateDisplayName: it => it.name.zh,
+        tryFallbackPreview: () => false,
+      },
+      '../studio/editingStyleMedia': {
+        applyPosterFallback: () => {},
+        fallbackPosterForTemplate: id => `/fb/${id}.webp`,
+        loadStylePreview: async () => ({ mp4: '', webm: '' }),
+        posterForTemplate: (id, _it, aspect) => `/poster/${id}${aspect === 'landscape' ? '_16x9' : ''}.webp`,
+        SHOWCASE_POSTER_POOL: [],
+      },
+      '../studio/editingStyleSession': { readStyle: () => ({ key: null, result: null, latencyMs: 0 }) },
+      '../studio/templateCatalogClient': {
+        installRemoteTemplate: async () => ITEMS,
+        useTemplateCatalog: () => ({ items: ITEMS, installed: ITEMS, remote: [] }),
+      },
+      './HomeStyleCurtainWall.css': {},
+      __globals: { window: win, document: win.document, navigator: win.navigator },
+    }).default
+
+    const container = win.document.getElementById('root')
+    const root = createRoot(container)
+    await act(async () => {
+      root.render(React.createElement(Wall, {
+        aspectMode: 'landscape',
+        selectedId: 'classic',
+        selectedLandscapeId: 'editorial_landscape',
+        onSelect: () => {},
+        onSelectLandscape: id => selectedLs.push(id),
+        onOpenClone: () => {},
+        onOpenStylesForAspect: a => openedAspects.push(a),
+      }))
+    })
+
+    const lsGrid = container.querySelector('[data-testid="home-wall-landscape-grid"]')
+    assert.ok(lsGrid, 'landscape mode renders 16:9 widescreen grid')
+    const lsCards = [...lsGrid.querySelectorAll('[data-testid="home-wall-landscape-card"]')]
+    assert.deepEqual(lsCards.map(c => c.getAttribute('data-style-id')), ['editorial_landscape', 'classic'])
+    assert.equal(lsCards[0].getAttribute('data-selected'), 'true')
+
+    await act(async () => { lsCards[1].click() })
+    assert.deepEqual(selectedLs, ['classic'])
+
+    await act(async () => { container.querySelector('[data-testid="home-wall-all-btn"]').click() })
+    assert.deepEqual(openedAspects, ['landscape'])
+
+    // Dual mode renders both 16:9 landscape row and 9:16 portrait row
+    await act(async () => {
+      root.render(React.createElement(Wall, {
+        aspectMode: 'dual',
+        selectedId: 'editorial',
+        selectedLandscapeId: 'editorial_landscape',
+        onSelect: () => {},
+        onSelectLandscape: id => selectedLs.push(id),
+        onOpenClone: () => {},
+        onOpenStylesForAspect: a => openedAspects.push(a),
+      }))
+    })
+    assert.ok(container.querySelector('[data-testid="home-wall-dual-wrap"]'))
+    assert.ok(container.querySelector('[data-testid="home-wall-landscape-grid"]'))
+
+    await act(async () => { root.unmount() })
+  })
+})
+
+test('Round 2 P2: editorial_landscape & classic 16:9 covers, VarsBar cleanup, dual-tab dialog, and 21 locales', () => {
+  const mediaMod = loadTs(path.join(srcRoot, 'features/studio/editingStyleMedia.ts'), {
+    '../../assets/editing-style/editorial.poster.webp': { default: '/assets/editorial.poster.webp' },
+    '../../assets/editing-style/street.poster.webp': { default: '/assets/street.poster.webp' },
+    '../../assets/editing-style/news.poster.webp': { default: '/assets/news.poster.webp' },
+    '../../assets/editing-style/cinema.poster.webp': { default: '/assets/cinema.poster.webp' },
+    '../../assets/editing-style/classic.poster.webp': { default: '/assets/classic.poster.webp' },
+    '../../assets/editing-style/editorial_landscape.poster.webp': { default: '/assets/editorial_landscape.poster.webp' },
+    '../../assets/editing-style/classic_landscape.poster.webp': { default: '/assets/classic_landscape.poster.webp' },
+    './templateCatalogClient': { resolveTemplateAssetUrl: () => null },
+  })
+  const edLsPoster = mediaMod.posterForTemplate('editorial_landscape')
+  assert.match(edLsPoster, /editorial_landscape\.poster\.webp$/)
+  assert.doesNotMatch(edLsPoster, /sea_level/)
+  const classicLsPoster = mediaMod.posterForTemplate('classic', undefined, 'landscape')
+  assert.match(classicLsPoster, /classic_landscape\.poster\.webp$/)
+  const classicPtPoster = mediaMod.posterForTemplate('classic', undefined, 'portrait')
+  assert.match(classicPtPoster, /classic\.poster\.webp$/)
+
+  const varsBarSrc = fs.readFileSync(path.join(srcRoot, 'features/studio/EditingStyleVarsBar.tsx'), 'utf8')
+  assert.match(varsBarSrc, /if \(vars\.length === 0 && !isRemovableUserPack\) return null/)
+
+  const creativeSrc = fs.readFileSync(path.join(srcRoot, 'features/studio/CreativeImport.tsx'), 'utf8')
+  assert.match(creativeSrc, /data-testid="launcher-dual-style-tabs"/)
+  assert.match(creativeSrc, /data-testid="launcher-dual-tab-landscape"/)
+  assert.match(creativeSrc, /data-testid="launcher-dual-tab-portrait"/)
+
+  const headerCss = fs.readFileSync(path.join(srcRoot, 'components/Header.css'), 'utf8')
+  assert.match(headerCss, /color-mix\(in srgb, var\(--ac-bg\) 94%, transparent\)/)
+
+  const localesDir = path.join(srcRoot, 'i18n/locales')
+  for (const file of fs.readdirSync(localesDir).filter(f => f.endsWith('.json'))) {
+    const data = JSON.parse(fs.readFileSync(path.join(localesDir, file), 'utf8'))
+    for (const key of ['styles_lib.dual_tab_landscape', 'styles_lib.dual_tab_portrait']) {
+      assert.equal(typeof data[key], 'string', `${file} missing ${key}`)
+      assert.match(data[key], /\{\{name\}\}/, `${file} ${key} missing {{name}} placeholder`)
+    }
+  }
+})

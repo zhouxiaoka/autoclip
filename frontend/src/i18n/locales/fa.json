@@ -3419,5 +3419,7 @@
   "editor.aspect_lock_16_9": "فقط 16:9",
   "editor.aspect_lock_9_16": "فقط 9:16",
   "editor.more_landscape_templates": "قالب‌های افقی بیشتر →",
-  "editor.more_portrait_templates": "قالب‌های عمودی بیشتر →"
+  "editor.more_portrait_templates": "قالب‌های عمودی بیشتر →",
+  "styles_lib.dual_tab_landscape": "16:9 افقی · {{name}}",
+  "styles_lib.dual_tab_portrait": "9:16 عمودی · {{name}}"
 }

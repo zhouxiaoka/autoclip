@@ -110,7 +110,7 @@ export default function StylesLibraryPage() {
   useTranslation()
   const locale = getLocale()
   const clonerEnabled = useFlag('studio_template_cloner_v1') === true
-  const { items, installed, remote } = useTemplateCatalog()
+  const { items } = useTemplateCatalog()
 
   const [aspectTab, setAspectTab] = useState<AspectTab>(() => readInitialAspectTab())
   const [selectedId, setSelectedId] = useState<string>(() => chosenTemplate(readRememberedTemplate() ?? undefined))
@@ -367,17 +367,28 @@ export default function StylesLibraryPage() {
     await handleImportFile(pack)
   }
 
-  const mineCount = useMemo(() => items.filter(it => it.removable).length, [items])
+  const landscapeAllCount = useMemo(() => items.filter(it => itemSupportsAspect(it, 'landscape')).length, [items])
+  const portraitAllCount = useMemo(() => items.filter(it => itemSupportsAspect(it, 'portrait')).length, [items])
+
+  const aspectScopedItems = useMemo(() => {
+    if (aspectTab === 'landscape') return items.filter(it => itemSupportsAspect(it, 'landscape'))
+    if (aspectTab === 'portrait') return items.filter(it => itemSupportsAspect(it, 'portrait'))
+    return items
+  }, [items, aspectTab])
+
+  const mineCount = useMemo(() => aspectScopedItems.filter(it => it.removable).length, [aspectScopedItems])
+  const scopedInstalledCount = useMemo(() => aspectScopedItems.filter(it => it.installed).length, [aspectScopedItems])
+  const scopedRemoteCount = useMemo(() => aspectScopedItems.filter(it => !it.installed).length, [aspectScopedItems])
 
   const categoryCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: items.length, mine: mineCount }
+    const counts: Record<string, number> = { all: aspectScopedItems.length, mine: mineCount }
     for (const cat of CATEGORY_ORDER) counts[cat] = 0
-    for (const it of items) {
+    for (const it of aspectScopedItems) {
       const cat = itemCategory(it)
       counts[cat] = (counts[cat] || 0) + 1
     }
     return counts
-  }, [items, mineCount])
+  }, [aspectScopedItems, mineCount])
 
   const visibleCategories = useMemo(() => {
     const list: string[] = ['all']
@@ -388,6 +399,12 @@ export default function StylesLibraryPage() {
     return list
   }, [categoryCounts, mineCount])
 
+  useEffect(() => {
+    if (category !== 'all' && (categoryCounts[category] || 0) === 0) {
+      setCategory('all')
+    }
+  }, [category, categoryCounts])
+
   const searchIndex = useMemo(() => {
     const map = new Map<string, string>()
     for (const item of items) {
@@ -395,15 +412,6 @@ export default function StylesLibraryPage() {
     }
     return map
   }, [items, locale])
-
-  const landscapeAllCount = useMemo(() => items.filter(it => itemSupportsAspect(it, 'landscape')).length, [items])
-  const portraitAllCount = useMemo(() => items.filter(it => itemSupportsAspect(it, 'portrait')).length, [items])
-
-  const aspectScopedItems = useMemo(() => {
-    if (aspectTab === 'landscape') return items.filter(it => itemSupportsAspect(it, 'landscape'))
-    if (aspectTab === 'portrait') return items.filter(it => itemSupportsAspect(it, 'portrait'))
-    return items
-  }, [items, aspectTab])
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -604,7 +612,7 @@ export default function StylesLibraryPage() {
               data-testid="styles-lib-status-installed"
               onClick={() => setStatusFilter('installed')}
             >
-              {t('styles_lib.status_installed', { count: installed.length })}
+              {t('styles_lib.status_installed', { count: scopedInstalledCount })}
             </button>
             <button
               type="button"
@@ -613,7 +621,7 @@ export default function StylesLibraryPage() {
               data-testid="styles-lib-status-remote"
               onClick={() => setStatusFilter('remote')}
             >
-              {t('styles_lib.status_remote', { count: remote.length })}
+              {t('styles_lib.status_remote', { count: scopedRemoteCount })}
             </button>
           </div>
         </div>
@@ -639,7 +647,7 @@ export default function StylesLibraryPage() {
             {(() => {
               const renderCard = (item: TemplateCatalogItem, idx: number, cardAspect: 'landscape' | 'portrait') => {
                 const name = resolveTemplateDisplayName(item, locale, item.id)
-                const poster = posterForTemplate(item.id, item)
+                const poster = cardAspect === 'landscape' ? posterForTemplate(item.id, item, 'landscape') : posterForTemplate(item.id, item)
                 const isSelected = item.installed && (cardAspect === 'landscape' ? item.id === selectedLandscapeId : item.id === selectedId)
                 const isInstalling = installingId === item.id
                 const isUninstalling = uninstallingId === item.id
