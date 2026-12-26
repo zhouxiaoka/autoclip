@@ -1033,9 +1033,15 @@
   z-index: 2;
   box-shadow: -2px 0 4px rgba(0, 0, 0, 0.25);
 }
-.ac-launcher-style-popover.is-landscape .ac-launcher-style-popover-media {
+.ac-launcher-style-popover.is-landscape {
+  width: 248px;
+  height: auto;
   aspect-ratio: 16 / 9;
-  width: 240px;
+}
+.ac-launcher-style-popover.is-landscape .ac-launcher-style-popover-media {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
 }
 .ac-launcher-dual-sections {
   display: flex;

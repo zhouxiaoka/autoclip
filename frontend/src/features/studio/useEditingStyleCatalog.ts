@@ -80,6 +80,12 @@ export function useEditingStyleCatalog({
     return ordered.length > 1 ? ['all', ...(hasMine ? ['mine'] : []), ...ordered] : []
   }, [installed, remote, hasMine])
 
+  useEffect(() => {
+    if (activeCategory !== 'all' && !categories.includes(activeCategory)) {
+      setActiveCategory('all')
+    }
+  }, [activeCategory, categories])
+
   const visibleAll = useMemo(
     () => activeCategory === 'all'
       ? catalogItems

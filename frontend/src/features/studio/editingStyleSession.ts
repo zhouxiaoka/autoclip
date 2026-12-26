@@ -7,21 +7,31 @@ export type StyleSnapshot = {
   latencyMs: number
 }
 
+export type StyleAspectSlot = 'portrait' | 'landscape'
+
 const idle: StyleSnapshot = { key: '', status: 'idle', result: null, latencyMs: 0 }
-let snapshot: StyleSnapshot = idle
-let token = 0
-let controller: AbortController | undefined
+type SlotState = { snapshot: StyleSnapshot; token: number; controller?: AbortController }
+const slots: Record<StyleAspectSlot, SlotState> = {
+  portrait: { snapshot: idle, token: 0 },
+  landscape: { snapshot: idle, token: 0 },
+}
 const listeners = new Set<() => void>()
 
-function publish(next: StyleSnapshot) {
-  snapshot = next
+function resolveSlot(aspect?: StyleAspectSlot, key?: string): StyleAspectSlot {
+  if (aspect === 'landscape' || aspect === 'portrait') return aspect
+  if (key && key.startsWith('landscape:')) return 'landscape'
+  return 'portrait'
+}
+
+function publish(slot: StyleAspectSlot, next: StyleSnapshot) {
+  slots[slot].snapshot = next
   for (const listener of listeners) {
     try { listener() } catch { /* one subscriber cannot block the rest */ }
   }
 }
 
-export function readStyle(): StyleSnapshot {
-  return snapshot
+export function readStyle(aspect: StyleAspectSlot = 'portrait'): StyleSnapshot {
+  return slots[aspect].snapshot
 }
 
 export function subscribeStyle(listener: () => void): () => void {
@@ -29,24 +39,30 @@ export function subscribeStyle(listener: () => void): () => void {
   return () => { listeners.delete(listener) }
 }
 
-/** Start one recommendation. A newer key cancels the previous response. */
-export function beginStyleRecommendation(key: string, load: (signal: AbortSignal) => Promise<unknown>) {
+/** Start one recommendation per aspect slot. A newer key in the same slot cancels only that slot's previous response. */
+export function beginStyleRecommendation(
+  key: string,
+  load: (signal: AbortSignal) => Promise<unknown>,
+  aspect?: StyleAspectSlot,
+) {
   if (!key) return
-  if (snapshot.key === key && (snapshot.status === 'loading' || snapshot.status === 'ready')) return
-  controller?.abort()
-  const mine = ++token
+  const slot = resolveSlot(aspect, key)
+  const state = slots[slot]
+  if (state.snapshot.key === key && (state.snapshot.status === 'loading' || state.snapshot.status === 'ready')) return
+  state.controller?.abort()
+  const mine = ++state.token
   const ac = new AbortController()
-  controller = ac
-  publish({ key, status: 'loading', result: null, latencyMs: 0 })
+  state.controller = ac
+  publish(slot, { key, status: 'loading', result: null, latencyMs: 0 })
   const started = Date.now()
   const killer = setTimeout(() => ac.abort(), 2000)
   load(ac.signal).then(raw => {
-    if (mine !== token) return
+    if (mine !== state.token) return
     const result = normalizeRecommendation(raw) || recommendationFailed()
-    publish({ key, status: 'ready', result, latencyMs: Math.max(0, Date.now() - started) })
+    publish(slot, { key, status: 'ready', result, latencyMs: Math.max(0, Date.now() - started) })
   }).catch(() => {
-    if (mine !== token) return
+    if (mine !== state.token) return
     const result = ac.signal.aborted ? recommendationTimedOut() : recommendationFailed()
-    publish({ key, status: 'ready', result, latencyMs: Math.max(0, Date.now() - started) })
+    publish(slot, { key, status: 'ready', result, latencyMs: Math.max(0, Date.now() - started) })
   }).finally(() => clearTimeout(killer))
 }

@@ -298,6 +298,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     if (restored?.options) {
       return {
         ...restored.options,
+        ...(initialAspectParam === 'landscape' && restored.options.aspect === 'portrait' ? { aspect: null } : {}),
         ...(freshTemplate ? { html_template: freshTemplate } : {}),
         ...(freshLandscape ? { landscape_template: freshLandscape } : {}),
       }
@@ -313,6 +314,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const hasExplicitTemplateChoiceRef = useRef<boolean>(Boolean(initialTemplate.current || externalTemplate))
   const hasExplicitLandscapeChoiceRef = useRef<boolean>(Boolean(initialLandscapeTemplate.current || externalLandscapeTemplate))
   const autoRecommendedRef = useRef<string | null>(null)
+  const autoRecommendedLandscapeRef = useRef<string | null>(null)
   const activeStyleKeyRef = useRef<string | null>(null)
   const activeStyleAspectRef = useRef<'portrait' | 'landscape'>('portrait')
   const onTemplateChangeRef = useRef(onTemplateChange)
@@ -343,9 +345,12 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   }, [externalTemplate, remembered])
   useEffect(() => {
     if (!externalLandscapeTemplate) return
-    hasExplicitLandscapeChoiceRef.current = true
+    const isAutoEcho = externalLandscapeTemplate === autoRecommendedLandscapeRef.current
+    if (!isAutoEcho) {
+      hasExplicitLandscapeChoiceRef.current = true
+    }
     setOptions(prev => prev.landscape_template === externalLandscapeTemplate ? prev : { ...prev, landscape_template: externalLandscapeTemplate })
-    if (remembered && typeof writeRememberedTemplateForAspect === 'function') {
+    if (!isAutoEcho && remembered && typeof writeRememberedTemplateForAspect === 'function') {
       writeRememberedTemplateForAspect('landscape', externalLandscapeTemplate)
     }
   }, [externalLandscapeTemplate, remembered])
@@ -366,7 +371,11 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     try { node.focus() } catch { /* focus is optional */ }
     try { node.scrollIntoView({ block: 'center' }) } catch { /* not a browser */ }
   }, [assist])
-  const [platforms, setPlatforms] = useState<string[]>(restored?.platforms || initialPlatforms.current.platforms)
+  const [platforms, setPlatforms] = useState<string[]>(
+    initialAspectParam === 'landscape'
+      ? initialPlatforms.current.platforms
+      : (restored?.platforms || initialPlatforms.current.platforms),
+  )
   const autoEditFlag = useFlag('studio_auto_edit_v1') === true
   const oneClickLauncher = useFlag('studio_one_click_launcher_v1') === true
 
@@ -385,12 +394,13 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     const recommendAspect: 'portrait' | 'landscape' = portrait ? 'portrait' : 'landscape'
     activeStyleAspectRef.current = recommendAspect
     const trimmedUrl = url.trim()
-    const key = effectiveSource === 'file'
+    const baseKey = effectiveSource === 'file'
       ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : null)
       : (trimmedUrl ? `url:${trimmedUrl}` : null)
+    const key = baseKey ? (recommendAspect === 'landscape' ? `landscape:${baseKey}` : baseKey) : null
     activeStyleKeyRef.current = key
-    if (!key) return
-    const delay = key.startsWith('url:') ? 400 : 0
+    if (!key || !baseKey) return
+    const delay = baseKey.startsWith('url:') ? 400 : 0
     const handle = window.setTimeout(() => {
       if (typeof beginStyleRecommendation !== 'function' || typeof studioApi?.recommendTemplate !== 'function') return
       beginStyleRecommendation(
@@ -403,6 +413,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
           },
           signal,
         ),
+        recommendAspect,
       )
     }, delay)
     return () => window.clearTimeout(handle)
@@ -414,13 +425,14 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     const applyIfRecommended = () => {
       const key = activeStyleKeyRef.current
       if (!key) return
-      const snap = readStyle()
+      const aspectSlot = activeStyleAspectRef.current
+      const snap = readStyle(aspectSlot)
       if (snap.key !== key || snap.status !== 'ready' || !snap.result?.template) return
       if (snap.result.reason_code === 'timeout') return
       const nextTemplate = snap.result.template
-      if (activeStyleAspectRef.current === 'landscape') {
+      if (aspectSlot === 'landscape') {
         if (hasExplicitLandscapeChoiceRef.current) return
-        autoRecommendedRef.current = nextTemplate
+        autoRecommendedLandscapeRef.current = nextTemplate
         setOptions(prev => prev.landscape_template === nextTemplate ? prev : { ...prev, landscape_template: nextTemplate })
         onLandscapeTemplateChangeRef.current?.(nextTemplate)
         return
@@ -891,21 +903,26 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       const explicitPortrait = options.aspect === 'portrait'
       const portraitChosen = !explicitNonPortrait && (explicitPortrait || platforms.some(platform => !LANDSCAPE_PLATFORM_SET.has(platform) && platform !== 'original'))
       const landscapeChosen = !explicitPortrait && (explicitNonPortrait || platforms.some(platform => LANDSCAPE_PLATFORM_SET.has(platform) || platform === 'original'))
-      const styleKey = templatesOn
+      const baseStyleKey = templatesOn
         ? (effectiveSource === 'file' ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : null) : (url.trim() ? `url:${url.trim()}` : null))
         : null
-      const styleSnap = readStyle()
-      const validSnap = Boolean(styleKey && styleSnap.key === styleKey && styleSnap.status === 'ready' && styleSnap.result && styleSnap.result.reason_code !== 'timeout')
-      const recommendation = validSnap ? styleSnap.result?.template : undefined
-      const portraitFields = portraitChosen ? templateImportFields(templatesOn, options.html_template, recommendation) : {}
-      const landscapeTemplateValue = options.landscape_template || (landscapeChosen && !portraitChosen ? recommendation : undefined) || 'classic'
-      const landscapeFields = landscapeChosen ? templateImportFields(templatesOn, landscapeTemplateValue, !portraitChosen ? recommendation : undefined) : {}
+      const portraitSnap = readStyle('portrait')
+      const landscapeSnap = readStyle('landscape')
+      const validPortraitSnap = Boolean(baseStyleKey && portraitSnap.key === baseStyleKey && portraitSnap.status === 'ready' && portraitSnap.result && portraitSnap.result.reason_code !== 'timeout')
+      const landscapeKey = baseStyleKey ? `landscape:${baseStyleKey}` : null
+      const validLandscapeSnap = Boolean(landscapeKey && landscapeSnap.key === landscapeKey && landscapeSnap.status === 'ready' && landscapeSnap.result && landscapeSnap.result.reason_code !== 'timeout')
+      const portraitRecommendation = validPortraitSnap ? portraitSnap.result?.template : undefined
+      const landscapeRecommendation = validLandscapeSnap ? landscapeSnap.result?.template : undefined
+      const portraitFields = portraitChosen ? templateImportFields(templatesOn, options.html_template, portraitRecommendation) : {}
+      const landscapeTemplateValue = options.landscape_template || landscapeRecommendation || 'classic'
+      const landscapeFields = landscapeChosen ? templateImportFields(templatesOn, landscapeTemplateValue, landscapeRecommendation) : {}
       const primaryHtmlTemplate = portraitChosen ? portraitFields.html_template : landscapeFields.html_template
       const primaryRecommendedTemplate = portraitChosen ? portraitFields.recommended_template : landscapeFields.recommended_template
+      const primarySnap = portraitChosen ? (validPortraitSnap ? portraitSnap : null) : (validLandscapeSnap ? landscapeSnap : null)
       if (primaryHtmlTemplate) body.append('html_template', primaryHtmlTemplate)
       if (landscapeChosen && landscapeFields.html_template) body.append('landscape_template', landscapeFields.html_template)
       if (primaryRecommendedTemplate) body.append('recommended_template', primaryRecommendedTemplate)
-      if (validSnap && styleSnap.result?.matcher_version) body.append('matcher_version', styleSnap.result.matcher_version)
+      if (primarySnap?.result?.matcher_version) body.append('matcher_version', primarySnap.result.matcher_version)
       if (autoEditFlag) {
         body.append('workflow_mode', workflowMode)
         body.append('motion_skin', motionSkin)
@@ -2079,6 +2096,10 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
           <Btn onClick={() => {
             if (typeof clearRememberedTemplate === 'function') clearRememberedTemplate()
             if (typeof clearRememberedTemplateForAspect === 'function') clearRememberedTemplateForAspect('landscape')
+            hasExplicitTemplateChoiceRef.current = false
+            hasExplicitLandscapeChoiceRef.current = false
+            autoRecommendedRef.current = null
+            autoRecommendedLandscapeRef.current = null
             setOptions({ ...defaultImportOptions })
             setSubtitle(null)
             setBrowser('')

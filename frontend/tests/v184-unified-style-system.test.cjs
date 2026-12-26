@@ -386,3 +386,23 @@ test('selected_platforms telemetry whitelist, byte-identical event_catalog, and 
     }
   }
 })
+
+test('editingStyleSession isolates portrait and landscape recommendations concurrently, and landscape popover CSS overrides portrait height', async () => {
+  const session = loadTs(path.join(srcRoot, 'features/studio/editingStyleSession.ts'), {})
+  session.beginStyleRecommendation(
+    'url:https://example.com/v1',
+    async () => ({ template: 'editorial', reason_code: 'seated_interview', signals: {} }),
+    'portrait',
+  )
+  session.beginStyleRecommendation(
+    'landscape:url:https://example.com/v1',
+    async () => ({ template: 'studio_luxe_16x9', reason_code: 'seated_interview', signals: {} }),
+    'landscape',
+  )
+  await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(session.readStyle('portrait').result.template, 'editorial')
+  assert.equal(session.readStyle('landscape').result.template, 'studio_luxe_16x9')
+
+  const launcherCss = fs.readFileSync(path.join(srcRoot, 'features/studio/styles/quick-output-launcher.css'), 'utf8')
+  assert.match(launcherCss, /\.ac-launcher-style-popover\.is-landscape\s*\{[\s\S]*height:\s*auto;[\s\S]*aspect-ratio:\s*16\s*\/\s*9;/)
+})
