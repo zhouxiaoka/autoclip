@@ -264,7 +264,7 @@ def sync_records(
                 path.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
                 synced.append(normalize_record(raw, project_id=pid))
             elif channel == "zernio" and raw.get("post_id"):
-                remote = zernio.get_post_status(str(raw["post_id"]))
+                remote = zernio.get_post_status(str(raw["post_id"]), scheduled=bool(sched))
                 raw["status"] = remote.get("status") or raw.get("status")
                 if remote.get("results"):
                     raw["results"] = remote["results"]
