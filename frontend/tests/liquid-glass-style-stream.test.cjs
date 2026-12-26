@@ -58,5 +58,5 @@ test('ReleaseCinemaCurtain prioritizes newly published catalog posters & remote 
   const pickerCss = fs.readFileSync(path.join(srcRoot, 'features/studio/styles/quick-output-style-picker.css'), 'utf8')
 
   assert.match(curtain, /item\.source !== 'builtin' && Boolean\(item\.poster_url\)/)
-  assert.match(pickerCss, /\.studio-style-card--remote \.studio-style-preview-btn\s*\{[\s\S]*bottom:\s*36px/)
+  assert.match(pickerCss, /\.studio-style-card--remote \.studio-style-preview-btn,\s*\.studio-style-install-btn\s*\{[\s\S]*top:\s*8px;[\s\S]*right:\s*8px;[\s\S]*bottom:\s*auto;[\s\S]*white-space:\s*nowrap;/)
 })
