@@ -53,6 +53,16 @@ def render_snippet(entry: Dict[str, Any], name: str = DEFAULT_SERVER_NAME) -> st
     return json.dumps({"mcpServers": {name: entry}}, ensure_ascii=False, indent=2)
 
 
+def _is_mergeable(item: Any) -> bool:
+    """已有条目能否安全合并：条目与 env 是对象，PYTHONPATH 是字符串（env / PYTHONPATH 可缺省或为 null）。"""
+    if not isinstance(item, dict):
+        return False
+    env = item.get("env")
+    if env is None:
+        return True
+    return isinstance(env, dict) and isinstance(env.get("PYTHONPATH"), (str, type(None)))
+
+
 def _merge_entry(existing: Dict[str, Any], entry: Dict[str, Any]) -> Dict[str, Any]:
     """重装只更新 command / args 与回退用的 PYTHONPATH，用户自己的 env、timeout_ms、disabled 等保留。"""
     merged = {**entry, **existing, "command": entry["command"], "args": entry["args"]}
@@ -108,13 +118,18 @@ def install_atomcode(
     if not all(isinstance(section, dict) for section in sections):
         report.update(action="error", error="配置里的 mcpServers 字段不是对象，未改动", hint="请手动清理该字段后重试")
         return report
+    # 两段里有同名条目时逐字段合并，冲突以 mcpServers 为准。
+    same_name = [section[name] for section in sections if name in section]
+    if not all(_is_mergeable(item) for item in same_name):
+        report.update(action="error", error=f"现有的 {name} 条目格式不对，未改动", hint="请手动修正或删除该条目后重试")
+        return report
     servers = {key: value for section in sections for key, value in section.items()}
 
-    existing = servers.get(name)
-    if isinstance(existing, dict):
+    existing = {key: value for item in same_name for key, value in item.items()}
+    if same_name:
         entry = _merge_entry(existing, entry)
     report.update(entry=entry, snippet=render_snippet(entry, name=name))
-    if existing == entry:
+    if existing == entry and not ("servers" in data and "mcpServers" in data):
         report.update(ok=True, action="unchanged")
         return report
 

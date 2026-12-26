@@ -62,6 +62,28 @@ def test_legacy_servers_key_becomes_the_only_section(tmp_path, extra):
     assert set(data["mcpServers"]) == {"old", "autoclip", *extra.get("mcpServers", {})}
 
 
+@pytest.mark.parametrize("servers", [{}, None])
+def test_leftover_servers_key_is_removed_even_if_entry_is_current(tmp_path, servers):
+    target = tmp_path / "mcp.json"
+    target.write_text(json.dumps({"servers": servers, "mcpServers": {"autoclip": ENTRY}}), encoding="utf-8")
+
+    assert atomcode_setup.install_atomcode(target, server=SERVER)["action"] == "updated"
+    assert _read(target) == {"mcpServers": {"autoclip": ENTRY}}
+    assert (tmp_path / "mcp.json.bak").exists()
+    assert atomcode_setup.install_atomcode(target, server=SERVER)["action"] == "unchanged"
+
+
+def test_same_name_entries_are_merged_field_by_field(tmp_path):
+    target = tmp_path / "mcp.json"
+    legacy = {"command": "/old", "env": {"A": "1"}, "timeout_ms": 5000, "disabled": True}
+    current = {"command": "/new", "timeout_ms": 9000}
+    target.write_text(json.dumps({"servers": {"autoclip": legacy}, "mcpServers": {"autoclip": current}}), encoding="utf-8")
+
+    assert atomcode_setup.install_atomcode(target, server=SERVER)["action"] == "updated"
+    expected = {**ENTRY, "env": {"A": "1"}, "timeout_ms": 9000, "disabled": True}
+    assert _read(target) == {"mcpServers": {"autoclip": expected}}
+
+
 def test_reinstall_keeps_custom_fields(tmp_path):
     target = tmp_path / "mcp.json"
     custom = {"env": {"AUTOCLIP_DATA_DIR": "D:/clips"}, "timeout_ms": 5000, "disabled": True}
@@ -102,11 +124,19 @@ def test_commented_config_needs_force(tmp_path):
     assert (tmp_path / "mcp.json.bak").read_text(encoding="utf-8") == original
 
 
-@pytest.mark.parametrize("original", ["{不是 JSON", "[]", '{"mcpServers": []}'])
+@pytest.mark.parametrize("original", [
+    "{不是 JSON",
+    "[]",
+    '{"mcpServers": []}',
+    '{"mcpServers": {"autoclip": []}}',
+    '{"servers": {"autoclip": "x"}, "mcpServers": {"autoclip": {"command": "a"}}}',
+    '{"mcpServers": {"autoclip": {"command": "a", "env": "broken"}}}',
+    '{"mcpServers": {"autoclip": {"command": "a", "env": {"PYTHONPATH": 123}}}}',
+])
 def test_unusable_config_is_never_overwritten(tmp_path, original):
     target = tmp_path / "mcp.json"
     target.write_text(original, encoding="utf-8")
-    report = atomcode_setup.install_atomcode(target, server=SERVER, force=True)
+    report = atomcode_setup.install_atomcode(target, server=MODULE_SERVER, force=True)
     assert report["ok"] is False and report["error"]
     assert target.read_text(encoding="utf-8") == original
     assert not (tmp_path / "mcp.json.bak").exists()
