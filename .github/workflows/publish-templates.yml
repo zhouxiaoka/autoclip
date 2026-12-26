@@ -60,16 +60,26 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p existing-catalog
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+          set +e
+          RESPONSE=$(gh api -i "repos/${{ github.repository }}/releases/tags/${RELEASE_TAG}" 2>&1)
+          STATUS=$?
+          set -e
+          HTTP_CODE=$(printf '%s\n' "$RESPONSE" | awk 'NR==1 {print $2}')
+          if [ "$STATUS" -eq 0 ] && [ "$HTTP_CODE" = "200" ]; then
             HAS_CATALOG=$(gh release view "$RELEASE_TAG" --json assets --jq '[.assets[].name] | index("catalog.json") != null')
             if [ "$HAS_CATALOG" = "true" ]; then
               gh release download "$RELEASE_TAG" -p catalog.json -D existing-catalog --clobber
+              test -s existing-catalog/catalog.json
               echo "Downloaded existing catalog.json from release $RELEASE_TAG"
             else
               echo "Release $RELEASE_TAG exists without catalog.json; starting fresh catalog"
             fi
+          elif [ "$HTTP_CODE" = "404" ] || printf '%s\n' "$RESPONSE" | grep -q 'HTTP 404'; then
+            echo "Release $RELEASE_TAG not found (HTTP 404); starting fresh catalog"
           else
-            echo "Release $RELEASE_TAG does not exist yet; starting fresh catalog"
+            echo "::error::Failed to query release $RELEASE_TAG (exit=$STATUS, http=$HTTP_CODE); refusing to overwrite remote catalog!"
+            printf '%s\n' "$RESPONSE"
+            exit 1
           fi
 
       - name: Build catalog.json

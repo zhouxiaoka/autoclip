@@ -382,8 +382,9 @@ def cmd_build_catalog(args: argparse.Namespace) -> int:
     merge_path_raw = getattr(args, 'merge_existing', None)
     if merge_path_raw:
         merge_path = Path(merge_path_raw).resolve()
-        if merge_path.is_file():
-            existing_manifest = CatalogManifest.model_validate_json(merge_path.read_text(encoding='utf-8'))
+        if not merge_path.is_file():
+            raise SystemExit(f'Existing catalog not found for --merge-existing: {merge_path}')
+        existing_manifest = CatalogManifest.model_validate_json(merge_path.read_text(encoding='utf-8'))
 
     try:
         manifest = merge_catalog_manifests(

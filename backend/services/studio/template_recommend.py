@@ -70,12 +70,38 @@ def _normalize_aspect(aspect: str | None) -> str:
     return 'landscape' if norm == 'landscape' else 'portrait'
 
 
-def _default_template_for_locale(locale: str | None, *, aspect: str | None = None) -> str:
+def _editorial_landscape_visible(locale: str | None, catalog_items=None) -> bool:
+    if isinstance(catalog_items, (list, tuple)) and catalog_items:
+        return any(
+            isinstance(item, dict) and str(item.get('id') or '').strip() == 'editorial_landscape'
+            for item in catalog_items
+        )
+    try:
+        from backend.services.studio.templates import catalog as template_catalog
+
+        visible_items = template_catalog.list_template_items(include_remote=False, locale=locale).get('templates', [])
+        return any(
+            isinstance(item, dict) and str(item.get('id') or '').strip() == 'editorial_landscape'
+            for item in visible_items
+        )
+    except Exception:  # noqa: BLE001 - safe fallback when catalog is unavailable
+        return True
+
+
+def _default_template_for_locale(
+    locale: str | None,
+    *,
+    aspect: str | None = None,
+    catalog_items=None,
+) -> str:
     if _normalize_aspect(aspect) == 'landscape':
         try:
             from backend.services.studio.templates import registry as template_registry
 
-            if template_registry.template_supports_aspect('editorial_landscape', 'landscape'):
+            if (
+                template_registry.template_supports_aspect('editorial_landscape', 'landscape')
+                and _editorial_landscape_visible(locale, catalog_items=catalog_items)
+            ):
                 return 'editorial_landscape'
         except Exception:  # noqa: BLE001 - safe fallback when registry is unavailable
             pass
@@ -127,12 +153,18 @@ def _landscape_fallback_candidates(
     return rows[:3]
 
 
-def decide(signals: dict, *, locale: str | None = None, aspect: str | None = None) -> tuple[str, str]:
+def decide(
+    signals: dict,
+    *,
+    locale: str | None = None,
+    aspect: str | None = None,
+    catalog_items=None,
+) -> tuple[str, str]:
     """Street when the picture is a short vertical or the pace is fast."""
     scene = signals.get('scene')
     pace = signals.get('pace')
     norm_aspect = _normalize_aspect(aspect)
-    default_tpl = _default_template_for_locale(locale, aspect=norm_aspect)
+    default_tpl = _default_template_for_locale(locale, aspect=norm_aspect, catalog_items=catalog_items)
     if norm_aspect == 'landscape':
         if scene == 'seated_interview':
             return default_tpl, 'seated_interview'
@@ -191,7 +223,7 @@ def fallback(
     catalog_items=None,
 ) -> dict:
     norm_aspect = _normalize_aspect(aspect)
-    default_tpl = _default_template_for_locale(locale, aspect=norm_aspect)
+    default_tpl = _default_template_for_locale(locale, aspect=norm_aspect, catalog_items=catalog_items)
     candidates = (
         _landscape_fallback_candidates(catalog_items, reason=reason, default_tpl=default_tpl)
         if norm_aspect == 'landscape'
@@ -297,7 +329,7 @@ def recommend_template(
     if clock() - started > budget:
         return fallback('timeout', locale=locale, aspect=norm_aspect, catalog_items=catalog_items)
     norm_signals = signals if isinstance(signals, dict) else {}
-    v1_template, v1_reason = decide(norm_signals, locale=locale, aspect=norm_aspect)
+    v1_template, v1_reason = decide(norm_signals, locale=locale, aspect=norm_aspect, catalog_items=catalog_items)
     try:
         from backend.services.studio.template_matcher_v2 import match_templates_v2
 

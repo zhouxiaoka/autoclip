@@ -510,8 +510,18 @@ def _remake_layouts(data):
 def _add_confirmed_drafts(data, drafts):
     _j = jobs_facade()
     from backend.services.studio.template_choice import manual_draft_template
-    choice = manual_draft_template(data)
-    rows = [{**d, 'html_template': choice, 'updated_at': _j.store.now()} for d in drafts]
+    rows = [
+        {
+            **d,
+            'html_template': (
+                d['html_template']
+                if d.get('html_template') is not None
+                else manual_draft_template(data, aspect=d.get('aspect'))
+            ),
+            'updated_at': _j.store.now(),
+        }
+        for d in drafts
+    ]
     layouts = (data.get('plan') or {}).get('remake_layouts') or {}
     for row in rows:
         layout = layouts.get(f"{row.get('origin')}:{row.get('aspect')}")

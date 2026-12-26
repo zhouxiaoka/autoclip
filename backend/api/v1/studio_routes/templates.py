@@ -40,7 +40,8 @@ async def template_recommend(
     request: Request = None,
 ):
     """Recommend an editing style from a link or a file header. No download."""
-    resolved_aspect = (aspect or "").strip().lower() or "portrait"
+    raw_aspect = aspect.strip().lower() if isinstance(aspect, str) else ""
+    resolved_aspect = raw_aspect or "portrait"
     if resolved_aspect not in ("portrait", "landscape"):
         raise HTTPException(422, "仅支持 portrait 或 landscape 画幅")
     if url:

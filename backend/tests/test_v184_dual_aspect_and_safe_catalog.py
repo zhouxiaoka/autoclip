@@ -363,3 +363,56 @@ def test_template_factory_anti_shrink_guard():
 
     allowed = tf.merge_catalog_manifests(existing, [], allow_shrink=True)
     assert len(allowed.templates) == 1
+
+
+def test_template_factory_merge_existing_missing_file_raises(tmp_path: Path):
+    tf = _load_template_factory()
+    dist_dir = tmp_path / 'dist'
+    dist_dir.mkdir()
+    missing = tmp_path / 'does_not_exist.json'
+    out_path = tmp_path / 'out.json'
+    with pytest.raises(SystemExit, match='Existing catalog not found'):
+        tf.main([
+            'build-catalog',
+            str(dist_dir),
+            '--base-url',
+            'https://github.com/zhouxiaoka/autoclip/releases/download/templates-catalog',
+            '--merge-existing',
+            str(missing),
+            '--out',
+            str(out_path),
+        ])
+
+
+def test_add_confirmed_drafts_preserves_rescreen_landscape_template():
+    from backend.services.studio import jobs as studio_jobs
+
+    data = {
+        'drafts': [],
+        'plan': {'overrides': {'html_template': 'editorial', 'landscape_template': 'editorial_landscape'}},
+        'generation': {'html_template': 'editorial', 'landscape_template': 'editorial_landscape'},
+        'attempts': [],
+    }
+    drafts = [
+        {'id': 'd_land', 'aspect': 'landscape', 'layout': 'fit', 'html_template': 'editorial_landscape', 'origin': 'content'},
+        {'id': 'd_port', 'aspect': 'portrait', 'layout': 'fit', 'origin': 'content'},
+    ]
+    studio_jobs._add_confirmed_drafts(data, drafts)
+    by_id = {d['id']: d for d in data['drafts']}
+    assert by_id['d_land']['html_template'] == 'editorial_landscape'
+    assert by_id['d_port']['html_template'] == 'editorial'
+
+
+def test_recommend_template_landscape_respects_hidden_editorial_landscape(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(
+        catalog,
+        'list_template_items',
+        lambda **kwargs: {'templates': [{'id': 'classic', 'aspects': ['portrait', 'landscape', 'square']}]},
+    )
+    res = template_recommend.recommend_template(
+        url='https://www.bilibili.com/video/BV1xx411c7mD',
+        locale='zh-CN',
+        aspect='landscape',
+        catalog_items=[],
+    )
+    assert res['template'] == 'classic'

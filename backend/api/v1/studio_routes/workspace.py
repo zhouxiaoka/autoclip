@@ -380,6 +380,16 @@ def correct_plan(project_id: str, body: ImportOptions, db: Session = Depends(get
             retained["replay_source"] = saved["replay_source"]
         if retained:
             body = ImportOptions.model_validate({**body.model_dump(), **retained})
+        from backend.api.v1.studio_routes.intake import _resolve_or_install_import_template
+        from backend.services.studio.templates import registry as template_registry
+
+        resolved_updates = {}
+        for field_name in ("html_template", "landscape_template"):
+            val = getattr(body, field_name, None)
+            if val is not None and not template_registry.is_valid_style(val):
+                resolved_updates[field_name] = _resolve_or_install_import_template(val)
+        if resolved_updates:
+            body = ImportOptions.model_validate({**body.model_dump(), **resolved_updates})
         project.processing_config = {**previous_config, "smart_import": body.model_dump()}
         db.commit()
         try:
