@@ -159,12 +159,6 @@ def _is_model_not_found_error(error: Exception) -> bool:
     status = getattr(error, "status_code", None)
     if status == 404:
         return True
-    if status == 400 and (
-        _rejects_thinking_param(error)
-        or asks_for_max_completion_tokens(error)
-        or _rejects_response_format_400(error)
-    ):
-        return False
     from backend.core.upstream_errors import (
         _coerce_body,
         _error_fields,
@@ -185,9 +179,15 @@ def _is_model_not_found_error(error: Exception) -> bool:
     tokens = {code, kind, code.replace(".", ""), kind.replace(".", "")}
     if tokens & {"model_not_found", "model_not_available"}:
         return True
-    if "not_found" in tokens and ("model" in blob or "模型" in blob) and not _PARAM_MISSING_400_RE.search(blob):
-        return True
     if _retired_deployment(code, kind, blob):
+        return True
+    if effective_status == 400 and (
+        _rejects_thinking_param(error)
+        or asks_for_max_completion_tokens(error)
+        or _rejects_response_format_400(error)
+    ):
+        return False
+    if "not_found" in tokens and ("model" in blob or "模型" in blob) and not _PARAM_MISSING_400_RE.search(blob):
         return True
     if _PARAM_MISSING_400_RE.search(blob):
         return False
@@ -460,7 +460,30 @@ class OpenAIProvider(LLMProvider):
                             lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
                         )
                     except Exception as retry_err:
-                        if (
+                        fallback_stripped = (
+                            _strip_thinking_extra_body(effective_payload)
+                            if (
+                                substituted_model is not None
+                                and not stripped_thinking
+                                and getattr(retry_err, "status_code", None) == 400
+                                and not _is_model_not_found_error(retry_err)
+                            )
+                            else None
+                        )
+                        if fallback_stripped is not None and consume_chunk_call():
+                            stripped_thinking = True
+                            effective_payload = fallback_stripped
+                            logger.info(
+                                "回退模型接口拒绝关闭思考参数，移除 thinking/enable_thinking 后重试一次 (%s)",
+                                sanitize_model(substituted_model),
+                            )
+                            response = create_openai_chat(
+                                client,
+                                effective_payload,
+                                _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
+                                lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
+                            )
+                        elif (
                             stripped_thinking
                             and is_local_url(self.base_url)
                             and getattr(retry_err, "status_code", None) == 400
@@ -478,7 +501,7 @@ class OpenAIProvider(LLMProvider):
                         else:
                             raise
                     if stripped_thinking:
-                        record_thinking_param_rejection(self.base_url, model)
+                        record_thinking_param_rejection(self.base_url, substituted_model or model)
                     if substituted_model:
                         model = substituted_model
                         if not is_local_url(self.base_url) and substituted_model != original_model:

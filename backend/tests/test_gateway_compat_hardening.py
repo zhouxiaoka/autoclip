@@ -418,6 +418,13 @@ def test_http_400_parameter_does_not_exist_strips_thinking_instead_of_model_not_
     param_err.status_code = 400
     assert llm_providers._is_model_not_found_error(param_err) is False
 
+    structured_think_model_err = RuntimeError("Error code: 400 - Model think-x does not exist")
+    structured_think_model_err.status_code = 400
+    structured_think_model_err.body = {
+        "error": {"code": "model_not_found", "message": "Model think-x does not exist"}
+    }
+    assert llm_providers._is_model_not_found_error(structured_think_model_err) is True
+
     try:
         provider = llm_providers.OpenAIProvider(
             api_key="sk-xindu-test",
@@ -432,5 +439,61 @@ def test_http_400_parameter_does_not_exist_strips_thinking_instead_of_model_not_
         assert (seen_payloads[0].get("extra_body") or {}).get("enable_thinking") is False
         assert "enable_thinking" not in (seen_payloads[1].get("extra_body") or {})
     finally:
+        llm_providers.clear_thinking_param_rejection_cache()
+
+
+def test_substituted_fallback_model_strips_rejected_thinking_param_and_records_against_fallback(monkeypatch):
+    from backend.core import model_recovery, provider_model_fetch
+
+    model_recovery.clear_remembered_models()
+    llm_providers.clear_thinking_param_rejection_cache()
+    seen_payloads: list[dict] = []
+
+    def _fake_create_chat(_client, payload, _timeout, _timeout_fn):
+        seen_payloads.append(dict(payload))
+        if payload["model"] == "think-retired":
+            err = RuntimeError("Model think-retired does not exist")
+            err.status_code = 400
+            err.body = {"error": {"code": "model_not_found", "message": "Model think-retired does not exist"}}
+            raise err
+        if (payload.get("extra_body") or {}).get("enable_thinking") is not None:
+            err = RuntimeError("Unknown parameter: enable_thinking")
+            err.status_code = 400
+            err.body = {"error": {"message": "Unknown parameter: enable_thinking"}}
+            raise err
+        return SimpleNamespace(_content=f"ok:{payload['model']}")
+
+    monkeypatch.setattr("backend.core.llm_stream.create_openai_chat", _fake_create_chat)
+    monkeypatch.setattr(
+        "backend.core.llm_stream.collect_sdk",
+        lambda r: SimpleNamespace(content=r._content, usage={"total_tokens": 5}, finish_reason="stop"),
+    )
+    monkeypatch.setattr(
+        provider_model_fetch,
+        "list_account_models",
+        lambda **_kw: provider_model_fetch.AccountModelList(
+            ok=True,
+            models=["qwen3.8-flash"],
+            capabilities={"qwen3.8-flash": "text"},
+        ),
+    )
+
+    try:
+        provider = llm_providers.OpenAIProvider(
+            api_key="sk-xindu-test",
+            model_name="think-retired",
+            base_url="https://xindu.xyz/v1",
+            provider="xindu",
+        )
+        resp = provider.call("hello")
+        assert resp.content == "ok:qwen3.8-flash"
+        assert resp.model == "qwen3.8-flash"
+        assert [p["model"] for p in seen_payloads] == ["think-retired", "qwen3.8-flash", "qwen3.8-flash"]
+        assert (seen_payloads[1].get("extra_body") or {}).get("enable_thinking") is False
+        assert "enable_thinking" not in (seen_payloads[2].get("extra_body") or {})
+        assert llm_providers.thinking_param_rejected("https://xindu.xyz/v1", "qwen3.8-flash") is True
+        assert llm_providers.thinking_param_rejected("https://xindu.xyz/v1", "think-retired") is False
+    finally:
+        model_recovery.clear_remembered_models()
         llm_providers.clear_thinking_param_rejection_cache()
 
