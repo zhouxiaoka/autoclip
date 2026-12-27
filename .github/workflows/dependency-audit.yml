@@ -78,9 +78,12 @@ jobs:
 
       - name: Run pip-audit on desktop extra requirements (blocking)
         id: pip_audit_desktop
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
-          pip-audit -r packaging/requirements/requirements-desktop.txt --format json --output pip-audit-desktop-report.json || status=$?
+          # Strip platform markers so macOS/Windows-only pins (e.g. keyring) are audited on Ubuntu.
+          grep -vE '^\s*#' packaging/requirements/requirements-desktop.txt | sed -E 's/;.*$//' > requirements-desktop-audit.txt
+          pip-audit -r requirements-desktop-audit.txt --format json --output pip-audit-desktop-report.json || status=$?
           python - <<'PY'
           import json
           import os
@@ -164,7 +167,7 @@ jobs:
           retention-days: 14
 
   diagnostics-audit:
-    name: Diagnostics API npm audit (prod high+, blocking)
+    name: Diagnostics API npm audit (high+, blocking)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -174,14 +177,15 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Run npm audit --omit=dev --audit-level=high (blocking)
+      - name: Run npm audit --audit-level=high (blocking)
         working-directory: packaging/services/diagnostics-api
         run: |
           status=0
-          npm audit --omit=dev --audit-level=high --json > npm-audit-diagnostics-report.json || status=$?
+          # diagnostics-api declares only devDependencies (@cloudflare/workers-types, typescript); do not pass --omit=dev.
+          npm audit --audit-level=high --json > npm-audit-diagnostics-report.json || status=$?
           node - <<'NODE'
           const fs = require('fs');
-          const lines = ['### Diagnostics API Production Dependency Audit (`npm audit --omit=dev --audit-level=high`)\n'];
+          const lines = ['### Diagnostics API Dependency Audit (`npm audit --audit-level=high`)\n'];
           if (!fs.existsSync('npm-audit-diagnostics-report.json')) {
             lines.push('- Report file was not generated.\n');
           } else {
