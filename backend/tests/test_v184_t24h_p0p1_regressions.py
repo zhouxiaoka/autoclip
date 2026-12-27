@@ -250,6 +250,22 @@ def test_settle_automotion_beta_submits_finished_event_to_posthog(tmp_path: Path
         trigger='manual',
         aspect='portrait',
     )
+    # Duplicate settlement with the same run_token (e.g. ServiceRestarted) must be idempotent
+    automotion_beta._settle_automotion_beta(
+        'proj1',
+        'var1',
+        'tok1',
+        status='failed',
+        active_version='original',
+        reason='service_restarted',
+        cutaway_count=0,
+        elapsed_ms=1460,
+        template_id='editorial',
+        prepare_receipt={},
+        export_receipt={},
+        trigger='manual',
+        aspect='portrait',
+    )
 
     assert len(submitted) == 1
     ev_name, props = submitted[0]

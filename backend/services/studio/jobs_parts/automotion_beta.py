@@ -571,8 +571,11 @@ def _settle_automotion_beta(
         if variant is None:
             return
         cur = variant.get("automotion_beta")
-        if isinstance(cur, dict) and cur.get("_run_token") and cur.get("_run_token") != run_token:
-            return
+        if isinstance(cur, dict):
+            if cur.get("_settled_run_token") == run_token:
+                return
+            if cur.get("_run_token") and cur.get("_run_token") != run_token:
+                return
         prev_enhanced = (
             str(cur.get("enhanced_job_id") or "").strip() or None
             if isinstance(cur, dict)
@@ -622,6 +625,7 @@ def _settle_automotion_beta(
             "prepare_receipt": final_prepare_receipt,
             "export_receipt": final_export_receipt,
             "updated_at": _j.store.now(),
+            "_settled_run_token": run_token,
         }
         outcome_val = status if status in ("enhanced", "kept_live", "fallback", "failed") else "failed"
         resolved_aspect = aspect if aspect in ("auto", "portrait", "landscape", "original") else "portrait"
@@ -1604,6 +1608,8 @@ def _select_progressive_candidates(
             if am.get("status") == "running" and not _is_zombie_running_state(am, _j.store.INSTANCE):
                 continue
         orig_job = jobs_by_id.get(render_job_id) or {}
+        if not automotion_template_compatibility(_raw_variant_template_id(variant, orig_job))[0]:
+            continue
         draft_dict = orig_job.get("snapshot") or drafts_by_id.get(variant.get("draft_id"))
         if not isinstance(draft_dict, dict):
             continue

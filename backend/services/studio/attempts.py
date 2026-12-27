@@ -371,31 +371,30 @@ def generation_summary(data, variants=None, started=None) -> dict:
     created, finished = _millis(started) or _millis(generation.get('created_at')), _millis(generation.get('finished_at'))
     branding = generation.get('branding') if isinstance(generation.get('branding'), dict) else {}
     def _downgrade_bucket(rep) -> str | None:
-        if not isinstance(rep, dict):
+        if not isinstance(rep, dict) or rep.get('downgraded') is not True:
             return None
-        if rep.get('downgraded') is not True:
-            return 'matte_failed' if rep.get('matte_failed') is True else None
         dr = str(rep.get('downgrade_reason') or '').strip()
         fr = str(rep.get('failure_reason') or '').strip()
         if dr == 'missing_runtime' or fr == 'runtime':
             return 'chromium_missing'
         if dr == 'over_budget' or fr == 'timeout':
             return 'overlay_timeout'
-        if dr == 'matte_failed' or rep.get('matte_failed') is True:
-            return 'matte_failed'
         if dr == 'capture' or fr == 'capture':
             return 'html_error'
         if dr == 'encode' or fr == 'encode':
             return 'encode_error'
         if dr == 'aspect_mismatch':
             return 'aspect_mismatch'
+        if dr == 'matte_failed':
+            return 'matte_failed'
         return 'other'
 
     dg_buckets = [b for b in (_downgrade_bucket(report(v)) for v in variants) if b is not None]
+    matte_failed_count = count(lambda v: (report(v) or {}).get('matte_failed') is True or (report(v) or {}).get('downgrade_reason') == 'matte_failed')
     dg_counts = {
         'html_downgrade_missing_runtime_count': sum(1 for b in dg_buckets if b == 'chromium_missing'),
         'html_downgrade_timeout_count': sum(1 for b in dg_buckets if b == 'overlay_timeout'),
-        'html_downgrade_matte_failed_count': sum(1 for b in dg_buckets if b == 'matte_failed'),
+        'html_downgrade_matte_failed_count': matte_failed_count,
         'html_downgrade_capture_count': sum(1 for b in dg_buckets if b == 'html_error'),
         'html_downgrade_encode_count': sum(1 for b in dg_buckets if b == 'encode_error'),
         'html_downgrade_other_count': sum(1 for b in dg_buckets if b in ('aspect_mismatch', 'other')),
@@ -406,6 +405,8 @@ def generation_summary(data, variants=None, started=None) -> dict:
             dict.fromkeys(dg_buckets),
             key=lambda key: sum(1 for b in dg_buckets if b == key),
         )
+    elif matte_failed_count > 0:
+        primary_dg_reason = 'matte_failed'
     out = {
         'variant_count': len(all_variants),
         'completed_variant_count': count(lambda v: v.get('status') == 'completed'),
