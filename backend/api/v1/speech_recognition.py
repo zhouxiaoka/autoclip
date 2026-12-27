@@ -40,7 +40,7 @@ def qa_simulated_download_failure(model: str) -> JSONResponse:
 
 
 @router.get("/sensevoice/status")
-async def sensevoice_status():
+def sensevoice_status():
     from backend.services import sensevoice_runtime
     return sensevoice_runtime.status()
 
@@ -55,7 +55,7 @@ async def sensevoice_prepare():
 
 
 @router.delete("/sensevoice")
-async def sensevoice_uninstall():
+def sensevoice_uninstall():
     from backend.services import sensevoice_runtime
     try:
         return sensevoice_runtime.uninstall()
@@ -64,7 +64,7 @@ async def sensevoice_uninstall():
 
 
 @router.get("/whisper/runtime-status")
-async def whisper_runtime_status():
+def whisper_runtime_status():
     from backend.services import whisper_runtime
     return whisper_runtime.get_status()
 
@@ -83,7 +83,7 @@ async def whisper_cancel_install():
 
 
 @router.post("/whisper/uninstall")
-async def whisper_uninstall():
+def whisper_uninstall():
     from backend.services import whisper_runtime
     return whisper_runtime.uninstall()
 
@@ -104,7 +104,7 @@ async def put_whisper_model_source(request: WhisperModelSourceRequest):
 
 
 @router.get("/asr-catalog")
-async def get_asr_catalog():
+def get_asr_catalog():
     """Return the active unified ASR catalog (bundled + verified remote) and hardware recommendation."""
     try:
         from backend.core import asr_catalog
@@ -128,7 +128,7 @@ async def get_asr_catalog():
 
 
 @router.get("/whisper-models")
-async def get_whisper_models():
+def get_whisper_models():
     try:
         return [
             {
