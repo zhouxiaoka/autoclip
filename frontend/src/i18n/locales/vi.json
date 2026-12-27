@@ -3421,5 +3421,7 @@
   "editor.more_landscape_templates": "Thêm mẫu ngang →",
   "editor.more_portrait_templates": "Thêm mẫu dọc →",
   "styles_lib.dual_tab_landscape": "16:9 Ngang · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Dọc · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Dọc · {{name}}",
+  "Ainestra Cloud": "Ainestra Cloud",
+  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Cổng AI hợp nhất Ainestra Cloud. Tương thích OpenAI, hỗ trợ định tuyến đa nhóm."
 }

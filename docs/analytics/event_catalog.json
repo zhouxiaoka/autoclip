@@ -150,6 +150,7 @@
       "ollama",
       "lmstudio",
       "openrouter",
+      "ainestra",
       "anthropic",
       "grok",
       "groq",

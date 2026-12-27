@@ -3421,5 +3421,7 @@
   "editor.more_landscape_templates": "横向きをもっと見る →",
   "editor.more_portrait_templates": "縦向きをもっと見る →",
   "styles_lib.dual_tab_landscape": "16:9 横向き · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 縦向き · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 縦向き · {{name}}",
+  "Ainestra Cloud": "Ainestra Cloud",
+  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Ainestra Cloud 統合 AI ゲートウェイ。OpenAI 互換・マルチグループルーティング対応。"
 }

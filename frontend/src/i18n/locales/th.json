@@ -3421,5 +3421,7 @@
   "editor.more_landscape_templates": "เทมเพลตแนวนอนเพิ่มเติม →",
   "editor.more_portrait_templates": "เทมเพลตแนวตั้งเพิ่มเติม →",
   "styles_lib.dual_tab_landscape": "16:9 แนวนอน · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 แนวตั้ง · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 แนวตั้ง · {{name}}",
+  "Ainestra Cloud": "Ainestra Cloud",
+  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "เกตเวย์ AI แบบรวม Ainestra Cloud รองรับ OpenAI พร้อมการกำหนดเส้นทางหลายกลุ่ม"
 }

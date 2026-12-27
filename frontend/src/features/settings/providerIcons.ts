@@ -9,6 +9,7 @@ import xai from '../../assets/providers/xai.svg'
 import ollama from '../../assets/providers/ollama.svg'
 import lmstudio from '../../assets/providers/lmstudio.svg'
 import openrouter from '../../assets/providers/openrouter.svg'
+import ainestra from '../../assets/providers/ainestra.svg'
 import siliconcloud from '../../assets/providers/siliconcloud.svg'
 import azure from '../../assets/providers/azure.svg'
 import bedrock from '../../assets/providers/bedrock.svg'
@@ -65,6 +66,7 @@ export const PROVIDER_ICONS: Readonly<Partial<Record<string, ProviderIcon>>> = {
   ollama: mono(ollama),
   lmstudio: mono(lmstudio),
   openrouter: mono(openrouter),
+  ainestra: mono(ainestra),
   siliconflow: color(siliconcloud),
   'azure-openai': color(azure),
   'amazon-bedrock': color(bedrock),

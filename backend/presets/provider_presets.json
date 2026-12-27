@@ -63,7 +63,9 @@
     "whisper_local": "whisper",
     "sensevoice_local": "sensevoice",
     "google": "gemini",
-    "azure-openai-responses": "azure-openai"
+    "azure-openai-responses": "azure-openai",
+    "ainestracloud.com": "ainestra",
+    "api.ainestracloud.com": "ainestra"
   },
   "providers": {
     "apimart": {
@@ -910,6 +912,43 @@
       "candidates": {
         "analysis": [],
         "vision": [],
+        "asr": [],
+        "image": []
+      },
+      "auth": "api_key",
+      "locked": true
+    },
+    "ainestra": {
+      "display_name": "Ainestra Cloud",
+      "short_name": "Ainestra Cloud",
+      "group": "more",
+      "protocol": "openai-completions",
+      "base_url": "https://api.ainestracloud.com/v1",
+      "accepted_hosts": [
+        "api.ainestracloud.com"
+      ],
+      "capabilities": [
+        "language",
+        "image",
+        "video"
+      ],
+      "docs_url": "https://ainestracloud.com",
+      "default_model": "",
+      "api_key_setting": "ainestra_api_key",
+      "placeholder": "sk-...",
+      "hint": "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。",
+      "kind": "preset",
+      "candidates": {
+        "analysis": [
+          "deepseek-v4-pro",
+          "gpt-5.6-sol",
+          "glm-5.2",
+          "kimi-k3"
+        ],
+        "vision": [
+          "gpt-5.6-sol",
+          "gpt-5.6-terra"
+        ],
         "asr": [],
         "image": []
       },

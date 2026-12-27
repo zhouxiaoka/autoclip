@@ -41,15 +41,15 @@ def test_catalog_has_forty_grouped_providers():
     assert catalog.schema_version == 1
     assert catalog.version >= 1
     assert catalog.path == CATALOG_PATH
-    assert len(catalog.providers) == 44
+    assert len(catalog.providers) == 45
     groups = {}
     for item in catalog.providers.values():
         groups[item.group] = groups.get(item.group, 0) + 1
-    assert groups == {"recommended": 1, "popular": 15, "local": 4, "more": 24}
+    assert groups == {"recommended": 1, "popular": 15, "local": 4, "more": 25}
     assert set(catalog.providers) >= {
         "api88", "infistar", "apimart", "deepseek", "dashscope", "siliconflow", "seed", "glm",
         "kimi", "minimax-cn", "xiaomi", "openai", "gemini", "whisper", "sensevoice",
-        "ollama", "lmstudio", "openrouter", "anthropic", "grok", "qianfan", "hunyuan",
+        "ollama", "lmstudio", "openrouter", "ainestra", "anthropic", "grok", "qianfan", "hunyuan",
     }
 
 
@@ -111,6 +111,17 @@ def test_existing_product_defaults_are_preserved():
     assert dashscope.docs_url == "https://bailian.console.aliyun.com/"
     assert dashscope.referral == "https://www.aliyun.com/benefit?userCode=qmyj6jch"
     assert dashscope.sponsor is None
+    ainestra = provider_presets.get_provider("ainestra")
+    assert ainestra is not None
+    assert ainestra.group == "more"
+    assert ainestra.base_url == "https://api.ainestracloud.com/v1"
+    assert ainestra.docs_url == "https://ainestracloud.com"
+    assert ainestra.default_model == ""
+    assert ainestra.sponsor is None
+    assert ainestra.referral == ""
+    assert ainestra.candidates["analysis"] == ("deepseek-v4-pro", "gpt-5.6-sol", "glm-5.2", "kimi-k3")
+    assert ainestra.candidates["vision"] == ("gpt-5.6-sol", "gpt-5.6-terra")
+    assert all(model_catalog.supports_vision(m) for m in ainestra.candidates["vision"])
 
 
 def test_unknown_schema_is_rejected_and_bad_rows_are_skipped(tmp_path):
@@ -162,7 +173,7 @@ def test_importlib_resources_finds_the_catalog():
     assert found == CATALOG_PATH
     catalog = provider_presets.load_provider_catalog()
     assert catalog.path == CATALOG_PATH
-    assert len(catalog.providers) == 44
+    assert len(catalog.providers) == 45
 
 
 def test_installed_wheel_loads_catalog_outside_the_repo(tmp_path):
@@ -215,7 +226,7 @@ assert Path(backend.__file__).resolve().is_relative_to(root)
 assert Path(provider_presets.__file__).resolve().is_relative_to(root)
 provider_presets.reset_catalog_cache()
 catalog = provider_presets.get_catalog()
-assert len(catalog.providers) == 44
+assert len(catalog.providers) == 45
 assert catalog.path.resolve().is_relative_to(root)
 resource = provider_presets._resource_presets_path()
 assert resource is not None and resource.resolve().is_relative_to(root)

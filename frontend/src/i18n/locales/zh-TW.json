@@ -3421,5 +3421,7 @@
   "editor.more_landscape_templates": "更多橫式範本 →",
   "editor.more_portrait_templates": "更多直式範本 →",
   "styles_lib.dual_tab_landscape": "16:9 橫式 · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 直式 · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 直式 · {{name}}",
+  "Ainestra Cloud": "Ainestra Cloud",
+  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Ainestra Cloud 聚合閘道。OpenAI 相容，支援多分組路由。"
 }

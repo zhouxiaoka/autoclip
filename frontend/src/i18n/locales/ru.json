@@ -3421,5 +3421,7 @@
   "editor.more_landscape_templates": "Ещё 16:9 →",
   "editor.more_portrait_templates": "Ещё 9:16 →",
   "styles_lib.dual_tab_landscape": "16:9 Гориз. · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Вертик. · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Вертик. · {{name}}",
+  "Ainestra Cloud": "Ainestra Cloud",
+  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Единый AI-шлюз Ainestra Cloud. Совместим с OpenAI, поддержка мультигрупповой маршрутизации."
 }
