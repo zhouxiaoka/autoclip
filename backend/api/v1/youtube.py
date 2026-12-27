@@ -308,8 +308,11 @@ async def process_youtube_download_task(
                 )
 
                 subtitle_path = str(
-                    generate_subtitle_for_video(
-                        Path(video_path), language="auto", model=None
+                    await asyncio.to_thread(
+                        generate_subtitle_for_video,
+                        Path(video_path),
+                        language="auto",
+                        model=None,
                     )
                 )
                 await update_project_download_progress(
