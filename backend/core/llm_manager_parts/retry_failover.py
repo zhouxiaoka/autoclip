@@ -20,21 +20,6 @@ def backup_credential(backup: Any) -> str:
     )
 
 
-def _interruptible_sleep(seconds: float) -> None:
-    """Sleep in short slices so cancellation/job-budget checks stay responsive."""
-    if seconds <= 0:
-        return
-    from backend.core.job_budget import ensure_clip_job_budget
-
-    deadline = time.monotonic() + seconds
-    while True:
-        ensure_clip_job_budget()
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            break
-        time.sleep(min(0.5, remaining))
-
-
 def call_with_retry(
     mgr: Any,
     prompt: str,
@@ -412,7 +397,8 @@ def call_with_retry(
                         delay,
                         llm_telemetry.sanitize_exception_text(error),
                     )
-                    _interruptible_sleep(delay)
+                    ensure_clip_job_budget()
+                    time.sleep(delay)
                     attempt += 1
                 finally:
                     llm_telemetry.reset_retry_count(token)
