@@ -205,6 +205,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
   const subtitlesOn = effectiveSubtitles(draft)
   const exportBusy = busy === 'render' || !!active || downloadingMp4
+  const exportPreviewStale = Boolean(previewJob && !active && (dirty || previewJob.revision < draft.revision))
   const otherDraftCount = Math.max(0, workspace.drafts.filter(d => d.id !== draft.id).length)
 
   const handleApplyCaptionStyleToProject = async () => {
@@ -258,6 +259,9 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
               selectedScene={selectedScene}
               showingExport={playback.showingExport}
               previewJob={previewJob}
+              exportPreviewStale={exportPreviewStale}
+              exportBusy={exportBusy}
+              onExportMp4={() => void exportAndSaveMp4()}
               sourcePreview={playback.sourcePreview}
               playbackError={playback.playbackError}
               failedExportPreview={playback.failedExportPreview}

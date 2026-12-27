@@ -501,6 +501,7 @@ def export(project_id: str, draft_id: str, body: ExportDraftRequest | None = Non
             project_id,
             draft,
             brand_outro=bool(variant.get("branding", {}).get("outro_enabled", True)),
+            target_variant_id=variant.get("id"),
             **template_kwargs,
         )
     if draft.html_template and not any(item.get("draft_id") == draft_id for item in state.get("output_variants", [])):

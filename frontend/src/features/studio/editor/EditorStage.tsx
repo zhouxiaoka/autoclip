@@ -17,6 +17,9 @@ interface EditorStageProps {
   selectedScene: number
   showingExport: boolean
   previewJob?: RenderJob
+  exportPreviewStale?: boolean
+  exportBusy?: boolean
+  onExportMp4?: () => void
   sourcePreview: SourcePreview
   playbackError: boolean
   failedExportPreview?: string
@@ -56,6 +59,9 @@ export default function EditorStage({
   selectedScene,
   showingExport,
   previewJob,
+  exportPreviewStale,
+  exportBusy,
+  onExportMp4,
   sourcePreview,
   playbackError,
   failedExportPreview,
@@ -192,6 +198,16 @@ export default function EditorStage({
           )}
           {showingExport && previewJob?.job_id === failedExportPreview && (
             <span className="studio-muted" role="status">{t('成片暂不可用')}</span>
+          )}
+          {showingExport && exportPreviewStale && previewJob?.job_id !== failedExportPreview && (
+            <>
+              <span className="studio-muted" role="status">{t('已修改 · 需重新导出')}</span>
+              {onExportMp4 && (
+                <Btn size="sm" disabled={exportBusy} onClick={onExportMp4}>
+                  {t('导出 MP4')}
+                </Btn>
+              )}
+            </>
           )}
         </div>
         <div className="studio-wb-stage-meta ac-mono">

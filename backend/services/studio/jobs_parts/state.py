@@ -398,6 +398,55 @@ def _fail_generation(project_id, error, started, skipped, attempt_id=None, run_i
         _j.mark_project(project_id, 'failed')
 
 
+def _promote_editor_variant(data, job, variant_id: str) -> bool:
+    """Promote a completed editor re-export onto its target output variant without breaking older outputs.
+
+    Only called once a non-clean-source render reaches `completed`, so failed or cancelled
+    re-exports keep the previous finished video intact. Stale AutoMotion state bound to the
+    previous `render_job_id` is cleared so cards and Publish preview show the edited clip.
+    """
+    if not isinstance(job, dict) or job.get('clean_source') or not variant_id:
+        return False
+    job_id = str(job.get('job_id') or '').strip()
+    draft_id = job.get('draft_id')
+    if not job_id or not draft_id:
+        return False
+    job_rev = int(job.get('revision') or 0)
+    for variant in data.get('output_variants', []):
+        if not isinstance(variant, dict) or variant.get('id') != variant_id:
+            continue
+        if variant.get('draft_id') != draft_id or variant.get('status') == 'cancelled':
+            return False
+        current_rev = int(variant.get('draft_revision') or 0)
+        if job_rev < current_rev:
+            return False
+        prev_job_id = variant.get('render_job_id')
+        variant['render_job_id'] = job_id
+        if job_rev >= 1:
+            variant['draft_revision'] = job_rev
+        variant['status'] = 'completed'
+        variant.pop('error', None)
+        if job.get('html_template'):
+            variant['html_template'] = job['html_template']
+            variant.pop('html_fallback', None)
+            variant.pop('requested_template', None)
+        else:
+            variant.pop('html_template', None)
+            if job.get('html_fallback'):
+                variant['html_fallback'] = job['html_fallback']
+                if job.get('requested_template'):
+                    variant['requested_template'] = job['requested_template']
+                else:
+                    variant.pop('requested_template', None)
+            else:
+                variant.pop('html_fallback', None)
+                variant.pop('requested_template', None)
+        if prev_job_id != job_id:
+            variant.pop('automotion_beta', None)
+        return True
+    return False
+
+
 def _sync_variant_status(project_id, job_id, status, error=None):
     _j = jobs_facade()
     should_schedule_automotion = False
@@ -406,10 +455,13 @@ def _sync_variant_status(project_id, job_id, status, error=None):
         nonlocal should_schedule_automotion
         prev_gen_status = (data.get('generation') or {}).get('status') if isinstance(data.get('generation'), dict) else None
         changed = False
-        if status in ('completed', 'failed'):
-            for job in data.get('jobs', []):
-                if job.get('job_id') == job_id and not job.get('finished_at'):
+        matched_job = None
+        for job in data.get('jobs', []):
+            if job.get('job_id') == job_id:
+                matched_job = job
+                if status in ('completed', 'failed') and not job.get('finished_at'):
                     job['finished_at'] = _j.store.now()
+                break
         for variant in data.get('output_variants', []):
             if variant.get('render_job_id') == job_id:
                 current = variant.get('status')
@@ -421,6 +473,9 @@ def _sync_variant_status(project_id, job_id, status, error=None):
                 if error:
                     variant['error'] = error
                 changed = True
+        if status == 'completed' and isinstance(matched_job, dict) and not matched_job.get('clean_source'):
+            for target_vid in matched_job.get('editor_variant_ids') or ():
+                _promote_editor_variant(data, matched_job, str(target_vid))
         if changed:
             _j._finish_generation(data)
             new_gen_status = (data.get('generation') or {}).get('status') if isinstance(data.get('generation'), dict) else None

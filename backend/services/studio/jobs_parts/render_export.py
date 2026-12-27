@@ -15,7 +15,7 @@ from backend.services.studio.templates import registry as template_registry
 logger = logging.getLogger("backend.services.studio.jobs")
 
 
-def export(project_id, draft, *, brand_outro=False, _variant_identity=None, html_template=None, html_fallback=None, safe_area='xiaohongshu', requested_template=None, clean_source=False):
+def export(project_id, draft, *, brand_outro=False, _variant_identity=None, target_variant_id=None, html_template=None, html_fallback=None, safe_area='xiaohongshu', requested_template=None, clean_source=False):
     _j = jobs_facade()
     from backend.services.output_branding import load_settings
     brand_outro = False if clean_source else bool(brand_outro and load_settings().enabled)
@@ -33,6 +33,9 @@ def export(project_id, draft, *, brand_outro=False, _variant_identity=None, html
             job['requested_template'] = requested_template
     if _variant_identity is not None:
         job['variant_links'] = [list(_variant_identity)]
+    normalized_target_vid = str(target_variant_id).strip() if target_variant_id and not clean_source else ''
+    if normalized_target_vid:
+        job['editor_variant_ids'] = [normalized_target_vid]
     def _completed_output_reusable(candidate) -> bool:
         if candidate.get('status') != 'completed':
             return False
@@ -73,6 +76,12 @@ def export(project_id, draft, *, brand_outro=False, _variant_identity=None, html
         if active:
             if _variant_identity is not None and list(_variant_identity) not in active.get('variant_links', []):
                 active.setdefault('variant_links', []).append(list(_variant_identity))
+            if normalized_target_vid:
+                if normalized_target_vid not in active.get('editor_variant_ids', []):
+                    active.setdefault('editor_variant_ids', []).append(normalized_target_vid)
+                if active.get('status') == 'completed':
+                    from backend.services.studio.jobs_parts.state import _promote_editor_variant
+                    _promote_editor_variant(data, active, normalized_target_vid)
             return active
         data['jobs'].insert(0, job)
         return job
@@ -105,7 +114,11 @@ def export(project_id, draft, *, brand_outro=False, _variant_identity=None, html
                     next(j for j in data['jobs'] if j['job_id'] == job['job_id']).update(status='failed', error=message, error_code=code)
                 _j.store.change(project_id, failed)
                 raise UserFacingError(message) from None
-        return {k: v for k, v in added.items() if k not in ('instance', 'snapshot', 'variant_links')}
+        return {
+            k: v
+            for k, v in added.items()
+            if k not in ('instance', 'snapshot', 'variant_links', 'editor_variant_ids')
+        }
 
 
 def _build_plain_fallback_draft(draft: Draft) -> Draft:
