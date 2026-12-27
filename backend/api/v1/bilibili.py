@@ -58,9 +58,10 @@ async def parse_bilibili_video(
 @router.post("/download")
 async def create_bilibili_download_task(request: BilibiliDownloadRequest):
     try:
-        info = await BilibiliDownloader(browser=request.browser).get_video_info(
-            request.url
-        )
+        downloader = BilibiliDownloader(browser=request.browser)
+        if not downloader.validate_bilibili_url(request.url):
+            raise HTTPException(status_code=400, detail="无效的B站视频链接")
+        info = await downloader.get_video_info(request.url)
         return await create_download_project(
             request,
             source_label="B站",
