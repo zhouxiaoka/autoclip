@@ -8,9 +8,13 @@ on:
   pull_request:
     paths:
       - 'requirements.txt'
+      - 'packaging/requirements/requirements-desktop.txt'
       - 'pyproject.toml'
       - 'frontend/package.json'
       - 'frontend/package-lock.json'
+      - 'packaging/services/diagnostics-api/package.json'
+      - 'packaging/services/diagnostics-api/package-lock.json'
+      - 'src-tauri/Cargo.lock'
       - '.github/workflows/dependency-audit.yml'
 
 permissions:
@@ -72,12 +76,48 @@ jobs:
           PY
           exit "${status:-0}"
 
+      - name: Run pip-audit on desktop extra requirements (blocking)
+        id: pip_audit_desktop
+        run: |
+          set -o pipefail
+          pip-audit -r packaging/requirements/requirements-desktop.txt --format json --output pip-audit-desktop-report.json || status=$?
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          report = Path("pip-audit-desktop-report.json")
+          summary = ["### Desktop Python Dependency Audit (`requirements-desktop.txt`)\n"]
+          if not report.is_file():
+              summary.append("- Report file was not generated (network or resolver error).\n")
+          else:
+              data = json.loads(report.read_text(encoding="utf-8"))
+              vulns = []
+              for dep in data.get("dependencies", []):
+                  for v in dep.get("vulns", []):
+                      vulns.append((dep.get("name"), dep.get("version"), v.get("id"), ",".join(v.get("fix_versions", []))))
+              if not vulns:
+                  summary.append("- No known vulnerabilities reported in `packaging/requirements/requirements-desktop.txt`.\n")
+              else:
+                  summary.append(f"- **{len(vulns)} vulnerability finding(s)** detected:\n")
+                  summary.append("| Package | Version | Advisory | Fix Versions |\n|---|---|---|---|\n")
+                  for pkg, ver, adv, fix in vulns[:50]:
+                      summary.append(f"| `{pkg}` | `{ver}` | `{adv}` | `{fix or '-'}` |\n")
+          sf = os.environ.get("GITHUB_STEP_SUMMARY")
+          if sf:
+              with open(sf, "a", encoding="utf-8") as fh:
+                  fh.writelines(summary)
+          print("".join(summary))
+          PY
+          exit "${status:-0}"
+
       - name: Upload pip-audit report
-        if: always() && hashFiles('pip-audit-report.json') != ''
+        if: always() && (hashFiles('pip-audit-report.json') != '' || hashFiles('pip-audit-desktop-report.json') != '')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: pip-audit-report
-          path: pip-audit-report.json
+          path: |
+            pip-audit-report.json
+            pip-audit-desktop-report.json
           retention-days: 14
 
   frontend-audit:
@@ -121,4 +161,95 @@ jobs:
         with:
           name: npm-audit-report
           path: frontend/npm-audit-report.json
+          retention-days: 14
+
+  diagnostics-audit:
+    name: Diagnostics API npm audit (prod high+, blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Run npm audit --omit=dev --audit-level=high (blocking)
+        working-directory: packaging/services/diagnostics-api
+        run: |
+          status=0
+          npm audit --omit=dev --audit-level=high --json > npm-audit-diagnostics-report.json || status=$?
+          node - <<'NODE'
+          const fs = require('fs');
+          const lines = ['### Diagnostics API Production Dependency Audit (`npm audit --omit=dev --audit-level=high`)\n'];
+          if (!fs.existsSync('npm-audit-diagnostics-report.json')) {
+            lines.push('- Report file was not generated.\n');
+          } else {
+            const data = JSON.parse(fs.readFileSync('npm-audit-diagnostics-report.json', 'utf8'));
+            const counts = data?.metadata?.vulnerabilities || {};
+            lines.push(`- Critical: **${counts.critical || 0}**, High: **${counts.high || 0}**, Moderate: ${counts.moderate || 0}, Low: ${counts.low || 0}\n`);
+          }
+          const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+          if (summaryPath) fs.appendFileSync(summaryPath, lines.join(''));
+          console.log(lines.join(''));
+          NODE
+          exit "$status"
+
+      - name: Upload diagnostics npm-audit report
+        if: always() && hashFiles('packaging/services/diagnostics-api/npm-audit-diagnostics-report.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: npm-audit-diagnostics-report
+          path: packaging/services/diagnostics-api/npm-audit-diagnostics-report.json
+          retention-days: 14
+
+  rust-audit:
+    name: Desktop Rust cargo-audit (blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install cargo-audit
+        run: cargo install --locked cargo-audit
+
+      - name: Run cargo audit on src-tauri/Cargo.lock (blocking)
+        run: |
+          status=0
+          cargo audit --file src-tauri/Cargo.lock --json > cargo-audit-report.json || status=$?
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          report = Path("cargo-audit-report.json")
+          summary = ["### Rust Desktop Dependency Audit (`cargo audit`)\n"]
+          if not report.is_file():
+              summary.append("- Report file was not generated.\n")
+          else:
+              data = json.loads(report.read_text(encoding="utf-8"))
+              vulns = (data.get("vulnerabilities") or {}).get("list") or []
+              if not vulns:
+                  summary.append("- No known vulnerabilities reported in `src-tauri/Cargo.lock`.\n")
+              else:
+                  summary.append(f"- **{len(vulns)} vulnerability finding(s)** detected:\n")
+                  summary.append("| Crate | Version | Advisory | Patched |\n|---|---|---|---|\n")
+                  for item in vulns[:50]:
+                      pkg = item.get("package") or {}
+                      adv = item.get("advisory") or {}
+                      patched = ",".join((item.get("versions") or {}).get("patched") or [])
+                      summary.append(f"| `{pkg.get('name', '-')}` | `{pkg.get('version', '-')}` | `{adv.get('id', '-')}` | `{patched or '-'}` |\n")
+          sf = os.environ.get("GITHUB_STEP_SUMMARY")
+          if sf:
+              with open(sf, "a", encoding="utf-8") as fh:
+                  fh.writelines(summary)
+          print("".join(summary))
+          PY
+          exit "$status"
+
+      - name: Upload cargo-audit report
+        if: always() && hashFiles('cargo-audit-report.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cargo-audit-report
+          path: cargo-audit-report.json
           retention-days: 14
