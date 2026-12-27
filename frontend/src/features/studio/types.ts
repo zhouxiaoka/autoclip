@@ -162,6 +162,7 @@ export type AutoMotionMode = 'top1' | 'all' | 'off'
 export interface AutoMotionBetaState {
   status: 'idle' | 'running' | 'enhanced' | 'kept_live' | 'fallback' | 'failed'
   active_version: 'original' | 'enhanced'
+  eligible?: boolean
   stage?: 'analyzing' | 'designing' | 'rendering' | ''
   trigger?: 'auto' | 'manual'
   enhanced_job_id?: string | null
@@ -185,6 +186,7 @@ export interface OutputVariant {
   cover?: 'design' | 'ai' | null
   cover_job?: { job_id: string; status: 'queued' | 'running' | 'completed' | 'failed'; error?: string } | null
   qa?: QaReport | null
+  automotion_eligible?: boolean
   automotion_beta?: AutoMotionBetaState | null
 }
 export interface PostCopy { title: string; description: string; tags: string[]; language?: AudienceLanguage | null }

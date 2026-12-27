@@ -6,7 +6,6 @@ import { Btn, Dialog, ProgressLine, Skeleton } from '../../ui'
 import { useWorkspace } from './useWorkspace'
 import { studioApi } from './api'
 import StudioPublishPreview from './StudioPublishPreview'
-import { studioPublishPreviewPath } from './outputVariantPublish'
 import { outputAnalytics } from './outputVariantPublish'
 import ExportCover from './ExportCover'
 import { Draft, draftDuration } from './types'
@@ -87,6 +86,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     selectedVariant,
     previewJob,
     effectiveTemplate,
+    exportOutdated,
     currentJob,
     active,
     coverVariant,
@@ -97,6 +97,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     setNleBusy,
     perform,
     exportAndSaveMp4,
+    rerenderForPreview,
+    openPublish,
   } = useEditorExport({
     projectId,
     draftId,
@@ -108,6 +110,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     setBusy,
     setError,
     setSearchParams,
+    navigateToPublish: path => navigate(path),
     saveNow,
     refresh,
   })
@@ -234,6 +237,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
         canRedo={future.length > 0}
         busy={busy}
         exportBusy={exportBusy}
+        exportOutdated={exportOutdated}
         nleEnabled={nleExportOn}
         sourcePreviewMode={!playback.showingExport}
         onBackOverview={() => navigate(`/project/${projectId}`)}
@@ -244,7 +248,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
         onExportMp4={() => void exportAndSaveMp4()}
         onExportCleanSource={() => void exportAndSaveMp4({ cleanSource: true })}
         onExportNle={() => setShowNleModal(true)}
-        onOpenPublish={previewJob ? () => navigate(studioPublishPreviewPath(projectId, draft.id, previewJob.job_id, variantId)) : undefined}
+        onOpenPublish={previewJob ? () => void openPublish() : undefined}
       />
 
       <fieldset disabled={!!busy} className="studio-fieldset" style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
@@ -258,6 +262,9 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
               selectedScene={selectedScene}
               showingExport={playback.showingExport}
               previewJob={previewJob}
+              exportOutdated={exportOutdated}
+              exportBusy={exportBusy}
+              onRerenderExport={() => void rerenderForPreview()}
               sourcePreview={playback.sourcePreview}
               playbackError={playback.playbackError}
               failedExportPreview={playback.failedExportPreview}

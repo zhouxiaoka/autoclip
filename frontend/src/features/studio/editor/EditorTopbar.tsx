@@ -43,6 +43,7 @@ export default function EditorTopbar({
   canRedo,
   busy,
   exportBusy,
+  exportOutdated = false,
   nleEnabled,
   sourcePreviewMode: _sourcePreviewMode = false,
   onBackOverview,
@@ -61,6 +62,7 @@ export default function EditorTopbar({
   canRedo: boolean
   busy: string
   exportBusy: boolean
+  exportOutdated?: boolean
   nleEnabled: boolean
   sourcePreviewMode?: boolean
   onBackOverview: () => void
@@ -210,13 +212,15 @@ export default function EditorTopbar({
           <button
             type="button"
             className={`ac-btn ac-btn--sm ac-btn--cta studio-wb-export-main${(nleEnabled || onExportCleanSource) ? ' has-caret' : ''}`}
+            data-testid="editor-export-mp4-btn"
+            data-export-outdated={exportOutdated ? 'true' : 'false'}
             disabled={!!busy || exportBusy}
             onClick={() => {
               setMenuOpen(false)
               onExportMp4()
             }}
           >
-            {exportBusy ? t('正在导出…') : t('导出 MP4')}
+            {exportBusy ? t('正在导出…') : exportOutdated ? t('studio.workbench.apply_and_export_mp4') : t('导出 MP4')}
           </button>
           {(nleEnabled || onExportCleanSource) && (
             <button

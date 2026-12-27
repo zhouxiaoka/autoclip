@@ -4,8 +4,9 @@ import type { SetURLSearchParams } from 'react-router-dom'
 import { t } from '../../../i18n'
 import { observeStudioDownload, studioDownloadRequested, type VariantProperties } from '../../../analytics/studio'
 import { studioApi, errorText } from '../api'
-import { draftExportState, latestCompletedDraftExport } from '../draftExportState'
+import { draftExportState, isExportPreviewOutdated, latestCompletedDraftExport } from '../draftExportState'
 import { isDesktopDownload, saveStudioExport } from '../nativeDownload'
+import { studioPublishPreviewPath } from '../outputVariantPublish'
 import { markOutputTaken } from '../overrides'
 import { Draft, Workspace } from '../types'
 
@@ -20,6 +21,7 @@ interface UseEditorExportOptions {
   setBusy: (busy: string) => void
   setError: (error: string) => void
   setSearchParams: SetURLSearchParams
+  navigateToPublish: (path: string) => void
   saveNow: () => Promise<Draft>
   refresh: () => void
 }
@@ -35,6 +37,7 @@ export function useEditorExport({
   setBusy,
   setError,
   setSearchParams,
+  navigateToPublish,
   saveNow,
   refresh,
 }: UseEditorExportOptions) {
@@ -42,6 +45,7 @@ export function useEditorExport({
   const [nleBusy, setNleBusy] = useState(false)
   const [downloadingMp4, setDownloadingMp4] = useState(false)
   const [pendingDownloadJobId, setPendingDownloadJobId] = useState<string | null>(null)
+  const [pendingPublishJobId, setPendingPublishJobId] = useState<string | null>(null)
 
   const jobs = useMemo(
     () => workspace.jobs.filter(j => j.draft_id === draftId),
@@ -89,6 +93,7 @@ export function useEditorExport({
   const versionJobs = editJobId ? packagedJobs.filter(j => j.job_id === editJobId) : packagedJobs
   const standalone = !workspace.output_variants?.some(item => item.draft_id === draftId)
   const exportState = draft ? draftExportState(draft, versionJobs, standalone) : undefined
+  const exportOutdated = isExportPreviewOutdated(draft, previewJob, exportState, dirty)
   const currentJob = !dirty ? exportState?.completed || exportState?.failure : undefined
   const active = jobs.find(j => j.status === 'queued' || j.status === 'running')
   const coverVariant = workspace.output_variants?.find(v => v.render_job_id === currentJob?.job_id && (!variantId || v.id === variantId))
@@ -145,9 +150,23 @@ export function useEditorExport({
     }
   }, [jobs, pendingDownloadJobId, triggerDownloadJob, setError])
 
+  // Auto-open Publish Preview once a re-render triggered by Publish finishes.
+  useEffect(() => {
+    if (!pendingPublishJobId) return
+    const finished = jobs.find(j => j.job_id === pendingPublishJobId)
+    if (!finished) return
+    if (finished.status === 'completed') {
+      setPendingPublishJobId(null)
+      navigateToPublish(studioPublishPreviewPath(projectId, draftId, finished.job_id, variantId))
+    } else if (finished.status === 'failed') {
+      setPendingPublishJobId(null)
+      setError(t(finished.error || '渲染失败'))
+    }
+  }, [jobs, pendingPublishJobId, navigateToPublish, projectId, draftId, variantId, setError])
+
   const exportAndSaveMp4 = useCallback(async (opts?: { cleanSource?: boolean }) => {
     const cleanSource = Boolean(opts?.cleanSource)
-    if (!cleanSource) {
+    if (!cleanSource && !exportOutdated) {
       if (!dirty && currentJob?.status === 'completed' && !currentJob.clean_source) {
         await triggerDownloadJob(currentJob.job_id)
         return
@@ -162,13 +181,38 @@ export function useEditorExport({
       }
       refresh()
     })
-  }, [dirty, currentJob, triggerDownloadJob, perform, saveNow, projectId, variantId, setSearchParams, refresh])
+  }, [exportOutdated, dirty, currentJob, triggerDownloadJob, perform, saveNow, projectId, variantId, setSearchParams, refresh])
+
+  const rerenderForPreview = useCallback(async () => {
+    await perform('render', async () => {
+      const savedDraft = await saveNow()
+      const job = await studioApi.export(projectId, savedDraft.id, savedDraft.revision, savedDraft, variantId)
+      setSearchParams({ ...(variantId && { variant: variantId }), export: job.job_id }, { replace: true })
+      refresh()
+    })
+  }, [perform, saveNow, projectId, variantId, setSearchParams, refresh])
+
+  const openPublish = useCallback(async () => {
+    if (!draft || !previewJob) return
+    if (!exportOutdated && !dirty) {
+      navigateToPublish(studioPublishPreviewPath(projectId, draft.id, previewJob.job_id, variantId))
+      return
+    }
+    await perform('render', async () => {
+      const savedDraft = await saveNow()
+      const job = await studioApi.export(projectId, savedDraft.id, savedDraft.revision, savedDraft, variantId)
+      setPendingPublishJobId(job.job_id)
+      setSearchParams({ ...(variantId && { variant: variantId }), export: job.job_id }, { replace: true })
+      refresh()
+    })
+  }, [draft, previewJob, exportOutdated, dirty, navigateToPublish, projectId, variantId, perform, saveNow, setSearchParams, refresh])
 
   return {
     jobs,
     selectedVariant,
     previewJob,
     effectiveTemplate,
+    exportOutdated,
     currentJob,
     active,
     coverVariant,
@@ -179,5 +223,7 @@ export function useEditorExport({
     setNleBusy,
     perform,
     exportAndSaveMp4,
+    rerenderForPreview,
+    openPublish,
   }
 }
