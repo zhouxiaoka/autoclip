@@ -86,11 +86,15 @@ _LOCAL_OOM_HINTS = (
 )
 LOCAL_OOM_HINT = "本地模型所需内存超过当前可用内存，请换更小的模型（如 4B/7B）或改用云端模型。"
 GEO_BLOCKED_HINT = "当前地区暂不支持直接访问该模型接口，请切换网络地区、使用中转接口或更换其他模型服务商。"
-_KEY_HINTS = (
-    "invalid api key", "incorrect api key", "invalid_api_key", "invalid token",
+_CREDENTIAL_KEY_HINTS = (
+    "invalid api key", "incorrect api key", "invalid_api_key", "invalid_token",
+    "invalid access token", "invalid bearer token", "invalid api token", "invalid auth token",
     "无效的令牌", "令牌无效", "令牌已禁用", "令牌已过期", "api key not valid",
-    "api_key_invalid", "authentication", "unauthorized", "incorrect api-key",
-    "invalid api-key",
+    "api_key_invalid", "incorrect api-key", "invalid api-key",
+)
+_KEY_HINTS = (
+    *_CREDENTIAL_KEY_HINTS,
+    "authentication", "unauthorized",
 )
 _PERMISSION_HINTS = (
     "无权访问", "无权访问模型", "该令牌无权", "分组", "does not have access",
@@ -400,7 +404,9 @@ def _from_hints(blob: str, status: int | None) -> UpstreamErrorType | None:
         return UpstreamErrorType.PERMISSION_DENIED
     if status in {401, 403, None} and _contains(blob, _PERMISSION_HINTS) and status != 401:
         return UpstreamErrorType.PERMISSION_DENIED
-    if status in {400, 401, None} and _contains(blob, _KEY_HINTS):
+    if (status in {401, None} and _contains(blob, _KEY_HINTS)) or (
+        status == 400 and _contains(blob, _CREDENTIAL_KEY_HINTS)
+    ):
         return UpstreamErrorType.INVALID_KEY
     if status == 403 and _contains(blob, _PERMISSION_HINTS):
         return UpstreamErrorType.PERMISSION_DENIED

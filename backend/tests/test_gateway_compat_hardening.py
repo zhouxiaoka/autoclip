@@ -293,3 +293,103 @@ def test_generic_400_invalid_request_error_preserves_invalid_key_and_blocks_degr
     with pytest.raises(llm_stream.StreamError) as caught_outer_sse:
         llm_stream.collect_sse(f"data: {json.dumps(outer_numeric_envelope)}\n\n")
     assert caught_outer_sse.value.status_code == 503
+
+
+def test_token_parameter_400_remains_degradable_unlike_credential_400():
+    from backend.core.llm_degrade import should_degrade_to_next
+    from backend.core.upstream_errors import UpstreamErrorType, classify_exception
+
+    for token_msg in (
+        "invalid tokens for this model",
+        "invalid token count: max_tokens exceeds model limit",
+    ):
+        err = RuntimeError(token_msg)
+        err.status_code = 400
+        err.body = {
+            "error": {
+                "type": "invalid_request_error",
+                "message": token_msg,
+                "code": None,
+            }
+        }
+        classified = classify_exception(err)
+        assert classified.error_type is UpstreamErrorType.UNKNOWN
+        assert should_degrade_to_next(err) is True
+
+    for auth_body in (
+        {"error": {"type": "invalid_request_error", "message": "Invalid access token", "code": None}},
+        {"error": {"type": "invalid_request_error", "message": "Token rejected", "code": "invalid_token"}},
+    ):
+        auth_err = RuntimeError(auth_body["error"]["message"])
+        auth_err.status_code = 400
+        auth_err.body = auth_body
+        assert classify_exception(auth_err).error_type is UpstreamErrorType.INVALID_KEY
+        assert should_degrade_to_next(auth_err) is False
+
+
+def test_xindu_http_400_model_not_found_substitutes_instead_of_stripping_thinking(monkeypatch):
+    from backend.core import model_recovery, provider_model_fetch
+
+    model_recovery.clear_remembered_models()
+    llm_providers.clear_thinking_param_rejection_cache()
+    seen_payloads: list[dict] = []
+
+    def _fake_create_chat(_client, payload, _timeout, _timeout_fn):
+        seen_payloads.append(dict(payload))
+        if payload["model"] == "qwen3.8-flash":
+            err = RuntimeError("Error code: 400 - {'error': {'code': 'model_not_found', 'message': 'Model qwen3.8-flash does not exist'}}")
+            err.status_code = 400
+            err.body = {"error": {"code": "model_not_found", "message": "Model qwen3.8-flash does not exist"}}
+            raise err
+        return SimpleNamespace(_content=f"ok:{payload['model']}")
+
+    monkeypatch.setattr("backend.core.llm_stream.create_openai_chat", _fake_create_chat)
+    monkeypatch.setattr(
+        "backend.core.llm_stream.collect_sdk",
+        lambda r: SimpleNamespace(content=r._content, usage={"total_tokens": 6}, finish_reason="stop"),
+    )
+    monkeypatch.setattr(
+        provider_model_fetch,
+        "list_account_models",
+        lambda **_kw: provider_model_fetch.AccountModelList(
+            ok=True,
+            models=["deepseek-v3.2"],
+            capabilities={"deepseek-v3.2": "text"},
+        ),
+    )
+
+    try:
+        provider = llm_providers.OpenAIProvider(
+            api_key="sk-xindu-test",
+            model_name="qwen3.8-flash",
+            base_url="https://xindu.xyz/v1",
+            provider="xindu",
+        )
+        resp = provider.call("hello")
+        assert resp.content == "ok:deepseek-v3.2"
+        assert resp.model == "deepseek-v3.2"
+        assert [p["model"] for p in seen_payloads] == ["qwen3.8-flash", "deepseek-v3.2"]
+        assert (seen_payloads[0].get("extra_body") or {}).get("enable_thinking") is False
+        assert llm_providers.thinking_param_rejected("https://xindu.xyz/v1", "qwen3.8-flash") is False
+    finally:
+        model_recovery.clear_remembered_models()
+        llm_providers.clear_thinking_param_rejection_cache()
+
+
+def test_collect_sse_raises_on_flat_error_envelopes_and_preserves_usage_chunks():
+    flat_rate_limit = 'data: {"code":"rate_limit_exceeded","message":"Rate limit reached"}\n\n'
+    with pytest.raises(llm_stream.StreamError) as caught:
+        llm_stream.collect_sse(flat_rate_limit)
+    assert caught.value.status_code == 429
+    assert "Rate limit reached" in str(caught.value)
+
+    valid_stream_with_usage_chunk = (
+        'data: {"id":"cmpl-1","choices":[{"index":0,"delta":{"content":"hello"},"finish_reason":null}]}\n\n'
+        'data: {"id":"cmpl-1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n'
+        'data: {"id":"cmpl-1","choices":[],"usage":{"prompt_tokens":4,"completion_tokens":1,"total_tokens":5}}\n\n'
+        "data: [DONE]\n\n"
+    )
+    collected = llm_stream.collect_sse(valid_stream_with_usage_chunk)
+    assert collected.content == "hello"
+    assert collected.finish_reason == "stop"
+    assert collected.usage == {"prompt_tokens": 4, "completion_tokens": 1, "total_tokens": 5}

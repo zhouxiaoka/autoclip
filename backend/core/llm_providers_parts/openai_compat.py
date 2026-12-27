@@ -142,7 +142,13 @@ def _is_model_not_found_error(error: Exception) -> bool:
     if status == 404:
         return True
     msg = str(error).lower()
-    return "model_not_found" in msg or ("model" in msg and "not found" in msg)
+    if "model_not_found" in msg or ("model" in msg and "not found" in msg):
+        return True
+    if status in {400, None}:
+        from backend.core.upstream_errors import UpstreamErrorType, classify_exception
+
+        return classify_exception(error).error_type is UpstreamErrorType.MODEL_NOT_FOUND
+    return False
 
 
 class OpenAIProvider(LLMProvider):
@@ -261,27 +267,33 @@ class OpenAIProvider(LLMProvider):
             full_input = self._build_full_input(prompt, input_data)
             from backend.core.custom_request_options import apply_chat_options
 
-            payload = lp.token_param_kwargs(
-                model,
-                self.base_url,
-                _ollama_thinking_chat_kwargs(
+            base_request = apply_chat_options(
+                {
+                    "model": model,
+                    "messages": [{"role": "user", "content": full_input}],
+                    **{key: value for key, value in kwargs.items() if key != "stream"},
+                },
+                getattr(self, "kwargs", {}),
+            )
+
+            def _build_chat_payload(target_model: str) -> dict[str, Any]:
+                built = lp.token_param_kwargs(
+                    target_model,
                     self.base_url,
-                    guarded_chat_kwargs(
+                    _ollama_thinking_chat_kwargs(
                         self.base_url,
-                        apply_chat_options(
-                            {
-                                "model": model,
-                                "messages": [{"role": "user", "content": full_input}],
-                                **{key: value for key, value in kwargs.items() if key != "stream"},
-                            },
-                            getattr(self, "kwargs", {}),
+                        guarded_chat_kwargs(
+                            self.base_url,
+                            {**base_request, "model": target_model},
                         ),
                     ),
-                ),
-            )
+                )
+                built["stream"] = True
+                return built
+
             # A long think used to die on a silent socket. Stream when the host
             # can; a refusal or a single JSON body is assembled the same way.
-            payload["stream"] = True
+            payload = _build_chat_payload(model)
             from backend.core.llm_degrade import single_attempt_cap_active
             from backend.core.llm_stream import collect_sdk, create_openai_chat
             from backend.core.llm_usage import current_stage
@@ -344,10 +356,14 @@ class OpenAIProvider(LLMProvider):
                     ):
                         retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
                         logger.info("接口拒绝 response_format 参数，移除后重试一次 (%s)", sanitize_model(model))
-                    elif getattr(error, "status_code", None) == 400 and (
-                        _strip_thinking_extra_body(payload) is not None
-                        or _rejects_thinking_param(error)
-                        or is_local_url(self.base_url)
+                    elif (
+                        getattr(error, "status_code", None) == 400
+                        and not _is_model_not_found_error(error)
+                        and (
+                            _strip_thinking_extra_body(payload) is not None
+                            or _rejects_thinking_param(error)
+                            or is_local_url(self.base_url)
+                        )
                     ):
                         retry_payload = _strip_thinking_extra_body(payload)
                         if retry_payload is not None:
@@ -375,7 +391,7 @@ class OpenAIProvider(LLMProvider):
                                 **auth_options,
                             )
                         if fallback_model:
-                            retry_payload = {**payload, "model": fallback_model}
+                            retry_payload = _build_chat_payload(fallback_model)
                             substituted_model = fallback_model
                             logger.warning(
                                 "模型 %s 返回 model_not_found，自动回退模型 %s 重试一次",

@@ -81,6 +81,7 @@ def collect_sse(lines: Any) -> CollectedChat:
             status = _status_of_error_object(err, data)
             message = err.get("message") if isinstance(err, dict) else str(err)
             raise StreamError(str(message or err), status_code=status, body=data)
+        _raise_if_envelope_error(data)
         if isinstance(data.get("model"), str):
             model = data["model"]
         mapped = _usage(data.get("usage"))
