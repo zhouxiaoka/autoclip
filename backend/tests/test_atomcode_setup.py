@@ -84,6 +84,28 @@ def test_same_name_entries_are_merged_field_by_field(tmp_path):
     assert _read(target) == {"mcpServers": {"autoclip": expected}}
 
 
+@pytest.mark.parametrize("env, merged", [({"BOTH": "new"}, {"FOO": "1", "BOTH": "new"}), (None, {"FOO": "1", "BOTH": "old"})])
+def test_same_name_entries_merge_env_by_key(tmp_path, env, merged):
+    target = tmp_path / "mcp.json"
+    legacy = {"command": "old", "env": {"FOO": "1", "BOTH": "old"}}
+    target.write_text(
+        json.dumps({"servers": {"autoclip": legacy}, "mcpServers": {"autoclip": {**ENTRY, "env": env}}}), encoding="utf-8"
+    )
+
+    assert atomcode_setup.install_atomcode(target, server=SERVER)["action"] == "updated"
+    assert _read(target) == {"mcpServers": {"autoclip": {**ENTRY, "env": merged}}}
+
+
+def test_current_entry_under_the_legacy_key_is_migrated(tmp_path):
+    target = tmp_path / "mcp.json"
+    original = {"servers": {"autoclip": ENTRY}}
+    target.write_text(json.dumps(original), encoding="utf-8")
+
+    assert atomcode_setup.install_atomcode(target, server=SERVER)["action"] == "updated"
+    assert _read(target) == {"mcpServers": {"autoclip": ENTRY}}
+    assert _read(tmp_path / "mcp.json.bak") == original
+
+
 def test_reinstall_keeps_custom_fields(tmp_path):
     target = tmp_path / "mcp.json"
     custom = {"env": {"AUTOCLIP_DATA_DIR": "D:/clips"}, "timeout_ms": 5000, "disabled": True}

@@ -118,7 +118,7 @@ def install_atomcode(
     if not all(isinstance(section, dict) for section in sections):
         report.update(action="error", error="配置里的 mcpServers 字段不是对象，未改动", hint="请手动清理该字段后重试")
         return report
-    # 两段里有同名条目时逐字段合并，冲突以 mcpServers 为准。
+    # 两段里有同名条目时逐字段合并，env 再逐键合并，冲突以 mcpServers 为准。
     same_name = [section[name] for section in sections if name in section]
     if not all(_is_mergeable(item) for item in same_name):
         report.update(action="error", error=f"现有的 {name} 条目格式不对，未改动", hint="请手动修正或删除该条目后重试")
@@ -126,10 +126,13 @@ def install_atomcode(
     servers = {key: value for section in sections for key, value in section.items()}
 
     existing = {key: value for item in same_name for key, value in item.items()}
+    envs = [item["env"] for item in same_name if item.get("env")]
+    if envs:
+        existing["env"] = {key: value for env in envs for key, value in env.items()}
     if same_name:
         entry = _merge_entry(existing, entry)
     report.update(entry=entry, snippet=render_snippet(entry, name=name))
-    if existing == entry and not ("servers" in data and "mcpServers" in data):
+    if existing == entry and "servers" not in data:
         report.update(ok=True, action="unchanged")
         return report
 
