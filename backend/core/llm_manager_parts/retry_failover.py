@@ -334,9 +334,10 @@ def call_with_retry(
                         )
                     retryable = bool(info.retryable or result_retryable)
                     kind = result_kind if result_retryable else info.error_type.value
-                    if single_attempt_cap_active() or (
+                    fail_fast_cap = single_attempt_cap_active() or (
                         info.error_type is UpstreamErrorType.TIMEOUT and timeout_fail_fast_active()
-                    ):
+                    )
+                    if fail_fast_cap:
                         budget = 1
                     elif result_retryable and not info.retryable:
                         from backend.core.result_retry import MAX_ATTEMPTS
@@ -353,6 +354,7 @@ def call_with_retry(
                     can_degrade = (
                         source == "preset"
                         and more
+                        and not fail_fast_cap
                         and not getattr(error, "_model_recovery_attempted", False)
                         and should_degrade_to_next(error)
                         and chunk_http_remaining() >= http_attempts_per_call() + failover_reserve
