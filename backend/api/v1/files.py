@@ -118,7 +118,7 @@ def upload_files(files: List[UploadFile] = File(...), project_id: str = Query(..
             try:
                 with open(tmp_path, "wb") as buf:
                     written = _copy_upload_with_limit(up.file, buf, max_bytes)
-                saved = storage.save_file(tmp_path, safe_name, ftype)
+                saved = storage.save_file(tmp_path, safe_name, "raw")
             finally:
                 tmp_path.unlink(missing_ok=True)
             if ftype == "video":

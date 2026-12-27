@@ -56,3 +56,4 @@ def test_files_py_safety_contracts():
     assert 'detail=f"文件上传失败: {exc}"' not in text
     assert "keep_days: int = Query(30, ge=1)" in text
     assert "_ALLOWED_UPLOAD_EXTENSIONS" in text
+    assert 'storage.save_file(tmp_path, safe_name, "raw")' in text
