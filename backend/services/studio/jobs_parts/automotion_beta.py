@@ -757,6 +757,30 @@ def _render_clean_layered_plate(
         ]
         if isinstance(built, tuple) and len(built) == 2 and built[0] and built[1]:
             graph, last = built
+            graph = (
+                graph.replace(
+                    f"[fg]scale={width}:-2,setsar=1[fg2]",
+                    f"[fg]scale={width}:{height}:force_original_aspect_ratio=decrease,setsar=1[fg2]",
+                )
+                .replace(
+                    f"[fg]scale={width}:-2[fg2]",
+                    f"[fg]scale={width}:{height}:force_original_aspect_ratio=decrease[fg2]",
+                )
+            )
+            if req.layout == "crop":
+                from backend.services.studio.framing import layout_filter, on_cut_frames
+
+                lf = layout_filter(on_cut_frames(scene), draft.crop_x, width, height)
+                graph = (
+                    graph.replace(
+                        f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1[base]",
+                        lf,
+                    )
+                    .replace(
+                        f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}[base]",
+                        lf,
+                    )
+                )
             cmd.extend(
                 [
                     "-filter_complex",
@@ -807,9 +831,11 @@ def _render_clean_layered_plate(
     if len(scene_files) == 1:
         raw_plate = scene_files[0]
     else:
+        from backend.services.studio.packaging_html import concat_quote
+
         concat_list = dest_path.parent / "plate_concat.txt"
         concat_list.write_text(
-            "\n".join(f"file '{p.as_posix()}'" for p in scene_files) + "\n",
+            "\n".join(f"file {concat_quote(p)}" for p in scene_files) + "\n",
             encoding="utf-8",
         )
         raw_plate = dest_path.parent / "plate_joined.mp4"
@@ -1166,6 +1192,9 @@ def _run_automotion_beta_job(
                 template=template_id,
                 word_timing=packaging_html.load_project_word_timing(project_id),
                 transcript=packaging_html.load_project_transcript(project_id),
+                strip_caption_punctuation=draft.strip_caption_punctuation,
+                subtitle_mode=draft.subtitle_mode,
+                caption_appearance=draft.caption_appearance,
             ),
             overlay_packaging,
             template_id,
@@ -1228,6 +1257,9 @@ def _run_automotion_beta_job(
             features=features,
             safe_area=safe_area,
             scenes=draft.scenes,
+            strip_caption_punctuation=draft.strip_caption_punctuation,
+            subtitle_mode=draft.subtitle_mode,
+            caption_appearance=draft.caption_appearance,
             canvas_size=(width, height),
             automotion_intervals=automotion_intervals,
         )
