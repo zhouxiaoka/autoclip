@@ -68,7 +68,7 @@ from backend.services.studio.render_parts.preflight_and_probe import (
 from backend.services.studio.store import directory
 from backend.services.studio.templates import registry as template_registry
 from backend.services.studio.titles import template_filters
-from backend.utils.ffmpeg_utils import get_ffmpeg_path
+from backend.utils.ffmpeg_utils import get_ffmpeg_path, get_ffprobe_path
 
 logger = logging.getLogger(__name__)
 _SUBTITLE_TRANSLATION_PROMPT = (
@@ -190,6 +190,7 @@ __all__ = [
     'directory',
     'errno',
     'get_ffmpeg_path',
+    'get_ffprobe_path',
     'logger',
     'math',
     'os',
