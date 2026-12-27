@@ -118,11 +118,13 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
       // 优先使用后端提供的缩略图
       if (project.thumbnail) {
         setVideoThumbnail(project.thumbnail)
+        setThumbnailLoading(false)
         console.log(`使用后端提供的缩略图: ${project.id}`)
         return
       }
       
       if (!project.video_path) {
+        setThumbnailLoading(false)
         console.log('项目没有视频路径:', project.id)
         return
       }
@@ -132,6 +134,7 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
         const cachedThumbnail = localStorage.getItem(thumbnailCacheKey)
         if (cachedThumbnail) {
           setVideoThumbnail(cachedThumbnail)
+          setThumbnailLoading(false)
           return
         }
       } catch {

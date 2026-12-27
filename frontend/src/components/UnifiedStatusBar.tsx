@@ -78,6 +78,7 @@ export const UnifiedStatusBar: React.FC<UnifiedStatusBarProps> = ({
         inFlight = true
         const controller = new AbortController()
         activeController = controller
+        const requestTimeout = setTimeout(() => controller.abort(), 15_000)
         try {
           console.log(`轮询下载进度: ${projectId}`)
           const response = await fetch(
@@ -110,6 +111,7 @@ export const UnifiedStatusBar: React.FC<UnifiedStatusBarProps> = ({
             console.error('获取下载进度失败:', error)
           }
         } finally {
+          clearTimeout(requestTimeout)
           if (activeController === controller) activeController = null
           inFlight = false
         }
