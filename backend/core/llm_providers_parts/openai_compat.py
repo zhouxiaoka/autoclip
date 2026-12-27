@@ -1,5 +1,6 @@
 """OpenAI & OpenAI-compatible provider plus Ollama /api/tags precheck and 404 model fallback."""
 import os
+import re
 import time
 from typing import Any, List, Optional
 
@@ -137,18 +138,62 @@ def _fallback_model_for_404(base_url: Optional[str], current_model: str) -> Opti
     return None
 
 
+_MODEL_SPECIFIC_400_RE = re.compile(
+    r"\bmodel\b(?:(?!\b(?:parameter|param|field|argument|option)\b).){0,80}"
+    r"\b(?:not\s+found|does\s+not\s+exist|not\s+exist|is\s+not\s+found)\b"
+)
+_PARAM_MISSING_400_RE = re.compile(
+    r"\b(?:parameter|param|field|argument|option)\b.{0,80}"
+    r"\b(?:does\s+not\s+exist|not\s+found|is\s+not\s+found)\b"
+)
+_MODEL_SPECIFIC_PHRASES = (
+    "model_not_found",
+    "model not exist",
+    "模型不存在",
+    "no available channel",
+    "没有可用渠道",
+)
+
+
 def _is_model_not_found_error(error: Exception) -> bool:
     status = getattr(error, "status_code", None)
     if status == 404:
         return True
-    msg = str(error).lower()
-    if "model_not_found" in msg or ("model" in msg and "not found" in msg):
-        return True
-    if status in {400, None}:
-        from backend.core.upstream_errors import UpstreamErrorType, classify_exception
+    if status == 400 and (
+        _rejects_thinking_param(error)
+        or asks_for_max_completion_tokens(error)
+        or _rejects_response_format_400(error)
+    ):
+        return False
+    from backend.core.upstream_errors import (
+        _coerce_body,
+        _error_fields,
+        _retired_deployment,
+        http_error_parts,
+    )
 
-        return classify_exception(error).error_type is UpstreamErrorType.MODEL_NOT_FOUND
-    return False
+    parsed_status, body = http_error_parts(error)
+    effective_status = status if status is not None else parsed_status
+    if effective_status == 404:
+        return True
+    if effective_status not in {400, None}:
+        return False
+
+    payload, text = _coerce_body(body)
+    code, kind, message = _error_fields(payload, text)
+    blob = " ".join(part for part in (code, kind, message, text.lower()) if part)
+    tokens = {code, kind, code.replace(".", ""), kind.replace(".", "")}
+    if tokens & {"model_not_found", "model_not_available"}:
+        return True
+    if "not_found" in tokens and ("model" in blob or "模型" in blob) and not _PARAM_MISSING_400_RE.search(blob):
+        return True
+    if _retired_deployment(code, kind, blob):
+        return True
+    if _PARAM_MISSING_400_RE.search(blob):
+        return False
+    if any(phrase in blob for phrase in _MODEL_SPECIFIC_PHRASES):
+        return True
+    return bool(_MODEL_SPECIFIC_400_RE.search(blob))
 
 
 class OpenAIProvider(LLMProvider):

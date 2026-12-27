@@ -393,3 +393,44 @@ def test_collect_sse_raises_on_flat_error_envelopes_and_preserves_usage_chunks()
     assert collected.content == "hello"
     assert collected.finish_reason == "stop"
     assert collected.usage == {"prompt_tokens": 4, "completion_tokens": 1, "total_tokens": 5}
+
+
+def test_http_400_parameter_does_not_exist_strips_thinking_instead_of_model_not_found(monkeypatch):
+    llm_providers.clear_thinking_param_rejection_cache()
+    seen_payloads: list[dict] = []
+
+    def _fake_create_chat(_client, payload, _timeout, _timeout_fn):
+        seen_payloads.append(dict(payload))
+        if (payload.get("extra_body") or {}).get("enable_thinking") is not None:
+            err = RuntimeError("Error code: 400 - {'error': {'message': 'Parameter enable_thinking does not exist'}}")
+            err.status_code = 400
+            err.body = {"error": {"message": "Parameter enable_thinking does not exist"}}
+            raise err
+        return SimpleNamespace(_content="ok:stripped")
+
+    monkeypatch.setattr("backend.core.llm_stream.create_openai_chat", _fake_create_chat)
+    monkeypatch.setattr(
+        "backend.core.llm_stream.collect_sdk",
+        lambda r: SimpleNamespace(content=r._content, usage={"total_tokens": 5}, finish_reason="stop"),
+    )
+
+    param_err = RuntimeError("Parameter foo_bar does not exist for model qwen3.8-flash")
+    param_err.status_code = 400
+    assert llm_providers._is_model_not_found_error(param_err) is False
+
+    try:
+        provider = llm_providers.OpenAIProvider(
+            api_key="sk-xindu-test",
+            model_name="qwen3.8-flash",
+            base_url="https://xindu.xyz/v1",
+            provider="xindu",
+            model_source="user",
+        )
+        resp = provider.call("hello")
+        assert resp.content == "ok:stripped"
+        assert len(seen_payloads) == 2
+        assert (seen_payloads[0].get("extra_body") or {}).get("enable_thinking") is False
+        assert "enable_thinking" not in (seen_payloads[1].get("extra_body") or {})
+    finally:
+        llm_providers.clear_thinking_param_rejection_cache()
+
