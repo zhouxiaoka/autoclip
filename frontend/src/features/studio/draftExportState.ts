@@ -44,3 +44,17 @@ export function draftExportState(
     : completed ? 'ready' : failure ? 'failed' : previous ? 'updated' : 'draft'
   return { status, completed, active, failure, previous }
 }
+
+/** True when the draft has edits that are not yet reflected in the currently displayed export preview. */
+export function isExportPreviewOutdated(
+  draft: Pick<Draft, 'revision' | 'aspect' | 'html_template'> | null | undefined,
+  previewJob: RenderJob | undefined,
+  exportState: ReturnType<typeof draftExportState> | undefined,
+  dirty: boolean,
+): boolean {
+  if (!draft || !previewJob) return false
+  if (dirty) return true
+  if (exportState?.status === 'updated') return true
+  if (draft.revision !== previewJob.revision) return true
+  return false
+}
