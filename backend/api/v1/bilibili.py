@@ -81,6 +81,8 @@ async def create_bilibili_download_task(request: BilibiliDownloadRequest):
             task_prefix="bilibili_download",
             worker_coro=process_download_task,
         )
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error("创建下载任务失败: %s", exc)
         raise HTTPException(status_code=500, detail=f"创建任务失败: {exc}")

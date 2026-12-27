@@ -236,6 +236,8 @@ async def create_youtube_download_task(request: YouTubeDownloadRequest):
             task_prefix="youtube_download",
             worker_coro=process_youtube_download_task,
         )
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error("创建YouTube下载任务失败: %s", exc)
         raise HTTPException(status_code=500, detail=f"创建任务失败: {exc}")
