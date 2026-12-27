@@ -190,7 +190,7 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
                 }
                 try {
                   if (video.videoWidth <= 0 || video.videoHeight <= 0) {
-                    reject(new Error(t("视频加载失败")))
+                    reject(new Error('Invalid video dimensions'))
                     return
                   }
                   const canvas = document.createElement('canvas')
