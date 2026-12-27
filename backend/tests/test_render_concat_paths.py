@@ -16,6 +16,14 @@ def test_concat_quote_drops_plain_quotes_and_escapes_space_and_apostrophe():
     assert concat_quote("/tmp/it's/0.mkv") == r"/tmp/it\'s/0.mkv"
 
 
+def test_automotion_and_motion_pipeline_use_concat_quote():
+    studio_dir = Path(__file__).resolve().parents[1] / 'services' / 'studio'
+    for rel in ('jobs_parts/automotion_beta.py', 'motion_pipeline.py'):
+        text = (studio_dir / rel).read_text(encoding='utf-8')
+        assert "file '{" not in text, f"unescaped concat path found in {rel}"
+        assert 'concat_quote(' in text, f"missing concat_quote call in {rel}"
+
+
 def _ffmpeg(*args):
     subprocess.run(['ffmpeg', '-v', 'error', *args], check=True, capture_output=True)
 

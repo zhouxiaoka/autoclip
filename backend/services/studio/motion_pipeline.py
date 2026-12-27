@@ -468,13 +468,15 @@ def _render_kit_layer_ffv1(
                 last_digest = digest
         browser.close()
 
+    from backend.services.studio.packaging_html import concat_quote
+
     concat_txt = work_dir / f'concat_{layer}.txt'
     lines: list[str] = []
     for png, count in runs:
-        lines.append(f"file '{png.resolve()}'")
+        lines.append(f'file {concat_quote(png.resolve())}')
         lines.append(f'duration {count / FPS:.6f}')
     if runs:
-        lines.append(f"file '{runs[-1][0].resolve()}'")
+        lines.append(f'file {concat_quote(runs[-1][0].resolve())}')
     concat_txt.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
     out_mkv = work_dir / f'overlay_{layer}.mkv'

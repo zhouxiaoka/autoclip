@@ -807,9 +807,11 @@ def _render_clean_layered_plate(
     if len(scene_files) == 1:
         raw_plate = scene_files[0]
     else:
+        from backend.services.studio.packaging_html import concat_quote
+
         concat_list = dest_path.parent / "plate_concat.txt"
         concat_list.write_text(
-            "\n".join(f"file '{p.as_posix()}'" for p in scene_files) + "\n",
+            "\n".join(f"file {concat_quote(p)}" for p in scene_files) + "\n",
             encoding="utf-8",
         )
         raw_plate = dest_path.parent / "plate_joined.mp4"
