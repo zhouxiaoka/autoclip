@@ -1,7 +1,7 @@
 """File upload and media streaming API routes."""
 import logging
+import os
 from pathlib import Path
-import shutil
 import tempfile
 from typing import List
 import uuid
@@ -21,6 +21,37 @@ from ...services.storage_service import StorageService
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/files", tags=["文件管理"])
+
+_ALLOWED_SUBTITLE_EXTENSIONS = {".srt", ".vtt"}
+_ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
+_ALLOWED_UPLOAD_EXTENSIONS = _ALLOWED_SUBTITLE_EXTENSIONS | _ALLOWED_VIDEO_EXTENSIONS
+_DEFAULT_MAX_UPLOAD_BYTES = 10 * 1024 * 1024 * 1024  # 10 GiB
+_UPLOAD_CHUNK_BYTES = 1024 * 1024  # 1 MiB
+
+
+def _max_upload_bytes() -> int:
+    raw = os.getenv("AUTOCLIP_MAX_UPLOAD_BYTES", "").strip()
+    if raw:
+        try:
+            parsed = int(raw)
+            if parsed > 0:
+                return parsed
+        except ValueError:
+            logger.warning("Ignoring invalid AUTOCLIP_MAX_UPLOAD_BYTES=%r", raw)
+    return _DEFAULT_MAX_UPLOAD_BYTES
+
+
+def _copy_upload_with_limit(src, dst, max_bytes: int) -> int:
+    total = 0
+    while True:
+        chunk = src.read(_UPLOAD_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(status_code=413, detail="上传文件超过大小限制")
+        dst.write(chunk)
+    return total
 
 
 def _require_project(db: Session, project_id: str) -> Project:
@@ -71,32 +102,37 @@ def _require_video_path(raw_path: str | None, label: str) -> Path:
 
 
 @router.post("/upload")
-async def upload_files(files: List[UploadFile] = File(...), project_id: str = Query(...), db: Session = Depends(get_db)):
+def upload_files(files: List[UploadFile] = File(...), project_id: str = Query(...), db: Session = Depends(get_db)):
     try:
         project = _require_project(db, project_id)
         storage = StorageService(project_id)
+        max_bytes = _max_upload_bytes()
         uploaded = []
         for up in files:
-            ext = Path(up.filename).suffix if up.filename else ""
+            ext = Path(up.filename or "").suffix.lower()
+            if ext not in _ALLOWED_UPLOAD_EXTENSIONS:
+                raise HTTPException(status_code=400, detail="不支持的文件类型")
             safe_name = f"{uuid.uuid4()}{ext}"
-            low = (up.filename or "").lower()
-            ftype = "subtitle" if low.endswith((".srt", ".vtt")) else ("video" if low.endswith((".mp4", ".avi", ".mov", ".mkv")) else "raw")
+            ftype = "subtitle" if ext in _ALLOWED_SUBTITLE_EXTENSIONS else "video"
             tmp_path = Path(tempfile.gettempdir()) / safe_name
-            with open(tmp_path, "wb") as buf:
-                shutil.copyfileobj(up.file, buf)
-            saved = storage.save_file(tmp_path, safe_name, ftype)
-            tmp_path.unlink(missing_ok=True)
+            try:
+                with open(tmp_path, "wb") as buf:
+                    written = _copy_upload_with_limit(up.file, buf, max_bytes)
+                saved = storage.save_file(tmp_path, safe_name, ftype)
+            finally:
+                tmp_path.unlink(missing_ok=True)
             if ftype == "video":
                 project.video_path = saved
             elif ftype == "subtitle":
                 project.subtitle_path = saved
-            uploaded.append({"original_name": up.filename, "saved_path": saved, "file_type": ftype, "file_size": up.size})
+            uploaded.append({"original_name": up.filename, "saved_path": saved, "file_type": ftype, "file_size": written})
         db.commit()
         return {"success": True, "project_id": project_id, "uploaded_files": uploaded, "message": f"成功上传 {len(uploaded)} 个文件"}
     except HTTPException:
         raise
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"文件上传失败: {exc}")
+    except Exception:
+        logger.exception("文件上传失败: project_id=%s", project_id)
+        raise HTTPException(status_code=500, detail="文件上传失败")
 
 
 @router.get("/clips/{clip_id}/content")
@@ -164,7 +200,7 @@ async def get_project_collection_video(project_id: str, collection_id: str, db: 
 
 
 @router.delete("/projects/{project_id}/cleanup")
-async def cleanup_project_files(project_id: str, keep_days: int = Query(30), db: Session = Depends(get_db)):
+def cleanup_project_files(project_id: str, keep_days: int = Query(30, ge=1), db: Session = Depends(get_db)):
     _require_project(db, project_id)
     StorageService(project_id).cleanup_old_files(project_id, keep_days)
     return {"success": True, "project_id": project_id, "keep_days": keep_days, "message": f"项目 {project_id} 旧文件清理完成"}
