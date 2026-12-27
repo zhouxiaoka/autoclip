@@ -30,7 +30,7 @@ def test_automotion_and_motion_pipeline_use_concat_quote():
         quoted = re.findall(r'file \{concat_quote\(', text)
         all_interp = re.findall(r'file \{', text)
         assert len(quoted) == expected, f"expected {expected} concat_quote entries in {rel}, got {len(quoted)}"
-        assert quoted == all_interp, f"non-concat_quote file interpolation found in {rel}"
+        assert len(quoted) == len(all_interp), f"non-concat_quote file interpolation found in {rel}"
 
 
 def _ffmpeg(*args):
