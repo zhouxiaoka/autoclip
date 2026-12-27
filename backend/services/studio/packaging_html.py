@@ -1215,7 +1215,7 @@ def measure_template_occupancy(
     )
 
 
-def prepare_overlay(project_id: str, template: str, packaging, duration: float, *, features: dict | None, safe_area: str = 'xiaohongshu', capture=None, clock=None, scenes=None, word_timing=None, creator_pack_overrides: dict | None = None, entry: str = 'index.html', strip_caption_punctuation=False, subtitle_mode: str | None = None, caption_appearance=None, canvas_size: tuple[int, int] | None = None, automotion_intervals: list[dict] | tuple[dict, ...] | None = None) -> OverlayJob:
+def prepare_overlay(project_id: str, template: str, packaging, duration: float, *, features: dict | None, safe_area: str = 'xiaohongshu', capture=None, clock=None, scenes=None, word_timing=None, creator_pack_overrides: dict | None = None, entry: str = 'index.html', strip_caption_punctuation=False, subtitle_mode: str | None = None, caption_appearance=None, canvas_size: tuple[int, int] | None = None, automotion_intervals: list[dict] | tuple[dict, ...] | None = None, budget_override: float | None = None) -> OverlayJob:
     """Capture the overlay, or return a classic result. This does not raise.
 
     ``capture(frame_count, fps)`` is the test seam. Without it, Playwright runs
@@ -1281,7 +1281,12 @@ def prepare_overlay(project_id: str, template: str, packaging, duration: float, 
     dest.unlink(missing_ok=True)
     now = clock or time.monotonic
     budget_started = now()
-    budget = budget_seconds(duration)
+    base_budget = budget_seconds(duration)
+    budget = (
+        min(base_budget, max(5.0, float(budget_override)))
+        if isinstance(budget_override, (int, float)) and not isinstance(budget_override, bool) and budget_override > 0
+        else base_budget
+    )
 
     def remaining() -> float:
         return budget - (now() - budget_started)

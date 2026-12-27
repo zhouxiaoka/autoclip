@@ -138,7 +138,7 @@ def generate_scene_matte(
     if _load_cv2(auto_install=True) is None:
         return None
 
-    timeout_sec = max(120.0, float(duration) * 12.0 + 60.0)
+    timeout_sec = min(180.0, max(45.0, float(duration) * 3.0 + 30.0))
     cfg = {
         'framing_runtime_dir': str(framing.get_install_dir()),
         'ffmpeg': get_ffmpeg_path(),

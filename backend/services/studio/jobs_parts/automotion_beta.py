@@ -87,9 +87,55 @@ AUTOMOTION_BETA_STAGES = frozenset(("analyzing", "designing", "rendering", ""))
 AUTOMOTION_BETA_TRIGGERS = frozenset(("auto", "manual"))
 AUTOMOTION_BETA_VERSIONS = frozenset(("original", "enhanced"))
 _BUILTIN_CAPTION_ONLY_TEMPLATES = frozenset(("editorial", "editorial_landscape"))
+_AUTOMOTION_CONFLICT_TEMPLATES = frozenset(
+    (
+        "depth_billboard",
+        "depth_zen",
+        "depth_card_peek",
+        "depth_chapter_num",
+        "depth_neon_glow",
+        "gta_wasted",
+        "meme_setup",
+    )
+)
+
+
+def automotion_template_compatibility(template_id: str | None) -> tuple[bool, str]:
+    """Return ``(supported, reason)`` for overlaying AutoMotion cutaways onto ``template_id``.
+
+    Rejects visually conflicting 3D depth / subject-matte templates and full-screen meme overlays
+    while allowing normal 2-layer templates (including ``editorial``, ``editorial_landscape``,
+    ``classic``, and Astra 16:9 templates without ``subject_layer``).
+    """
+    tid = str(template_id or "").strip()
+    if not tid or tid in ("classic", "none"):
+        return True, ""
+    if tid in _AUTOMOTION_CONFLICT_TEMPLATES or tid.startswith("depth_"):
+        return False, "incompatible_visual_template"
+    try:
+        from backend.services.studio.templates import registry as template_registry
+
+        if template_registry.is_html_template(tid):
+            spec = template_registry.get(tid)
+            if getattr(spec.base, "subject_layer", False):
+                return False, "incompatible_depth_template"
+    except Exception:  # noqa: BLE001 - unreadable template metadata does not hard-block normal styles
+        pass
+    return True, ""
+
+
+def _raw_variant_template_id(variant: dict[str, Any], orig_job: dict[str, Any] | None) -> str:
+    candidate = str(variant.get("html_template") or "").strip()
+    if not candidate and isinstance(orig_job, dict):
+        tr = (orig_job.get("result") or {}).get("template_render") or {}
+        t = str(tr.get("template") or tr.get("requested_template") or "").strip()
+        if t and t not in ("classic", "none"):
+            candidate = t
+    return candidate
 
 
 def default_automotion_beta(template_id: str = "", *, trigger: str = "manual") -> dict[str, Any]:
+    supported, unsupported_reason = automotion_template_compatibility(template_id)
     return {
         "status": "idle",
         "stage": "",
@@ -100,24 +146,36 @@ def default_automotion_beta(template_id: str = "", *, trigger: str = "manual") -
         "cutaway_count": 0,
         "elapsed_ms": 0,
         "template_id": str(template_id or ""),
+        "supported": supported,
+        "unsupported_reason": unsupported_reason,
         "prepare_receipt": {},
         "export_receipt": {},
         "updated_at": "",
     }
 
 
-def public_automotion_beta(state: dict[str, Any] | None) -> dict[str, Any]:
+def public_automotion_beta(state: dict[str, Any] | None, *, template_id: str | None = None) -> dict[str, Any]:
     """Return a clean public snapshot (strips internal worker tracking fields)."""
-    base = default_automotion_beta()
+    resolved_tid = str(
+        template_id
+        or (state.get("template_id") if isinstance(state, dict) else "")
+        or ""
+    )
+    base = default_automotion_beta(resolved_tid)
     if isinstance(state, dict):
         for key in base:
             if key in state:
                 base[key] = state[key]
+    supported, unsupported_reason = automotion_template_compatibility(
+        template_id or base.get("template_id")
+    )
+    base["supported"] = supported
+    base["unsupported_reason"] = unsupported_reason
     return base
 
 
 def _emit_beta_event(event: str, properties: dict[str, Any]) -> None:
-    """Validate and log/record a pure-enum/numeric telemetry event (zero PII)."""
+    """Validate, log, and asynchronously enqueue a pure-enum/numeric telemetry event (zero PII)."""
     try:
         from backend.core.event_catalog import validate_event
 
@@ -127,6 +185,9 @@ def _emit_beta_event(event: str, properties: dict[str, Any]) -> None:
             logger.debug("AutoMotion Beta telemetry validation skipped (%s): %s", event, errors)
             return
         logger.info("telemetry event=%s props=%s", event, payload)
+        from backend.core import llm_emit
+
+        llm_emit._submit_event(event, payload)
     except Exception:  # noqa: BLE001 - telemetry must never break production flow
         pass
 
@@ -295,6 +356,13 @@ def request_automotion_beta(
         if aspect not in ("portrait", "landscape"):
             res = orig_job.get("result") or {}
             aspect = "landscape" if int(res.get("width") or 0) > int(res.get("height") or 0) else "portrait"
+        raw_template = _raw_variant_template_id(variant, orig_job)
+        compatible, incompat_reason = automotion_template_compatibility(raw_template)
+        if not compatible:
+            raise UserFacingError(
+                "当前模板含 3D 景深或全屏特效，暂不支持叠加 AI 动态图解，请切换常规模板后重试",
+                code="validation",
+            )
         resolved_template = _resolve_variant_template_id(variant, orig_job, aspect)
 
         existing = variant.get("automotion_beta")
@@ -488,10 +556,14 @@ def _settle_automotion_beta(
     enhanced_job_id: str | None = None,
     enhanced_job_record: dict[str, Any] | None = None,
     trigger: str | None = None,
+    aspect: str = "portrait",
+    auto_motion_mode: str | None = None,
 ) -> None:
     _j = jobs_facade()
+    settled_event: dict[str, Any] | None = None
 
     def mutate(data):
+        nonlocal settled_event
         variant = next(
             (item for item in data.get("output_variants") or [] if isinstance(item, dict) and item.get("id") == variant_id),
             None,
@@ -499,8 +571,11 @@ def _settle_automotion_beta(
         if variant is None:
             return
         cur = variant.get("automotion_beta")
-        if isinstance(cur, dict) and cur.get("_run_token") and cur.get("_run_token") != run_token:
-            return
+        if isinstance(cur, dict):
+            if cur.get("_settled_run_token") == run_token:
+                return
+            if cur.get("_run_token") and cur.get("_run_token") != run_token:
+                return
         prev_enhanced = (
             str(cur.get("enhanced_job_id") or "").strip() or None
             if isinstance(cur, dict)
@@ -550,9 +625,26 @@ def _settle_automotion_beta(
             "prepare_receipt": final_prepare_receipt,
             "export_receipt": final_export_receipt,
             "updated_at": _j.store.now(),
+            "_settled_run_token": run_token,
         }
+        outcome_val = status if status in ("enhanced", "kept_live", "fallback", "failed") else "failed"
+        resolved_aspect = aspect if aspect in ("auto", "portrait", "landscape", "original") else "portrait"
+        fin_props: dict[str, Any] = {
+            "outcome": outcome_val,
+            "reason": str(reason or "unknown"),
+            "cutaway_count": max(0, int(cutaway_count)),
+            "duration_ms": max(0, int(elapsed_ms)),
+            "aspect": resolved_aspect,
+            "template_id": str(template_id or "editorial"),
+            "trigger": resolved_trigger,
+        }
+        if auto_motion_mode in ("top1", "all", "off"):
+            fin_props["auto_motion_mode"] = auto_motion_mode
+        settled_event = fin_props
 
     _j.store.change(project_id, mutate)
+    if settled_event is not None:
+        _emit_beta_event("automotion_beta_finished", settled_event)
 
 
 def _ensure_scene_shot_states(video: Path, draft: Draft, *, width: int, height: int, cues: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
@@ -1045,19 +1137,9 @@ def _run_automotion_beta_job(
             enhanced_job_id=enhanced_job_id,
             enhanced_job_record=enhanced_job_record,
             trigger=norm_trigger,
+            aspect=aspect,
+            auto_motion_mode=auto_motion_mode,
         )
-        fin_props: dict[str, Any] = {
-            "outcome": status,
-            "reason": reason or "unknown",
-            "cutaway_count": cutaway_count,
-            "duration_ms": elapsed,
-            "aspect": aspect,
-            "template_id": template_id or "editorial",
-            "trigger": norm_trigger,
-        }
-        if auto_motion_mode:
-            fin_props["auto_motion_mode"] = auto_motion_mode
-        _emit_beta_event("automotion_beta_finished", fin_props)
 
     scratch_dir = Path(tempfile.mkdtemp(prefix=f"ac-am-beta-{variant_id[:8]}-"))
     enhanced_mp4: Path | None = None
@@ -1526,6 +1608,8 @@ def _select_progressive_candidates(
             if am.get("status") == "running" and not _is_zombie_running_state(am, _j.store.INSTANCE):
                 continue
         orig_job = jobs_by_id.get(render_job_id) or {}
+        if not automotion_template_compatibility(_raw_variant_template_id(variant, orig_job))[0]:
+            continue
         draft_dict = orig_job.get("snapshot") or drafts_by_id.get(variant.get("draft_id"))
         if not isinstance(draft_dict, dict):
             continue
@@ -1661,6 +1745,9 @@ def schedule_progressive_automotion(
     framing_ready = _is_framing_runtime_ready()
     ready_ids: list[str] = []
     for item in candidates:
+        raw_tpl = _raw_variant_template_id(item["variant"], item.get("job"))
+        if not automotion_template_compatibility(raw_tpl)[0]:
+            continue
         scenes = item["draft"].get("scenes") or []
         needs_framing = any(not bool((s or {}).get("shot_states")) for s in scenes if isinstance(s, dict))
         if needs_framing and not framing_ready:
