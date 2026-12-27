@@ -28,14 +28,27 @@ export const useProjectPolling = ({
 }: UseProjectPollingOptions = {}) => {
   const [isPolling, setIsPolling] = useState(false)
   const intervalRef = useRef<number | null>(null)
+  const inFlightRef = useRef(false)
+  const mountedRef = useRef(true)
+  const onProjectsUpdateRef = useRef(onProjectsUpdate)
+  onProjectsUpdateRef.current = onProjectsUpdate
   const [lastUpdateTime, setLastUpdateTime] = useState<number>(Date.now())
 
-    const startPolling = () => {
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  const startPolling = () => {
     if (!enabled || intervalRef.current) return
 
     setIsPolling(true)
     
     const poll = async () => {
+      if (inFlightRef.current || !mountedRef.current) return
+      inFlightRef.current = true
       try {
         // 实时获取isDragging状态
         const currentIsDragging = useProjectStore.getState().isDragging
@@ -48,15 +61,16 @@ export const useProjectPolling = ({
         
         console.log('Polling projects...')
         const projects = await projectApi.getProjects()
+        if (!mountedRef.current) return
         console.log('Polled projects:', projects)
         
         // 确保projects是数组类型
         const safeProjects = Array.isArray(projects) ? projects : []
         const hasProcessingProjects = safeProjects.some(p => p.status === 'processing')
         
-        if (onProjectsUpdate) {
+        if (onProjectsUpdateRef.current) {
           console.log('Calling onProjectsUpdate with:', safeProjects)
-          onProjectsUpdate(safeProjects)
+          onProjectsUpdateRef.current(safeProjects)
         }
         
         setLastUpdateTime(Date.now())
@@ -67,7 +81,11 @@ export const useProjectPolling = ({
           console.log('无活跃项目，将减少轮询频率')
         }
       } catch (error) {
-        console.error('Polling error:', error)
+        if (mountedRef.current) {
+          console.error('Polling error:', error)
+        }
+      } finally {
+        inFlightRef.current = false
       }
     }
 
@@ -83,16 +101,19 @@ export const useProjectPolling = ({
       clearInterval(intervalRef.current)
       intervalRef.current = null
     }
-    setIsPolling(false)
+    if (mountedRef.current) {
+      setIsPolling(false)
+    }
   }
 
   const refreshNow = async () => {
     try {
       const projects = await projectApi.getProjects()
+      if (!mountedRef.current) return []
       // 确保projects是数组类型
       const safeProjects = Array.isArray(projects) ? projects : []
-      if (onProjectsUpdate) {
-        onProjectsUpdate(safeProjects)
+      if (onProjectsUpdateRef.current) {
+        onProjectsUpdateRef.current(safeProjects)
       }
       setLastUpdateTime(Date.now())
       return safeProjects
@@ -119,7 +140,7 @@ export const useProjectPolling = ({
   useEffect(() => {
     if (!enabled || !subscribeRestart) return
     // refreshNow returns Promise<Project[]>; bindRestartRefresh only needs void/Promise<void>.
-    return bindRestartRefresh(subscribeRestart, () => { void refreshNow() })
+    return bindRestartRefresh(subscribeRestart, () => { void refreshNow().catch(() => undefined) })
   }, [enabled, subscribeRestart])
 
   return {
