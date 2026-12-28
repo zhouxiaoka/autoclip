@@ -146,6 +146,8 @@ def resolve_local_whisper_backend(device: Optional[str] = None) -> Tuple[str, st
     device = (device or "cpu").strip().lower()
     if device == "cuda":
         return "cuda", "float16"
+    if device == "mps":
+        return "mps", "int8_float16"
     if device == "auto":
         return "auto", "default"
     return "cpu", "int8"

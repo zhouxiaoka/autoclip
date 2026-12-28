@@ -95,6 +95,12 @@ def test_cuda_opt_in_does_not_force_int8(monkeypatch):
     assert resolve_local_whisper_backend("CUDA") == ("cuda", "float16")
 
 
+def test_mps_is_opt_in_and_uses_int8_float16(monkeypatch):
+    monkeypatch.delenv("AUTOCLIP_WHISPER_DEVICE", raising=False)
+    assert resolve_local_whisper_backend() == ("cpu", "int8")
+    assert resolve_local_whisper_backend("mps") == ("mps", "int8_float16")
+
+
 def test_vad_failure_is_classified_without_treating_encode_as_vad():
     assert vad_backend_failed(Fail("session.run"))
     encode = RuntimeError("cuBLAS failed with status CUBLAS_STATUS_NOT_SUPPORTED")
@@ -264,10 +270,11 @@ def _recognizer():
     return recognizer
 
 
-@pytest.mark.parametrize('cores,expected', [(64, 2), (2, 2), (1, 1), (None, 1)])
+@pytest.mark.parametrize('cores,expected', [(64, 4), (2, 2), (1, 1), (None, 1)])
 def test_model_constructor_bounds_cpu_threads_and_worker_count(tmp_path, monkeypatch, cores, expected):
     monkeypatch.delenv('AUTOCLIP_WHISPER_DEVICE', raising=False)
     monkeypatch.setattr('backend.utils.speech_recognizer.os.cpu_count', lambda: cores)
+    monkeypatch.setattr('backend.core.memory_guard._macos_performance_core_count', lambda: None)
     constructed = []
     class FakeModel:
         def __init__(self, _model, **kwargs):
@@ -441,7 +448,7 @@ def test_gpu_runtime_error_retries_on_cpu(tmp_path, monkeypatch):
     class FakeModel:
         def __init__(self, model, device="auto", compute_type="int8", download_root=None, **kwargs):
             self.device = device
-            assert 1 <= kwargs['cpu_threads'] <= 2 and kwargs['num_workers'] == 1
+            assert 1 <= kwargs['cpu_threads'] <= 4 and kwargs['num_workers'] == 1
             constructed.append((device, compute_type))
 
         def transcribe(self, path, language=None, vad_filter=False, word_timestamps=False):
@@ -459,6 +466,32 @@ def test_gpu_runtime_error_retries_on_cpu(tmp_path, monkeypatch):
 
     assert constructed[0] == ("cuda", "float16")
     assert ("cpu", "int8") in constructed
+    assert result == output
+    assert "ok" in output.read_text(encoding="utf-8")
+
+
+def test_mps_warmup_failure_falls_back_to_cpu(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUTOCLIP_WHISPER_DEVICE", "mps")
+    constructed = []
+
+    class FakeModel:
+        def __init__(self, model, device="auto", compute_type="int8", download_root=None, **kwargs):
+            self.device = device
+            constructed.append((device, compute_type))
+
+        def transcribe(self, path, language=None, vad_filter=False, word_timestamps=False):
+            if self.device == "mps":
+                raise RuntimeError("MPS encode failed")
+            return [SimpleNamespace(start=0.0, end=1.0, text="ok")], None
+
+    _install_fake_whisper(monkeypatch, FakeModel)
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"video")
+    output = tmp_path / "clip.srt"
+
+    result = _recognizer()._generate_subtitle_whisper_local(video, output, SpeechRecognitionConfig())
+
+    assert constructed == [("mps", "int8_float16"), ("cpu", "int8")]
     assert result == output
     assert "ok" in output.read_text(encoding="utf-8")
 
