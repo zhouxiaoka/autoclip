@@ -1,0 +1,62 @@
+{
+  "tag": "v1.8.4",
+  "version": "1.8.4",
+  "commit": "113b548f808431573179947879f906bf98515d85",
+  "build_run_id": 52349142436,
+  "verified_at": "2026-12-28T21:22:04Z",
+  "regressions": [
+    {
+      "id": "v184-cloud-16x9-catalog-download-and-dual-aspect-export",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1403/#1416/#1417/#1421/#1425 on official v1.8.4 packages: synced live catalog (393 total / 17 landscape macOS, 419 / 43 Windows), aspect-aware POST /template-recommend(aspect=landscape) returned studio_luxe_16x9, downloaded & rendered cloud 16:9 templates (lumen_16x9 macOS / correspondent_16x9 Windows) at 1920x1080 SAR 1:1 (0 decode errors), and completed single-import mixed douyin+bilibili export producing both 1080x1920 and 1920x1080 MP4s."
+    },
+    {
+      "id": "v184-issue1418-dirty-draft-stale-export-and-publish-guard",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1453 / Issue #1418 on official v1.8.4 packages: stale revision 1 export rejected HTTP 409 while edited revision 2 completed fresh MP4 render on both platforms, and Playwright UI verified outdated export chip, stale banner, and 1-click re-render CTA in EditorStage."
+    },
+    {
+      "id": "v184-depth-billboard-downweight-automotion-conflict-shield-and-clean-path",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1452/#1453: default portrait recommend excluded depth_billboard (macOS=clean_pill, Windows=highlight_note), automotion conflict shield blocked depth_billboard cleanly, and clean-PATH AutoMotion Beta completed status=enhanced macOS / enhanced Windows with outro retention and WYSIWYG kit ZIP."
+    },
+    {
+      "id": "v184-gemini-live-e2e-podcast-dark-and-grok-r10",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified live Gemini E2E (gemini-3.5-flash-lite) end-to-end MP4 render using podcast_dark on official v1.8.4 macOS arm64 and Windows x64 packages (0 ffprobe decode errors), plus official Provider E2E Gate workflow."
+    },
+    {
+      "id": "v184-pr1357-windows-watchdog-heartbeat-and-health",
+      "platforms": [
+        "windows-x64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1357 official Windows Session 2 live screening->analysis->render under concurrent /api/v1/health polling (140 HTTP 200 responses, 0 failures, max latency 112.3ms, 79 heartbeat sidecars, 0 watchdog health failures, 0 service restarts)."
+    },
+    {
+      "id": "v184-external-browser-links-curtain-wall-and-notarization",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified 3/3 external browser link first-clicks inside official installed Tauri windows (macOS Chrome & Windows Session 2 Edge), style catalog parity (386/392 macOS, 334/418 Windows), macOS notarized DMG under real com.apple.quarantine without xattr -cr, 0 orphans on close, and 7 UI screenshots audited."
+    }
+  ]
+}
