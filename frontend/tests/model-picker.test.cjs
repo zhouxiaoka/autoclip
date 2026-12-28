@@ -12,6 +12,7 @@ function loadPicker() {
     'react/jsx-runtime': { jsx, jsxs: jsx },
     antd: { Select: 'Select' }, '../../i18n': { t: s => s }, '../../ui': { Btn: 'Btn' },
     './modelDefaults': { analysisModels: models => models.filter(m => m.analysis !== false) },
+    './modelVisibility': loadTs('modelVisibility.ts'),
     './endpointProvider': loadTs('endpointProvider.ts'),
     './modelSettingsLogic': { connectionReady: () => true, presetKey: c => c.provider },
     './weakLocalTimeline': loadTs('weakLocalTimeline.ts'),
@@ -52,6 +53,7 @@ test('analysis custom seedream: option disabled and onChange blocked', () => {
     'react/jsx-runtime': { jsx, jsxs: jsx },
     antd: { Select: 'Select' }, '../../i18n': { t: s => s }, '../../ui': { Btn: 'Btn' },
     './modelDefaults': { analysisModels: models => models.filter(m => m.analysis !== false) },
+    './modelVisibility': loadTs('modelVisibility.ts'),
     './endpointProvider': loadTs('endpointProvider.ts'),
     './modelSettingsLogic': { connectionReady: () => true, presetKey: c => c.provider },
     './weakLocalTimeline': loadTs('weakLocalTimeline.ts'),
@@ -131,4 +133,40 @@ test('IMAGE_MARKERS locked to backend model_catalog', () => {
   assert.ok(match)
   const backend = [...match[1].matchAll(/"([^"]+)"/g)].map(m => m[1])
   assert.deepEqual([...kind.IMAGE_MARKERS], backend)
+})
+
+test('AI/ML API ranks only available models for the selected role without changing the selection', () => {
+  const picker = loadPicker()
+  const connection = { id: 'ac', provider: 'compatible', base_url: 'https://api.aimlapi.com/v1', validation_status: 'ok' }
+  const mimo = 'xiaomi/mimo-v2.6-flash'
+  const gemini = 'google/gemini-3.8-flash'
+  const image = 'openai/gpt-image-2'
+  const flare = 'openai/gpt-image-2.6-flare'
+  const qwen = 'alibaba/qwen3-vl-plus'
+  const models = ['custom', gemini, mimo, qwen, 'other', 'other-image', image, flare].map(id => ({
+    id, analysis: !id.includes('image'), image: id.includes('image'), capability: 'multimodal',
+  }))
+  function options(role, conn = connection) {
+    const select = findSelect(picker({ connection: conn, role, model: 'custom', mode: 'auto',
+      list: { source: 'live', models }, onChange: () => assert.fail('selection changed') }))
+    assert.equal(select.props.value, 'custom')
+    return Array.from(select.props.options, option => option.value)
+  }
+  assert.deepEqual(options('analysis'), [gemini, qwen, mimo, 'custom', 'other'])
+  assert.deepEqual(options('vision'), [qwen, gemini, mimo, 'custom', 'other'])
+  assert.deepEqual(options('cover'), [flare, image, 'other-image'])
+  assert.deepEqual(options('analysis', { ...connection, base_url: 'https://api.aimlapi.com.example.org/v1' }),
+    ['custom', gemini, mimo, qwen, 'other'])
+})
+
+test('AI/ML API visibility keeps assignments and respects manual selections', () => {
+  const { enabledModelIds } = loadTs('modelVisibility.ts')
+  const connection = { id: 'ac', provider: 'compatible', base_url: 'https://api.aimlapi.com/v1' }
+  const state = { analysis: { connection_id: 'ac', model: 'custom' } }
+  const models = ['custom', 'alibaba/qwen3-vl-plus', 'xiaomi/mimo-v2.6-flash'].map(id => ({
+    id, analysis: true, capability: 'multimodal',
+  }))
+  const visible = enabledModelIds(state, connection, models)
+  assert.deepEqual([...visible].sort(), models.map(m => m.id).sort())
+  assert.deepEqual([...enabledModelIds(state, { ...connection, enabled_model_ids: ['custom'] }, models)], ['custom'])
 })

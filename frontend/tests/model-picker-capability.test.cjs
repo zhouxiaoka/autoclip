@@ -12,6 +12,7 @@ function loadPicker() {
     'react/jsx-runtime': { jsx, jsxs: jsx },
     antd: { Select: 'Select' }, '../../i18n': { t: s => s }, '../../ui': { Btn: 'Btn' },
     './modelDefaults': { analysisModels: models => models },
+    './modelVisibility': loadTs('modelVisibility.ts'),
     './endpointProvider': loadTs('endpointProvider.ts'),
     './modelSettingsLogic': { connectionReady: () => true, presetKey: c => c.provider },
     './weakLocalTimeline': loadTs('weakLocalTimeline.ts'),
