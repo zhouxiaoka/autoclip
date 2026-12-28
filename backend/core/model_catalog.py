@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Tuple
 
+from backend.core import aimlapi_models
 from backend.core.llm_telemetry import sanitize_exception_text
 from backend.core.provider_presets import (
     curated_models_map,
@@ -450,6 +451,12 @@ async def fetch_openai_compatible_models(base_url: str, api_key: str) -> List[st
     if not url:
         raise ValueError("缺少 base_url")
     headers = {"Authorization": f"Bearer {api_key or OPENAI_COMPATIBLE_PLACEHOLDER_KEY}"}
+    if aimlapi_models.is_aimlapi(url):
+        data = await _http_get_json(f"{url}/models", headers=headers, params={"include": aimlapi_models.INCLUDE})
+        rows = data.get("data") if isinstance(data, dict) else data
+        if not isinstance(rows, list):
+            return []
+        return _extract_openai_model_ids(aimlapi_models.select_routes(rows, chat_only=True))
     data = await _http_get_json(f"{url}/models", headers=headers, trust_env=not is_local_url(url))
     return _extract_openai_model_ids(data)
 

@@ -15,6 +15,7 @@ import time
 import uuid
 from pathlib import Path
 
+from backend.core import aimlapi_models
 from backend.core import asr_model_catalog as asr_catalog
 from backend.core import model_catalog
 from backend.core import image_model_catalog as image_catalog
@@ -712,12 +713,17 @@ async def _discover_from_provider(connection, refresh=False):
         from backend.core.custom_request_options import merge_headers
         headers = merge_headers({'Authorization': 'Bearer ' + endpoint['api_key']} if endpoint['api_key'] else {}, endpoint.get('http_headers'))
         params = {'expand': 'category'} if connection.provider == 'apimart' else None
+        aimlapi = aimlapi_models.is_aimlapi(endpoint['base_url'])
+        if aimlapi:
+            params = {'include': aimlapi_models.INCLUDE}
         payload = await model_catalog._http_get_json(endpoint['base_url'] + '/models', headers=headers,
                                                       params=params,
                                                       trust_env=not is_local_url(endpoint['base_url']))
         raw = payload.get('data', []) if isinstance(payload, dict) else payload
         if not isinstance(raw, list):
             raise ValueError('Invalid model list')
+        if aimlapi:
+            return aimlapi_models.select_routes(raw)
         if connection.provider == 'ollama':
             import httpx
             root = endpoint['base_url'].removesuffix('/v1')

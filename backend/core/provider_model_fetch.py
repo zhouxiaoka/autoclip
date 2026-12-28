@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional, Sequence
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
+from backend.core import aimlapi_models
 from backend.core.llm_providers import is_local_url
 from backend.core.llm_telemetry import hostname_of_base_url
 from backend.core.upstream_errors import (
@@ -709,6 +710,9 @@ def fetch_provider_models(
     elif resolved_protocol == "google-generative-ai":
         url = _with_query(url, pageSize=GEMINI_PAGE_SIZE)
     url = _stamp_provider_query(url, provider)
+    aimlapi = resolved_protocol == "openai-completions" and aimlapi_models.is_aimlapi(url)
+    if aimlapi:
+        url = _with_query(url, include=aimlapi_models.INCLUDE)
 
     collected: list[str] = []
     capabilities: dict[str, str] = {}
@@ -761,7 +765,10 @@ def fetch_provider_models(
         if not _is_models_page(payload, resolved_protocol):
             return _failed(_as_classified(UpstreamErrorType.BAD_ENDPOINT), host, pages=pages)
 
-        page_ids, page_caps = _page_models(payload, resolved_protocol, provider)
+        page = payload
+        if aimlapi:
+            page = aimlapi_models.select_routes(_payload_items(payload, resolved_protocol), chat_only=True)
+        page_ids, page_caps = _page_models(page, resolved_protocol, provider)
         for name in page_ids:
             if name in seen:
                 continue
@@ -791,6 +798,8 @@ def fetch_provider_models(
         else:
             url = _with_query(_models_url(base_url, resolved_protocol), limit=ANTHROPIC_PAGE_SIZE, after=cursor)
         url = _stamp_provider_query(url, provider)
+        if aimlapi:
+            url = _with_query(url, include=aimlapi_models.INCLUDE)
 
     if pages >= MAX_PAGES and previous_cursor:
         truncated = True
