@@ -451,6 +451,8 @@ def run_whisper_local(
             logger.info("开启静音过滤未识别到语音，改为关闭静音过滤重试一次")
             return transcribe(model, vad_filter=False)
 
+        load_error: str | None = None
+        failed_device = device
         try:
             model = load_model_and_warm_up(device, compute_type)
         except stop_errors:
@@ -458,15 +460,22 @@ def run_whisper_local(
         except Exception as exc:  # noqa: BLE001
             if device == "cpu":
                 raise
+            load_error = type(exc).__name__
+            exc.__traceback__ = None
+            model = None
+            device = "cpu"
+        if load_error is not None:
+            # Leave the exception handler first: its traceback frames retain
+            # the failed MPS model until the exception is cleared.
+            gc.collect()
             logger.warning(
                 "Whisper 无法在 %s 上加载或预热（%s），改用 CPU",
-                device, type(exc).__name__,
+                failed_device, load_error,
             )
-            model = None
-            gc.collect()
-            device = "cpu"
             model = load_model("cpu", "int8")
 
+        transcribe_error: str | None = None
+        failed_device = device
         try:
             from backend.core.job_budget import pause_clip_job_budget
 
@@ -477,14 +486,18 @@ def run_whisper_local(
         except RuntimeError as exc:
             if device == "cpu":
                 raise
+            transcribe_error = type(exc).__name__
+            exc.__traceback__ = None
+            model = None
+            device = "cpu"
+        if transcribe_error is not None:
+            gc.collect()
             logger.warning(
                 "Whisper 在 %s 上转写失败（%s），改用 CPU 重试",
-                device, type(exc).__name__,
+                failed_device, transcribe_error,
             )
             from backend.core.job_budget import pause_clip_job_budget
 
-            model = None
-            gc.collect()
             with pause_clip_job_budget():
                 segments, _info = transcribe_with_vad_fallback(load_model("cpu", "int8"))
 
