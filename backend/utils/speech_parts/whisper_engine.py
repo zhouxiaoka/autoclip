@@ -1,5 +1,6 @@
 """Local faster-whisper engine (in-process + isolated worker subprocess)."""
 import contextvars
+import gc
 import inspect
 import json
 import logging
@@ -325,7 +326,13 @@ def run_whisper_local(
         def load_model_and_warm_up(use_device: str, use_compute: str):
             model = load_model(use_device, use_compute)
             if use_device == "mps":
-                warm_up_mps(model)
+                try:
+                    warm_up_mps(model)
+                except Exception:
+                    # Drop the MPS model before the caller loads the CPU fallback.
+                    del model
+                    gc.collect()
+                    raise
             return model
 
         audio_input = str(video_path)
@@ -455,6 +462,8 @@ def run_whisper_local(
                 "Whisper 无法在 %s 上加载或预热（%s），改用 CPU",
                 device, type(exc).__name__,
             )
+            model = None
+            gc.collect()
             device = "cpu"
             model = load_model("cpu", "int8")
 
@@ -474,6 +483,8 @@ def run_whisper_local(
             )
             from backend.core.job_budget import pause_clip_job_budget
 
+            model = None
+            gc.collect()
             with pause_clip_job_budget():
                 segments, _info = transcribe_with_vad_fallback(load_model("cpu", "int8"))
 
