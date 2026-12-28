@@ -1,0 +1,45 @@
+{
+  "version": "1.8.4",
+  "stage": "internal",
+  "commit": "113b548f808431573179947879f906bf98515d85",
+  "build_run_id": 52329673284,
+  "verified_at": "2026-12-28T17:35:03Z",
+  "regressions": [
+    {
+      "id": "v184-cloud-16x9-catalog-download-and-dual-aspect-export",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1403/#1416/#1417/#1421/#1425: synced live catalog (393 total / 17 landscape templates), aspect-aware POST /template-recommend(aspect=landscape) returned studio_luxe_16x9, installed remote 16:9 template (lumen_16x9 macOS / studio_luxe_16x9 Windows) to render 1920x1080 SAR 1:1 MP4 (0 decode errors), and completed single-import mixed douyin+bilibili export producing both 1080x1920 and 1920x1080 MP4s."
+    },
+    {
+      "id": "v184-issue1418-dirty-draft-stale-export-and-publish-guard",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1453 / Issue #1418: stale draft export revision 1 rejected HTTP 409 while edited revision 2 completed fresh MP4 render on both platforms, and Playwright UI verified outdated export chip + stale banner + 1-click re-render CTA in EditorStage."
+    },
+    {
+      "id": "v184-depth-billboard-downweight-automotion-conflict-shield-and-clean-path",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1452/#1453: default portrait recommend excluded depth_billboard (macOS=clean_pill, Windows=highlight_note), automotion conflict template shield blocked depth_billboard cleanly while clean-PATH AutoMotion Beta completed status=enhanced (macOS) / enhanced (Windows) with switcher and WYSIWYG kit ZIP."
+    },
+    {
+      "id": "v184-baseline-publishability-gemini-rescreen-watchdog-and-notarization",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified baselinezh classic/blur 1080x1920 SAR 1:1, #1393 rescreen 200, Gemini Live E2E (gemini-3.5-flash-lite + podcast_dark), Windows /health (134 HTTP 200s, 0 restarts), macOS notarized DMG under com.apple.quarantine without xattr -cr, 0 orphans on exit, 7 UI screenshots audited, and 3/3 real external browser links on both platforms."
+    }
+  ]
+}
