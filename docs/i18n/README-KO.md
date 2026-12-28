@@ -292,6 +292,12 @@ Docker 안 `localhost`는 컨테이너입니다. 호스트 모델은 컨테이�
 ## 후원에 감사드립니다 ❤️
 
 <p>
+  <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart-banner-en.jpg" alt="APIMart" width="100%"></a>
+</p>
+
+<p>이 프로젝트를 후원해 주신 <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>에 감사드립니다! <strong>APIMart</strong>는 AI 이미지 및 동영상 생성에 특화된 저비용 API 플랫폼입니다. GPT-Image-2는 <strong>장당 $0.0085</strong>부터(1달러당 <strong>115+</strong>장), Nano Banana 2는 <strong>장당 $0.012</strong>부터(1달러당 <strong>80+</strong>장) 빠르고 장기적으로 안정적인 생성을 제공합니다. 하나의 비동기 API로 이미지와 동영상을 모두 처리할 수 있으며, 작업을 제출해 ID를 받고 콜백으로 결과를 수신합니다. 수만 장의 배치 작업도 타임아웃 없이 처리하고 코드 변경 없이 모델을 전환할 수 있습니다. 월정액 없는 종량제 — <a href="https://go.apimart.ai/tw-autoclip"><strong>이 등록 링크</strong></a>로 가입하여 바로 시작해 보세요.</p>
+
+<p>
   <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
 </p>
 
@@ -300,15 +306,6 @@ Docker 안 `localhost`는 컨테이너입니다. 호스트 모델은 컨테이�
 <p>🎁 <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>AutoClip 전용 링크</strong></a>로 가입 시 <strong>DeepSeek V4.1 Flash 40% 할인</strong>, 첫 충전 시 최대 <strong>$25 보너스</strong> · <a href="../MODELGO_SETUP.en.md">설정 가이드</a></p>
 
 <table>
-  <tr>
-    <td align="center" width="140">
-      <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart.png" alt="APIMart" width="88"></a><br>
-      <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
-    </td>
-    <td>
-      이 프로젝트를 후원해 주신 <strong>APIMart</strong>에 감사드립니다! <strong>APIMart</strong>는 AI 이미지와 동영상 생성을 위한 저비용 API 플랫폼입니다. GPT-Image-2는 <strong>$0.006/image</strong>부터 이용할 수 있으며, 1달러로 <strong>160</strong>장 이상을 만들 수 있습니다. 하나의 비동기 API로 이미지와 동영상을 모두 처리합니다. 작업을 제출해 ID를 받고, 폴링 또는 콜백으로 결과를 가져옵니다. 타임아웃 없이 수만 장을 배치로 처리하고, 코드를 바꾸지 않고 모델을 전환할 수 있습니다. 월 이용료 없는 종량제이며, <a href="https://go.apimart.ai/tw-autoclip">여기에서 가입</a>하면 바로 시작할 수 있습니다.
-    </td>
-  </tr>
   <tr>
     <td align="center" width="140">
       <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>

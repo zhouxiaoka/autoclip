@@ -345,6 +345,12 @@ Gemeten op een Apple Silicon Mac (LLM-kosten geschat met `qwen-plus`; exclusief 
 ## Sponsor ❤️
 
 <p>
+  <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart-banner-en.jpg" alt="APIMart" width="100%"></a>
+</p>
+
+<p>Dank aan <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a> voor het sponsoren van dit project! <strong>APIMart</strong> is een voordelig API-platform voor AI-beeld- en videogeneratie. GPT-Image-2 begint bij <strong>$0,0085 per afbeelding</strong> (<strong>115+</strong> afbeeldingen per dollar) en Nano Banana 2 bij <strong>$0,012 per afbeelding</strong> (<strong>80+</strong> afbeeldingen per dollar), met snelle generatie en langdurige stabiliteit. Eén asynchrone API dekt zowel beeld als video: dien een taak in, ontvang een ID en haal resultaten op via callback. Verwerk tienduizenden afbeeldingen in batch zonder time-outs en wissel van model zonder code aan te passen. Betaal naar gebruik zonder maandelijkse kosten — meld je aan via <a href="https://go.apimart.ai/tw-autoclip"><strong>deze registratielink</strong></a> om te starten.</p>
+
+<p>
   <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
 </p>
 
@@ -353,15 +359,6 @@ Gemeten op een Apple Silicon Mac (LLM-kosten geschat met `qwen-plus`; exclusief 
 <p>🎁 Meld je aan via deze <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>exclusieve AutoClip-link</strong></a> voor <strong>40% korting op DeepSeek V4.1 Flash</strong> en tot <strong>$25 bonustegoed</strong> bij je eerste opwaardering · <a href="../MODELGO_SETUP.en.md">Handleiding</a></p>
 
 <table>
-  <tr>
-    <td align="center" width="140">
-      <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart.png" alt="APIMart" width="88"></a><br>
-      <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
-    </td>
-    <td>
-      Dank aan <strong>APIMart</strong> voor het sponsoren van AutoClip! <strong>APIMart</strong> is een voordelig API-platform voor AI-beeld- en videogeneratie — GPT-Image-2 vanaf <strong>$0.006/afbeelding</strong> (<strong>160+</strong> afbeeldingen per dollar). Eén asynchrone API dekt zowel beeld als video: dien een taak in, ontvang een ID en haal resultaten op via polling of callback. Verwerk tienduizenden afbeeldingen in batch zonder time-outs en wissel van model zonder code te wijzigen. Pay-as-you-go zonder maandelijkse kosten — <a href="https://go.apimart.ai/tw-autoclip">meld je hier aan</a>.
-    </td>
-  </tr>
   <tr>
     <td align="center" width="140">
       <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>

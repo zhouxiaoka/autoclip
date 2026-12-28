@@ -292,6 +292,12 @@ docker compose up -d --build
 ## Благодарим спонсоров ❤️
 
 <p>
+  <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart-banner-en.jpg" alt="APIMart" width="100%"></a>
+</p>
+
+<p>Спасибо <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a> за спонсорство этого проекта! <strong>APIMart</strong> — доступная API-платформа для генерации изображений и видео с помощью ИИ. GPT-Image-2 от <strong>$0.0085 за изображение</strong> (<strong>115+</strong> изображений за доллар), Nano Banana 2 от <strong>$0.012 за изображение</strong> (<strong>80+</strong> изображений за доллар) — быстрая генерация и долгосрочная стабильность. Единый асинхронный API для изображений и видео: отправьте задачу, получите ID и заберите результат через callback. Генерируйте десятки тысяч изображений пакетами без таймаутов и меняйте модели без правки кода. Оплата по факту без ежемесячной подписки — зарегистрируйтесь по <a href="https://go.apimart.ai/tw-autoclip"><strong>этой ссылке регистрации</strong></a>, чтобы начать.</p>
+
+<p>
   <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
 </p>
 
@@ -300,15 +306,6 @@ docker compose up -d --build
 <p>🎁 Зарегистрируйтесь по <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>эксклюзивной ссылке AutoClip</strong></a>, чтобы получить <strong>скидку 40% на DeepSeek V4.1 Flash</strong> и до <strong>$25 бонуса</strong> при первом пополнении · <a href="../MODELGO_SETUP.en.md">Гайд</a></p>
 
 <table>
-  <tr>
-    <td align="center" width="140">
-      <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart.png" alt="APIMart" width="88"></a><br>
-      <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
-    </td>
-    <td>
-      Благодарим <strong>APIMart</strong> за поддержку этого проекта! <strong>APIMart</strong> — недорогая API-платформа для генерации изображений и видео с помощью ИИ: GPT-Image-2 от <strong>$0.006/image</strong>, более <strong>160</strong> изображений за один доллар. Один асинхронный API охватывает и изображения, и видео: отправьте задачу, получите ID и заберите результат опросом или через callback. Пакетная обработка десятков тысяч изображений без таймаутов, смена модели без изменения кода. Оплата по факту использования, без ежемесячной платы — <a href="https://go.apimart.ai/tw-autoclip">зарегистрируйтесь здесь</a>, чтобы начать.
-    </td>
-  </tr>
   <tr>
     <td align="center" width="140">
       <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>

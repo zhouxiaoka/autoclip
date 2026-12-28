@@ -294,6 +294,12 @@ Bên trong Docker, `localhost` trỏ tới chính container đó. Hãy trỏ t�
 ## Đặc biệt cảm ơn ❤️
 
 <p>
+  <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart-banner-en.jpg" alt="APIMart" width="100%"></a>
+</p>
+
+<p>Cảm ơn <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a> đã tài trợ cho dự án này! <strong>APIMart</strong> là nền tảng API chi phí thấp chuyên tạo ảnh và video AI. GPT-Image-2 chỉ từ <strong>$0,0085/ảnh</strong> (<strong>115+</strong> ảnh mỗi đô la), Nano Banana 2 chỉ từ <strong>$0,012/ảnh</strong> (<strong>80+</strong> ảnh mỗi đô la), tốc độ nhanh và ổn định lâu dài. Một API bất đồng bộ duy nhất dùng cho cả ảnh và video: gửi tác vụ, nhận ID và lấy kết quả qua callback. Chạy hàng chục nghìn ảnh theo lô không lo timeout và đổi mô hình không cần sửa mã nguồn. Trả phí theo mức dùng, không phí hàng tháng — đăng ký qua <a href="https://go.apimart.ai/tw-autoclip"><strong>liên kết đăng ký này</strong></a> để bắt đầu ngay.</p>
+
+<p>
   <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
 </p>
 
@@ -302,15 +308,6 @@ Bên trong Docker, `localhost` trỏ tới chính container đó. Hãy trỏ t�
 <p>🎁 Đăng ký qua <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>liên kết độc quyền AutoClip</strong></a> để nhận <strong>ưu đãi giảm 40% DeepSeek V4.1 Flash</strong> và thưởng tới <strong>$25</strong> cho lần nạp đầu tiên · <a href="../MODELGO_SETUP.en.md">Hướng dẫn</a></p>
 
 <table>
-  <tr>
-    <td align="center" width="140">
-      <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart.png" alt="APIMart" width="88"></a><br>
-      <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
-    </td>
-    <td>
-      Cảm ơn <strong>APIMart</strong> đã tài trợ cho dự án này! <strong>APIMart</strong> là nền tảng API chi phí thấp dành cho tạo ảnh &amp; video AI — GPT-Image-2 chỉ từ <strong>$0.006/ảnh</strong>, hơn <strong>160+</strong> ảnh cho mỗi đô la. Một API bất đồng bộ duy nhất bao phủ cả ảnh và video: gửi tác vụ, nhận ID và lấy kết quả qua polling hoặc callback. Xử lý hàng loạt hàng chục nghìn ảnh không lo timeout, chuyển đổi mô hình mà không cần sửa code. Trả phí theo mức dùng, không phí hàng tháng — <a href="https://go.apimart.ai/tw-autoclip">đăng ký tại đây</a> để bắt đầu.
-    </td>
-  </tr>
   <tr>
     <td align="center" width="140">
       <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>
