@@ -1,4 +1,6 @@
 import type { Connection, ModelEntry, ModelSettings } from './modelSettingsApi'
+import type { Role } from './modelSettingsLogic'
+import * as recommendations from './aimlapiRecommendations.json'
 import { getProvider } from './providerPresets'
 
 // Families tried in order when a provider has no curated candidates (gateways like 88API).
@@ -108,6 +110,23 @@ function assignedModels(settings: ModelSettings, connectionId: string): string[]
   return bindings.filter(b => b?.connection_id === connectionId && b.model).map(b => b!.model!)
 }
 
+function isAimlapi(connection?: Connection | null): boolean {
+  if (!connection?.base_url) return false
+  try {
+    return new URL(connection.base_url).hostname === 'api.aimlapi.com'
+  } catch {
+    return false
+  }
+}
+
+/** Rank only eligible entries. Never inject missing IDs or change a binding. */
+export function rankAimlapiModels(connection: Connection | null | undefined, role: Role, models: ModelEntry[]) {
+  if (role === 'transcription' || !isAimlapi(connection)) return models
+  const ids = recommendations[role === 'cover' ? 'image' : role]
+  const order = new Map(ids.map((id, index) => [id, index]))
+  return [...models].sort((a, b) => (order.get(a.id) ?? ids.length) - (order.get(b.id) ?? ids.length))
+}
+
 /** Default enabled set for a connection whose user never edited visibility. */
 export function recommendedModelIds(settings: ModelSettings, connection: Connection, models: ModelEntry[]): string[] {
   const preset = getProvider(connection.catalog_provider_id || connection.provider)
@@ -129,8 +148,14 @@ export function recommendedModelIds(settings: ModelSettings, connection: Connect
   const newerImage = strictlyNewerGeneralModels(image, allCuratedImage, 'image').slice(0, IMAGE_LIMIT)
   const mergedImage = [...new Set([...newerImage, ...pickedImage])]
   const pickedAsr = fromCatalog(candidates?.asr).filter(id => selectableAsr.includes(id))
+  const preferred = isAimlapi(connection) ? [
+    ...recommendations.analysis.filter(id => language.includes(id)),
+    ...recommendations.vision.filter(id => models.some(m => m.id === id && m.analysis && m.capability === 'multimodal')),
+    ...recommendations.image.filter(id => image.includes(id)),
+  ] : []
   const result = [
     ...assignedModels(settings, connection.id).filter(id => ids.has(id)),
+    ...preferred,
     ...(mergedLanguage.length ? mergedLanguage : pickFamilies(language, LANGUAGE_FAMILIES, LANGUAGE_LIMIT)),
     ...(mergedImage.length ? mergedImage : image.slice(0, IMAGE_LIMIT)),
     ...(pickedAsr.length ? pickedAsr : selectableAsr.slice(0, 1)),

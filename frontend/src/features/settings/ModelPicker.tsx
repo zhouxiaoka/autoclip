@@ -3,6 +3,7 @@ import { Select } from 'antd'
 import { t } from '../../i18n'
 import { Btn } from '../../ui'
 import type { Capability, Connection, ModelEntry, ModelList, ModelSettings } from './modelSettingsApi'
+import { rankAimlapiModels } from './modelVisibility'
 import { analysisModels } from './modelDefaults'
 import { endpointProviderReady } from './endpointProvider'
 import { connectionReady, type Role } from './modelSettingsLogic'
@@ -42,9 +43,10 @@ export default function ModelPicker({ role, model, capability, connection, list,
   const [search, setSearch] = useState('')
   const endpointReady = !connection || endpointProviderReady(connection)
   const rawModels = list && endpointReady ? eligibleModels(role, list.models, mode) : []
-  const models = (role === 'analysis' || role === 'vision')
+  const sorted = (role === 'analysis' || role === 'vision')
     ? sortModelsCertifiedFirst(connection?.provider, rawModels)
     : rawModels
+  const models = rankAimlapiModels(connection, role, sorted)
   const custom = search.trim()
   const allowCustom = endpointReady && (role !== 'transcription' || connection?.provider === 'compatible')
   const customIsImage = !!custom && isImageMarker(custom)

@@ -1,0 +1,27 @@
+{
+  "analysis": [
+    "deepseek/deepseek-v4.1-flash",
+    "google/gemini-3.8-flash",
+    "alibaba/qwen3-vl-plus",
+    "xiaomi/mimo-v2.6-flash",
+    "deepseek/deepseek-v4-flash-latest",
+    "google/gemini-3.1-flash-lite",
+    "openai/gpt-4.1-mini",
+    "google/gemini-2.5-flash-lite",
+    "anthropic/claude-sonnet-4.6"
+  ],
+  "vision": [
+    "alibaba/qwen3-vl-plus",
+    "google/gemini-3.8-flash",
+    "google/gemini-3.1-flash-lite",
+    "xiaomi/mimo-v2.6-flash",
+    "openai/gpt-4.1-mini",
+    "google/gemini-2.5-flash-lite",
+    "anthropic/claude-sonnet-4.6"
+  ],
+  "image": [
+    "openai/gpt-image-2.6-flare",
+    "openai/gpt-image-2.5-flare",
+    "openai/gpt-image-2"
+  ]
+}
