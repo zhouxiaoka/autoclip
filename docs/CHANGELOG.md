@@ -9,6 +9,44 @@
 
 _（本周尚无改动）_
 
+## [1.8.4] - 2026-12-28
+
+### 要点
+
+#### English
+- **Unified Dual-Aspect Style System**: Independent `9:16` portrait and `16:9` landscape style slots across the launcher, styles library, and editor—complete with aspect-scoped filtering, side-by-side platform thumbnails, a dual-direction showcase strip, and cloud 16:9 landscape templates.
+- **Editor Draft & Export Sync Guard**: Clearly warns when `Export preview` is outdated after draft edits and offers one-click re-render before exporting or publishing so edits are always reflected in the final MP4.
+- **Higher Render Reliability & Smarter Style Picks**: Prioritizes lightweight, high-reliability styles by default, tightens subject-matte & secondary-track timeouts, and hides AutoMotion controls on conflicting styles.
+
+#### 中文
+- **统一双画幅风格体系（`9:16` + `16:9`）**：首页启动器、风格库与编辑器全面支持竖屏与横屏独立风格槽位、按画幅联动的风格计数、并排双缩略图胶囊、双向单行展示带及云端 16:9 横屏模板。
+- **编辑草稿与导出一致性保护**：在修改草稿后切换到「成片预览」时展示明确过期提示与一键应用重渲染，并在发布前防止直接使用未刷新渲染的旧成片导出。
+- **更稳的推荐与 AutoMotion 出片体验**：默认推荐优先命中轻量高质感模板并降低高风险模板降级率，收敛抠像与副轨超时上限，并在冲突风格中自动屏蔽动态增强开关。
+
+### Fixes & Improvements
+
+- **Unified Dual-Aspect (`9:16` / `16:9`) Style System (PR #1403, #1416, #1417, #1421, #1425)**:
+  - Passed normalized shot layout evidence on the edit clock to landscape HTML overlays (`#1403`).
+  - Added independent `landscape_template` + `html_template` dual-aspect dispatch, aspect-aware `POST /template-recommend`, and safe incremental template catalog merging (`#1416`).
+  - Unified portrait & landscape style selection across Home Launcher, Styles Library, and Studio Editor—featuring isolated `9:16`/`16:9` remembered templates, compact launcher platform pill with side-by-side dual thumbnails, dual-direction single-row showcase marquee, dual-tab dialog for mixed platforms, non-wrapping top-right `↓ Get` pill, and distinct 16:9 covers for built-in `editorial_landscape` / `classic_landscape` (`#1417`, `#1421`, `#1425`).
+- **Stale Export Guard & AutoMotion Conflict Shield (Issue #1418; PR #1453)**:
+  - Added stale-preview detection (`dirty` / `revision` mismatch) with a non-blocking **Apply edits** banner in `Export preview` and a guarded re-render modal before **Publish** (Fixes `#1418`).
+  - Hid unsupported AutoMotion toggles in editor & output cards on conflicting styles.
+- **T+24h Quality, Matte Timeouts & Telemetry Accuracy (PR #1452)**:
+  - Down-weighted heavy matte styles in `template_matcher_v2` default picks, tightened `subject_matte` and secondary `back_entry` overlay timeouts, reported 6 fine-grained `downgrade_reason` values and accurate `automotion_beta_finished` telemetry, and resolved `PYTHON-FASTAPI-F3` / `PYTHON-FASTAPI-F6`.
+
+### 修复与改进
+
+- **统一双画幅（`9:16` / `16:9`）风格体系（PR #1403、#1416、#1417、#1421、#1425）**：
+  - 向横屏 HTML 覆盖层在剪辑时钟上传递归一化构图/人物位置证据（`#1403`）。
+  - 后端支持 `landscape_template` + `html_template` 双画幅无冲突派发、按画幅推荐 `POST /template-recommend` 及云端模板目录安全增量合并（`#1416`）。
+  - 全面落地首页启动器、风格库与编辑器双画幅风格体验：独立横竖屏风格记忆、折叠平台胶囊并排双缩略图、双向单行作品展示带、混合画幅顶部双 Tab 弹窗、右上角单行不折行 `↓ 获取` 胶囊及内置 `editorial_landscape` / `classic_landscape` 真 16:9 封面（`#1417`、`#1421`、`#1425`）。
+- **导出过期保护与冲突模板屏蔽（Issue #1418；PR #1453）**：
+  - 在草稿修改未重渲染时于「成片预览」提示过期并提供一键重渲染入口，点击「发布」前弹窗确认或先刷新渲染，避免导出未包含最新编辑的旧成片（修复 `#1418`）。
+  - 在冲突模板上自动隐藏不可用的 AutoMotion 增强按钮。
+- **推荐降权、抠像超时隔离与遥测准确性修复（PR #1452）**：
+  - 降低重度抠像模板自动推荐权重、收敛 `subject_matte` 与副轨超时保护、完善 6 类 `downgrade_reason` 与 `automotion_beta_finished` 真实遥测口径，并根治 `PYTHON-FASTAPI-F3` / `PYTHON-FASTAPI-F6`。
+
 ## [1.8.3] - 2026-12-25
 
 ### 要点
@@ -1542,7 +1580,8 @@ _（本周尚无改动）_
 
 ### 链接
 
-- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.3...HEAD
+- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.4...HEAD
+- [1.8.4]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.3...v1.8.4
 - [1.8.3]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.2...v1.8.3
 - [1.8.2]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.1...v1.8.2
 - [1.8.1]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.0...v1.8.1
