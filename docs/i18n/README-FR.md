@@ -292,6 +292,12 @@ Dans Docker, `localhost` est le conteneur. Pointez vers une adresse hôte joigna
 ## Remerciements ❤️
 
 <p>
+  <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart-banner-en.jpg" alt="APIMart" width="100%"></a>
+</p>
+
+<p>Merci à <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a> de sponsoriser ce projet ! <strong>APIMart</strong> est une plateforme API à bas coût dédiée à la génération d’images et de vidéos par IA. GPT-Image-2 démarre à <strong>0,0085 $ par image</strong> (soit <strong>115+</strong> images par dollar) et Nano Banana 2 à <strong>0,012 $ par image</strong> (soit <strong>80+</strong> images par dollar), avec une génération rapide et une stabilité durable. Une seule API asynchrone couvre image et vidéo : soumettez une tâche, obtenez un ID et récupérez les résultats par callback. Traitez des dizaines de milliers d’images en lot sans délai dépassé et changez de modèle sans modifier votre code. Facturation à l’usage, sans abonnement mensuel — inscrivez-vous via <a href="https://go.apimart.ai/tw-autoclip"><strong>ce lien d’inscription</strong></a> pour commencer.</p>
+
+<p>
   <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
 </p>
 
@@ -300,15 +306,6 @@ Dans Docker, `localhost` est le conteneur. Pointez vers une adresse hôte joigna
 <p>🎁 Inscrivez-vous via ce <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>lien exclusif AutoClip</strong></a> pour profiter de <strong>-40% sur DeepSeek V4.1 Flash</strong> et jusqu'à <strong>25 $ de crédit bonus</strong> au premier rechargement · <a href="../MODELGO_SETUP.en.md">Guide</a></p>
 
 <table>
-  <tr>
-    <td align="center" width="140">
-      <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart.png" alt="APIMart" width="88"></a><br>
-      <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
-    </td>
-    <td>
-      Merci à <strong>APIMart</strong> de sponsoriser ce projet ! <strong>APIMart</strong> est une plateforme d'API à faible coût pour la génération d'images et de vidéos par IA — GPT-Image-2 à partir de <strong>$0.006/image</strong>, plus de <strong>160</strong> images par dollar. Une seule API asynchrone couvre l'image et la vidéo : soumettez une tâche, obtenez un ID, puis récupérez les résultats par polling ou callback. Traitez des dizaines de milliers d'images par lot sans délai d'expiration, et changez de modèle sans modifier le code. Paiement à l'usage, sans frais mensuels — <a href="https://go.apimart.ai/tw-autoclip">inscrivez-vous ici</a> pour commencer.
-    </td>
-  </tr>
   <tr>
     <td align="center" width="140">
       <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>

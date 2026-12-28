@@ -345,6 +345,12 @@ Apple Silicon Mac पर मापा गया (LLM लागत `qwen-plus` �
 ## प्रायोजक ❤️
 
 <p>
+  <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart-banner-en.jpg" alt="APIMart" width="100%"></a>
+</p>
+
+<p>इस प्रोजेक्ट को स्पॉन्सर करने के लिए <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a> का धन्यवाद! <strong>APIMart</strong> AI इमेज और वीडियो जनरेशन के लिए एक किफायती API प्लेटफ़ॉर्म है। GPT-Image-2 <strong>$0.0085 प्रति इमेज</strong> से शुरू होता है (प्रति डॉलर <strong>115+</strong> इमेज), और Nano Banana 2 <strong>$0.012 प्रति इमेज</strong> से (प्रति डॉलर <strong>80+</strong> इमेज), तेज़ जनरेशन और दीर्घकालिक स्थिरता के साथ। एक ही एसिंक्रोनस API इमेज और वीडियो दोनों को कवर करता है: टास्क सबमिट करें, ID पाएं और कॉलबैक से परिणाम प्राप्त करें। बिना टाइमआउट के दसियों हज़ार इमेज बैच में बनाएं और कोड बदले बिना मॉडल स्विच करें। कोई मासिक शुल्क नहीं, केवल उपयोग के अनुसार भुगतान — शुरू करने के लिए <a href="https://go.apimart.ai/tw-autoclip"><strong>इस रजिस्ट्रेशन लिंक</strong></a> से साइन अप करें।</p>
+
+<p>
   <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
 </p>
 
@@ -353,15 +359,6 @@ Apple Silicon Mac पर मापा गया (LLM लागत `qwen-plus` �
 <p>🎁 इस <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>AutoClip विशेष लिंक</strong></a> से साइन अप करें और <strong>DeepSeek V4.1 Flash पर 40% छूट</strong> व पहले टॉप-अप पर <strong>$25 तक बोनस क्रेडिट</strong> पाएं · <a href="../MODELGO_SETUP.en.md">गाइड</a></p>
 
 <table>
-  <tr>
-    <td align="center" width="140">
-      <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart.png" alt="APIMart" width="88"></a><br>
-      <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
-    </td>
-    <td>
-      AutoClip को प्रायोजित करने के लिए <strong>APIMart</strong> का धन्यवाद! <strong>APIMart</strong> AI इमेज और वीडियो जेनरेशन के लिए एक किफ़ायती API प्लेटफ़ॉर्म है — GPT-Image-2 केवल <strong>$0.006/इमेज</strong> से शुरू (प्रति डॉलर <strong>160+</strong> इमेज)। एक एसिंक्रोनस API इमेज और वीडियो दोनों को कवर करता है: टास्क सबमिट करें, ID प्राप्त करें, पोलिंग या कॉलबैक के माध्यम से परिणाम प्राप्त करें। बिना टाइमआउट के दसियों हज़ार इमेज बैच करें और कोड बदले बिना मॉडल स्विच करें। बिना किसी मासिक शुल्क के उपयोग के अनुसार भुगतान करें — <a href="https://go.apimart.ai/tw-autoclip">यहां साइन अप करें</a>।
-    </td>
-  </tr>
   <tr>
     <td align="center" width="140">
       <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>

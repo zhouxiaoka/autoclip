@@ -292,6 +292,12 @@ Docker 存取宿主機模型服務時，`localhost` 指向容器本身，需改�
 ## 特別感謝 ❤️
 
 <p>
+  <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart-banner-zh.jpg" alt="APIMart" width="100%"></a>
+</p>
+
+<p>感謝 <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a> 贊助了本專案！<strong>APIMart</strong> 是專注於 AI 圖片／影片生成的低價 API 平台，GPT-Image-2 低至 <strong>$0.0085／張</strong>，1 美元可出圖 <strong>115+</strong> 張。Nano Banana 2 低至 <strong>$0.012／張</strong>，1 美元可出圖 <strong>80+</strong> 張，出圖快速且長期穩定。圖片與影片一套非同步 API 通吃，提交任務取得 ID、透過回呼接收結果，批次生成上萬張不逾時、切換模型免改程式碼。依量計費、免月費，透過<a href="https://go.apimart.ai/tw-autoclip"><strong>此註冊連結</strong></a>註冊即可開始使用。</p>
+
+<p>
   <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-zh.jpg" alt="ModelGo" width="100%"></a>
 </p>
 
@@ -300,15 +306,6 @@ Docker 存取宿主機模型服務時，`localhost` 指向容器本身，需改�
 <p>🎁 透過<a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>專屬連結註冊</strong></a>即享 <strong>6 折 DeepSeek V4.1 Flash</strong>，首次儲值最高可享 <strong>25 美元獎勵</strong> · <a href="../MODELGO_SETUP.md">接入教學</a></p>
 
 <table>
-  <tr>
-    <td align="center" width="140">
-      <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart.png" alt="APIMart" width="88"></a><br>
-      <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
-    </td>
-    <td>
-      感謝 <strong>APIMart</strong> 贊助了本專案！<strong>APIMart</strong> 是專注於 AI 圖片／影片生成的低價 API 平台，GPT-Image-2 低至 <strong>$0.006/張</strong>，1 美元可產出 <strong>160+</strong> 張圖片。圖片、影片一套非同步 API 通吃，送出任務取得 ID、透過回呼取得結果，大量批次處理上萬張不逾時、更換模型免改程式碼。依用量計費、無月費，透過此<a href="https://go.apimart.ai/tw-autoclip">註冊連結</a>註冊即可開始使用。
-    </td>
-  </tr>
   <tr>
     <td align="center" width="140">
       <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="勝算雲" width="88"></a><br>

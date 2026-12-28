@@ -294,6 +294,12 @@ Di dalam Docker, `localhost` mengacu pada kontainer itu sendiri. Arahkan ke alam
 ## Terima kasih khusus ❤️
 
 <p>
+  <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart-banner-en.jpg" alt="APIMart" width="100%"></a>
+</p>
+
+<p>Terima kasih kepada <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a> yang telah mensponsori proyek ini! <strong>APIMart</strong> adalah platform API berbiaya rendah untuk pembuatan gambar dan video AI. GPT-Image-2 mulai dari <strong>$0,0085 per gambar</strong> (<strong>115+</strong> gambar per dolar), dan Nano Banana 2 mulai dari <strong>$0,012 per gambar</strong> (<strong>80+</strong> gambar per dolar), dengan pembuatan cepat dan stabilitas jangka panjang. Satu API asinkron mencakup gambar dan video: kirim tugas, dapatkan ID, dan ambil hasil melalui callback. Proses puluhan ribu gambar secara batch tanpa timeout dan ganti model tanpa mengubah kode. Bayar sesuai pemakaian tanpa biaya bulanan — daftar melalui <a href="https://go.apimart.ai/tw-autoclip"><strong>tautan pendaftaran ini</strong></a> untuk mulai.</p>
+
+<p>
   <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
 </p>
 
@@ -302,15 +308,6 @@ Di dalam Docker, `localhost` mengacu pada kontainer itu sendiri. Arahkan ke alam
 <p>🎁 Daftar melalui <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>tautan eksklusif AutoClip</strong></a> untuk <strong>diskon 40% DeepSeek V4.1 Flash</strong> dan bonus hingga <strong>$25</strong> saat top-up pertama · <a href="../MODELGO_SETUP.en.md">Panduan</a></p>
 
 <table>
-  <tr>
-    <td align="center" width="140">
-      <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart.png" alt="APIMart" width="88"></a><br>
-      <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
-    </td>
-    <td>
-      Terima kasih kepada <strong>APIMart</strong> yang telah mensponsori proyek ini! <strong>APIMart</strong> adalah platform API berbiaya rendah untuk pembuatan gambar &amp; video AI — GPT-Image-2 mulai dari <strong>$0.006/gambar</strong>, <strong>160+</strong> gambar per dolar. Satu API asinkron mencakup gambar dan video sekaligus: kirim tugas, dapatkan ID, ambil hasil melalui polling atau callback. Proses puluhan ribu gambar secara batch tanpa timeout, ganti model tanpa mengubah kode. Bayar sesuai pemakaian tanpa biaya bulanan — <a href="https://go.apimart.ai/tw-autoclip">daftar di sini</a> untuk memulai.
-    </td>
-  </tr>
   <tr>
     <td align="center" width="140">
       <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>
