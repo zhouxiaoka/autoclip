@@ -33,6 +33,7 @@ dependencies = [
   "webrtcvad-wheels==2.0.14",
   "psutil==7.2.2",
   "pytz==2026.3.post1",
+  "tzdata==2026.6",
   "openai==3.8.0",
   "google-genai==2.22.0",
   "dashscope==1.27.4",
