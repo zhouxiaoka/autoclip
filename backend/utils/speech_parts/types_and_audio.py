@@ -269,6 +269,7 @@ def extract_audio_from_video(video_path: Path, output_dir: Path) -> Path:
         ffmpeg_bin = sr.get_ffmpeg_path()
         result = sr.subprocess.run(
             [ffmpeg_bin, "-version"],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -296,7 +297,7 @@ def extract_audio_from_video(video_path: Path, output_dir: Path) -> Path:
             "-y",
             str(audio_path),
         ]
-        result = sr.subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=300)
+        result = sr.subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=300)
         if result.returncode != 0:
             raise SpeechRecognitionError(f"音频提取失败: {result.stderr}")
         if not audio_path.exists():

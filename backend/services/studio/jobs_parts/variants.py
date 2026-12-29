@@ -674,9 +674,11 @@ def _dispatch_pending_variants(project_id):
             _j.store.change(project_id, lambda data: _j.store.settle_attempt(data, kind='reject', variant_id=expected[0], expected=expected, error='来源草稿不存在', error_code='missing_resource'))
             continue
         try:
+            from backend.services.studio.models import sanitize_draft_dict
+
             job = _j.export(
-                project_id, Draft.model_validate(raw),
-                brand_outro=bool(variant['branding'].get('outro_enabled', True)),
+                project_id, Draft.model_validate(sanitize_draft_dict(raw)),
+                brand_outro=bool((variant.get('branding') or {}).get('outro_enabled', True)),
                 _variant_identity=expected, **_j.template_export_kwargs(variant),
             )
         except Exception as error:

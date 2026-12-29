@@ -356,6 +356,42 @@ class Draft(BaseModel):
             raise UserFacingError('像素与磨砂模板需要文字模板版本 3 或 6')
         return self
 
+
+def sanitize_draft_dict(value: dict) -> dict:
+    """Strip non-Draft metadata extras (e.g. rescreen score/reason) and clamp overlong text fields.
+
+    Used at internal persisted/derived draft validation boundaries so strict ``extra='forbid'``
+    never crashes on benign metadata keys or minor LLM length drift (Sentry PYTHON-FASTAPI-F6/FB).
+    """
+    if not isinstance(value, dict):
+        return value
+    allowed_fields = set(Draft.model_fields)
+    cleaned = {k: v for k, v in value.items() if k in allowed_fields}
+    raw_title = cleaned.get('title')
+    if not isinstance(raw_title, str) or not raw_title.strip():
+        cleaned['title'] = '内容片段'
+    else:
+        cleaned['title'] = raw_title.strip()[:200]
+    raw_hook = cleaned.get('hook')
+    if raw_hook is None:
+        cleaned['hook'] = ''
+    elif isinstance(raw_hook, str) and len(raw_hook) > 120:
+        cleaned['hook'] = raw_hook[:120]
+    if isinstance(cleaned.get('scenes'), list):
+        clean_scenes = []
+        for sc in cleaned['scenes']:
+            if isinstance(sc, dict):
+                sc_copy = dict(sc)
+                if isinstance(sc_copy.get('label'), str) and len(sc_copy['label']) > 120:
+                    sc_copy['label'] = sc_copy['label'][:120]
+                if isinstance(sc_copy.get('evidence'), str) and len(sc_copy['evidence']) > 1000:
+                    sc_copy['evidence'] = sc_copy['evidence'][:1000]
+                clean_scenes.append(sc_copy)
+            else:
+                clean_scenes.append(sc)
+        cleaned['scenes'] = clean_scenes
+    return cleaned
+
 class CreateDraft(BaseModel):
     reuse_existing: bool = False
     clip_ids: list[str] = Field(min_length=1, max_length=30)

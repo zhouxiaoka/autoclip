@@ -878,9 +878,10 @@ def draft_subtitles_srt(project_id: str, draft_id: str, db: Session = Depends(ge
 
 def _validate_stored_draft(raw) -> Draft:
     from pydantic import ValidationError
+    from backend.services.studio.models import sanitize_draft_dict
 
     try:
-        return Draft.model_validate(raw)
+        return Draft.model_validate(sanitize_draft_dict(raw))
     except ValidationError:
         raise HTTPException(
             422,

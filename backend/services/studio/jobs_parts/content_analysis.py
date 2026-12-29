@@ -240,35 +240,9 @@ def _apply_strategy(draft, strategy_id, *, burned_subtitles=False, layout=None, 
         value['title_template_version'] = 6
     # Sanitize non-fatal metadata extras and LLM length/null drift before strict Draft validation
     # (Sentry PYTHON-FASTAPI-F6: e.g. rescreen draft metadata keys or slightly overlong titles/hooks).
-    allowed_fields = set(Draft.model_fields)
-    extra_keys = [k for k in value if k not in allowed_fields]
-    if extra_keys:
-        logger.debug('_apply_strategy stripped extra non-Draft keys: %s', sorted(extra_keys))
-        value = {k: v for k, v in value.items() if k in allowed_fields}
-    raw_title = value.get('title')
-    if not isinstance(raw_title, str) or not raw_title.strip():
-        value['title'] = '内容片段'
-    else:
-        value['title'] = raw_title.strip()[:200]
-    raw_hook = value.get('hook')
-    if raw_hook is None:
-        value['hook'] = ''
-    elif isinstance(raw_hook, str) and len(raw_hook) > 120:
-        value['hook'] = raw_hook[:120]
-    if isinstance(value.get('scenes'), list):
-        clean_scenes = []
-        for sc in value['scenes']:
-            if isinstance(sc, dict):
-                sc_copy = dict(sc)
-                if isinstance(sc_copy.get('label'), str) and len(sc_copy['label']) > 120:
-                    sc_copy['label'] = sc_copy['label'][:120]
-                if isinstance(sc_copy.get('evidence'), str) and len(sc_copy['evidence']) > 1000:
-                    sc_copy['evidence'] = sc_copy['evidence'][:1000]
-                clean_scenes.append(sc_copy)
-            else:
-                clean_scenes.append(sc)
-        value['scenes'] = clean_scenes
-    return Draft.model_validate(value)
+    from backend.services.studio.models import sanitize_draft_dict
+
+    return Draft.model_validate(sanitize_draft_dict(value))
 
 
 def _complete_thought_bounds(project_id, clips, *, refine_indices=None):
