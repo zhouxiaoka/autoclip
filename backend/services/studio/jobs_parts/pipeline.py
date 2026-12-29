@@ -92,14 +92,19 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
             parent = _j._retry_parent(previous, retry.get('parent_attempt_id'))
         state = deepcopy(previous)
         state.setdefault('schema_version', 2)
+        from backend.services.output_branding import (
+            load_settings as load_output_branding,
+        )
         from backend.services.output_captions import (
             load_settings as load_output_captions,
         )
         from backend.services.studio.template_choice import style_for_request
         style = style_for_request(getattr(options, 'html_template', None), features)
+        branding_dict = options.branding.model_dump()
+        branding_dict['outro_enabled'] = bool(branding_dict.get('outro_enabled', True)) and bool(load_output_branding().enabled)
         state['generation'] = {
             'requested_platforms': list(options.platforms),
-            'branding': options.branding.model_dump(),
+            'branding': branding_dict,
             'output_captions': load_output_captions().enabled,
             'auto_start': options.auto_start,
             'portrait_style': options.portrait_style,

@@ -401,7 +401,7 @@ async def import_visual(
     recommended_template: str | None = Form(None),
     workflow_mode: Literal["clip", "auto_edit"] = Form("clip"),
     motion_skin: Literal["kinetic_frameless", "warm_paper_collage", "swiss_editorial"] = Form("kinetic_frameless"),
-    brand_outro_enabled: bool = Form(True),
+    brand_outro_enabled: bool | None = Form(None),
     skip_transcription: bool = Form(False),
     auto_motion_mode: str | None = Form(None),
     subtitle: UploadFile | None = File(None),
@@ -484,6 +484,14 @@ async def import_visual(
             raise _disk_full_http_error(str(exc.strerror or exc)) from None
         raise
     s.call(readiness.ensure_disk_space_usable)
+    from backend.services.output_branding import load_settings as load_output_branding
+
+    global_outro_enabled = bool(load_output_branding().enabled)
+    effective_brand_outro = (
+        global_outro_enabled
+        if brand_outro_enabled is None
+        else (bool(brand_outro_enabled) and global_outro_enabled)
+    )
     if obs_capture_id:
         prefs = _build_import_options(
             source_window_start=eff_window_start,
@@ -503,7 +511,7 @@ async def import_visual(
             recommended_template=recommended_template,
             workflow_mode=workflow_mode,
             motion_skin=motion_skin,
-            branding={"outro_enabled": brand_outro_enabled},
+            branding={"outro_enabled": effective_brand_outro},
             auto_motion_mode=auto_motion_mode,
         )
         snapshot = None
@@ -608,7 +616,7 @@ async def import_visual(
             recommended_template=recommended_template,
             workflow_mode=workflow_mode,
             motion_skin=motion_skin,
-            branding={"outro_enabled": brand_outro_enabled},
+            branding={"outro_enabled": effective_brand_outro},
         )
         from backend.services.studio.models import import_project_data
 

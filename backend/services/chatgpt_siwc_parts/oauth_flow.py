@@ -15,6 +15,36 @@ def _siwc():
     return chatgpt_siwc
 
 
+def _emit_siwc_event(event: str, properties: dict[str, Any]) -> None:
+    """Emit a pure-enum/numeric SIWC OAuth telemetry event asynchronously (zero PII)."""
+    try:
+        from backend.core import llm_emit
+        from backend.core.event_catalog import validate_event
+
+        payload = {k: v for k, v in properties.items() if v is not None}
+        if validate_event(event, payload):
+            return
+        llm_emit._submit_event(event, payload)
+    except Exception:  # noqa: BLE001 - telemetry must never affect OAuth sign-in
+        pass
+
+
+def _emit_siwc_finished(flow: dict[str, Any], outcome: str, *, error_code: str | None = None) -> None:
+    with flow["lock"]:
+        if flow.get("telemetry_finished"):
+            return
+        flow["telemetry_finished"] = True
+        started_at = flow.get("started_at")
+    duration_ms = max(0, int(round((time.monotonic() - started_at) * 1000))) if isinstance(started_at, (int, float)) else 0
+    props: dict[str, Any] = {
+        "outcome": outcome,
+        "duration_ms": duration_ms,
+    }
+    if error_code:
+        props["error_code"] = str(error_code)[:64]
+    _emit_siwc_event("chatgpt_oauth_finished", props)
+
+
 def _start_loopback_callback(flow: dict[str, Any], port: int) -> str:
     s = _siwc()
     callback_path = s.CALLBACK_PATH
@@ -114,13 +144,26 @@ def _prune_attempts(now: Optional[float] = None) -> None:
 def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]:
     """Start a local PKCE + loopback OAuth sign-in flow and return {attempt_id, auth_url, expires_in}."""
     s = _siwc()
-    if not s.keychain_available():
-        raise s.SIWCError(
-            "keychain_unavailable",
-            "ChatGPT subscription sign-in requires the desktop OS credential store (macOS Keychain or Windows Credential Manager).",
+    started_at = time.monotonic()
+    _emit_siwc_event("chatgpt_oauth_started", {"surface": "settings"})
+    try:
+        if not s.keychain_available():
+            raise s.SIWCError(
+                "keychain_unavailable",
+                "ChatGPT subscription sign-in requires the desktop OS credential store (macOS Keychain or Windows Credential Manager).",
+            )
+        cfg = s.get_config()
+        doc = s.discover(cfg)
+    except s.SIWCError as exc:
+        _emit_siwc_event(
+            "chatgpt_oauth_finished",
+            {
+                "outcome": "error",
+                "error_code": exc.code,
+                "duration_ms": max(0, int(round((time.monotonic() - started_at) * 1000))),
+            },
         )
-    cfg = s.get_config()
-    doc = s.discover(cfg)
+        raise
 
     with s._conn_lock(connection_id):
         existing = None
@@ -152,16 +195,22 @@ def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]
             "verifier": verifier,
             "cancel": threading.Event(),
             "lock": threading.Lock(),
+            "started_at": started_at,
             "deadline": time.monotonic() + s.ATTEMPT_TTL_SEC,
             "callback_received": False,
             "exchanging": False,
             "completed": False,
             "completed_at": None,
             "result": None,
+            "telemetry_finished": False,
             "previous_client_id": (existing or {}).get("client_id") or cfg.client_id_override,
             "previous_subject": (existing or {}).get("subject"),
         }
-        redirect_uri = s._start_loopback_callback(flow, cfg.callback_port)
+        try:
+            redirect_uri = s._start_loopback_callback(flow, cfg.callback_port)
+        except s.SIWCError as exc:
+            _emit_siwc_finished(flow, "error", error_code=exc.code)
+            raise
         flow["redirect_uri"] = redirect_uri
 
         requested_client_id = flow["previous_client_id"] or s.DEFAULT_CLIENT_ID
@@ -197,6 +246,7 @@ def cancel_sign_in(attempt_id: str) -> dict[str, Any]:
         flow = s._attempts.pop(attempt_id, None)
     if flow:
         flow["cancel"].set()
+        _emit_siwc_finished(flow, "cancelled", error_code="cancelled")
     return {"cancelled": True}
 
 
@@ -236,6 +286,12 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
         if should_pop:
             with s._attempts_lock:
                 s._attempts.pop(attempt_id, None)
+        early_status = str(early_result.get("status") or "error")
+        _emit_siwc_finished(
+            flow,
+            early_status if early_status in ("cancelled", "expired") else "error",
+            error_code=str(early_result.get("reason") or early_status),
+        )
         return early_result
 
     def _finish_flow(result: dict[str, Any]) -> dict[str, Any]:
@@ -244,6 +300,13 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
             flow["completed"] = True
             flow["completed_at"] = time.monotonic()
             flow["exchanging"] = False
+        st = str(result.get("status") or "error")
+        if st == "connected":
+            _emit_siwc_finished(flow, "success")
+        elif st == "cancelled":
+            _emit_siwc_finished(flow, "cancelled", error_code="cancelled")
+        else:
+            _emit_siwc_finished(flow, "error", error_code=str(result.get("reason") or "unknown"))
         return dict(result)
 
     connection_id = flow["connection_id"]
