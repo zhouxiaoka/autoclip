@@ -139,10 +139,15 @@ def build_scene_geometry(
     cursor = 0.0
     is_portrait = canvas_h > canvas_w
 
+    from backend.services.studio.audio import scene_duration as _scene_duration
+
     for scene in scenes or []:
         s_start = float(_get(scene, 'start', 0.0) or 0.0)
         s_end = float(_get(scene, 'end', 0.0) or 0.0)
-        length = max(0.0, s_end - s_start)
+        if s_end <= s_start + 1e-4:
+            continue
+        # Match renderer's frame-aligned duration (max(1, round((end-start)*30))/30) to prevent drift.
+        length = float(_scene_duration(scene)) if hasattr(scene, 'start') else (max(1, round((s_end - s_start) * 30)) / 30.0)
         if length <= 1e-4:
             continue
 

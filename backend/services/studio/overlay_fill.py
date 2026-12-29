@@ -195,6 +195,7 @@ def build_overlay_fill(
         strip_caption_punctuation=strip_caption_punctuation,
         subtitle_mode=subtitle_mode,
         caption_appearance=caption_appearance,
+        canvas_size=canvas_size,
     )
     if paint:
         fill = paint_fill(fill, packaging, template)
@@ -205,8 +206,6 @@ def build_overlay_fill(
             'canvas': {'width': cw, 'height': ch},
             'aspect': 'landscape' if cw > ch else 'portrait',
         }
-        if isinstance(fill.get('scene_geometry'), dict):
-            fill['scene_geometry'] = {**fill['scene_geometry'], 'canvas': [cw, ch]}
     return fill
 
 

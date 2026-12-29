@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from backend.services.studio import overlay_fill
+from backend.services.studio.models import PackagingCue, Scene
 from backend.services.studio.overlay_fill_parts.bilingual_pager import (
     estimate_bilingual_lines,
     paginate_bilingual_cue,
@@ -169,3 +170,98 @@ def test_caption_layout_spec_v3_fields_backward_compatible():
     assert v3.box_width_ratio == 0.86
     assert v3.min_font_px == 34
     assert v3.sdk_version == 3
+
+
+def test_packaging_cue_accepts_paired_screens():
+    """PackagingCue (extra='forbid') must explicitly accept optional paired_screens."""
+    cue = PackagingCue(
+        start=0.5,
+        end=3.2,
+        text='We shipped the feature, and users loved it.',
+        original='我们上线了功能，用户非常喜欢。',
+        paired_screens=[
+            {'primary': 'We shipped the feature,', 'secondary': '我们上线了功能，'},
+            {'primary': 'and users loved it.', 'secondary': '用户非常喜欢。'},
+        ],
+    )
+    dumped = cue.model_dump()
+    assert len(dumped['paired_screens']) == 2
+    plain = PackagingCue(start=0.0, end=1.0, text='Hello')
+    assert 'paired_screens' not in plain.model_dump()
+
+
+def test_paired_clause_alignment_equal_and_unequal_counts():
+    """Symmetric pager splits paired clauses together rather than splitting primary/secondary independently."""
+    # Equal clause count (2 clauses each)
+    screens_eq = paginate_bilingual_cue(
+        primary='First clause is fairly long enough to wrap, and the second clause explains the real reason behind it.',
+        secondary='第一段子句其实足够长需要分页，第二段子句解释背后的真正原因。',
+        t0=0.0,
+        t1=6.0,
+        max_total_lines=3,
+    )
+    assert len(screens_eq) >= 2
+    assert all(s.primary_text.strip() and (s.secondary_text or '').strip() for s in screens_eq)
+
+    # Unequal clause count (3 clauses in primary, 2 clauses in secondary)
+    screens_uneq = paginate_bilingual_cue(
+        primary='When we started, we had zero users, and then growth suddenly accelerated rapidly.',
+        secondary='刚起步时我们没有任何用户，但随后增长突然大幅加速。',
+        t0=0.0,
+        t1=5.0,
+        max_total_lines=3,
+    )
+    assert len(screens_uneq) >= 2
+    assert all(s.primary_text.strip() and (s.secondary_text or '').strip() for s in screens_uneq)
+
+
+def test_single_subtitle_mode_strips_paired_screens_secondary():
+    """When subtitle_mode='single', paired_screens must not leak secondary translations."""
+    packaging = {
+        'audience_language': 'en',
+        'source_language': 'zh',
+        'title_lines': ['Demo'],
+        'cues': [
+            {
+                'start': 0.2,
+                'end': 3.0,
+                'text': 'We shipped fast, and it worked.',
+                'original': '我们上线很快，效果很好。',
+                'paired_screens': [
+                    {'primary': 'We shipped fast,', 'secondary': '我们上线很快，'},
+                    {'primary': 'and it worked.', 'secondary': '效果很好。'},
+                ],
+            }
+        ],
+    }
+    fill = overlay_fill.build_overlay_fill(
+        packaging,
+        4.0,
+        template='editorial',
+        subtitle_mode='single',
+    )
+    assert fill['screens']
+    assert all(not s.get('secondary') for s in fill['screens'])
+
+
+def test_build_overlay_fill_landscape_canvas_size_updates_scene_geometry():
+    """Passing landscape canvas_size=(1920, 1080) sets scene_geometry canvas and disables portrait letterbox bars."""
+    packaging = {
+        'audience_language': 'en',
+        'source_language': 'en',
+        'title_lines': ['Landscape'],
+        'cues': [{'start': 0.5, 'end': 3.0, 'text': 'Clean landscape framing.'}],
+    }
+    scenes = [Scene(id='s1', start=0.0, end=4.0)]
+    fill = overlay_fill.build_overlay_fill(
+        packaging,
+        4.0,
+        template='editorial',
+        scenes=scenes,
+        canvas_size=(1920, 1080),
+    )
+    geo = fill['scene_geometry']
+    assert geo['canvas'] == [1920, 1080]
+    assert geo['timeline'][0]['letterbox_bars']['top'] == 0.0
+    assert geo['timeline'][0]['letterbox_bars']['bottom'] == 0.0
+

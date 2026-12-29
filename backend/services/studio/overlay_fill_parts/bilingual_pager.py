@@ -294,6 +294,52 @@ def should_takeover_bilingual_cue(
     return total > max(1, int(max_total_lines))
 
 
+def _best_paired_clause_split(p_txt: str, s_txt: str) -> tuple[tuple[str, str], tuple[str, str]] | None:
+    """Choose ONE aligned clause boundary across both primary and secondary languages.
+
+    When both sides have equal clause counts, uses the exact same clause index `k`.
+    When counts differ, picks `(i, j)` minimizing proportional position divergence
+    so both sides stay semantically aligned and avoid unreadable fragments.
+    """
+    p_clauses = _split_clauses(p_txt)
+    s_clauses = _split_clauses(s_txt)
+    if len(p_clauses) < 2 or len(s_clauses) < 2:
+        return None
+    p_sep = '' if is_cjk_no_space(p_txt) else ' '
+    s_sep = '' if is_cjk_no_space(s_txt) else ' '
+    p_total = max(1e-6, visual_width_em(p_txt))
+    s_total = max(1e-6, visual_width_em(s_txt))
+
+    best: tuple[float, tuple[str, str], tuple[str, str]] | None = None
+    if len(p_clauses) == len(s_clauses):
+        for k in range(1, len(p_clauses)):
+            p_l, p_r = p_sep.join(p_clauses[:k]).strip(), p_sep.join(p_clauses[k:]).strip()
+            s_l, s_r = s_sep.join(s_clauses[:k]).strip(), s_sep.join(s_clauses[k:]).strip()
+            if not (p_l and p_r and s_l and s_r):
+                continue
+            if _is_unreadable_fragment(p_l) or _is_unreadable_fragment(p_r) or _is_unreadable_fragment(s_l) or _is_unreadable_fragment(s_r):
+                continue
+            score = abs(visual_width_em(p_l) / p_total - 0.5)
+            if best is None or score < best[0]:
+                best = (score, (p_l, p_r), (s_l, s_r))
+        return (best[1], best[2]) if best is not None else None
+
+    for i in range(1, len(p_clauses)):
+        p_l, p_r = p_sep.join(p_clauses[:i]).strip(), p_sep.join(p_clauses[i:]).strip()
+        if not (p_l and p_r) or _is_unreadable_fragment(p_l) or _is_unreadable_fragment(p_r):
+            continue
+        p_share = visual_width_em(p_l) / p_total
+        for j in range(1, len(s_clauses)):
+            s_l, s_r = s_sep.join(s_clauses[:j]).strip(), s_sep.join(s_clauses[j:]).strip()
+            if not (s_l and s_r) or _is_unreadable_fragment(s_l) or _is_unreadable_fragment(s_r):
+                continue
+            s_share = visual_width_em(s_l) / s_total
+            score = abs(p_share - s_share) + 0.35 * abs(p_share - 0.5)
+            if best is None or score < best[0]:
+                best = (score, (p_l, p_r), (s_l, s_r))
+    return (best[1], best[2]) if best is not None else None
+
+
 def paginate_bilingual_cue(
     primary: str,
     secondary: str,
@@ -368,16 +414,17 @@ def paginate_bilingual_cue(
             box_width_ratio=box_width_ratio,
             font_px=font_px,
         )
-        if total <= max_total_lines or depth >= 2:
+        if total <= max_total_lines or depth >= 6:
             return [(p_txt, s_txt)]
-        p_split = _best_clause_split(p_txt)
         if not s_txt:
+            p_split = _best_clause_split(p_txt)
             if p_split is None:
                 return [(p_txt, '')]
             return _recurse(p_split[0], '', depth + 1) + _recurse(p_split[1], '', depth + 1)
-        s_split = _best_clause_split(s_txt)
-        if p_split is not None and s_split is not None:
-            return _recurse(p_split[0], s_split[0], depth + 1) + _recurse(p_split[1], s_split[1], depth + 1)
+        paired = _best_paired_clause_split(p_txt, s_txt)
+        if paired is not None:
+            (p_l, p_r), (s_l, s_r) = paired
+            return _recurse(p_l, s_l, depth + 1) + _recurse(p_r, s_r, depth + 1)
         # Tier 2: no paired punctuation/clause boundary on both sides -> NEVER cut one side blindly
         # or leave a screen without translation; keep intact on one screen.
         return [(p_txt, s_txt)]
@@ -391,11 +438,11 @@ def paginate_bilingual_cue(
     cursor = t0_f
     screens: list[BilingualScreen] = []
     for idx, ((p_part, s_part), w) in enumerate(zip(pairs, weights)):
-        seg_t1 = t1_f if idx == len(pairs) - 1 else cursor + (t1_f - t0_f) * (w / total_w)
+        seg_t1 = t1_f if idx == len(pairs) - 1 else min(t1_f, cursor + (t1_f - t0_f) * (w / total_w))
         screens.append(
             BilingualScreen(
                 t0=cursor,
-                t1=max(cursor + 0.05, seg_t1),
+                t1=max(cursor, seg_t1),
                 primary_text=p_part,
                 primary_lang=p_lang,
                 secondary_text=s_part or None,

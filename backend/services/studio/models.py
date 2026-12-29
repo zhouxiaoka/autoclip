@@ -136,6 +136,7 @@ class PackagingCue(BaseModel):
     speaker: str = Field(default='', max_length=40)
     emoji_topic: str | None = Field(default=None, max_length=24, exclude_if=lambda value: value is None)
     emoji: str | None = Field(default=None, max_length=16, exclude_if=lambda value: value is None)
+    paired_screens: list[dict[str, Any]] | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode='before')
     @classmethod
