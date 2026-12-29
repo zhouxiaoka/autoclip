@@ -123,6 +123,12 @@ def analytics_environment() -> str:
     value = (os.environ.get("AUTOCLIP_BUILD_ENVIRONMENT") or "").strip().lower()
     if value in ANALYTICS_ENVIRONMENTS:
         return value
+    if not os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("CI", "").strip().lower() not in {"1", "true", "yes", "on"}:
+        from backend.core import _telemetry_config
+
+        bundled = (_telemetry_config.BUNDLED_BUILD_ENVIRONMENT or "").strip().lower()
+        if bundled in ANALYTICS_ENVIRONMENTS:
+            return bundled
     return "development"
 
 

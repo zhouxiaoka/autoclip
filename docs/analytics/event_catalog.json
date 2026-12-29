@@ -36,6 +36,11 @@
     ]
   },
   "enums": {
+    "install_channel": [
+      "desktop",
+      "pypi",
+      "source"
+    ],
     "render_variant": [
       "automotion_enhanced",
       "packaging_only",
@@ -2046,7 +2051,14 @@
         "tool",
         "ok",
         "duration_ms"
-      ]
+      ],
+      "properties": {
+        "install_channel": {
+          "type": "string",
+          "enum_ref": "install_channel",
+          "description": "Distribution channel that emitted the MCP/CLI event (desktop, pypi, or source)."
+        }
+      }
     },
     "mcp_job_finished": {
       "status": "keep",
@@ -2055,7 +2067,14 @@
         "tool",
         "ok",
         "duration_ms"
-      ]
+      ],
+      "properties": {
+        "install_channel": {
+          "type": "string",
+          "enum_ref": "install_channel",
+          "description": "Distribution channel that emitted the MCP/CLI event (desktop, pypi, or source)."
+        }
+      }
     },
     "feedback_opened": {
       "status": "keep",

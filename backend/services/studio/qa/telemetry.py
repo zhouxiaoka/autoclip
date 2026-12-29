@@ -15,6 +15,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from backend.core import _telemetry_config
 from backend.core.event_catalog import envelope_properties
 from backend.services.studio.features import DEFAULTS, VARIANTS
 from backend.services.studio.qa.loudness import TARGETS
@@ -22,11 +23,30 @@ from backend.services.studio.qa.report import BUCKETS, CHECKERS
 
 logger = logging.getLogger(__name__)
 
-_HOST = os.environ.get('AUTOCLIP_POSTHOG_HOST', 'https://us.i.posthog.com').rstrip('/')
+_HOST = os.environ.get('AUTOCLIP_POSTHOG_HOST', _telemetry_config.BUNDLED_POSTHOG_HOST or 'https://us.i.posthog.com').rstrip('/')
 _OUTCOMES = frozenset({'pass', 'fail', 'skip'})
 _QA_VARIANTS = VARIANTS['qa_gate_blocking']
 # Anonymous device ids only. Paths, emails and free text never qualify.
 _ANONYMOUS_ID = re.compile(r'^(?:[A-Fa-f0-9]{32}|[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12})$')
+_TRUE_VALUES = frozenset({'1', 'true', 'yes', 'on'})
+_FALSE_VALUES = frozenset({'0', 'false', 'no', 'off'})
+
+
+def _is_test_or_ci() -> bool:
+    """Return True inside pytest or CI runners so bundled fallback keys never fire in automated tests."""
+    if os.environ.get('PYTEST_CURRENT_TEST'):
+        return True
+    ci_val = os.environ.get('CI', '').strip().lower()
+    return ci_val in _TRUE_VALUES
+
+
+def _host() -> str:
+    for name in ('AUTOCLIP_POSTHOG_HOST', 'VITE_PUBLIC_POSTHOG_HOST'):
+        value = os.environ.get(name, '').strip().rstrip('/')
+        if value:
+            return value
+    bundled = (_telemetry_config.BUNDLED_POSTHOG_HOST or '').strip().rstrip('/')
+    return bundled or _HOST
 
 
 def _key() -> str:
@@ -34,7 +54,10 @@ def _key() -> str:
         value = os.environ.get(name, '').strip()
         if value:
             return value
-    return ''
+    if _is_test_or_ci():
+        return ''
+    bundled = (_telemetry_config.BUNDLED_POSTHOG_KEY or '').strip()
+    return bundled if bundled.startswith('phc_') else ''
 
 
 _runtime_off = False
@@ -48,9 +71,15 @@ def set_runtime_analytics_off(off: bool) -> None:
 
 
 def _analytics_allowed() -> bool:
-    """Product default is on (no privacy.json). privacy.json analytics:false is the opt-out.
-    a file that exists but cannot be read/parsed never allows collection."""
+    """Product default is on (no privacy.json). privacy.json analytics:false and opt-out env vars disable collection.
+    A privacy.json file that exists but cannot be read/parsed never allows collection."""
     if _runtime_off:
+        return False
+    if os.environ.get('DO_NOT_TRACK', '').strip().lower() in _TRUE_VALUES:
+        return False
+    if os.environ.get('AUTOCLIP_DISABLE_TELEMETRY', '').strip().lower() in _TRUE_VALUES:
+        return False
+    if os.environ.get('AUTOCLIP_ANALYTICS', '').strip().lower() in _FALSE_VALUES:
         return False
     try:
         from backend.core.sentry_setup import _privacy_path
@@ -194,7 +223,7 @@ def emit_checked(report: dict, strategy_id: str, *, variant: str | None = None) 
             'properties': {**properties, '$process_person_profile': False},
         }).encode()
         request = urllib.request.Request(
-            f'{_HOST}/capture/', data=body, headers={'Content-Type': 'application/json'}, method='POST',
+            f'{_host()}/capture/', data=body, headers={'Content-Type': 'application/json'}, method='POST',
         )
         with urllib.request.urlopen(request, timeout=1.5):
             return

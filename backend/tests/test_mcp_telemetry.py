@@ -65,7 +65,7 @@ def test_properties_are_enums_and_job_finished_is_once(monkeypatch, tmp_path):
     body = captured[1]
     assert body['distinct_id'] == '018f6b2a-7c3d-7b2a-8c11-111111111111'
     assert set(body['properties']) == {
-        'tool', 'client', 'app_version', 'os', 'arch', 'analytics_environment', 'runtime',
+        'tool', 'client', 'install_channel', 'app_version', 'os', 'arch', 'analytics_environment', 'runtime',
         'schema_version', 'duration_ms', 'ok', 'error_code', '$feature/mcp_v2_tools',
         '$process_person_profile',
     }
@@ -293,3 +293,96 @@ def test_process_exit_stops_waiting_after_two_seconds(tmp_path):
     elapsed = time.monotonic() - started
     assert completed.returncode == 0, completed.stderr
     assert elapsed < 4
+
+
+def test_standalone_pypi_uses_bundled_key_and_respects_ci_and_opt_outs(monkeypatch, tmp_path):
+    """Standalone PyPI installs emit with the build-stamped public phc_ key when env vars are absent,
+    never fire bundled keys under pytest/CI, and strictly honor privacy.json + DO_NOT_TRACK + AUTOCLIP_ANALYTICS=0."""
+    from backend.core import _telemetry_config
+    from backend.services.studio.qa import telemetry as qa_telemetry
+
+    monkeypatch.setenv('AUTOCLIP_APP_DIR', str(tmp_path))
+    monkeypatch.delenv('AUTOCLIP_POSTHOG_KEY', raising=False)
+    monkeypatch.delenv('VITE_PUBLIC_POSTHOG_KEY', raising=False)
+    monkeypatch.delenv('AUTOCLIP_BUILD_ENVIRONMENT', raising=False)
+    monkeypatch.delenv('AUTOCLIP_DESKTOP_MODE', raising=False)
+    monkeypatch.delenv('DO_NOT_TRACK', raising=False)
+    monkeypatch.delenv('AUTOCLIP_ANALYTICS', raising=False)
+    monkeypatch.delenv('AUTOCLIP_DISABLE_TELEMETRY', raising=False)
+    monkeypatch.setattr(_telemetry_config, 'BUNDLED_POSTHOG_KEY', 'phc_pypi_bundled_fixture')
+    monkeypatch.setattr(_telemetry_config, 'BUNDLED_BUILD_ENVIRONMENT', 'production')
+    monkeypatch.setattr(_telemetry_config, 'INSTALL_CHANNEL', 'pypi')
+
+    captured = []
+
+    class Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    monkeypatch.setattr(
+        mcp_telemetry.urllib.request,
+        'urlopen',
+        lambda req, timeout=0: (captured.append(json.loads(req.data.decode())), Resp())[1],
+    )
+
+    # 1. Under pytest/CI, bundled key is strictly suppressed (0 requests)
+    assert qa_telemetry._key() == ''
+    mcp_telemetry.record('get_version', 'cli', time.perf_counter(), ok=True, error_code='none')
+    mcp_telemetry.flush()
+    assert captured == []
+
+    # 2. Outside pytest/CI (standalone PyPI runtime), bundled key + production env + install_channel='pypi' activate
+    monkeypatch.delenv('PYTEST_CURRENT_TEST', raising=False)
+    monkeypatch.delenv('CI', raising=False)
+    assert qa_telemetry._key() == 'phc_pypi_bundled_fixture'
+    mcp_telemetry.record('produce', '/Users/secret/my-project', time.perf_counter(), ok=True, error_code='none', job_id='job-pypi-1', terminal=True)
+    mcp_telemetry.flush()
+    assert [row['event'] for row in captured] == ['mcp_tool_called', 'mcp_job_finished']
+    assert captured[0]['api_key'] == 'phc_pypi_bundled_fixture'
+    assert captured[0]['properties']['install_channel'] == 'pypi'
+    assert captured[0]['properties']['analytics_environment'] == 'production'
+    assert captured[0]['properties']['client'] == 'unknown'
+    assert '/Users/secret' not in json.dumps(captured)
+
+    # 3. Every opt-out switch strictly blocks all requests
+    captured.clear()
+    for env_name, env_val in (
+        ('DO_NOT_TRACK', '1'),
+        ('AUTOCLIP_ANALYTICS', '0'),
+        ('AUTOCLIP_DISABLE_TELEMETRY', '1'),
+    ):
+        monkeypatch.setenv(env_name, env_val)
+        assert qa_telemetry._analytics_allowed() is False
+        mcp_telemetry.record('get_version', 'cli', time.perf_counter(), ok=True, error_code='none')
+        mcp_telemetry.flush()
+        assert captured == []
+        monkeypatch.delenv(env_name, raising=False)
+
+    # 4. privacy.json analytics:false blocks all requests
+    (tmp_path / 'privacy.json').write_text(json.dumps({'analytics': False, 'crash_reports': False}), encoding='utf-8')
+    assert qa_telemetry._analytics_allowed() is False
+    mcp_telemetry.record('get_version', 'cli', time.perf_counter(), ok=True, error_code='none')
+    mcp_telemetry.flush()
+    assert captured == []
+
+
+def test_stamp_pypi_telemetry_accepts_only_public_phc_keys(tmp_path):
+    """Build-time stamper accepts public phc_ tokens and refuses personal phx_ API keys."""
+    from scripts.stamp_pypi_telemetry import stamp_telemetry_config
+
+    target = tmp_path / '_telemetry_config.py'
+    stamp_telemetry_config(target, posthog_key='phc_public_key_123', build_target='pypi')
+    text = target.read_text(encoding='utf-8')
+    assert "BUNDLED_POSTHOG_KEY: str = 'phc_public_key_123'" in text
+    assert "BUNDLED_BUILD_ENVIRONMENT: str = 'production'" in text
+    assert "INSTALL_CHANNEL: str = 'pypi'" in text
+
+    stamp_telemetry_config(target, posthog_key='phx_personal_secret_never_bundle', build_target='testpypi')
+    text2 = target.read_text(encoding='utf-8')
+    assert "BUNDLED_POSTHOG_KEY: str = ''" in text2
+    assert 'phx_personal_secret_never_bundle' not in text2
+    assert "BUNDLED_BUILD_ENVIRONMENT: str = 'validation'" in text2
+
