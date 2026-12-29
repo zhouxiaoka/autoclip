@@ -3432,5 +3432,6 @@
   "studio.launcher.output_language_hint": "决定成片字幕、标题与发布文案的语言；选择具体语言后将覆盖平台默认规则。",
   "studio.launcher.output_language_source": "跟随原片",
   "studio.launcher.output_language_platform_zh": "中文（按平台）",
-  "studio.launcher.output_language_mixed": "跟随原片 / 中文"
+  "studio.launcher.output_language_mixed": "跟随原片 / 中文",
+  "studio.workbench.silence_trim_stale": "去停顿期间片段已修改，已保留你的最新编辑；如需去停顿请重新点击。"
 }

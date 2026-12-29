@@ -3432,5 +3432,6 @@
   "studio.launcher.output_language_hint": "Mengatur bahasa takarir, judul, dan teks unggahan. Memilih bahasa tertentu menimpa bawaan platform.",
   "studio.launcher.output_language_source": "Ikuti sumber",
   "studio.launcher.output_language_platform_zh": "Mandarin (platform)",
-  "studio.launcher.output_language_mixed": "Sumber / Mandarin"
+  "studio.launcher.output_language_mixed": "Sumber / Mandarin",
+  "studio.workbench.silence_trim_stale": "Adegan berubah saat memangkas jeda — editan terbaru Anda tetap disimpan. Jalankan lagi jika diperlukan."
 }

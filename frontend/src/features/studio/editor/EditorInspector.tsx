@@ -552,7 +552,6 @@ export default function EditorInspector({
                 className="ac-input"
                 aria-label={t('画面标题')}
                 maxLength={120}
-                disabled={Boolean(pkg && pkg.title_enabled === false)}
                 value={headlineValue}
                 placeholder={t('输入画面标题（留空则不显示）')}
                 onChange={e => {
@@ -578,16 +577,22 @@ export default function EditorInspector({
                   stack
                   label={t('去停顿')}
                   hint={
-                    silenceTrim?.busy ? t('正在检测画面中的长停顿…')
-                      : silenceTrim?.error ? silenceTrim.error
-                        : silenceTrim?.result
-                          ? (silenceTrim.result.removed_count > 0
-                            ? t('已剪掉 {{count}} 处长停顿，共省去 {{sec}} 秒。', {
-                              count: silenceTrim.result.removed_count,
-                              sec: silenceTrim.result.removed_sec.toFixed(1),
-                            })
-                            : t('当前片段已经很紧凑，没有明显长停顿。'))
-                          : t('自动剪掉口播中的长停顿与气口，保留自然换气，不影响字幕同步。')
+                    <span
+                      role={silenceTrim?.error ? 'alert' : 'status'}
+                      aria-live="polite"
+                      data-testid="inspector-silence-trim-status"
+                    >
+                      {silenceTrim?.busy ? t('正在检测画面中的长停顿…')
+                        : silenceTrim?.error ? silenceTrim.error
+                          : silenceTrim?.result
+                            ? (silenceTrim.result.removed_count > 0
+                              ? t('已剪掉 {{count}} 处长停顿，共省去 {{sec}} 秒。', {
+                                count: silenceTrim.result.removed_count,
+                                sec: silenceTrim.result.removed_sec.toFixed(1),
+                              })
+                              : t('当前片段已经很紧凑，没有明显长停顿。'))
+                            : t('自动剪掉口播中的长停顿与气口，保留自然换气，不影响字幕同步。')}
+                    </span>
                   }
                 >
                   <div className="studio-actions">
@@ -595,7 +600,7 @@ export default function EditorInspector({
                       size="sm"
                       data-testid="inspector-trim-silences-btn"
                       loading={silenceTrim?.busy}
-                      disabled={silenceTrim?.busy}
+                      disabled={silenceTrim?.busy || framing.busy}
                       onClick={onTrimSilences}
                     >
                       {t('一键去停顿')}
@@ -605,7 +610,7 @@ export default function EditorInspector({
                         size="sm"
                         variant="text"
                         data-testid="inspector-undo-silence-trim-btn"
-                        disabled={silenceTrim?.busy}
+                        disabled={silenceTrim?.busy || framing.busy}
                         onClick={onUndoSilenceTrim}
                       >
                         {t('还原停顿')}

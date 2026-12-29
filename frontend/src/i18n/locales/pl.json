@@ -3432,5 +3432,6 @@
   "studio.launcher.output_language_hint": "Określa język napisów, tytułów i opisu posta. Wybór konkretnego języka ma pierwszeństwo przed platformą.",
   "studio.launcher.output_language_source": "Jak oryginał",
   "studio.launcher.output_language_platform_zh": "Chiński (platforma)",
-  "studio.launcher.output_language_mixed": "Oryginał / Chiński"
+  "studio.launcher.output_language_mixed": "Oryginał / Chiński",
+  "studio.workbench.silence_trim_stale": "Sceny zostały zmienione podczas usuwania ciszy — zachowano Twoje najnowsze zmiany. Uruchom ponownie w razie potrzeby."
 }

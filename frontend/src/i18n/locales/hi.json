@@ -3432,5 +3432,6 @@
   "studio.launcher.output_language_hint": "कैप्शन, शीर्षक और पोस्ट टेक्स्ट की भाषा तय करती है। विशिष्ट भाषा चुनने पर प्लेटफ़ॉर्म डिफ़ॉल्ट ओवरराइड हो जाता है।",
   "studio.launcher.output_language_source": "मूल वीडियो के अनुसार",
   "studio.launcher.output_language_platform_zh": "चीनी (प्लेटफ़ॉर्म)",
-  "studio.launcher.output_language_mixed": "मूल / चीनी"
+  "studio.launcher.output_language_mixed": "मूल / चीनी",
+  "studio.workbench.silence_trim_stale": "साइलेंस हटाते समय दृश्य बदल गए — आपके नवीनतम बदलाव सुरक्षित रखे गए हैं। ज़रूरत होने पर फिर चलाएं।"
 }

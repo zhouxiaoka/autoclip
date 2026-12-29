@@ -3432,5 +3432,6 @@
   "studio.launcher.output_language_hint": "تحدد لغة الترجمة والعناوين ونص النشر. اختيار لغة محددة يتجاوز الإعداد الافتراضي للمنصة.",
   "studio.launcher.output_language_source": "حسب الفيديو الأصلي",
   "studio.launcher.output_language_platform_zh": "الصينية (المنصة)",
-  "studio.launcher.output_language_mixed": "الأصل / الصينية"
+  "studio.launcher.output_language_mixed": "الأصل / الصينية",
+  "studio.workbench.silence_trim_stale": "تم تعديل المشاهد أثناء إزالة الصمت — تم الاحتفاظ بأحدث تعديلاتك. أعد التشغيل عند الحاجة."
 }

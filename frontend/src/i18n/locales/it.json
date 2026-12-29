@@ -3432,5 +3432,6 @@
   "studio.launcher.output_language_hint": "Controlla la lingua di sottotitoli, titoli e testi del post. Una lingua specifica prevale sulla piattaforma.",
   "studio.launcher.output_language_source": "Segui originale",
   "studio.launcher.output_language_platform_zh": "Cinese (piattaforma)",
-  "studio.launcher.output_language_mixed": "Originale / Cinese"
+  "studio.launcher.output_language_mixed": "Originale / Cinese",
+  "studio.workbench.silence_trim_stale": "Le scene sono cambiate durante il taglio dei silenzi — le tue ultime modifiche sono state mantenute. Riesegui se necessario."
 }

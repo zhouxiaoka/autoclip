@@ -3432,5 +3432,6 @@
   "studio.launcher.output_language_hint": "Controls caption, title, and post copy language. Choosing a specific language overrides platform defaults.",
   "studio.launcher.output_language_source": "Follow source",
   "studio.launcher.output_language_platform_zh": "Chinese (platform)",
-  "studio.launcher.output_language_mixed": "Source / Chinese"
+  "studio.launcher.output_language_mixed": "Source / Chinese",
+  "studio.workbench.silence_trim_stale": "Scenes changed while trimming silences — your latest edits were kept. Run Trim Silences again if needed."
 }

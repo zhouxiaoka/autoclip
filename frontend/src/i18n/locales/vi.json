@@ -3432,5 +3432,6 @@
   "studio.launcher.output_language_hint": "Quyết định ngôn ngữ phụ đề, tiêu đề và nội dung đăng bài. Chọn ngôn ngữ cụ thể sẽ ưu tiên hơn mặc định nền tảng.",
   "studio.launcher.output_language_source": "Theo video gốc",
   "studio.launcher.output_language_platform_zh": "Tiếng Trung (nền tảng)",
-  "studio.launcher.output_language_mixed": "Gốc / Tiếng Trung"
+  "studio.launcher.output_language_mixed": "Gốc / Tiếng Trung",
+  "studio.workbench.silence_trim_stale": "Cảnh đã thay đổi trong lúc cắt khoảng lặng — chỉnh sửa mới nhất của bạn đã được giữ lại. Hãy chạy lại nếu cần."
 }
