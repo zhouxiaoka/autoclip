@@ -397,6 +397,26 @@ export const exampleProjectApi = {
     ),
 }
 
+function blobDownloadHeaders(token = getApiToken()): Record<string, string> {
+  const headers: Record<string, string> = { Accept: 'application/octet-stream' }
+  if (token) headers['X-AutoClip-Token'] = token
+  return headers
+}
+
+async function fetchAuthenticatedBlob(url: string) {
+  try {
+    return await axios.get<Blob>(url, { responseType: 'blob', headers: blobDownloadHeaders() })
+  } catch (error) {
+    if (!isTauriRuntime() && isApiTokenAuthError(error)) {
+      const entered = promptForApiToken()
+      if (entered) {
+        return axios.get<Blob>(url, { responseType: 'blob', headers: blobDownloadHeaders(entered) })
+      }
+    }
+    throw error
+  }
+}
+
 export const projectApi = {
   getProjects: async (): Promise<Project[]> => {
     const first = await api.get('/projects/', { params: { page: 1, size: 100 } })
@@ -564,7 +584,7 @@ export const projectApi = {
         return saved
       }
       const response = await observeMediaResponse({ project_id: projectId, artifact_type: artifactType }, () =>
-        axios.get<Blob>(url, { responseType: 'blob', headers: { Accept: 'application/octet-stream' } }),
+        fetchAuthenticatedBlob(url),
       )
       const fallback = clipId ? `clip_${clipId}.mp4` : collectionId ? `collection_${collectionId}.mp4` : `project_${projectId}.mp4`
       saveBlobDownload(response.data, filenameFromDisposition(response.headers['content-disposition'], fallback))
@@ -617,7 +637,7 @@ export const projectApi = {
     }
     const response = await observeMediaResponse(
       { project_id: projectId, export_id: jobId, artifact_type: 'publish_clip' },
-      () => axios.get<Blob>(url, { responseType: 'blob', headers: { Accept: 'application/octet-stream' } }),
+      () => fetchAuthenticatedBlob(url),
     )
     saveBlobDownload(response.data, filenameFromDisposition(response.headers['content-disposition'], `export_${jobId.slice(0, 8)}.mp4`))
   },
