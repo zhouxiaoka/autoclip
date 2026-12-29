@@ -51,7 +51,9 @@ def _local_speaker_framing(value, video, *, window, wait_sec, scans, cues):
     info = _probe(video)
     if not info.get('width') or not info.get('height'):
         return None, 'full_frame'
-    draft = Draft.model_validate({**value, 'aspect': 'portrait', 'layout': 'crop'})
+    from backend.services.studio.models import sanitize_draft_dict
+
+    draft = Draft.model_validate(sanitize_draft_dict({**value, 'aspect': 'portrait', 'layout': 'crop'}))
     # Detection does not depend on the window: one pass serves the interview and podcast crops.
     key = tuple((scene.start, scene.end) for scene in draft.scenes)
     if scans is None or key not in scans:

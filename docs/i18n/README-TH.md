@@ -345,6 +345,12 @@ docker compose up -d --build
 ## ผู้สนับสนุน ❤️
 
 <p>
+  <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart-banner-en.jpg" alt="APIMart" width="100%"></a>
+</p>
+
+<p>ขอขอบคุณ <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a> ที่สนับสนุนโปรเจกต์นี้! <strong>APIMart</strong> เป็นแพลตฟอร์ม API ราคาประหยัดสำหรับการสร้างภาพและวิดีโอด้วย AI GPT-Image-2 เริ่มต้นเพียง <strong>$0.0085 ต่อภาพ</strong> (ได้ <strong>115+</strong> ภาพต่อดอลลาร์) และ Nano Banana 2 เริ่มต้น <strong>$0.012 ต่อภาพ</strong> (ได้ <strong>80+</strong> ภาพต่อดอลลาร์) สร้างภาพรวดเร็วและเสถียรในระยะยาว รองรับทั้งภาพและวิดีโอด้วย Async API ชุดเดียว ส่งงานรับ ID และรับผลลัพธ์ผ่าน callback ประมวลผลแบบกลุ่มหลายหมื่นภาพได้ไม่ติด timeout และสลับโมเดลได้โดยไม่ต้องแก้โค้ด จ่ายตามจริง ไม่มีค่าบริการรายเดือน — สมัครผ่าน<a href="https://go.apimart.ai/tw-autoclip"><strong>ลิงก์ลงทะเบียนนี้</strong></a>เพื่อเริ่มใช้งานได้ทันที</p>
+
+<p>
   <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
 </p>
 
@@ -353,15 +359,6 @@ docker compose up -d --build
 <p>🎁 สมัครผ่าน<a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>ลิงก์พิเศษของ AutoClip</strong></a> เพื่อรับส่วนลด <strong>DeepSeek V4.1 Flash 40%</strong> และโบนัสสูงสุด <strong>$25</strong> เมื่อเติมเงินครั้งแรก · <a href="../MODELGO_SETUP.en.md">คู่มือ</a></p>
 
 <table>
-  <tr>
-    <td align="center" width="140">
-      <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart.png" alt="APIMart" width="88"></a><br>
-      <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
-    </td>
-    <td>
-      ขอขอบคุณ <strong>APIMart</strong> ที่สนับสนุน AutoClip! <strong>APIMart</strong> คือแพลตฟอร์ม API ราคาประหยัดสำหรับการสร้างภาพและวิดีโอด้วย AI — GPT-Image-2 เริ่มต้นที่ <strong>$0.006/ภาพ</strong> (ได้มากกว่า <strong>160+</strong> ภาพต่อดอลลาร์) ใช้ Async API เดียวครอบคลุมทั้งภาพและวิดีโอ: ส่งงาน รับ ID แล้วดึงผลลัพธ์ผ่าน polling หรือ callback ประมวลผลภาพนับหมื่นได้พร้อมกันโดยไม่หมดเวลา และสลับโมเดลได้โดยไม่ต้องแก้โค้ด จ่ายตามจริง ไม่มีค่าบริการรายเดือน — <a href="https://go.apimart.ai/tw-autoclip">สมัครใช้งานที่นี่</a>
-    </td>
-  </tr>
   <tr>
     <td align="center" width="140">
       <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>

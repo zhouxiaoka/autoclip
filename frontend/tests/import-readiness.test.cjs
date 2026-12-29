@@ -162,6 +162,8 @@ function render(options = {}) {
     './importPreferencesStore': { readImportPreferences: () => null },
     './types': { defaultImportOptions: { goal: 'auto', language: 'source', aspect: null, duration: null, instruction: '' } },
     './ImportPreferences': { default: 'preferences' },
+    './outputLanguages': { useOutputLanguages: () => [{ code: 'en', native_name: 'English' }, { code: 'zh', native_name: '简体中文' }] },
+    './outputLanguageSummary': { resolveLauncherOutputLanguage: () => ({ mode: 'source', code: 'source' }) },
     './bilingualSrt': { detectBilingualSrtText: () => false },
     '../../services/api': { speechApi: {
       installRuntime: async () => { installs.push('whisper'); return { started: true, message: '' } },

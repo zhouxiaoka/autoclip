@@ -170,6 +170,7 @@ test('OutputVariantCard emits studio_output_played with jobId and emits studio_o
       Icon: { Edit: () => null, ThumbsDown: () => null },
       fmtDuration: s => `${s}s`,
     },
+    '../../analytics/flags': { useFlag: () => true },
     '../../analytics/studio': {
       trackOutputPlayed: (pid, props, jid) => played.push({ pid, props, jid }),
       trackOutputPlayEnded: (pid, props, jid) => ended.push({ pid, props, jid }),

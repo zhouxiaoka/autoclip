@@ -137,6 +137,7 @@ test('OutputVariantCard renders inline install button for missing_packaging_runt
         Icon: { Edit: () => null, ThumbsDown: () => null },
         fmtDuration: sec => `${sec}s`,
       },
+      '../../analytics/flags': { useFlag: () => true },
       '../../analytics/studio': {
         trackOutputPlayed: () => {},
         trackAutoMotionRequested: () => {},

@@ -357,6 +357,12 @@ Measured on an Apple Silicon Mac (LLM cost estimated with `qwen-plus`; excludes 
 ## Sponsor ❤️
 
 <p>
+  <a href="https://go.apimart.ai/tw-autoclip"><img src="docs/sponsors/apimart-banner-en.jpg" alt="APIMart" width="100%"></a>
+</p>
+
+<p>Thanks to <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a> for sponsoring this project! <strong>APIMart</strong> is a low-cost API platform for AI image and video generation. GPT-Image-2 starts at <strong>$0.0085 per image</strong>, or <strong>115+</strong> images per dollar. Nano Banana 2 starts at <strong>$0.012 per image</strong>, or <strong>80+</strong> images per dollar, with fast generation and long-term stability. One async API covers both image and video: submit a task, get an ID, and fetch results via callback. Batch tens of thousands of images without timeouts, and switch models without changing code. Pay as you go, with no monthly fee — sign up through <a href="https://go.apimart.ai/tw-autoclip"><strong>this registration link</strong></a> to get started.</p>
+
+<p>
   <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="docs/sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
 </p>
 
@@ -385,15 +391,6 @@ Measured on an Apple Silicon Mac (LLM cost estimated with `qwen-plus`; excludes 
     <td>
       <strong>CogFoundry</strong> is a Singapore-based, production-grade AI execution platform that gives developers and teams single-key access to leading text, image, video, and audio models, with built-in queue and rate-limit scheduling. We are building the foundation to turn AI capabilities into repeatable, predictable outcomes.<br>
       🎁 <strong>Exclusive perk for AutoClip users:</strong> Sign up via this <a href="https://cogfoundry.ai/?from=autoclip"><strong>exclusive link</strong></a> to claim a <strong>$1 welcome bonus</strong> and unlock our limited-time Launch Offer — <strong>5% bonus credit</strong> on your first top-up, <strong>0% platform fee</strong>, and <strong>no top-up minimum</strong>.
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="140">
-      <a href="https://go.apimart.ai/tw-autoclip"><img src="docs/sponsors/apimart.png" alt="APIMart" width="88"></a><br>
-      <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
-    </td>
-    <td>
-      Thanks to <strong>APIMart</strong> for sponsoring AutoClip! <strong>APIMart</strong> is a low-cost API platform for AI image &amp; video generation — GPT-Image-2 from <strong>$0.006/image</strong> (<strong>160+</strong> images per dollar). One async API covers both image and video: submit a task, get an ID, fetch results via polling or callback. Batch tens of thousands of images without timeouts and switch models without changing code. Pay-as-you-go with no monthly fee — <a href="https://go.apimart.ai/tw-autoclip">sign up here</a>.
     </td>
   </tr>
   <tr>

@@ -367,7 +367,8 @@ def correct_plan(project_id: str, body: ImportOptions, db: Session = Depends(get
             video = s.jobs.source(project_id)
             s.call(preflight.check, preflight.ResolvedInputs(video, video.parent / "input.srt", entry="studio", goal=body.goal))
         previous_config = dict(project.processing_config or {})
-        saved = previous_config.get("smart_import") or {}
+        raw_saved = previous_config.get("smart_import")
+        saved = raw_saved if isinstance(raw_saved, dict) else {}
         retained = {}
         if "html_template" not in body.model_fields_set:
             # Editing another preference must keep the previous template. Explicit null clears it.

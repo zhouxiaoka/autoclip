@@ -1115,6 +1115,7 @@ def list_template_items(
             'collection': (remote.collection if (remote and remote.collection is not None) else m.collection),
             'archetype': (remote.archetype if (remote and remote.archetype is not None) else m.archetype),
             'aspects': list(spec.canvas.aspects or ('portrait',)),
+            'automotion_supported': not bool(getattr(spec.base, 'subject_layer', False)) and not spec.id.startswith('depth_') and spec.id not in ('gta_wasted', 'meme_setup'),
             'match_profile': (remote.match_profile if (remote and remote.match_profile is not None) else m.match_profile),
         })
 
@@ -1142,6 +1143,7 @@ def list_template_items(
             'collection': None,
             'archetype': None,
             'aspects': ['portrait', 'landscape', 'square'],
+            'automotion_supported': True,
             'match_profile': None,
         })
 
@@ -1177,6 +1179,7 @@ def list_template_items(
                 'collection': entry.collection,
                 'archetype': entry.archetype,
                 'aspects': list(entry.aspects or ('portrait',)),
+                'automotion_supported': not (isinstance(entry.match_profile, dict) and entry.match_profile.get('subject_layer') is True) and not entry.id.startswith('depth_') and entry.id not in ('gta_wasted', 'meme_setup'),
                 'match_profile': entry.match_profile,
             })
 

@@ -1,12 +1,12 @@
 import { useTranslation } from 'react-i18next'
 import { t } from '../../i18n'
-import { useCallback, useMemo, useReducer, useState, type CSSProperties } from 'react'
+import { useCallback, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Btn, Dialog, ProgressLine, Skeleton } from '../../ui'
 import { useWorkspace } from './useWorkspace'
-import { studioApi } from './api'
+import { errorText, studioApi } from './api'
+import type { SilenceTrimState } from './DraftSettingsPanel'
 import StudioPublishPreview from './StudioPublishPreview'
-import { studioPublishPreviewPath } from './outputVariantPublish'
 import { outputAnalytics } from './outputVariantPublish'
 import ExportCover from './ExportCover'
 import { Draft, draftDuration } from './types'
@@ -59,6 +59,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const [error, setError] = useState('')
   const [sourceDuration, setSourceDuration] = useState<number>()
   const [sourceSize, setSourceSize] = useState({ width: 1920, height: 1080 })
+  const [silenceTrim, setSilenceTrim] = useState<SilenceTrimState>({ busy: false })
+  const silenceUndoRef = useRef<Draft['scenes'] | null>(null)
 
   const timeline = useMemo(() => buildTimeline(draft?.scenes || []), [draft?.scenes])
   const scene = draft?.scenes[selectedScene] || draft?.scenes[0]
@@ -87,6 +89,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     selectedVariant,
     previewJob,
     effectiveTemplate,
+    exportOutdated,
     currentJob,
     active,
     coverVariant,
@@ -97,6 +100,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     setNleBusy,
     perform,
     exportAndSaveMp4,
+    rerenderForPreview,
+    openPublish,
   } = useEditorExport({
     projectId,
     draftId,
@@ -108,6 +113,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     setBusy,
     setError,
     setSearchParams,
+    navigateToPublish: path => navigate(path),
     saveNow,
     refresh,
   })
@@ -157,6 +163,41 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     publishJobId,
     patch,
   })
+
+  const handleTrimSilences = useCallback(async () => {
+    const current = draftRef.current
+    if (!current || silenceTrim.busy) return
+    const prevScenes = current.scenes
+    setSilenceTrim({ busy: true })
+    try {
+      const res = await studioApi.trimSilences(projectId, current)
+      if (res.removed_count > 0 && Array.isArray(res.scenes) && res.scenes.length > 0) {
+        silenceUndoRef.current = prevScenes
+        patch({ scenes: res.scenes })
+        setSilenceTrim({
+          busy: false,
+          result: { removed_count: res.removed_count, removed_sec: res.removed_sec },
+          canUndo: true,
+        })
+      } else {
+        setSilenceTrim({
+          busy: false,
+          result: { removed_count: 0, removed_sec: 0 },
+          canUndo: Boolean(silenceUndoRef.current),
+        })
+      }
+    } catch (err) {
+      setSilenceTrim({ busy: false, error: t(errorText(err)), canUndo: Boolean(silenceUndoRef.current) })
+    }
+  }, [draftRef, patch, projectId, silenceTrim.busy])
+
+  const handleUndoSilenceTrim = useCallback(() => {
+    const prevScenes = silenceUndoRef.current
+    if (!prevScenes) return
+    silenceUndoRef.current = null
+    patch({ scenes: prevScenes })
+    setSilenceTrim({ busy: false })
+  }, [patch])
 
   if (publishJobId && loaded) {
     const publishedDraft = workspace.drafts.find(item => item.id === draftId)
@@ -234,6 +275,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
         canRedo={future.length > 0}
         busy={busy}
         exportBusy={exportBusy}
+        exportOutdated={exportOutdated}
         nleEnabled={nleExportOn}
         sourcePreviewMode={!playback.showingExport}
         onBackOverview={() => navigate(`/project/${projectId}`)}
@@ -244,7 +286,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
         onExportMp4={() => void exportAndSaveMp4()}
         onExportCleanSource={() => void exportAndSaveMp4({ cleanSource: true })}
         onExportNle={() => setShowNleModal(true)}
-        onOpenPublish={previewJob ? () => navigate(studioPublishPreviewPath(projectId, draft.id, previewJob.job_id, variantId)) : undefined}
+        onOpenPublish={previewJob ? () => void openPublish() : undefined}
       />
 
       <fieldset disabled={!!busy} className="studio-fieldset" style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
@@ -258,6 +300,9 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
               selectedScene={selectedScene}
               showingExport={playback.showingExport}
               previewJob={previewJob}
+              exportOutdated={exportOutdated}
+              exportBusy={exportBusy}
+              onRerenderExport={() => void rerenderForPreview()}
               sourcePreview={playback.sourcePreview}
               playbackError={playback.playbackError}
               failedExportPreview={playback.failedExportPreview}
@@ -359,6 +404,9 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
             framing={framing}
             onAutoFrame={() => void autoFrame()}
             onInstallFraming={() => void installFraming()}
+            silenceTrim={silenceTrim}
+            onTrimSilences={() => void handleTrimSilences()}
+            onUndoSilenceTrim={handleUndoSilenceTrim}
             coverControl={currentJob?.status === 'completed' ? <ExportCover key={currentJob.job_id} projectId={projectId} job={currentJob} variant={coverVariant} currentTime={playback.inspectorTime} onCoverChanged={refresh} /> : undefined}
             onExportForCover={() => void exportAndSaveMp4()}
             exportBusy={exportBusy}

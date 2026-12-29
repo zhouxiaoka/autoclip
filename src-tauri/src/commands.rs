@@ -282,8 +282,8 @@ fn validate_reveal_path_in_roots(raw: &str, allowed_roots: &[PathBuf]) -> Result
         .iter()
         .filter_map(|root| std::fs::canonicalize(root).ok())
         .collect();
-    if !canonical_roots.is_empty()
-        && !canonical_roots.iter().any(|root| canonical.starts_with(root))
+    if canonical_roots.is_empty()
+        || !canonical_roots.iter().any(|root| canonical.starts_with(root))
     {
         return Err("文件路径不在允许的导出或应用目录内".to_string());
     }
@@ -771,6 +771,10 @@ mod download_tests {
             expected_canonical
         );
         assert!(validate_reveal_path_in_roots(outside_file.to_str().unwrap(), &[allowed.clone()]).is_err());
+        // Fails closed when no allowed roots can be canonicalized
+        assert!(validate_reveal_path_in_roots(file.to_str().unwrap(), &[]).is_err());
+        let missing_root = base.join("does_not_exist");
+        assert!(validate_reveal_path_in_roots(file.to_str().unwrap(), &[missing_root]).is_err());
 
         let _ = std::fs::remove_dir_all(&base);
     }

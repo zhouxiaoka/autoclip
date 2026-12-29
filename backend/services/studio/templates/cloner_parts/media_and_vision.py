@@ -234,7 +234,17 @@ def validate_public_reference_url(url: str) -> str:
     ):
         raise UserFacingError('仅支持公开 HTTPS 参考视频链接', code='validation')
 
-    _TUN_FAKE_IP_NET = ipaddress.ip_network('198.18.0.0/15')
+    _TUN_FAKE_IP4_NET = ipaddress.ip_network('198.18.0.0/15')
+    # Symmetric IPv6 TUN proxy fake-IP ranges:
+    # - 2001:2::/48 (RFC 5180 IPv6 benchmark counterpart of 198.18.0.0/15, used by Clash/Surge)
+    # - fc00::/18 (Clash/mihomo/sing-box default fake-ip-range6)
+    # - 2001:db8::/32 (RFC 3849 placeholder)
+    # Real ULA LANs (fd00::/8), loopback (::1), link-local (fe80::/10), and literal-IP URLs remain strictly blocked.
+    _TUN_FAKE_IP6_NETS = (
+        ipaddress.ip_network('2001:2::/48'),
+        ipaddress.ip_network('fc00::/18'),
+        ipaddress.ip_network('2001:db8::/32'),
+    )
 
     def _parse_ip(raw_ip: str):
         try:
@@ -243,8 +253,11 @@ def validate_public_reference_url(url: str) -> str:
             return None
 
     def _is_non_public_ip(addr, *, allow_tun_fake_ip: bool = False) -> bool:
-        if allow_tun_fake_ip and addr.version == 4 and addr in _TUN_FAKE_IP_NET:
-            return False
+        if allow_tun_fake_ip:
+            if addr.version == 4 and addr in _TUN_FAKE_IP4_NET:
+                return False
+            if addr.version == 6 and any(addr in net for net in _TUN_FAKE_IP6_NETS):
+                return False
         return (
             addr.is_private
             or addr.is_loopback

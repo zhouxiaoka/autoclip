@@ -17,6 +17,9 @@ interface EditorStageProps {
   selectedScene: number
   showingExport: boolean
   previewJob?: RenderJob
+  exportOutdated?: boolean
+  exportBusy?: boolean
+  onRerenderExport?: () => void
   sourcePreview: SourcePreview
   playbackError: boolean
   failedExportPreview?: string
@@ -56,6 +59,9 @@ export default function EditorStage({
   selectedScene,
   showingExport,
   previewJob,
+  exportOutdated = false,
+  exportBusy = false,
+  onRerenderExport,
   sourcePreview,
   playbackError,
   failedExportPreview,
@@ -196,10 +202,38 @@ export default function EditorStage({
         </div>
         <div className="studio-wb-stage-meta ac-mono">
           {showingExport && previewJob
-            ? `V${previewJob.revision} · ${exportWidth}×${exportHeight}`
+            ? (
+              <>
+                {`V${previewJob.revision} · ${exportWidth}×${exportHeight}`}
+                {exportOutdated && (
+                  <span className="studio-wb-stale-chip" data-testid="editor-export-outdated-chip">
+                    {t('studio.workbench.outdated_badge')}
+                  </span>
+                )}
+              </>
+            )
             : <>{aspectDims}{cropping ? ` · X ${Math.round(currentCropX * 100)}%` : ''}</>}
         </div>
       </div>
+
+      {showingExport && previewJob && exportOutdated && (
+        <div className="studio-wb-stale-export-banner" role="status" data-testid="editor-stale-export-banner">
+          <span className="studio-wb-stale-export-text">
+            {t('studio.workbench.export_preview_outdated')}
+          </span>
+          {onRerenderExport && (
+            <Btn
+              size="sm"
+              variant="cta"
+              disabled={exportBusy}
+              data-testid="editor-rerender-stale-preview-btn"
+              onClick={onRerenderExport}
+            >
+              {exportBusy ? t('正在导出…') : t('studio.workbench.rerender_export_preview')}
+            </Btn>
+          )}
+        </div>
+      )}
 
       <div className="studio-wb-stage-area">
         {showingExport && previewJob ? (

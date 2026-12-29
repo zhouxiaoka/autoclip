@@ -299,6 +299,23 @@ def score_template_item(item: Mapping[str, Any], signals: Mapping[str, Any]) -> 
         if profile.get('requires_subtitle') is True or caption_density in ('heavy', 'medium'):
             score += 0.5
 
+    # 9b. Heavy subject-matte / depth templates (e.g. depth_billboard, depth_zen):
+    # Dual-pass overlay + ONNX subject_matte causes >10% downgrade rates and +63% Windows P90
+    # render latency when auto-selected by default. Down-weight them in automatic ranking so
+    # lightweight 2-layer styles win default/URL-only picks while depth styles remain selectable.
+    tid_lower = str(item.get('id') or '').strip().lower()
+    item_tags = _norm_str_set(item.get('tags'))
+    is_depth_matte = (
+        profile.get('subject_layer') is True
+        or tid_lower.startswith('depth_')
+        or 'depth' in item_tags
+    )
+    if is_depth_matte:
+        score -= 2.5
+        if has_face is not True:
+            # Without confirmed frontal face framing, depth behind-subject cutouts often mis-crop.
+            score -= 1.5
+
     # 10. Quality boost for `ordinary_footage_verified: true` + installed/featured tie-breakers
     if score > 0:
         if profile.get('ordinary_footage_verified') is True:

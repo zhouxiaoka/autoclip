@@ -384,6 +384,15 @@
       "v2",
       "v1"
     ],
+    "html_downgrade_reason": [
+      "chromium_missing",
+      "overlay_timeout",
+      "matte_failed",
+      "html_error",
+      "encode_error",
+      "aspect_mismatch",
+      "other"
+    ],
     "probe_kind": [
       "quick",
       "trial"
@@ -1185,7 +1194,8 @@
         "unexpected_type": "unexpected_type",
         "quota_precheck": "quota_precheck",
         "fallback_origin": "fallback_origin",
-        "clip_engine": "clip_engine"
+        "clip_engine": "clip_engine",
+        "html_downgrade_reason": "html_downgrade_reason"
       },
       "optional_ids": {
         "retry_of": "attempt_id of the failed/partial attempt this one retries (t- id). Owned by the backend AttemptReceipt (POST /studio/{id}/retry validates the parent); the frontend only copies it from the receipt"
@@ -1306,6 +1316,42 @@
           "format": "string",
           "nullable": true,
           "enum": "transcription_provider"
+        },
+        "html_downgrade_reason": {
+          "description": "v1.8.4: primary HTML template downgrade reason enum when any variant downgraded or subject_matte failed.",
+          "format": "string",
+          "nullable": true,
+          "enum": "html_downgrade_reason"
+        },
+        "html_downgrade_missing_runtime_count": {
+          "description": "v1.8.4: count of variants downgraded due to missing Chromium/packaging runtime.",
+          "format": "integer",
+          "minimum": 0
+        },
+        "html_downgrade_timeout_count": {
+          "description": "v1.8.4: count of variants downgraded due to overlay capture/encode timeout.",
+          "format": "integer",
+          "minimum": 0
+        },
+        "html_downgrade_matte_failed_count": {
+          "description": "v1.8.4: count of variants where subject_matte / back_entry depth layer failed or timed out.",
+          "format": "integer",
+          "minimum": 0
+        },
+        "html_downgrade_capture_count": {
+          "description": "v1.8.4: count of variants downgraded due to HTML overlay capture error.",
+          "format": "integer",
+          "minimum": 0
+        },
+        "html_downgrade_encode_count": {
+          "description": "v1.8.4: count of variants downgraded due to HTML overlay FFV1/composite encode error.",
+          "format": "integer",
+          "minimum": 0
+        },
+        "html_downgrade_other_count": {
+          "description": "v1.8.4: count of variants downgraded for other reasons (aspect_mismatch, intel_mac_unverified, rank, flag_off).",
+          "format": "integer",
+          "minimum": 0
         }
       },
       "properties": {
@@ -1372,7 +1418,8 @@
         "unexpected_type": "unexpected_type",
         "quota_precheck": "quota_precheck",
         "fallback_origin": "fallback_origin",
-        "clip_engine": "clip_engine"
+        "clip_engine": "clip_engine",
+        "html_downgrade_reason": "html_downgrade_reason"
       },
       "optional_ids": {
         "retry_of": "attempt_id of the failed/partial attempt this one retries (t- id). Owned by the backend AttemptReceipt (POST /studio/{id}/retry validates the parent); the frontend only copies it from the receipt"
@@ -1443,6 +1490,42 @@
           "format": "string",
           "nullable": true,
           "enum": "transcription_provider"
+        },
+        "html_downgrade_reason": {
+          "description": "v1.8.4: primary HTML template downgrade reason enum when any variant downgraded or subject_matte failed.",
+          "format": "string",
+          "nullable": true,
+          "enum": "html_downgrade_reason"
+        },
+        "html_downgrade_missing_runtime_count": {
+          "description": "v1.8.4: count of variants downgraded due to missing Chromium/packaging runtime.",
+          "format": "integer",
+          "minimum": 0
+        },
+        "html_downgrade_timeout_count": {
+          "description": "v1.8.4: count of variants downgraded due to overlay capture/encode timeout.",
+          "format": "integer",
+          "minimum": 0
+        },
+        "html_downgrade_matte_failed_count": {
+          "description": "v1.8.4: count of variants where subject_matte / back_entry depth layer failed or timed out.",
+          "format": "integer",
+          "minimum": 0
+        },
+        "html_downgrade_capture_count": {
+          "description": "v1.8.4: count of variants downgraded due to HTML overlay capture error.",
+          "format": "integer",
+          "minimum": 0
+        },
+        "html_downgrade_encode_count": {
+          "description": "v1.8.4: count of variants downgraded due to HTML overlay FFV1/composite encode error.",
+          "format": "integer",
+          "minimum": 0
+        },
+        "html_downgrade_other_count": {
+          "description": "v1.8.4: count of variants downgraded for other reasons (aspect_mismatch, intel_mac_unverified, rank, flag_off).",
+          "format": "integer",
+          "minimum": 0
         }
       },
       "properties": {
@@ -2451,6 +2534,49 @@
             "enhanced"
           ],
           "description": "Version selected by the user on the output variant card."
+        }
+      }
+    },
+    "chatgpt_oauth_started": {
+      "status": "keep",
+      "domain": "settings",
+      "required": [],
+      "properties": {
+        "surface": {
+          "type": "string",
+          "enum": [
+            "settings",
+            "onboarding"
+          ],
+          "description": "UI surface that initiated ChatGPT OAuth sign-in."
+        }
+      }
+    },
+    "chatgpt_oauth_finished": {
+      "status": "keep",
+      "domain": "settings",
+      "required": [
+        "outcome"
+      ],
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "success",
+            "error",
+            "cancelled",
+            "expired"
+          ],
+          "description": "Terminal outcome of a ChatGPT OAuth sign-in attempt."
+        },
+        "error_code": {
+          "type": "string",
+          "description": "Sanitized SIWC machine-readable error/reason code (zero PII)."
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Wall-clock duration of the OAuth sign-in attempt in milliseconds."
         }
       }
     }

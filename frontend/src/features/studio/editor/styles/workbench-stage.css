@@ -23,6 +23,41 @@
   font-size: 11.5px;
   color: var(--ac-sub);
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.studio-wb-stale-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ac-warn, #d97706);
+  background: color-mix(in srgb, var(--ac-warn, #d97706) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ac-warn, #d97706) 34%, transparent);
+}
+
+.studio-wb-stale-export-banner {
+  margin: 0 16px 6px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  font-size: 12px;
+  color: var(--ac-ink);
+  background: color-mix(in srgb, var(--ac-warn, #d97706) 11%, var(--ac-surface));
+  border: 1px solid color-mix(in srgb, var(--ac-warn, #d97706) 36%, var(--ac-line));
+  flex: none;
+}
+
+.studio-wb-stale-export-text {
+  line-height: 1.4;
 }
 
 .studio-wb-stage-area {

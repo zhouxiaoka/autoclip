@@ -238,7 +238,11 @@ def _apply_strategy(draft, strategy_id, *, burned_subtitles=False, layout=None, 
         value['title_template_version'] = 1
     elif value['title_style'] in ('pixel', 'frosted') and version not in (3, 6) or version in (4, 5):
         value['title_template_version'] = 6
-    return Draft.model_validate(value)
+    # Sanitize non-fatal metadata extras and LLM length/null drift before strict Draft validation
+    # (Sentry PYTHON-FASTAPI-F6: e.g. rescreen draft metadata keys or slightly overlong titles/hooks).
+    from backend.services.studio.models import sanitize_draft_dict
+
+    return Draft.model_validate(sanitize_draft_dict(value))
 
 
 def _complete_thought_bounds(project_id, clips, *, refine_indices=None):

@@ -44,6 +44,7 @@ export const FLAG_NAMES = [
   'studio_motion_custom_scene_v1',
   'studio_labs_visible',
   'studio_one_click_launcher_v1',
+  'studio_automotion_beta_v1',
 ] as const
 
 export type FlagName = (typeof FLAG_NAMES)[number]
@@ -77,6 +78,7 @@ export const FLAG_SPEC: Record<FlagName, FlagSpec> = {
   studio_motion_custom_scene_v1: { kind: 'boolean' },
   studio_labs_visible: { kind: 'boolean' },
   studio_one_click_launcher_v1: { kind: 'boolean' },
+  studio_automotion_beta_v1: { kind: 'boolean' },
 }
 
 export const FLAG_DEFAULTS = defaultsJson as { [K in FlagName]: FlagValue }
@@ -142,6 +144,7 @@ const SAFE_OFF: Partial<Record<FlagName, FlagValue>> = {
   studio_hook_studio_v1: false,
   studio_labs_visible: false,
   studio_one_click_launcher_v1: false,
+  studio_automotion_beta_v1: false,
 }
 
 export function safeOff(name: FlagName): FlagValue {

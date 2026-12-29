@@ -34,6 +34,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "reads_whisper_stand_in: the test asserts the conftest stand-in itself")
     config.addinivalue_line("markers", "real_media_probe: run the real preflight material probe (ffprobe / ffmpeg) instead of the placeholder stand-in")
     config.addinivalue_line("markers", "real_hf: compare the snapshot-cache fake with an installed huggingface_hub; skipped when it is not installed")
+    config.addinivalue_line("markers", "live_network: test intentionally connects to non-loopback external hosts (opt-in)")
 
 
 class _FollowStudioExecutor:
@@ -49,6 +50,66 @@ class _FollowStudioExecutor:
 # Every env name the code reads for a Sentry DSN or a PostHog key/host (backend, frontend build, scripts).
 TELEMETRY_ENV = ('SENTRY_DSN', 'VITE_PUBLIC_SENTRY_DSN', 'SENTRY_AUTH_TOKEN', 'AUTOCLIP_POSTHOG_KEY', 'AUTOCLIP_POSTHOG_HOST',
                  'VITE_PUBLIC_POSTHOG_KEY', 'VITE_PUBLIC_POSTHOG_HOST', 'POSTHOG_KEY', 'POSTHOG_HOST', 'POSTHOG_PERSONAL_API_KEY')
+
+
+@pytest.fixture(autouse=True)
+def _block_non_loopback_network(monkeypatch, request):
+    """Prevent unit tests from making accidental outbound connections to non-loopback hosts.
+
+    Tests that genuinely need live external network access must be marked
+    ``@pytest.mark.live_network`` or run with ``AUTOCLIP_LIVE_NETWORK_TESTS=1``.
+    """
+    if (
+        request.node.get_closest_marker("live_network")
+        or os.getenv("AUTOCLIP_LIVE_NETWORK_TESTS", "").strip() == "1"
+    ):
+        yield
+        return
+
+    import errno
+    import ipaddress
+    import socket
+
+    # Strip ambient developer proxy env vars so requests/httpx never leak through a local proxy.
+    for proxy_var in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        monkeypatch.delenv(proxy_var, raising=False)
+
+    def _is_loopback_host(host: object) -> bool:
+        if not isinstance(host, str):
+            return False
+        cleaned = host.strip().lower().strip("[]")
+        if not cleaned or cleaned in ("localhost", "127.0.0.1", "::1"):
+            return True
+        if "%" in cleaned:
+            cleaned = cleaned.split("%", 1)[0]
+        try:
+            return ipaddress.ip_address(cleaned).is_loopback
+        except ValueError:
+            return False
+
+    orig_connect = socket.socket.connect
+    orig_connect_ex = socket.socket.connect_ex
+
+    def _guard_address(sock: socket.socket, address):
+        if sock.family in (socket.AF_INET, socket.AF_INET6) and isinstance(address, tuple) and address:
+            if not _is_loopback_host(address[0]):
+                raise OSError(
+                    errno.ENETUNREACH,
+                    f"Non-loopback network connection to {address[0]!r} blocked in unit tests "
+                    "(mark @pytest.mark.live_network or set AUTOCLIP_LIVE_NETWORK_TESTS=1)",
+                )
+
+    def _guarded_connect(self, address):
+        _guard_address(self, address)
+        return orig_connect(self, address)
+
+    def _guarded_connect_ex(self, address):
+        _guard_address(self, address)
+        return orig_connect_ex(self, address)
+
+    monkeypatch.setattr(socket.socket, "connect", _guarded_connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", _guarded_connect_ex)
+    yield
 
 
 @pytest.fixture(autouse=True)

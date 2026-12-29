@@ -72,6 +72,7 @@ async function mountImportPreferences({
           ),
         ),
     },
+    '../../analytics/flags': { useFlag: () => true },
     '../../services/api': {
       settingsApi: {
         getAutoMotion,
