@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import shutil
 import tempfile
 import threading
@@ -567,6 +568,147 @@ def _update_automotion_beta_stage(
     _j.store.change(project_id, mutate)
 
 
+_NO_WINDOW_SUBREASONS = frozenset({
+    "shot_states_missing",
+    "no_speaking_shot",
+    "protected_region_blocked",
+    "all_shots_too_short",
+    "no_cues_in_window",
+    "other",
+})
+
+_PROVIDER_TIERS = frozenset({
+    "openai",
+    "anthropic",
+    "gemini",
+    "deepseek",
+    "dashscope",
+    "volcengine",
+    "zhipu",
+    "moonshot",
+    "minimax",
+    "xai",
+    "openai_compatible",
+    "chatgpt_subscription",
+    "sponsor",
+    "other",
+})
+
+_DETAIL_REASON_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_:-]{0,63}$")
+
+
+def _sanitize_detail_reason(raw: Any) -> str | None:
+    """Return a safe zero-PII machine slug for telemetry, or None if not a clean code."""
+    if not isinstance(raw, str):
+        return None
+    val = raw.strip().lower()
+    if not val or "authorization" in val:
+        return None
+    if _DETAIL_REASON_SLUG_RE.fullmatch(val):
+        return val
+    # Map common Pydantic validation messages to safe coarse buckets without leaking field values.
+    if "extra_forbidden" in val or "extra inputs" in val:
+        return "extra_forbidden"
+    if "validation error" in val or "field required" in val:
+        return "pydantic_validation"
+    if "json" in val:
+        return "invalid_json"
+    return None
+
+
+def _classify_provider_tier(provider_type: Any) -> str:
+    raw = str(provider_type or "").strip().lower()
+    if not raw:
+        return "other"
+    if raw in _PROVIDER_TIERS:
+        return raw
+    if "chatgpt" in raw or "siwc" in raw:
+        return "chatgpt_subscription"
+    if "sponsor" in raw:
+        return "sponsor"
+    if "dashscope" in raw or "qwen" in raw or "aliyun" in raw:
+        return "dashscope"
+    if "deepseek" in raw:
+        return "deepseek"
+    if "gemini" in raw or "google" in raw:
+        return "gemini"
+    if "anthropic" in raw or "claude" in raw:
+        return "anthropic"
+    if "volc" in raw or "ark" in raw or "doubao" in raw or "seed" in raw:
+        return "volcengine"
+    if "zhipu" in raw or "glm" in raw:
+        return "zhipu"
+    if "moonshot" in raw or "kimi" in raw:
+        return "moonshot"
+    if "minimax" in raw:
+        return "minimax"
+    if "xai" in raw or "grok" in raw:
+        return "xai"
+    if "openai" in raw:
+        return "openai_compatible" if "compat" in raw or "custom" in raw else "openai"
+    return "other"
+
+
+def _classify_model_family(model_name: Any) -> str:
+    """Classify a model name into a strict zero-PII allowlist family (never emits raw endpoints/names)."""
+    raw = str(model_name or "").strip().lower()
+    if not raw:
+        return "other"
+    # Strip any provider prefix like "openai/gpt-4o"
+    if "/" in raw:
+        raw = raw.rsplit("/", 1)[-1]
+    rules = (
+        ("gpt-5", "gpt-5"),
+        ("gpt-4.1", "gpt-4.1"),
+        ("gpt-4o", "gpt-4o"),
+        ("gpt-4", "gpt-4"),
+        ("o4-mini", "o4-mini"),
+        ("o3", "o3"),
+        ("claude-sonnet-4", "claude-4"),
+        ("claude-opus-4", "claude-4"),
+        ("claude-4", "claude-4"),
+        ("claude-3-7", "claude-3.7"),
+        ("claude-3.7", "claude-3.7"),
+        ("claude-3-5", "claude-3.5"),
+        ("claude-3.5", "claude-3.5"),
+        ("gemini-2.5-pro", "gemini-2.5-pro"),
+        ("gemini-2.5-flash", "gemini-2.5-flash"),
+        ("gemini-2.0-flash", "gemini-2.0-flash"),
+        ("deepseek-r1", "deepseek-r1"),
+        ("deepseek-reasoner", "deepseek-r1"),
+        ("deepseek-v3", "deepseek-v3"),
+        ("deepseek-chat", "deepseek-chat"),
+        ("qwen-max", "qwen-max"),
+        ("qwen-plus", "qwen-plus"),
+        ("qwen-turbo", "qwen-turbo"),
+        ("qwen3", "qwen3"),
+        ("doubao", "doubao"),
+        ("glm", "glm"),
+        ("kimi", "kimi"),
+        ("minimax", "minimax"),
+        ("grok", "grok"),
+    )
+    for token, family in rules:
+        if token in raw:
+            return family
+    return "other"
+
+
+def _snapshot_llm_telemetry_meta() -> tuple[str | None, str | None]:
+    """Read sanitized (llm_provider_tier, model_family) from the active LLM route without network I/O."""
+    try:
+        from backend.core.llm_manager import get_llm_manager
+
+        route = get_llm_manager()._snapshot_call_route()
+        if route is None or getattr(route, "provider", None) is None:
+            return None, None
+        provider_type = getattr(route, "provider_type", None) or getattr(getattr(route, "provider", None), "provider_type", None)
+        model_name = getattr(route, "model_name", None) or getattr(getattr(route, "provider", None), "model_name", None)
+        return _classify_provider_tier(provider_type), _classify_model_family(model_name)
+    except Exception:  # noqa: BLE001
+        return None, None
+
+
 def _settle_automotion_beta(
     project_id: str,
     variant_id: str,
@@ -585,6 +727,10 @@ def _settle_automotion_beta(
     trigger: str | None = None,
     aspect: str = "portrait",
     auto_motion_mode: str | None = None,
+    detail_reason: str | None = None,
+    llm_provider_tier: str | None = None,
+    model_family: str | None = None,
+    stage_timings_ms: dict[str, int] | None = None,
 ) -> None:
     _j = jobs_facade()
     settled_event: dict[str, Any] | None = None
@@ -667,6 +813,25 @@ def _settle_automotion_beta(
         }
         if auto_motion_mode in ("top1", "all", "off"):
             fin_props["auto_motion_mode"] = auto_motion_mode
+        raw_detail = (
+            detail_reason
+            or (final_export_receipt.get("detail_reason") if isinstance(final_export_receipt, dict) else None)
+            or (final_prepare_receipt.get("detail_reason") if isinstance(final_prepare_receipt, dict) else None)
+        )
+        safe_detail = _sanitize_detail_reason(raw_detail)
+        if safe_detail:
+            fin_props["detail_reason"] = safe_detail
+        if str(reason or "") == "no_window" and safe_detail in _NO_WINDOW_SUBREASONS:
+            fin_props["no_window_subreason"] = safe_detail
+        if llm_provider_tier in _PROVIDER_TIERS:
+            fin_props["llm_provider_tier"] = llm_provider_tier
+        if isinstance(model_family, str) and model_family:
+            fin_props["model_family"] = model_family
+        if isinstance(stage_timings_ms, dict):
+            for key in ("prepare_ms", "render_ms", "splice_ms"):
+                val = stage_timings_ms.get(key)
+                if isinstance(val, int) and val >= 0:
+                    fin_props[key] = val
         settled_event = fin_props
 
     _j.store.change(project_id, mutate)
@@ -1111,7 +1276,7 @@ def _composite_single_caption_pass(
         if has_audio and not stats["has_audio"]:
             raise RuntimeError("caption_pass_audio_missing")
         actual_frames = int(stats["nb_read_frames"])
-        if actual_frames != expected_frames:
+        if abs(actual_frames - expected_frames) > 1:
             raise RuntimeError(f"caption_pass_frame_mismatch:{actual_frames}!={expected_frames}")
         partial.replace(final_output_path)
         return {
@@ -1161,6 +1326,9 @@ def _run_automotion_beta_job(
     aspect = "portrait"
     prepare_receipt: dict[str, Any] = {}
     export_receipt: dict[str, Any] = {}
+    llm_provider_tier: str | None = None
+    model_family: str | None = None
+    stage_timings_ms: dict[str, int] = {}
 
     def _elapsed_ms() -> int:
         return max(0, int((time.monotonic() - started) * 1000))
@@ -1173,6 +1341,7 @@ def _run_automotion_beta_job(
         cutaway_count: int = 0,
         enhanced_job_id: str | None = None,
         enhanced_job_record: dict[str, Any] | None = None,
+        detail_reason: str | None = None,
     ) -> None:
         elapsed = _elapsed_ms()
         _settle_automotion_beta(
@@ -1192,6 +1361,10 @@ def _run_automotion_beta_job(
             trigger=norm_trigger,
             aspect=aspect,
             auto_motion_mode=auto_motion_mode,
+            detail_reason=detail_reason,
+            llm_provider_tier=llm_provider_tier,
+            model_family=model_family,
+            stage_timings_ms=stage_timings_ms,
         )
 
     scratch_dir = Path(tempfile.mkdtemp(prefix=f"ac-am-beta-{variant_id[:8]}-"))
@@ -1274,6 +1447,8 @@ def _run_automotion_beta_job(
                 "allow_cloud_llm": True,
             },
         }
+        llm_provider_tier, model_family = _snapshot_llm_telemetry_meta()
+        prepare_started = time.monotonic()
         llm_call = _make_single_shot_llm_call()
         plan = prepare_ink_cutaways(
             clip_context,
@@ -1281,13 +1456,15 @@ def _run_automotion_beta_job(
             llm_call,
             budget_sec=AUTOMOTION_BETA_BUDGET_SEC,
         )
+        stage_timings_ms["prepare_ms"] = max(0, int((time.monotonic() - prepare_started) * 1000))
         prepare_receipt = plan.receipt.to_dict()
         if plan.receipt.status != "enhanced":
-            _finish(plan.receipt.status, plan.receipt.reason)
+            _finish(plan.receipt.status, plan.receipt.reason, detail_reason=plan.receipt.detail_reason)
             return
 
         # 3. Measure actual template occupancy in caption_only mode & render Ink cutaways.
         _update_automotion_beta_stage(project_id, variant_id, run_token, "rendering")
+        render_started = time.monotonic()
         project_cancellation.checkpoint(project_id)
         safe_area = _j.template_export_kwargs(variant).get("safe_area") or "xiaohongshu"
         overlay_packaging = _build_overlay_packaging(project_id, draft, template_id)
@@ -1332,10 +1509,48 @@ def _run_automotion_beta_job(
 
         prepared = plan.render(measure=measure, folder=scratch_dir / "ink_cuts")
         if prepared.status != "prepared" or not prepared.intervals:
+            stage_timings_ms["render_ms"] = max(0, int((time.monotonic() - render_started) * 1000))
             export_receipt = {"status": prepared.status, "applied": False}
             final_status = "kept_live" if prepared.status == "unsafe_composition" else "fallback"
             _finish(final_status, prepared.status)
             return
+
+        # Fail-fast guard: verify every cutaway asset exists and meets frame budget BEFORE
+        # spending time on full-clip plate rendering or overlay capture.
+        from backend.services.studio.automotion.studio_bridge import (
+            LayeredFrameClock,
+            _available_frames_at_target_fps,
+            _probe_media_stats,
+            _resolve_ffprobe_bin,
+        )
+        from backend.utils.ffmpeg_utils import get_ffmpeg_path
+
+        ffprobe_bin = _resolve_ffprobe_bin(get_ffmpeg_path())
+        if ffprobe_bin:
+            iv_clock = LayeredFrameClock(
+                fps_num=AUTOMOTION_BETA_FPS,
+                fps_den=1,
+                frames=total_frames,
+                width=width,
+                height=height,
+            )
+            for iv in prepared.intervals:
+                iv_raw_path = getattr(iv, "video_path", None)
+                if not iv_raw_path:
+                    continue
+                iv_path = Path(iv_raw_path)
+                needed = int(iv.end_frame) - int(iv.start_frame)
+                if not iv_path.is_file() or iv_path.stat().st_size == 0:
+                    stage_timings_ms["render_ms"] = max(0, int((time.monotonic() - render_started) * 1000))
+                    export_receipt = {"status": "missing_cutaway_asset", "applied": False}
+                    _finish("fallback", "missing_cutaway_asset")
+                    return
+                iv_stats = _probe_media_stats(iv_path, ffprobe_bin=ffprobe_bin)
+                if iv_stats is not None and _available_frames_at_target_fps(iv_stats, iv_clock) < needed:
+                    stage_timings_ms["render_ms"] = max(0, int((time.monotonic() - render_started) * 1000))
+                    export_receipt = {"status": "cutaway_asset_too_short", "applied": False}
+                    _finish("fallback", "cutaway_asset_too_short", detail_reason="preflight_frame_short")
+                    return
 
         # 4. Render clean pre-caption layered live plate + single HTML caption overlay with caption_only intervals.
         project_cancellation.checkpoint(project_id)
@@ -1416,6 +1631,9 @@ def _run_automotion_beta_job(
 
         from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
+        stage_timings_ms["render_ms"] = max(0, int((time.monotonic() - render_started) * 1000))
+        splice_started = time.monotonic()
+
         hook_result = _j.apply_layered_cutaway_hook(
             live_plate_path=live_plate,
             output_path=substituted_plate,
@@ -1434,19 +1652,26 @@ def _run_automotion_beta_job(
             ffmpeg_bin=get_ffmpeg_path(),
             caption_pass_fn=caption_pass,
         )
+        stage_timings_ms["splice_ms"] = max(0, int((time.monotonic() - splice_started) * 1000))
         hook_applied = str(getattr(hook_result, "outcome", "") or "") == "applied"
+        hook_detail = str(getattr(hook_result, "detail_reason", "") or "")
         export_receipt = {
             "status": "enhanced" if hook_applied else "preserved",
             "applied": hook_applied,
             "outcome": str(getattr(hook_result, "outcome", "") or ""),
             "reason": str(getattr(hook_result, "reason", "") or ""),
+            **({"detail_reason": hook_detail} if hook_detail else {}),
             "interval_count": len(prepared.intervals),
             **caption_meta,
         }
         if not hook_applied or not enhanced_mp4.is_file():
             with suppress(OSError):
                 enhanced_mp4.unlink(missing_ok=True)
-            _finish("fallback", str(getattr(hook_result, "reason", "") or "hook_not_applied"))
+            _finish(
+                "fallback",
+                str(getattr(hook_result, "reason", "") or "hook_not_applied"),
+                detail_reason=hook_detail or None,
+            )
             return
 
         enhanced_w = int(caption_meta.get("width") or width)
