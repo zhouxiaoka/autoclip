@@ -211,6 +211,73 @@ class QualityGateTests(unittest.TestCase):
                 # Missing redline_report must fail completeness check
                 self.assertEqual(quality_gate.merge_backend_reports([s1, s2], out, root=root), 1)
 
+    def test_sharded_macos_hard_kill_skip_deferred_and_verified_on_merge(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'backend/tests').mkdir(parents=True)
+            (root / 'backend/tests/test_framing_concurrency.py').write_text('def test_x(): pass\n')
+            (root / 'backend/tests/test_pip_child_guard.py').write_text('def test_y(): pass\n')
+
+            skip_xml = root / 'shard1.xml'
+            skip_case = (
+                '<testcase classname="backend.tests.test_framing_concurrency" '
+                'name="test_pip_dies_when_backend_is_killed_hard">'
+                '<skipped message="macOS has no Job Object / PDEATHSIG for kill -9"/></testcase>'
+            )
+            skip_xml.write_text('<testsuite>' + skip_case + '</testsuite>')
+
+            with patch('quality_gate.sys.platform', 'darwin'):
+                # Unsharded still rejects when cleanup cases are absent
+                self.assertFalse(quality_gate.pytest_skips(skip_xml, sharded=False)[0]['allowed'])
+                # Sharded defers when test_pip_child_guard is in another shard
+                sharded_rows = quality_gate.pytest_skips(skip_xml, sharded=True)
+                self.assertTrue(sharded_rows[0]['allowed'])
+                self.assertTrue(sharded_rows[0].get('deferred_cleanup_check'))
+
+                # If test_pip_child_guard IS in the same shard and missing cleanup, sharded still fails immediately
+                same_shard_xml = root / 'same.xml'
+                same_shard_xml.write_text(
+                    '<testsuite>' + skip_case
+                    + '<testcase classname="backend.tests.test_pip_child_guard" name="test_pip_dies_when_backend_gets_sigterm"/>'
+                    + '</testsuite>'
+                )
+                self.assertFalse(quality_gate.pytest_skips(same_shard_xml, sharded=True)[0]['allowed'])
+
+            sha = 'b' * 40
+            s1 = root / 's1.json'
+            s2 = root / 's2.json'
+            out = root / 'merged.json'
+            cleanup_names = sorted(quality_gate._MACOS_HARD_KILL_CLEANUP)
+            s1.write_text(json.dumps({
+                'commit': sha, 'status': 'passed', 'shard': {'index': 1, 'total': 2, 'exclude_redline': False},
+                'checks': [
+                    {'name': 'llm_hot_reload_tests', 'status': 'passed', 'coverage': {'missing_modules': [], 'missing_reload_cases': []}},
+                    {'name': 'backend_tests', 'status': 'passed', 'duration_sec': 5.0,
+                     'skipped_tests': [{'test': 'test_pip_dies_when_backend_is_killed_hard', 'allowed': True, 'deferred_cleanup_check': True}],
+                     'coverage': {'test_count': 1, 'executed_modules': ['test_framing_concurrency'], 'missing_modules': [], 'missing_reload_cases': []}},
+                ],
+            }))
+            s2.write_text(json.dumps({
+                'commit': sha, 'status': 'passed', 'shard': {'index': 2, 'total': 2, 'exclude_redline': False},
+                'checks': [
+                    {'name': 'backend_tests', 'status': 'passed', 'duration_sec': 5.0,
+                     'skipped_tests': [],
+                     'macos_cleanup_passed': cleanup_names,
+                     'coverage': {'test_count': 3, 'executed_modules': ['test_pip_child_guard'], 'missing_modules': [], 'missing_reload_cases': []}},
+                ],
+            }))
+            with patch('quality_gate.subprocess.check_output', side_effect=[sha, '', sha, '']):
+                # Passes when shard 2 provides all 3 cleanup tests
+                self.assertEqual(quality_gate.merge_backend_reports([s1, s2], out, root=root), 0)
+                self.assertEqual(json.loads(out.read_text())['status'], 'passed')
+
+                # Fails when shard 2 is missing one of the cleanup tests
+                s2_bad = json.loads(s2.read_text())
+                s2_bad['checks'][0]['macos_cleanup_passed'] = cleanup_names[:-1]
+                s2.write_text(json.dumps(s2_bad))
+                self.assertEqual(quality_gate.merge_backend_reports([s1, s2], out, root=root), 1)
+                self.assertEqual(json.loads(out.read_text())['status'], 'failed')
+
 
 if __name__ == '__main__':
     unittest.main()
