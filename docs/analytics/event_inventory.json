@@ -907,6 +907,14 @@
     "automotion_beta_version_switched": {
       "status": "keep",
       "domain": "studio"
+    },
+    "chatgpt_oauth_started": {
+      "status": "keep",
+      "domain": "settings"
+    },
+    "chatgpt_oauth_finished": {
+      "status": "keep",
+      "domain": "settings"
     }
   }
 }
