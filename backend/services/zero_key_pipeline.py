@@ -680,6 +680,8 @@ def render_from_plan(
     from backend.services.studio.templates import catalog, registry as template_registry
     from backend.services.studio.templates.spec import is_valid_template_slug
 
+    from backend.services.studio.bilingual_srt import has_bilingual_entries
+
     plan = ExternalRenderPlan.model_validate(plan_data)
     video_path = _resolve_project_video(project_id)
     info = studio_render._probe(video_path)
@@ -716,6 +718,12 @@ def render_from_plan(
 
     outputs: list[dict[str, Any]] = []
     top_warnings: list[str] = []
+    # Auto-detect imported bilingual cues once per zero-key project.
+    # Leave the editor's explicit single-language selection untouched.
+    bilingual = bool(
+        plan.subtitles and srt_file.is_file() and plan.template != "classic"
+        and has_bilingual_entries(studio_render._load_srt_entries(project_id))
+    )
     for clip_id, clip, scenes in prepared_clips:
         mid_sec = scenes[0].start + (scenes[0].end - scenes[0].start) * 0.35
         for strategy in strategies:
@@ -741,6 +749,7 @@ def render_from_plan(
                 aspect=aspect,
                 layout=layout,
                 subtitles=plan.subtitles,
+                subtitle_mode="bilingual" if resolved_template and bilingual else "single",
                 subtitle_style=strategy.subtitle_style,
                 title_style=strategy.title_style,
                 title_template_version=title_template_version,
