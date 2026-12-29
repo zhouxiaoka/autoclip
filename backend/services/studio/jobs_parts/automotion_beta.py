@@ -351,7 +351,12 @@ def request_automotion_beta(
     Idempotent when already running. Never mutates `variant['render_job_id']`.
     """
     _j = jobs_facade()
-    if not _automotion_flag_enabled(None, features_override=features):
+    pre_data: dict[str, Any] | None = None
+    try:
+        pre_data = _j.store.read(project_id)
+    except Exception:  # noqa: BLE001
+        pre_data = None
+    if not _automotion_flag_enabled(pre_data, features_override=features):
         raise UserFacingError(
             "AI 动态图解功能当前已关闭，暂不可用",
             code="validation",
@@ -1912,6 +1917,8 @@ def _run_progressive_automotion_batch(
 
                     def _claim_variant(data):
                         nonlocal claimed_template, should_run
+                        if not _automotion_flag_enabled(data):
+                            return
                         try:
                             variant, orig_job, draft_dict = _find_variant_and_draft(data, variant_id)
                         except Exception:  # noqa: BLE001

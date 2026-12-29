@@ -35,7 +35,7 @@ def _emit_siwc_finished(flow: dict[str, Any], outcome: str, *, reason: str | Non
             return
         flow["telemetry_finished"] = True
         started_at = flow.get("started_at")
-        callback_received = bool(flow.get("callback_received"))
+        callback_received = bool(flow.get("callback_received") or flow.get("callback_arrived"))
     duration_ms = max(0, int(round((time.monotonic() - started_at) * 1000))) if isinstance(started_at, (int, float)) else 0
     props: dict[str, Any] = {
         "outcome": outcome,
@@ -62,6 +62,8 @@ def _start_loopback_callback(flow: dict[str, Any], port: int) -> str:
             if parsed.path != callback_path:
                 self.send_error(404)
                 return
+            with flow["lock"]:
+                flow["callback_arrived"] = True
             params = parse_qs(parsed.query)
             state_vals = params.get("state", [""])
             if not secrets.compare_digest(state_vals[0].encode("utf-8"), flow["state"].encode("utf-8")):
@@ -211,6 +213,7 @@ def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]
             "started_at": started_at,
             "deadline": time.monotonic() + s.ATTEMPT_TTL_SEC,
             "callback_received": False,
+            "callback_arrived": False,
             "exchanging": False,
             "completed": False,
             "completed_at": None,

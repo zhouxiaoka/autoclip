@@ -94,10 +94,15 @@ def test_automotion_scheduling_and_manual_trigger_blocked_when_flag_off(tmp_path
     assert saved["generation"]["automotion_auto_pending"] is False
     assert "automotion_beta" not in saved["output_variants"][0]
 
-    # 4) Manual trigger rejects without mutating variant state
+    # 4) Manual trigger rejects without mutating variant state (even when source is missing!)
     with pytest.raises(UserFacingError):
         ab.request_automotion_beta(pid, vid, trigger="manual")
     assert "automotion_beta" not in store.read(pid)["output_variants"][0]
+
+    monkeypatch.setattr(jobs, "source", lambda _pid: None)
+    with pytest.raises(UserFacingError):
+        ab.request_automotion_beta(pid, vid, trigger="manual")
+    monkeypatch.setattr(jobs, "source", lambda _pid: src_video)
 
     # 5) Project with flag=True still blocked by caller features override or AUTOCLIP_FLAGS
     data["generation"]["features"] = {"studio_automotion_beta_v1": True}
@@ -109,6 +114,13 @@ def test_automotion_scheduling_and_manual_trigger_blocked_when_flag_off(tmp_path
     assert ab._project_auto_motion_mode(pid, data, mode_override="top1") == "off"
     with pytest.raises(UserFacingError):
         ab.request_automotion_beta(pid, vid, trigger="manual")
+
+    # 6) Queued progressive batch must not claim variants once AutoMotion is disabled
+    called_workers: list[str] = []
+    monkeypatch.setattr(jobs, "_run_automotion_beta_job", lambda _p, v, *_a, **_kw: called_workers.append(v))
+    ab._run_progressive_automotion_batch(pid, [vid], mode="all")
+    assert called_workers == []
+    assert "automotion_beta" not in store.read(pid)["output_variants"][0]
 
 
 # ---------------------------------------------------------------------------
@@ -155,9 +167,8 @@ def test_zero_key_local_transcription_failure_logs_warning_without_leaking_path(
     monkeypatch.setattr(sensevoice_runtime, "status", lambda: {"status": "ready"})
     monkeypatch.setattr(
         sensevoice_runtime,
-        "transcribe_to_srt",
-        lambda _p: (_ for _ in ()).throw(RuntimeError(f"boom at {secret_path}")),
-        raising=False,
+        "transcribe",
+        lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError(f"boom at {secret_path}")),
     )
     monkeypatch.setattr(
         speech_recognizer,
@@ -171,7 +182,7 @@ def test_zero_key_local_transcription_failure_logs_warning_without_leaking_path(
     assert engine is None
     warnings = [rec.getMessage() for rec in caplog.records if rec.levelno == logging.WARNING]
     assert any("SenseVoice local transcription failed: RuntimeError" in m for m in warnings)
-    assert any("Whisper local transcription failed: OSError" in m for m in warnings)
+    assert any("Local ASR transcription failed: OSError" in m for m in warnings)
     for msg in warnings:
         assert "private_secret_folder" not in msg
         assert "sensitive_video.mp4" not in msg
@@ -219,4 +230,14 @@ def test_chatgpt_oauth_finished_emits_callback_received_and_catalog_in_sync(monk
 
     flow_with_cb = {"lock": threading.Lock(), "started_at": time.monotonic(), "callback_received": True}
     oauth_flow._emit_siwc_finished(flow_with_cb, "success")
+    assert emitted[-1][1]["callback_received"] is True
+
+    # Callback arrived at loopback listener (even if state check returned 400) -> callback_received=True
+    flow_arrived_bad_state = {
+        "lock": threading.Lock(),
+        "started_at": time.monotonic(),
+        "callback_received": False,
+        "callback_arrived": True,
+    }
+    oauth_flow._emit_siwc_finished(flow_arrived_bad_state, "expired", reason="attempt_expired")
     assert emitted[-1][1]["callback_received"] is True
