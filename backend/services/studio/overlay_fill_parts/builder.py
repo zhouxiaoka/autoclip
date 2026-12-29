@@ -238,24 +238,14 @@ def build_fill(
         cue_paired = None if trimmed_changed else of._get(cue, 'paired_screens', None)
         if single_forced and isinstance(cue_paired, list):
             cue_paired = [{**item, 'secondary': ''} for item in cue_paired if isinstance(item, dict)]
-        # Preserve `sentence_screens` (e.g. `street` template) unless V3 SDK, Tier 0 paired_screens,
-        # or CJK/no-space secondary text (Round 13c #27) requires takeover.
-        is_sentence_screens = bool(layout and layout.bilingual_align == 'sentence_screens')
+        # For legacy sdk_version < 3 templates, preserve existing zh+en phrase-splitting and
+        # punctuation-stripping contracts; engage V3 runtime takeover only for V3 SDK templates,
+        # Tier 0 LLM `paired_screens`, or CJK/no-space secondary text (Round 13c #27) where
+        # legacy space-based distribution drops translations.
         use_v3_takeover = is_html and (
             v3_sdk >= 3
             or bool(cue_paired)
-            or (
-                bool(original)
-                and (not is_sentence_screens or _is_cjk_no_space(original))
-                and _should_takeover_bilingual(
-                    text,
-                    original,
-                    canvas_w=canvas_w,
-                    box_width_ratio=v3_box_ratio,
-                    font_px=v3_font_px,
-                    max_total_lines=v3_max_lines,
-                )
-            )
+            or (bool(original) and _is_cjk_no_space(original))
         )
         if use_v3_takeover:
             cue_t0 = max(0.0, float(cue_start))

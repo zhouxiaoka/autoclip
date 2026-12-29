@@ -19,7 +19,18 @@ V3 JSON contract consumed by `[SLIM]`'s `ac-layout-solver.js`:
 """
 from __future__ import annotations
 
+import math
 from typing import Any
+
+
+def _safe_float(value: Any, default: float = 0.0) -> float:
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        num = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return num if math.isfinite(num) else default
 
 _V3_REGION_KIND_MAP = {
     'nameplate_lower_third': 'name_strap',
@@ -142,8 +153,8 @@ def build_scene_geometry(
     from backend.services.studio.audio import scene_duration as _scene_duration
 
     for scene in scenes or []:
-        s_start = float(_get(scene, 'start', 0.0) or 0.0)
-        s_end = float(_get(scene, 'end', 0.0) or 0.0)
+        s_start = _safe_float(_get(scene, 'start', 0.0), 0.0)
+        s_end = _safe_float(_get(scene, 'end', 0.0), 0.0)
         if s_end <= s_start + 1e-4:
             continue
         # Match renderer's frame-aligned duration (max(1, round((end-start)*30))/30) to prevent drift.
@@ -163,15 +174,15 @@ def build_scene_geometry(
 
         if shot_states:
             for st in shot_states:
-                st_lo = max(0.0, float(_get(st, 'shot_start', 0.0) or 0.0))
-                st_hi = min(length, float(_get(st, 'shot_end', length) or length))
+                st_lo = max(0.0, _safe_float(_get(st, 'shot_start', 0.0), 0.0))
+                st_hi = min(length, _safe_float(_get(st, 'shot_end', length), length))
                 if st_hi <= st_lo + 1e-4:
                     continue
                 # Find matching crop_track point for face_band & fit mode
                 band = None
                 mode = 'crop'
                 for pt in track:
-                    pt_t = float(_get(pt, 'start', 0.0) or 0.0)
+                    pt_t = _safe_float(_get(pt, 'start', 0.0), 0.0)
                     if pt_t <= st_lo + 0.05:
                         band = _get(pt, 'face_band', None)
                         mode = str(_get(pt, 'mode', 'crop') or 'crop')
@@ -186,9 +197,9 @@ def build_scene_geometry(
                 })
         elif track:
             for i, pt in enumerate(track):
-                pt_lo = max(0.0, float(_get(pt, 'start', 0.0) or 0.0))
+                pt_lo = max(0.0, _safe_float(_get(pt, 'start', 0.0), 0.0))
                 pt_hi = (
-                    min(length, float(_get(track[i + 1], 'start', length) or length))
+                    min(length, _safe_float(_get(track[i + 1], 'start', length), length))
                     if i + 1 < len(track)
                     else length
                 )

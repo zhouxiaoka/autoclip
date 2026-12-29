@@ -378,20 +378,21 @@ def paginate_bilingual_cue(
             total_w = sum(weights) or 1.0
             cursor = t0_f
             out: list[BilingualScreen] = []
+            def _finite_opt(val: Any) -> float | None:
+                if val is None or isinstance(val, bool) or not isinstance(val, (int, float)):
+                    return None
+                try:
+                    num = float(val)
+                except OverflowError:
+                    return None
+                return num if math.isfinite(num) else None
+
             for idx, (item, w) in enumerate(zip(valid_pairs, weights)):
                 dur = (t1_f - t0_f) * (w / total_w)
-                raw_t0 = item.get('t0')
-                raw_t1 = item.get('t1')
-                seg_t0 = (
-                    float(raw_t0)
-                    if (not isinstance(raw_t0, bool) and isinstance(raw_t0, (int, float)) and math.isfinite(float(raw_t0)))
-                    else cursor
-                )
-                seg_t1 = (
-                    float(raw_t1)
-                    if (not isinstance(raw_t1, bool) and isinstance(raw_t1, (int, float)) and math.isfinite(float(raw_t1)))
-                    else (t1_f if idx == len(valid_pairs) - 1 else cursor + dur)
-                )
+                opt_t0 = _finite_opt(item.get('t0'))
+                opt_t1 = _finite_opt(item.get('t1'))
+                seg_t0 = opt_t0 if opt_t0 is not None else cursor
+                seg_t1 = opt_t1 if opt_t1 is not None else (t1_f if idx == len(valid_pairs) - 1 else cursor + dur)
                 seg_t0 = max(t0_f, min(t1_f, seg_t0))
                 seg_t1 = max(seg_t0 + 0.05, min(t1_f, seg_t1)) if seg_t0 < t1_f else seg_t0 + 0.05
                 cursor = seg_t1

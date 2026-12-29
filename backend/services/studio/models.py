@@ -155,7 +155,11 @@ class PackagingCue(BaseModel):
             for key in ('t0', 't1'):
                 if key in item and item[key] is not None:
                     raw = item[key]
-                    if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(float(raw)):
+                    try:
+                        finite = not isinstance(raw, bool) and isinstance(raw, (int, float)) and math.isfinite(float(raw))
+                    except OverflowError:
+                        finite = False
+                    if not finite:
                         raise ValueError(f'paired_screens[{idx}].{key} must be a finite number')
         return value
 
