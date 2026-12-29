@@ -502,3 +502,22 @@ test('hiding a model keeps its active assignment but excludes it from pickers an
   assert.equal(slots.cloudTranscriptionSavePatch(true, state, live), undefined)
   assert.notEqual(slots.applyCloudTranscription(state).kind, 'selected')
 })
+
+test('default slots rank eligible AIMLAPI cover and vision options without changing other hosts', () => {
+  for (const [purpose, first, second] of [
+    ['cover', 'openai/gpt-image-2.6-flare', 'openai/gpt-image-2'],
+    ['vision', 'google/gemini-3.8-flash', 'google/gemini-3.1-flash-lite'],
+  ]) {
+    const ids = [second, first]
+    const list = { source: 'live', models: ids.map(id => ({
+      id, image: purpose === 'cover', analysis: purpose === 'vision', capability: 'multimodal',
+    })) }
+    const options = (host, enabled = ids) => {
+      const connection = conn('ac', 'compatible', { base_url: 'https://' + host + '/v1', enabled_model_ids: enabled })
+      return plain(slots.collectModelGroups(settings({ connections: [connection] }), { ac: list }, purpose).map(g => g.modelId))
+    }
+    assert.deepEqual(options('api.aimlapi.com'), [first, second])
+    assert.deepEqual(options('api.aimlapi.com.example.org'), ids)
+    assert.deepEqual(options('api.aimlapi.com', [second]), [second])
+  }
+})
