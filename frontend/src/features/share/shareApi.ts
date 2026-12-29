@@ -306,7 +306,10 @@ export function normalizeCreatorWrappedResponse(
     ? raw.daily_counts_90d.map(n => Math.max(0, Number(n) || 0))
     : undefined
   const heatmap = dailyCounts
-    ? buildHeatmapFromDailyCounts(dailyCounts)
+    ? buildHeatmapFromDailyCounts(
+        dailyCounts,
+        typeof raw.last_day_90d === 'string' ? new Date(raw.last_day_90d) : undefined,
+      )
     : Array.isArray(raw.heatmap_90d)
       ? (raw.heatmap_90d as CreatorWrappedHeatmapDay[])
       : buildLocalFallbackWrapped(totalClips, sourceProjects, topStyles).heatmap_90d
@@ -377,9 +380,11 @@ export async function fetchCreatorWrapped(
   fallbackCounts: { totalClips: number; totalProjects: number; topStyles?: CreatorWrappedStyleDna[] },
 ): Promise<CreatorWrappedData> {
   try {
-    const res = await fetch(apiConfigManager.buildUrl('/studio/creator-wrapped'), {
-      headers: apiTokenHeaders(),
-    })
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+    const res = await fetch(
+      apiConfigManager.buildUrl(`/studio/creator-wrapped?timezone=${encodeURIComponent(timeZone)}`),
+      { headers: apiTokenHeaders() },
+    )
     if (res.ok) {
       const data = await res.json()
       if (data && typeof data === 'object' && typeof data.total_clips === 'number') {
