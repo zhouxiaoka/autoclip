@@ -12,7 +12,7 @@ DETACH=false
 STARTUP_COMPLETE=false
 case "${1:-}" in
     --detach) DETACH=true ;;
-    --help|-h) echo 'Usage: ./start_autoclip.sh [--detach]'; exit 0 ;;
+    --help|-h) echo 'Usage: bash scripts/ops/start_autoclip.sh [--detach]'; exit 0 ;;
     '') ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
 esac
@@ -387,7 +387,7 @@ show_system_info() {
     echo -e "  前端日志: tail -f $FRONTEND_LOG"
     echo ""
     echo -e "${CYAN}🛑 停止系统:${NC}"
-    echo -e "  ./stop_autoclip.sh 或按 Ctrl+C"
+    echo -e "  bash scripts/ops/stop_autoclip.sh 或按 Ctrl+C"
     echo ""
     echo -e "${YELLOW}💡 使用说明:${NC}"
     echo -e "  1. 访问 http://localhost:$FRONTEND_PORT 使用前端界面"
@@ -421,7 +421,7 @@ main() {
     for role in backend frontend; do
         if [[ -f "$role.pid" ]]; then
             if manage_service check "$role"; then
-                log_error "$role 已运行，请先执行 ./stop_autoclip.sh"
+                log_error "$role 已运行，请先执行 bash scripts/ops/stop_autoclip.sh"
                 exit 1
             fi
             # A stale record is harmless; a live foreign PID is refused by stop.
@@ -440,7 +440,7 @@ main() {
         
         # 保持脚本运行（不进行循环检查）
         log_info "系统运行中... 按 Ctrl+C 停止"
-        log_info "如需检查系统状态，请运行: ./status_autoclip.sh"
+        log_info "如需检查系统状态，请运行: bash scripts/ops/status_autoclip.sh"
         while true; do
             sleep 3600  # 每小时检查一次，减少频率
         done
