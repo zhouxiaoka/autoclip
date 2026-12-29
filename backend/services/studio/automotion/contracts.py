@@ -377,6 +377,8 @@ class InFrameOverlaySpec(_ContractModel):
     directly onto live frames without replacing the speaker.
     """
 
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
     anchor: InFrameOverlayAnchor = "top_right"
     normalized_rect: tuple[float, float, float, float] = (0.56, 0.08, 0.38, 0.32)
     alpha_asset_path: str = ""
