@@ -1,5 +1,6 @@
 """Bilibili parse and download API routes."""
 
+import asyncio
 import logging
 from pathlib import Path
 from typing import Optional
@@ -142,7 +143,8 @@ async def process_download_task(
                 elif any(k in title_low for k in ("演讲", "讲座", "分享")):
                     hint = "medium"
                 subtitle_path = str(
-                    generate_subtitle_for_video(
+                    await asyncio.to_thread(
+                        generate_subtitle_for_video,
                         Path(video_path),
                         language="auto",
                         model=configured_whisper_model(hint),
