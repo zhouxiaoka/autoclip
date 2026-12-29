@@ -1,6 +1,7 @@
 """build_fill and paint_fill payload assembly for overlay_fill."""
 from __future__ import annotations
 
+import math
 import re
 
 from backend.services.studio.caption_layout import LIST_PREFIX, display_text, strip_speaker_prefix, width
@@ -110,6 +111,7 @@ def build_fill(
     strip_caption_punctuation=False,
     subtitle_mode: str | None = None,
     caption_appearance=None,
+    canvas_size: tuple[int, int] | None = None,
 ) -> dict:
     """A JSON-safe fill. Word times are frame indexes on the clip, not source timestamps."""
     of = _of()
@@ -135,6 +137,35 @@ def build_fill(
     people = of._speakers(packaging)
     words = []
     moments = []
+    screens: list[dict] = []
+    from backend.services.studio.overlay_fill_parts.bilingual_pager import (
+        BilingualScreen,
+        detect_lang as _detect_lang,
+        is_cjk_no_space as _is_cjk_no_space,
+        paginate_bilingual_cue as _paginate_bilingual_cue,
+        should_takeover_bilingual_cue as _should_takeover_bilingual,
+    )
+    from backend.services.studio.overlay_fill_parts.scene_geometry import build_scene_geometry as _build_scene_geometry
+
+    # Physical canvas & template box geometry for V3 bilingual line estimation & scene_geometry.
+    canvas_w, canvas_h = 1080, 1920
+    if canvas_size is not None and len(canvas_size) == 2 and canvas_size[0] > 0 and canvas_size[1] > 0:
+        canvas_w, canvas_h = int(canvas_size[0]), int(canvas_size[1])
+    elif template and of.template_registry.is_html_template(template):
+        try:
+            canvas_w, canvas_h = of.template_registry.get(template).canvas.overlay_px
+        except Exception:  # noqa: BLE001
+            pass
+    v3_box_ratio = getattr(layout, 'box_width_ratio', None) or (
+        max(0.35, min(0.95, (canvas_w - 2 * int(layout.inset_px)) / max(1, canvas_w)))
+        if layout
+        else 0.86
+    )
+    v3_font_px = int(layout.font_px) if layout else 52
+    v3_max_lines = int(getattr(layout, 'max_total_lines', 3) or 3)
+    v3_sdk = int(getattr(layout, 'sdk_version', 1) or 1)
+    aud_lang_hint = str(of._get(packaging, 'audience_language', '') or '')
+    src_lang_hint = str(of._get(packaging, 'source_language', '') or '')
     phrase_limit = float(limit or 10)
     # One caption line. Two full phrases used to share a moment and overflow the box.
     if layout and layout.screen_chars is not None:
@@ -189,12 +220,15 @@ def build_fill(
                     if isinstance(w, dict) and 'start' in w and 'end' in w
                     and str(w.get('text') if 'text' in w else w.get('word') or '').strip()
                 ] or None
+        trimmed_changed = False
         if scenes:
             trimmed_text, kept_start, kept_end = trim_cue_to_scenes(
                 text, cue_start, cue_end, scenes, words=cue_words,
             )
             if not trimmed_text:
                 continue
+            if trimmed_text != text or abs(kept_start - cue_start) > 1e-6 or abs(kept_end - cue_end) > 1e-6:
+                trimmed_changed = True
             if trimmed_text != text:
                 text = trimmed_text
                 if original:
@@ -202,6 +236,153 @@ def build_fill(
                     original = orig_trimmed
                 cue_start, cue_end = kept_start, kept_end
         phrase = of._cue_phrase(cue, text, emphasis)
+        cue_paired = None if trimmed_changed else of._get(cue, 'paired_screens', None)
+        if single_forced and isinstance(cue_paired, list):
+            cue_paired = [{**item, 'secondary': ''} for item in cue_paired if isinstance(item, dict)]
+        # For legacy sdk_version < 3 templates, preserve existing zh+en and zh+ja phrase-splitting
+        # and punctuation-stripping contracts; engage V3 runtime takeover only for V3 SDK (>=3),
+        # Tier 0 LLM `paired_screens`, or non-CJK primary + CJK/no-space secondary (Round 13c #27)
+        # where legacy space-based distribution drops translations.
+        use_v3_takeover = is_html and (
+            v3_sdk >= 3
+            or bool(cue_paired)
+            or (bool(original) and not _is_cjk_no_space(text) and _is_cjk_no_space(original))
+        )
+        if use_v3_takeover:
+            cue_t0 = max(0.0, float(cue_start))
+            cue_t1 = max(cue_t0 + 0.05, float(cue_end))
+            v3_pages = _paginate_bilingual_cue(
+                text,
+                '' if single_forced else original,
+                cue_t0,
+                cue_t1,
+                primary_lang=aud_lang_hint,
+                secondary_lang=src_lang_hint,
+                canvas_w=canvas_w,
+                box_width_ratio=v3_box_ratio,
+                font_px=v3_font_px,
+                max_total_lines=v3_max_lines,
+                paired_screens=cue_paired if isinstance(cue_paired, list) else None,
+                emphasis=phrase,
+                speaker=speaker,
+            )
+            # Place V3 paired screens on the output clock. When Tier 0 `paired_screens` carries
+            # explicit timestamps and `scenes` is set, map each supplied [t0, t1] directly through
+            # kept scene spans so pauses are preserved and cut pages are dropped. Otherwise use
+            # scene-aware `_once_per_clip` with `line_limit=1e-6` and forward cursor matching.
+            lines_here = of.cue_lines(cue_start, cue_end, rows, scenes) if rows else None
+            def _has_usable_time(val) -> bool:
+                if val is None or isinstance(val, bool) or not isinstance(val, (int, float)):
+                    return False
+                try:
+                    return math.isfinite(float(val))
+                except OverflowError:
+                    return False
+
+            has_explicit_pair_times = bool(
+                isinstance(cue_paired, list)
+                and any(
+                    isinstance(item, dict) and (_has_usable_time(item.get('t0')) or _has_usable_time(item.get('t1')))
+                    for item in cue_paired
+                )
+            )
+            placed_rows: list[tuple[BilingualScreen, float, float, int, int]] = []
+            if v3_pages and has_explicit_pair_times and scenes:
+                kept_spans = of._kept_spans(cue_start, cue_end, scenes)
+                for page in v3_pages:
+                    best_out: tuple[float, float] | None = None
+                    best_ov = 0.0
+                    for span_lo, span_hi, span_out, span_end in kept_spans:
+                        ov0 = max(page.t0, span_lo)
+                        ov1 = min(page.t1, span_hi)
+                        if ov1 <= ov0 + 1e-4:
+                            continue
+                        if (ov1 - ov0) > best_ov:
+                            best_ov = ov1 - ov0
+                            scale = (span_end - span_out) / max(span_hi - span_lo, 1e-6)
+                            best_out = (span_out + (ov0 - span_lo) * scale, span_out + (ov1 - span_lo) * scale)
+                    if best_out is None:
+                        continue
+                    f0 = max(0, min(total - 1, of._frames(best_out[0], fps)))
+                    f1 = max(f0 + 1, min(total, of._frames(best_out[1], fps)))
+                    placed_rows.append((page, f0 / fps, f1 / fps, f0, f1))
+            elif v3_pages and (scenes or lines_here or cue_words):
+                cand = of._once_per_clip(
+                    [p.primary_text for p in v3_pages],
+                    cue_start,
+                    cue_end,
+                    scenes,
+                    total,
+                    fps,
+                    cue_words,
+                    1e-6,
+                    lines=lines_here,
+                    text=text,
+                )
+                page_cursor = 0
+                for piece_txt, p_t0, p_t1, f0, f1 in cand:
+                    matched_idx = None
+                    for idx in range(page_cursor, len(v3_pages)):
+                        if v3_pages[idx].primary_text == piece_txt:
+                            matched_idx = idx
+                            break
+                    if matched_idx is None:
+                        continue
+                    page_cursor = matched_idx + 1
+                    placed_rows.append((v3_pages[matched_idx], f0 / fps, f1 / fps, f0, f1))
+            else:
+                for page in v3_pages:
+                    f0 = max(0, min(total - 1, of._frames(page.t0, fps)))
+                    f1 = max(f0 + 1, min(total, of._frames(page.t1, fps)))
+                    placed_rows.append((page, f0 / fps, f1 / fps, f0, f1))
+
+            for page_idx, (page, p_t0, p_t1, f0, f1) in enumerate(placed_rows):
+                p_text = without_ending_punctuation(page.primary_text) if strip_caption_punctuation else page.primary_text
+                s_text = (
+                    (without_ending_punctuation(page.secondary_text) if strip_caption_punctuation else page.secondary_text)
+                    if (page.secondary_text and not single_forced)
+                    else None
+                )
+                mark = of._whole_word_mark(p_text, phrase) if phrase and phrase in p_text and phrase != p_text else ''
+                key = bool(phrase and (phrase in p_text or p_text in phrase)) or bool(mark)
+                zh_entry = [{'s': p_text, 't0': p_t0, 't1': p_t1, 'key': key, 'acc': False, 'hl': mark}]
+                en_entries = [{'w': s_text, 't0': p_t0, 't1': p_t1, 'key': False}] if s_text else []
+                words.append({
+                    'text': p_text,
+                    'start_frame': f0,
+                    'end_frame': f1,
+                    'emphasis': phrase if key and phrase else '',
+                    'original': s_text or '',
+                    'speaker': speaker,
+                })
+                moment = {
+                    't0': p_t0,
+                    't1': p_t1,
+                    'speaker': speaker,
+                    'zh': zh_entry,
+                    'en': en_entries,
+                }
+                cue_emoji = str(of._get(cue, 'emoji', '') or '').strip()
+                if cue_emoji and page_idx == 0:
+                    moment['emoji'] = cue_emoji
+                if binding != 'legacy':
+                    from backend.services.studio.templates.cloner_parts.binding import bind
+                    bind(moment, False, _AUTO_EMOJI_RULES, emphasis=phrase)
+                moments.append(moment)
+                screens.append(
+                    BilingualScreen(
+                        t0=p_t0,
+                        t1=p_t1,
+                        primary_text=p_text,
+                        primary_lang=page.primary_lang,
+                        secondary_text=s_text,
+                        secondary_lang=page.secondary_lang if s_text else None,
+                        emphasis=page.emphasis,
+                        speaker=speaker,
+                    ).to_fill_dict()
+                )
+            continue
+
         cue_phrase_limit, cue_group_limit, cue_hold_limit = _cue_paging_limits(
             text,
             line_limit=limit,
@@ -305,7 +486,25 @@ def build_fill(
                 from backend.services.studio.templates.cloner_parts.binding import bind
                 bind(moment, timed, _AUTO_EMOJI_RULES, emphasis=phrase)
             moments.append(moment)
+            p_raw = ' '.join(p['s'] for p in zh)
+            p_join = ''.join(p['s'] for p in zh) if _is_cjk_no_space(p_raw) else p_raw
+            s_join = ' '.join(str(w.get('w') or '') for w in group_en).strip() if group_en else ''
+            screens.append(
+                BilingualScreen(
+                    t0=moment['t0'],
+                    t1=moment['t1'],
+                    primary_text=p_join,
+                    primary_lang=_detect_lang(p_join, aud_lang_hint),
+                    secondary_text=s_join or None,
+                    secondary_lang=_detect_lang(s_join, src_lang_hint) if s_join else None,
+                    emphasis=phrase if phrase and phrase in p_join else '',
+                    speaker=speaker,
+                ).to_fill_dict()
+            )
     of._close_blinks(moments, words, fps)
+    for scr, mom in zip(screens, moments):
+        scr['t0'] = round(float(mom['t0']), 4)
+        scr['t1'] = round(float(mom['t1']), 4)
     of._mark_accents(moments, words)
     if binding != 'focus':
         _attach_auto_emoji(moments, {'auto_emoji': True} if binding == 'focus_emoji' else packaging)
@@ -394,6 +593,12 @@ def build_fill(
         cues=of._get(packaging, 'cues', None) or words,
         duration=duration,
     )
+    scene_geometry_payload = _build_scene_geometry(
+        scenes,
+        canvas_w=canvas_w,
+        canvas_h=canvas_h,
+        duration=duration,
+    )
     return {
         'fps': fps,
         'T': duration,
@@ -405,6 +610,8 @@ def build_fill(
         'topic': of._short_topic(lines, people),
         'words': words,
         'moments': moments,
+        'screens': screens,
+        'scene_geometry': scene_geometry_payload,
         **({'composition': holds} if (holds := _composition(scenes)) else {}),
         'gloss': cards,
         'number': number,
