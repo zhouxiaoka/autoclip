@@ -137,11 +137,18 @@ def _cache_dir() -> Path:
 def replace_file_with_retry(src: Path, dst: Path) -> None:
     """Retry atomic file replacement briefly when Windows AV/Explorer locks a freshly written mp4."""
     import time
+
     delays = (0.05, 0.1, 0.2, 0.4, 0.8)
     for attempt in range(len(delays) + 1):
         try:
             os.replace(src, dst)
             return
+        except FileNotFoundError:
+            # On Windows, a prior sharing-violation attempt can occasionally complete
+            # asynchronously right before the retry; do not fail if `dst` is already in place.
+            if attempt > 0 and dst.is_file():
+                return
+            raise
         except PermissionError as error:
             if getattr(error, 'winerror', None) not in (5, 32, 33) or attempt == len(delays):
                 raise
@@ -150,6 +157,8 @@ def replace_file_with_retry(src: Path, dst: Path) -> None:
 
 def _designed_outro(width: int, height: int, params: dict) -> Path | None:
     """The animation conformed to this output, from the cache when it was made before."""
+    import uuid
+
     asset = OUTRO_DIR / ('outro-vertical.mp4' if height > width else 'outro-horizontal.mp4')
     if not asset.is_file():
         return None
@@ -159,23 +168,28 @@ def _designed_outro(width: int, height: int, params: dict) -> Path | None:
         if target.is_file() and target.stat().st_size:
             return target
         layout = 'mono' if params['channels'] == 1 else 'stereo'
-        partial = target.with_suffix('.part.mp4')
-        _ffmpeg([
-            get_ffmpeg_path(), '-v', 'error', '-i', str(asset),
-            '-vf', f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color={OUTRO_BACKGROUND},fps={params['fps']},format=yuv420p",
-            '-af', f"aresample={params['sample_rate']},aformat=channel_layouts={layout}",
-            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-r', params['fps'], '-video_track_timescale', params['timescale'],
-            '-c:a', 'aac', '-b:a', '160k', '-ar', params['sample_rate'], '-ac', str(params['channels']),
-            '-movflags', '+faststart', '-y', str(partial),
-        ], timeout=120)
-        replace_file_with_retry(partial, target)
-        return target
+        partial = target.with_name(f'{target.stem}.{os.getpid()}.{uuid.uuid4().hex[:8]}.part.mp4')
+        try:
+            _ffmpeg([
+                get_ffmpeg_path(), '-v', 'error', '-i', str(asset),
+                '-vf', f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color={OUTRO_BACKGROUND},fps={params['fps']},format=yuv420p",
+                '-af', f"aresample={params['sample_rate']},aformat=channel_layouts={layout}",
+                '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-r', params['fps'], '-video_track_timescale', params['timescale'],
+                '-c:a', 'aac', '-b:a', '160k', '-ar', params['sample_rate'], '-ac', str(params['channels']),
+                '-movflags', '+faststart', '-y', str(partial),
+            ], timeout=120)
+            replace_file_with_retry(partial, target)
+            return target
+        finally:
+            partial.unlink(missing_ok=True)
 
 
 def append_outro(source: Path, destination: Path, *, width: int, height: int, enabled: bool = True, report: dict | None = None) -> bool:
     """Append the branded outro atomically. If branding fails, the video is delivered without it:
     a finished render must never be lost to the end card. ``report['outro_seconds']`` receives the
     duration of the outro actually used, so the caller can verify body + outro."""
+    from backend.core import project_cancellation
+
     partial = destination.with_name(f'{destination.stem}.branding.part.mp4')
     partial.unlink(missing_ok=True)
     if not enabled:
@@ -189,12 +203,22 @@ def append_outro(source: Path, destination: Path, *, width: int, height: int, en
         if report is not None:
             report['outro_seconds'] = seconds
         return True
+    except (
+        project_cancellation.JobStopped,
+        project_cancellation.ProjectDeleted,
+        project_cancellation.ServiceRestarted,
+    ):
+        partial.unlink(missing_ok=True)
+        raise
     except (OSError, subprocess.SubprocessError, ValueError, KeyError) as error:
         # no paths or command lines in the log, only the error class and a fixed reason.
         reason = error.reason if isinstance(error, OutroDurationUnavailable) else type(error).__name__
         logging.getLogger(__name__).warning('Outro skipped: %s', reason)
         partial.unlink(missing_ok=True)
-        replace_file_with_retry(source, destination)
+        if source.is_file():
+            replace_file_with_retry(source, destination)
+        elif not destination.is_file():
+            raise
         return False
 
 

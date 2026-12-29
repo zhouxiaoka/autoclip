@@ -269,6 +269,27 @@ def from_sdk_completion(response: Any) -> CollectedChat:
         return _stream().from_chat_json(response)
     choices = getattr(response, "choices", None) or []
     if not choices:
+        # OpenAI-compatible gateways (e.g. OneAPI/NewAPI) sometimes return HTTP 200
+        # with an `{"error": ...}` or `{"code": 401/402/...}` JSON body that the SDK
+        # deserializes into a Completion object with `choices=None` and extra fields.
+        dumped: dict[str, Any] | None = None
+        if hasattr(response, "model_dump"):
+            try:
+                raw_dump = response.model_dump()
+                if isinstance(raw_dump, dict):
+                    dumped = raw_dump
+            except Exception:  # noqa: BLE001
+                dumped = None
+        if dumped is None:
+            cand = {
+                k: getattr(response, k, None)
+                for k in ("error", "code", "status", "message", "msg", "choices")
+                if getattr(response, k, None) is not None
+            }
+            if cand:
+                dumped = cand
+        if dumped is not None:
+            _raise_if_envelope_error(dumped)
         try:
             text = getattr(response, "text", None)
         except Exception:  # noqa: BLE001 - Gemini raises when a chunk has no text part

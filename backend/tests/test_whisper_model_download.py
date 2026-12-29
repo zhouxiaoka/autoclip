@@ -37,6 +37,13 @@ def _install_fake_hub(monkeypatch, snapshot_download):
     monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
     monkeypatch.setitem(sys.modules, "huggingface_hub.utils", utils)
     monkeypatch.setitem(sys.modules, "huggingface_hub.constants", constants)
+    # Keep unit tests strictly offline when auto fallback chain includes ModelScope.
+    monkeypatch.setattr(
+        "backend.services.whisper_model_manager._download_from_modelscope",
+        lambda repo_id, cache_dir, *, progress_cb=None: snapshot_download(
+            repo_id=repo_id, cache_dir=str(cache_dir), endpoint="https://www.modelscope.cn"
+        ),
+    )
     return hub
 
 
@@ -302,7 +309,10 @@ def test_user_hf_endpoint_is_respected_without_fallback(monkeypatch, tmp_path):
 
 
 def test_both_sources_failing_reports_both(monkeypatch, tmp_path):
-    calls, download = _recording(tmp_path, fail_endpoints=("https://huggingface.co", "https://hf-mirror.com"))
+    calls, download = _recording(
+        tmp_path,
+        fail_endpoints=("https://huggingface.co", "https://hf-mirror.com", "https://www.modelscope.cn"),
+    )
     _install_fake_hub(monkeypatch, download)
     manager = _manager(monkeypatch, tmp_path)
     manager._download_blocking("base")
