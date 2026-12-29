@@ -3433,5 +3433,6 @@
   "studio.launcher.output_language_source": "Suivre la source",
   "studio.launcher.output_language_platform_zh": "Chinois (plateforme)",
   "studio.launcher.output_language_mixed": "Source / Chinois",
-  "studio.workbench.silence_trim_stale": "Les scènes ont été modifiées pendant la suppression des silences — vos dernières modifications ont été conservées. Relancez si besoin."
+  "studio.workbench.silence_trim_stale": "Les scènes ont été modifiées pendant la suppression des silences — vos dernières modifications ont été conservées. Relancez si besoin.",
+  "studio.workbench.auto_frame_stale": "Les scènes ont été modifiées pendant le cadrage automatique — vos dernières modifications ont été conservées. Relancez si besoin."
 }

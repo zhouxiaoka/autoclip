@@ -3433,5 +3433,6 @@
   "studio.launcher.output_language_source": "Kaynağı izle",
   "studio.launcher.output_language_platform_zh": "Çince (platform)",
   "studio.launcher.output_language_mixed": "Kaynak / Çince",
-  "studio.workbench.silence_trim_stale": "Sessizlik kırpılırken sahneler değişti — son düzenlemeleriniz korundu. Gerekirse yeniden çalıştırın."
+  "studio.workbench.silence_trim_stale": "Sessizlik kırpılırken sahneler değişti — son düzenlemeleriniz korundu. Gerekirse yeniden çalıştırın.",
+  "studio.workbench.auto_frame_stale": "Otomatik kadrajlama sırasında sahneler değişti — son düzenlemeleriniz korundu. Gerekirse yeniden çalıştırın."
 }

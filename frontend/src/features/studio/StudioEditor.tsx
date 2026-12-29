@@ -153,7 +153,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const quotes = useMemo(() => draft && inspectorTab === 'captions'
     ? quoteRows(draft.scenes, effectiveCues) : [], [draft?.scenes, effectiveCues, inspectorTab])
 
-  const { framing, cropping, autoFrame, installFraming, setShot } = useEditorFraming({
+  const { framing, cropping, autoFrame, cancelAutoFrame, installFraming, setShot } = useEditorFraming({
     projectId,
     draft,
     draftRef,
@@ -374,6 +374,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
             onShot={setShot}
             framing={framing}
             onAutoFrame={() => { if (!silenceTrim.busy) void autoFrame() }}
+            onCancelAutoFrame={cancelAutoFrame}
             onInstallFraming={() => void installFraming()}
             silenceTrim={silenceTrim}
             onTrimSilences={() => void handleTrimSilences()}

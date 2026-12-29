@@ -3433,5 +3433,6 @@
   "studio.launcher.output_language_source": "मूल वीडियो के अनुसार",
   "studio.launcher.output_language_platform_zh": "चीनी (प्लेटफ़ॉर्म)",
   "studio.launcher.output_language_mixed": "मूल / चीनी",
-  "studio.workbench.silence_trim_stale": "साइलेंस हटाते समय दृश्य बदल गए — आपके नवीनतम बदलाव सुरक्षित रखे गए हैं। ज़रूरत होने पर फिर चलाएं।"
+  "studio.workbench.silence_trim_stale": "साइलेंस हटाते समय दृश्य बदल गए — आपके नवीनतम बदलाव सुरक्षित रखे गए हैं। ज़रूरत होने पर फिर चलाएं।",
+  "studio.workbench.auto_frame_stale": "ऑटो-फ़्रेमिंग के दौरान दृश्य बदल गए — आपके नवीनतम बदलाव सुरक्षित रखे गए हैं। ज़रूरत होने पर फिर चलाएं।"
 }

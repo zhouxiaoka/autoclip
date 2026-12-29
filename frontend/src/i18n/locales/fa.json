@@ -3433,5 +3433,6 @@
   "studio.launcher.output_language_source": "مطابق ویدیوی اصلی",
   "studio.launcher.output_language_platform_zh": "چینی (پلتفرم)",
   "studio.launcher.output_language_mixed": "اصلی / چینی",
-  "studio.workbench.silence_trim_stale": "صحنه‌ها هنگام حذف سکوت تغییر کردند — آخرین ویرایش‌های شما حفظ شد. در صورت نیاز دوباره اجرا کنید."
+  "studio.workbench.silence_trim_stale": "صحنه‌ها هنگام حذف سکوت تغییر کردند — آخرین ویرایش‌های شما حفظ شد. در صورت نیاز دوباره اجرا کنید.",
+  "studio.workbench.auto_frame_stale": "صحنه‌ها هنگام کادربندی خودکار تغییر کردند — آخرین ویرایش‌های شما حفظ شد. در صورت نیاز دوباره اجرا کنید."
 }

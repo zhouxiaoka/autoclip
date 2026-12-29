@@ -3433,5 +3433,6 @@
   "studio.launcher.output_language_source": "원본 따라가기",
   "studio.launcher.output_language_platform_zh": "중국어(플랫폼 기본)",
   "studio.launcher.output_language_mixed": "원본 / 중국어",
-  "studio.workbench.silence_trim_stale": "무음 제거 중 장면이 수정되어 최신 편집 내용을 유지했습니다. 필요하면 다시 실행해 주세요."
+  "studio.workbench.silence_trim_stale": "무음 제거 중 장면이 수정되어 최신 편집 내용을 유지했습니다. 필요하면 다시 실행해 주세요.",
+  "studio.workbench.auto_frame_stale": "자동 프레이밍 중 장면이 수정되어 최신 편집 내용을 유지했습니다. 필요하면 다시 실행해 주세요."
 }

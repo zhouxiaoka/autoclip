@@ -3433,5 +3433,6 @@
   "studio.launcher.output_language_source": "Як в оригіналі",
   "studio.launcher.output_language_platform_zh": "Китайська (платформа)",
   "studio.launcher.output_language_mixed": "Оригінал / Китайська",
-  "studio.workbench.silence_trim_stale": "Сцени змінилися під час видалення пауз — ваші останні правки збережено. За потреби запустіть ще раз."
+  "studio.workbench.silence_trim_stale": "Сцени змінилися під час видалення пауз — ваші останні правки збережено. За потреби запустіть ще раз.",
+  "studio.workbench.auto_frame_stale": "Сцени змінилися під час автокадрування — ваші останні правки збережено. За потреби запустіть ще раз."
 }
