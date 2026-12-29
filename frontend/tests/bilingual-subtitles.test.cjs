@@ -111,6 +111,7 @@ test('ImportPreferences hides bilingual switch for default source language and r
       Row: ({ label, children }) => h('div', null, h('span', null, label), children),
       Segmented: () => null,
     },
+    '../../analytics/flags': { useFlag: () => true },
     '../../services/api': {
       settingsApi: {
         getAutoMotion: async () => ({ auto_motion_mode: 'top1' }),
