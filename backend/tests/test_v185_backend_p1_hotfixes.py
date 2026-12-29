@@ -132,12 +132,17 @@ def test_hard_cuts_uses_4fps_sampling_and_devnull(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(framing.subprocess, "run", _fake_run)
     dummy = tmp_path / "clip.mp4"
     dummy.write_bytes(b"mp4")
-    assert framing._hard_cuts(dummy, 0.0, 10.0) == []
+    # Long clip (>=20s) uses 4fps sampling for Windows CPU speedup
+    assert framing._hard_cuts(dummy, 0.0, 30.0) == []
     vf_idx = captured["cmd"].index("-vf")
     assert captured["cmd"][vf_idx + 1].startswith("fps=4,scale=320:-2,")
     assert captured["kwargs"]["stdin"] is subprocess.DEVNULL
     assert captured["kwargs"]["encoding"] == "utf-8"
     assert captured["kwargs"]["errors"] == "replace"
+    # Short clip (<20s) preserves full-framerate exact cut detection
+    assert framing._hard_cuts(dummy, 0.0, 10.0) == []
+    vf_idx2 = captured["cmd"].index("-vf")
+    assert captured["cmd"][vf_idx2 + 1].startswith("scale=320:-2,")
 
 
 # ---------------------------------------------------------------------------
