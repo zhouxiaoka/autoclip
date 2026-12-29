@@ -492,6 +492,41 @@ def _temporary_registered_template(spec: Any, folder: Path) -> Iterator[str]:
             registry.TEMPLATES[tid] = prev_tpl
 
 
+def _secondary_for_moment_time(
+    moment: dict[str, Any],
+    en_items: list[dict[str, Any]],
+    t_mid: float,
+    seg_t0: float,
+    seg_t1: float,
+    sec_full: str,
+) -> str:
+    """Select expected secondary text at `t_mid`, honoring `moment['en_screens']` (matching `enShown`)."""
+    en_screens = moment.get('en_screens')
+    if isinstance(en_screens, list) and en_screens and en_items:
+        pick = en_screens[0]
+        for span in en_screens:
+            if isinstance(span, (list, tuple)) and len(span) >= 2:
+                start_idx = int(span[0])
+                if 0 <= start_idx < len(en_items):
+                    first_t0 = en_items[start_idx].get('t0')
+                    if isinstance(first_t0, (int, float)) and float(first_t0) <= t_mid + 0.03:
+                        pick = span
+        if isinstance(pick, (list, tuple)) and len(pick) >= 2:
+            sliced = en_items[int(pick[0]):int(pick[1])]
+            joined = ' '.join(str(e.get('w') or e.get('s') or '').strip() for e in sliced).strip()
+            if joined:
+                return joined
+    ov_sec = ' '.join(
+        str(e.get('w') or e.get('s') or '').strip()
+        for e in en_items
+        if isinstance(e.get('t0'), (int, float))
+        and isinstance(e.get('t1'), (int, float))
+        and float(e['t1']) > seg_t0
+        and float(e['t0']) < seg_t1
+    ).strip()
+    return ov_sec or sec_full
+
+
 def _extract_sample_times(fill: dict[str, Any], scenario: GoldenScenario) -> list[tuple[float, str, str]]:
     """Derive (midpoint_sec, expected_primary, expected_secondary) for every timed caption piece in `fill`.
 
@@ -528,16 +563,9 @@ def _extract_sample_times(fill: dict[str, Any], scenario: GoldenScenario) -> lis
                     t1 = seg.get('t1')
                     txt = str(seg.get('s') or seg.get('w') or '').strip()
                     if isinstance(t0, (int, float)) and isinstance(t1, (int, float)) and t1 > t0 and txt:
-                        # Match secondary tokens overlapping this piece, or fall back to moment secondary
-                        ov_sec = ' '.join(
-                            str(e.get('w') or e.get('s') or '').strip()
-                            for e in en_items
-                            if isinstance(e.get('t0'), (int, float))
-                            and isinstance(e.get('t1'), (int, float))
-                            and float(e['t1']) > float(t0)
-                            and float(e['t0']) < float(t1)
-                        ).strip() or sec_full
-                        samples.append((round((float(t0) + float(t1)) / 2.0, 3), txt, ov_sec))
+                        t_mid = round((float(t0) + float(t1)) / 2.0, 3)
+                        exp_sec = _secondary_for_moment_time(moment, en_items, t_mid, float(t0), float(t1), sec_full)
+                        samples.append((t_mid, txt, exp_sec))
                         piece_found = True
                 if not piece_found:
                     mt0 = moment.get('t0')
@@ -763,7 +791,11 @@ def verify_template_render(
                 template=registered_tid,
             )
             if isinstance(fill, dict) and fill:
-                fill = {**fill, 'canvas': list(sc.canvas), 'aspect': sc.aspect}
+                fill = {
+                    **fill,
+                    'canvas': {'width': int(sc.canvas[0]), 'height': int(sc.canvas[1])},
+                    'aspect': sc.aspect,
+                }
             rows = _extract_fill_subtitle_rows(fill)
             has_cues = bool(sc.packaging.get('cues'))
             if has_cues and not rows:

@@ -291,7 +291,11 @@ def test_verify_template_render_rejects_empty_fill_and_runs_render_assertions(tm
     rep_ok = verify_template_render(tpl, static_only=False, snapshot_provider=_good_provider)
     assert rep_ok.passed is True
     assert rep_ok.triage == 'keep'
-    assert seen_payloads and all('canvas' in p and 'aspect' in p for p in seen_payloads)
+    assert seen_payloads
+    for payload in seen_payloads:
+        assert isinstance(payload['canvas'], dict)
+        assert payload['canvas'] == {'width': 1080, 'height': 1920}
+        assert payload['aspect'] == 'portrait'
 
     # 5. Mismatched branding/title text (not scenario subtitle) -> fails A1
     assert _text_matches_expected(
@@ -376,5 +380,39 @@ def test_playwright_renderer_uses_install_sync_sandbox_and_template_layout():
     assert 'install_sync_sandbox' in src
     assert 'ASSET_ROOT' in src
     assert '_temporary_registered_template' in src
+
+
+def test_extract_sample_times_honors_en_screens_first_word_rule():
+    """When a moment carries `en_screens`, expected secondary text must match the displayed screen line."""
+    from scripts.template_verify_render import _extract_sample_times
+
+    sc = golden_stress_scenarios()[1]  # s2_zh_en_long_bilingual
+    fill = {
+        'moments': [
+            {
+                't0': 0.0,
+                't1': 6.0,
+                'zh': [
+                    {'s': '第一句中文', 't0': 0.0, 't1': 3.0},
+                    {'s': '第二句中文', 't0': 3.0, 't1': 6.0},
+                ],
+                'en': [
+                    {'w': 'First', 't0': 0.0, 't1': 1.2},
+                    {'w': 'line', 't0': 1.2, 't1': 2.4},
+                    {'w': 'continues', 't0': 2.4, 't1': 3.6},
+                    {'w': 'second', 't0': 3.6, 't1': 4.8},
+                    {'w': 'screen', 't0': 4.8, 't1': 6.0},
+                ],
+                'en_screens': [[0, 2], [2, 5]],
+            }
+        ]
+    }
+    samples = _extract_sample_times(fill, sc)
+    assert len(samples) == 2
+    # At t=1.5 (first piece midpoint): first word of screen[1] is at t0=2.4 > 1.53 -> screen[0] ("First line")
+    assert samples[0] == (1.5, '第一句中文', 'First line')
+    # At t=4.5 (second piece midpoint): first word of screen[1] is at t0=2.4 <= 4.53 -> screen[1] ("continues second screen")
+    assert samples[1] == (4.5, '第二句中文', 'continues second screen')
+
 
 
