@@ -324,16 +324,21 @@ def _best_paired_clause_split(p_txt: str, s_txt: str) -> tuple[tuple[str, str], 
                 best = (score, (p_l, p_r), (s_l, s_r))
         return (best[1], best[2]) if best is not None else None
 
+    s_candidates: list[tuple[str, str, float]] = []
+    for j in range(1, len(s_clauses)):
+        s_l, s_r = s_sep.join(s_clauses[:j]).strip(), s_sep.join(s_clauses[j:]).strip()
+        if not (s_l and s_r) or _is_unreadable_fragment(s_l) or _is_unreadable_fragment(s_r):
+            continue
+        s_candidates.append((s_l, s_r, visual_width_em(s_l) / s_total))
+    if not s_candidates:
+        return None
+
     for i in range(1, len(p_clauses)):
         p_l, p_r = p_sep.join(p_clauses[:i]).strip(), p_sep.join(p_clauses[i:]).strip()
         if not (p_l and p_r) or _is_unreadable_fragment(p_l) or _is_unreadable_fragment(p_r):
             continue
         p_share = visual_width_em(p_l) / p_total
-        for j in range(1, len(s_clauses)):
-            s_l, s_r = s_sep.join(s_clauses[:j]).strip(), s_sep.join(s_clauses[j:]).strip()
-            if not (s_l and s_r) or _is_unreadable_fragment(s_l) or _is_unreadable_fragment(s_r):
-                continue
-            s_share = visual_width_em(s_l) / s_total
+        for s_l, s_r, s_share in s_candidates:
             score = abs(p_share - s_share) + 0.35 * abs(p_share - 0.5)
             if best is None or score < best[0]:
                 best = (score, (p_l, p_r), (s_l, s_r))
@@ -387,13 +392,42 @@ def paginate_bilingual_cue(
                     return None
                 return num if math.isfinite(num) else None
 
+            # Validate supplied timestamps first; if any conflict with monotonic ordering,
+            # fall back to clean ordered proportional timing across [t0_f, t1_f].
+            use_supplied_times = True
+            probe_cursor = t0_f
             for idx, (item, w) in enumerate(zip(valid_pairs, weights)):
                 dur = (t1_f - t0_f) * (w / total_w)
                 opt_t0 = _finite_opt(item.get('t0'))
                 opt_t1 = _finite_opt(item.get('t1'))
-                seg_t0 = opt_t0 if opt_t0 is not None else cursor
-                seg_t1 = opt_t1 if opt_t1 is not None else (t1_f if idx == len(valid_pairs) - 1 else cursor + dur)
-                seg_t0 = max(t0_f, min(t1_f, seg_t0))
+                if opt_t0 is not None and opt_t0 < probe_cursor - 1e-6:
+                    use_supplied_times = False
+                    break
+                p_t0 = max(probe_cursor, min(t1_f, opt_t0)) if opt_t0 is not None else probe_cursor
+                if opt_t1 is not None and opt_t1 <= p_t0 + 1e-6:
+                    use_supplied_times = False
+                    break
+                p_t1 = (
+                    min(t1_f, opt_t1)
+                    if opt_t1 is not None
+                    else (t1_f if idx == len(valid_pairs) - 1 else min(t1_f, p_t0 + dur))
+                )
+                probe_cursor = max(p_t0 + 0.05, p_t1)
+
+            for idx, (item, w) in enumerate(zip(valid_pairs, weights)):
+                dur = (t1_f - t0_f) * (w / total_w)
+                if use_supplied_times:
+                    opt_t0 = _finite_opt(item.get('t0'))
+                    opt_t1 = _finite_opt(item.get('t1'))
+                else:
+                    opt_t0 = None
+                    opt_t1 = None
+                seg_t0 = max(cursor, min(t1_f, opt_t0)) if opt_t0 is not None else cursor
+                seg_t1 = (
+                    min(t1_f, opt_t1)
+                    if opt_t1 is not None
+                    else (t1_f if idx == len(valid_pairs) - 1 else cursor + dur)
+                )
                 seg_t1 = max(seg_t0 + 0.05, min(t1_f, seg_t1)) if seg_t0 < t1_f else seg_t0 + 0.05
                 cursor = seg_t1
                 p_part = ' '.join(str(item.get('primary') or '').split())

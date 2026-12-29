@@ -238,14 +238,14 @@ def build_fill(
         cue_paired = None if trimmed_changed else of._get(cue, 'paired_screens', None)
         if single_forced and isinstance(cue_paired, list):
             cue_paired = [{**item, 'secondary': ''} for item in cue_paired if isinstance(item, dict)]
-        # For legacy sdk_version < 3 templates, preserve existing zh+en phrase-splitting and
-        # punctuation-stripping contracts; engage V3 runtime takeover only for V3 SDK templates,
-        # Tier 0 LLM `paired_screens`, or CJK/no-space secondary text (Round 13c #27) where
-        # legacy space-based distribution drops translations.
+        # For legacy sdk_version < 3 templates, preserve existing zh+en and zh+ja phrase-splitting
+        # and punctuation-stripping contracts; engage V3 runtime takeover only for V3 SDK (>=3),
+        # Tier 0 LLM `paired_screens`, or non-CJK primary + CJK/no-space secondary (Round 13c #27)
+        # where legacy space-based distribution drops translations.
         use_v3_takeover = is_html and (
             v3_sdk >= 3
             or bool(cue_paired)
-            or (bool(original) and _is_cjk_no_space(original))
+            or (bool(original) and not _is_cjk_no_space(text) and _is_cjk_no_space(original))
         )
         if use_v3_takeover:
             cue_t0 = max(0.0, float(cue_start))
@@ -265,14 +265,36 @@ def build_fill(
                 emphasis=phrase,
                 speaker=speaker,
             )
-            # Place V3 paired screens through scene-aware `_once_per_clip` so cut gaps,
-            # dropped pages, and ASR line/word timestamps are strictly respected.
-            # Pass a tiny positive `line_limit=1e-6` so `_hold_phrases` borrows time
-            # without merging distinct paired pages, and match pages in order via a
-            # forward cursor so duplicate primary texts keep their own translations.
+            # Place V3 paired screens on the output clock. When Tier 0 `paired_screens` carries
+            # explicit timestamps and `scenes` is set, map each supplied [t0, t1] directly through
+            # kept scene spans so pauses are preserved and cut pages are dropped. Otherwise use
+            # scene-aware `_once_per_clip` with `line_limit=1e-6` and forward cursor matching.
             lines_here = of.cue_lines(cue_start, cue_end, rows, scenes) if rows else None
+            has_explicit_pair_times = bool(
+                isinstance(cue_paired, list)
+                and any(isinstance(item, dict) and ('t0' in item or 't1' in item) for item in cue_paired)
+            )
             placed_rows: list[tuple[BilingualScreen, float, float, int, int]] = []
-            if v3_pages and (scenes or lines_here or cue_words):
+            if v3_pages and has_explicit_pair_times and scenes:
+                kept_spans = of._kept_spans(cue_start, cue_end, scenes)
+                for page in v3_pages:
+                    best_out: tuple[float, float] | None = None
+                    best_ov = 0.0
+                    for span_lo, span_hi, span_out, span_end in kept_spans:
+                        ov0 = max(page.t0, span_lo)
+                        ov1 = min(page.t1, span_hi)
+                        if ov1 <= ov0 + 1e-4:
+                            continue
+                        if (ov1 - ov0) > best_ov:
+                            best_ov = ov1 - ov0
+                            scale = (span_end - span_out) / max(span_hi - span_lo, 1e-6)
+                            best_out = (span_out + (ov0 - span_lo) * scale, span_out + (ov1 - span_lo) * scale)
+                    if best_out is None:
+                        continue
+                    f0 = max(0, min(total - 1, of._frames(best_out[0], fps)))
+                    f1 = max(f0 + 1, min(total, of._frames(best_out[1], fps)))
+                    placed_rows.append((page, f0 / fps, f1 / fps, f0, f1))
+            elif v3_pages and (scenes or lines_here or cue_words):
                 cand = of._once_per_clip(
                     [p.primary_text for p in v3_pages],
                     cue_start,

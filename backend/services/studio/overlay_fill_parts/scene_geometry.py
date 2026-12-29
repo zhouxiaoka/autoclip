@@ -63,16 +63,28 @@ def _norm_box(raw: Any) -> dict[str, float] | None:
         return None
     try:
         if 'left' in raw and 'right' in raw:
-            x = _clamp01(float(raw['left']))
-            y = _clamp01(float(raw.get('top', 0.0)))
-            w = _clamp01(float(raw['right']) - x)
-            h = _clamp01(float(raw.get('bottom', y)) - y)
+            left = float(raw['left'])
+            top = float(raw.get('top', 0.0))
+            right = float(raw['right'])
+            bottom = float(raw.get('bottom', top))
+            if not all(math.isfinite(v) for v in (left, top, right, bottom)):
+                return None
+            x = _clamp01(left)
+            y = _clamp01(top)
+            w = _clamp01(right - x)
+            h = _clamp01(bottom - y)
         else:
-            x = _clamp01(float(raw.get('x', 0.0)))
-            y = _clamp01(float(raw.get('y', 0.0)))
-            w = _clamp01(float(raw.get('w', 0.0)))
-            h = _clamp01(float(raw.get('h', 0.0)))
-    except (TypeError, ValueError):
+            rx = float(raw.get('x', 0.0))
+            ry = float(raw.get('y', 0.0))
+            rw = float(raw.get('w', 0.0))
+            rh = float(raw.get('h', 0.0))
+            if not all(math.isfinite(v) for v in (rx, ry, rw, rh)):
+                return None
+            x = _clamp01(rx)
+            y = _clamp01(ry)
+            w = _clamp01(rw)
+            h = _clamp01(rh)
+    except (TypeError, ValueError, OverflowError):
         return None
     if w <= 1e-4 or h <= 1e-4:
         return None
