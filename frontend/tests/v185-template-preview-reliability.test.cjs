@@ -231,3 +231,83 @@ test('EditingStylePicker: template with no preview video URLs never calls play()
     })
   })
 })
+
+test('ProviderFields: built-in compatible catalog preset renders docs_url key link and placeholder', async () => {
+  await withHappyDom(async win => {
+    const opened = []
+    const ProviderFields = loadTs(path.join(srcRoot, 'features/settings/ProviderFields.tsx'), {
+      antd: {
+        Select: () => null,
+        Input: Object.assign(
+          props => React.createElement('input', { 'aria-label': props['aria-label'], value: props.value, placeholder: props.placeholder, onChange: () => {} }),
+          {
+            Password: props => React.createElement('input', { type: 'password', 'aria-label': props['aria-label'], value: props.value, placeholder: props.placeholder, onChange: () => {} }),
+          },
+        ),
+      },
+      '../../i18n': { t: k => k },
+      '../../ui': {
+        Btn: ({ children, onClick }) => React.createElement('button', { type: 'button', onClick }, children),
+        Row: ({ label, hint, children }) => React.createElement('div', null, React.createElement('span', null, label), hint ? React.createElement('small', null, hint) : null, children),
+      },
+      '../../utils/externalLinks': { openExternalLink: url => opened.push(url) },
+      '../../analytics/events': { trackSponsorLinkOpened: () => {} },
+      '../../analytics/trackingUrl': { hasTrackingParam: () => false },
+      './providers': {
+        PROVIDERS: { compatible: { short: 'Compatible', placeholder: 'sk-…' } },
+        contextHintFor: () => '',
+        providerPickerOptions: () => [],
+      },
+      './modelSettingsLogic': { presetKey: () => 'compatible' },
+      './providerAccess': {
+        canEditAddress: () => false,
+        hintProviderForKey: () => null,
+        keyHintCopy: () => '',
+        normalizeCompatibleUrl: u => ({ url: u, warnings: [] }),
+        sponsorKeyLink: () => null,
+        validationCopy: () => '',
+      },
+      './keyGuideWatch': { offerPastedKey: () => false },
+      './providerUrl': { collapseSpaces: s => s, normalizeProviderBaseUrl: u => u },
+      './sponsorPromoState': {
+        NEUTRAL_PROVIDER_COPY: 'neutral',
+        isTrustedSponsorId: () => false,
+        promotionAllowsUpsell: () => false,
+        promotionRegisterUrl: () => null,
+      },
+      '../studio/failureAction': { rechargeTarget: () => null },
+    }).default
+
+    const container = win.document.getElementById('root')
+    const root = createRoot(container)
+    await act(async () => {
+      root.render(React.createElement(ProviderFields, {
+        connection: { id: 'c1', provider: 'compatible', base_url: 'https://api.groq.com/openai/v1', api_key: '', has_key: false },
+        catalogPreset: {
+          id: 'groq',
+          dynamic: false,
+          docs_url: 'https://console.groq.com/keys',
+          placeholder: 'gsk_…',
+        },
+        onEdit: () => {},
+        onChoose: () => {},
+        label: s => s,
+      }))
+    })
+
+    const link = win.document.querySelector('[data-testid="catalog-provider-key-link"]')
+    assert.ok(link, 'should render Get API Key link from catalogPreset.docs_url')
+    assert.equal(link.getAttribute('href'), 'https://console.groq.com/keys')
+    assert.equal(win.document.querySelector('input[type="password"]').getAttribute('placeholder'), 'gsk_…')
+
+    await act(async () => {
+      link.click()
+    })
+    assert.deepEqual(opened, ['https://console.groq.com/keys'])
+
+    await act(async () => {
+      root.unmount()
+    })
+  })
+})
+
