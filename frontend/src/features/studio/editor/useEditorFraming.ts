@@ -70,7 +70,7 @@ export function useEditorFraming({
   const autoFrame = async (target?: Draft, trigger: 'auto' | 'manual' | 'portrait_preset' = 'manual') => {
     const base = target || draftRef.current || draft
     if (!base || framing.status?.status !== 'installed' || inFlightRef.current) return
-    const requestScenesSnap = JSON.stringify(base.scenes)
+    const requestSnap = JSON.stringify({ scenes: base.scenes, aspect: base.aspect, layout: base.layout })
     const controller = new AbortController()
     abortRef.current = controller
     inFlightRef.current = true
@@ -79,7 +79,7 @@ export function useEditorFraming({
       const result = await studioApi.autoFrame(projectId, base, trigger, controller.signal)
       if (controller.signal.aborted || abortRef.current !== controller) return
       const latest = draftRef.current
-      if (!latest || JSON.stringify(latest.scenes) !== requestScenesSnap) {
+      if (!latest || JSON.stringify({ scenes: latest.scenes, aspect: latest.aspect, layout: latest.layout }) !== requestSnap) {
         setFraming(f => ({
           ...f,
           busy: false,

@@ -184,9 +184,31 @@ test('useEditorFraming: cancelAutoFrame aborts request cleanly, unmount aborts, 
     assert.equal(patchedScenes.length, 0, 'stale autoFrame result MUST NOT overwrite user scene edits')
     assert.equal(hookApi.framing.error, 'studio.workbench.auto_frame_stale')
 
+    // 2b. User switches aspect while autoFrame is in flight -> stale response discarded
+    let run2b = null
+    await act(async () => {
+      run2b = hookApi.autoFrame(editedDraft, 'manual')
+    })
+    const aspectChangedDraft = {
+      ...editedDraft,
+      aspect: '16:9',
+    }
+    currentDraft = aspectChangedDraft
+    await act(async () => {
+      root.render(React.createElement(Harness, { draft: aspectChangedDraft }))
+    })
+    await act(async () => {
+      resolveAutoFrame({
+        scenes: [{ id: 's1', crop_x: 0.42, crop_track: [{ start: 0, crop_x: 0.42, mode: 'crop', ease: 0 }], fit_shots: 0 }],
+      })
+      await run2b
+    })
+    assert.equal(patchedScenes.length, 0, 'stale autoFrame result MUST NOT apply after aspect switch')
+    assert.equal(hookApi.framing.error, 'studio.workbench.auto_frame_stale')
+
     // 3. Unmount while autoFrame is in flight -> signal automatically aborted
     await act(async () => {
-      void hookApi.autoFrame(editedDraft, 'manual')
+      void hookApi.autoFrame(aspectChangedDraft, 'manual')
     })
     const lastSignal = signals[signals.length - 1]
     assert.equal(lastSignal.aborted, false)
