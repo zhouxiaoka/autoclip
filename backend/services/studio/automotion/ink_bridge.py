@@ -286,6 +286,8 @@ def _prepare(c, tokens, llm_call, start, deadline, progress):
     # Tier 2: budget-gated single self-healing retry ONLY on repairable schema_invalid
     # when caller opted into max_calls >= 2 and >= 12s budget remains.
     repair_attempted = bool(result.repaired)
+    if repair_attempted:
+        progress.repair_attempted = True
     repair_succeeded = bool(result.repaired) if result.status == "planned" else False
     is_repairable_failure = (
         (error == "schema_invalid" and (error_detail or "") not in _NON_REPAIRABLE_PARSE_DETAILS)

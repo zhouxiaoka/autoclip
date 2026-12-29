@@ -360,3 +360,27 @@ def test_coderabbit_edge_cases_casefold_relocation_extra_fence_and_dropped_code(
     assert out_trunc_text.receipt.reason == "schema_invalid"
     assert out_trunc_text.receipt.detail_reason == "incomplete"
     assert len(calls_trunc) == 1
+
+    # 7) Negated limit ("成本不超过30%") + "30%" must NEVER invert to "超过30%"
+    clip_neg_limit = _make_clip(
+        cues=[{"id": "q0", "start": 100, "end": 220, "text": "成本不超过30%"}],
+        max_calls=1,
+    )
+    out_neg = prepare_ink_cutaways(
+        clip_neg_limit,
+        None,
+        Mock(
+            return_value={
+                "scenes": [
+                    {
+                        "window": "w0",
+                        "kind": "metric",
+                        "relation": "focus",
+                        "beats": [{"cue": "q0", "label": "30%"}],
+                        "reason": "Cost cap.",
+                    }
+                ]
+            }
+        ),
+    )
+    assert out_neg.receipt.reason == "schema_invalid"

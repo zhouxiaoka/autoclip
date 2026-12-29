@@ -323,6 +323,9 @@ def _try_expand_numeric_qualifiers(
     before_local = text[:new_start].rstrip()
     prefix_match = _LIMIT_PREFIX_RE.search(before_local)
     if prefix_match and prefix_match.start() < len(_norm(cue_text)):
+        # Never invert a negated limit (e.g. "不超过30%" -> "超过30%" or "not over 30%" -> "over 30%").
+        if re.search(r"(?:[不没非无]|\b(?:not|never|no))\s*$", before_local[: prefix_match.start()], re.IGNORECASE):
+            return None
         new_start = prefix_match.start()
     after_local = text[new_end:]
     ws_len = len(after_local) - len(after_local.lstrip())
