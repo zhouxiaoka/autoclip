@@ -17,7 +17,7 @@
   'use strict';
 
   var CJK_RE = /[\u2E80-\u2FFF\u3000-\u30FF\u31F0-\u31FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/;
-  var LATIN_WORD_CHAR = /[A-Za-z0-9_]/;
+  var LATIN_WORD_CHAR = /[A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF\u1E00-\u1EFF]/;
 
   function num(v, fallback) {
     var n = Number(v);
@@ -98,7 +98,7 @@
   /* Project legacy fill.moments[] or fill.words[] into V3 screens[] without re-splitting. */
   function projectLegacyMoment(m, data) {
     var zhParts = Array.isArray(m.zh) ? m.zh : [];
-    var primaryText = zhParts.map(function (p) { return p && p.s ? String(p.s) : ''; }).join('').trim();
+    var primaryText = joinTokens(zhParts);
     var secondaryText = (data && data.subtitle_mode === 'single') ? '' : joinTokens(m.en);
     if (secondaryText && secondaryText.replace(/\s/g, '') === primaryText.replace(/\s/g, '')) {
       secondaryText = '';
@@ -287,8 +287,9 @@
       var subW = Math.round(W * boxRatio);
       var pText = screen.primary.text;
       var sText = screen.secondary && screen.secondary.text ? screen.secondary.text : '';
-      var fittedPrimary = fitFontPx(pText, subW - 32, fontPx, minFontPx, sText ? 2 : maxTotalLines);
-      var pLines = ACLayoutSolver ? Math.min(2, ACLayoutSolver.estimateLines(pText, fittedPrimary, subW - 32)) : 1;
+      var maxPrimaryLines = sText ? 2 : maxTotalLines;
+      var fittedPrimary = fitFontPx(pText, subW - 32, fontPx, minFontPx, maxPrimaryLines);
+      var pLines = ACLayoutSolver ? Math.min(maxPrimaryLines, ACLayoutSolver.estimateLines(pText, fittedPrimary, subW - 32)) : 1;
       var secFont = Math.max(Math.round(minFontPx * 0.82), Math.round(fittedPrimary * 0.72));
       var sLines = (sText && ACLayoutSolver) ? Math.min(2, ACLayoutSolver.estimateLines(sText, secFont, subW - 32)) : (sText ? 1 : 0);
       var subH = Math.round(pLines * fittedPrimary * 1.32 + sLines * secFont * 1.32 + (sLines ? 28 : 20));
@@ -337,7 +338,7 @@
       var canvas = resolveCanvas(data);
       var hit = screenAt(data, sec);
       var prefs = Object.assign({ canvas: canvas, t: sec }, config.layout || {});
-      var geom = ACLayoutSolver ? ACLayoutSolver.geometryAt(data.scene_geometry, sec, canvas) : { canvas: canvas, faces: [], protected_regions: [], letterbox_bars: { top: 0, bottom: 0, left: 0, right: 0 } };
+      var geom = ACLayoutSolver ? ACLayoutSolver.geometryAt(data.scene_geometry, sec, canvas, canvas) : { canvas: canvas, faces: [], protected_regions: [], letterbox_bars: { top: 0, bottom: 0, left: 0, right: 0 } };
       var boxes = typeof config.measure === 'function'
         ? config.measure({ data: data, t: sec, canvas: canvas, screen: hit.screen, prefs: prefs, geometry: geom })
         : defaultMeasureBoxes(data, hit.screen, prefs, canvas);

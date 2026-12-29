@@ -392,3 +392,89 @@ test('backend/assets/templates/_shared V3 SDK mirrors templates-catalog/_shared 
     )
   }
 })
+
+test('CodeRabbit regression guards: no double-normalization, gap nearest segment, split font fit, safe_area bounds, non-ASCII word boundaries, canvas override', () => {
+  // 1. Pre-normalized 1px letterbox bar must NOT be re-normalized to 960px
+  const tinyBarGeom = ACLayoutSolver.geometryAt(
+    { canvas: [1080, 1920], letterbox_bars: { top: 0.0005 } },
+    0
+  )
+  assert.equal(tinyBarGeom.letterbox_bars.top, 1)
+  const resolvedOnce = ACLayoutSolver.resolve(
+    { title_pref: ['top_center'] },
+    { canvas: [1080, 1920], letterbox_bars: { top: 0.0005 } },
+    { title: { w: 500, h: 100 } }
+  )
+  const resolvedPre = ACLayoutSolver.resolve(
+    { title_pref: ['top_center'] },
+    tinyBarGeom,
+    { title: { w: 500, h: 100 } }
+  )
+  assert.deepEqual(resolvedPre.title, resolvedOnce.title, 'pre-normalized pixel geometry must yield identical layout')
+
+  // 2. Timeline gap picks nearest segment (not blindly last segment)
+  const gapGeom = ACLayoutSolver.geometryAt(
+    {
+      canvas: [1920, 1080],
+      timeline: [
+        { t0: 0, t1: 2, faces: [{ x: 0.1, y: 0.2, w: 0.2, h: 0.3 }] },
+        { t0: 8, t1: 10, faces: [{ x: 0.7, y: 0.2, w: 0.2, h: 0.3 }] },
+      ],
+    },
+    3.0
+  )
+  assert.equal(gapGeom.faces[0].x, Math.round(0.1 * 1920), 't=3.0 is closer to [0,2] than [8,10]')
+
+  // 3. Narrow split_2col checks effective boxW and fits returned font_px to split column
+  const narrowSplit = ACLayoutSolver.resolve(
+    { canvas: [1080, 1920], min_font_px: 34, font_px: 48, subtitle_pref: 'split_2col' },
+    { canvas: [1080, 1920], timeline: [{ t0: 0, t1: 5, faces: [], protected_regions: [] }] },
+    { subtitle: { w: 400, h: 120, primaryText: '中'.repeat(20) } }
+  )
+  assert.equal(narrowSplit.subtitle.mode, 'stacked_full', '400px split_2col cannot hold 20 CJK chars in 2 lines')
+
+  const fitSplit = ACLayoutSolver.resolve(
+    { canvas: [1080, 1920], min_font_px: 34, font_px: 48, subtitle_pref: 'split_2col' },
+    { canvas: [1080, 1920], timeline: [{ t0: 0, t1: 5, faces: [], protected_regions: [] }] },
+    { subtitle: { w: 920, h: 120, col_w: 448, primaryText: '中'.repeat(20) } }
+  )
+  assert.equal(fitSplit.subtitle.mode, 'split_2col')
+  assert.ok(fitSplit.subtitle.font_px <= 44 && fitSplit.subtitle.font_px >= 34, `expected fitted split font in [34,44], got ${fitSplit.subtitle.font_px}`)
+
+  // 4. Excessive safe_area insets stay strictly inside canvas bounds
+  const tightSafe = ACLayoutSolver.resolve(
+    { canvas: [400, 400], safe_area: { left: 300, right: 300, top: 300, bottom: 300 } },
+    { canvas: [400, 400], faces: [] },
+    { subtitle: { w: 100, h: 60 } }
+  )
+  assert.ok(tightSafe.safe_rect.x + tightSafe.safe_rect.w <= 400)
+  assert.ok(tightSafe.safe_rect.y + tightSafe.safe_rect.h <= 400)
+
+  // 5. Non-ASCII Latin word boundaries (French/Spanish) & legacy Latin primary word separator
+  const frHl = ACTemplateV3.highlightHtml('Cette façon est on point', ['on'])
+  assert.ok(!frHl.includes('faç<span class="hl">on</span>'), 'must not highlight inside accented word façon')
+  assert.ok(frHl.includes('<span class="hl">on</span> point'))
+
+  const legacyEn = ACTemplateV3.screens({
+    audience_language: 'en',
+    moments: [{ t0: 0, t1: 2, zh: [{ s: 'Hello' }, { s: 'world' }], en: [] }],
+  })
+  assert.equal(legacyEn[0].primary.text, 'Hello world', 'legacy Latin primary segments must preserve spaces')
+
+  // 6. config.layout.canvas override normalizes obstacles directly to output canvas & measures 3-line single-lang accurately
+  const r = ACTemplateV3.create({
+    autoMount: false,
+    layout: { canvas: [1080, 1920], font_px: 48, min_font_px: 34, max_total_lines: 3, subtitle_pref: 'bottom_center' },
+  })
+  r.setData({
+    scene_geometry: {
+      canvas: [1920, 1080],
+      timeline: [{ t0: 0, t1: 5, faces: [{ x: 0.35, y: 0.70, w: 0.30, h: 0.25 }], protected_regions: [] }],
+    },
+    screens: [{ t0: 0, t1: 5, primary: { text: '中'.repeat(40), lang: 'zh' }, secondary: null }],
+  })
+  const ctx = r.renderFrame(1.0)
+  const portraitFace = { x: Math.round(0.35 * 1080), y: Math.round(0.70 * 1920), w: Math.round(0.30 * 1080), h: Math.round(0.25 * 1920) }
+  assert.equal(ACLayoutSolver.overlapArea(ctx.layout.subtitle, portraitFace), 0, 'output canvas override must avoid face in portrait coords')
+  assert.ok(ctx.layout.subtitle.h >= 200, `3-line 48px single-lang subtitle height must reflect all 3 lines, got ${ctx.layout.subtitle.h}`)
+})

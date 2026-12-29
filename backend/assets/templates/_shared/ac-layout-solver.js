@@ -87,6 +87,12 @@
       : resolveCanvas(null, sceneGeometry && sceneGeometry.canvas ? sceneGeometry.canvas : fallbackCanvas);
     var W = canvas[0];
     var H = canvas[1];
+    // Already-normalized pixel geometry from an earlier geometryAt() call: do not re-normalize.
+    if (sceneGeometry && sceneGeometry.__px_geometry === true &&
+        Array.isArray(sceneGeometry.canvas) &&
+        sceneGeometry.canvas[0] === W && sceneGeometry.canvas[1] === H) {
+      return sceneGeometry;
+    }
     var entry = null;
 
     if (sceneGeometry && Array.isArray(sceneGeometry.timeline) && sceneGeometry.timeline.length) {
@@ -102,11 +108,18 @@
         }
       }
       if (!entry) {
-        // Seek past end or before first segment: pick closest boundary deterministically.
-        if (sec < num(tl[0].t0, 0)) {
-          entry = tl[0];
-        } else {
-          entry = tl[tl.length - 1];
+        // Seek in a timeline gap or outside range: pick the nearest segment deterministically.
+        var bestDist = Infinity;
+        for (var g = 0; g < tl.length; g++) {
+          var seg = tl[g];
+          if (!seg) continue;
+          var s0 = num(seg.t0, 0);
+          var s1 = num(seg.t1, s0);
+          var d = sec < s0 ? (s0 - sec) : (sec > s1 ? (sec - s1) : 0);
+          if (d < bestDist) {
+            bestDist = d;
+            entry = seg;
+          }
         }
       }
     } else if (sceneGeometry && (Array.isArray(sceneGeometry.faces) || Array.isArray(sceneGeometry.protected_regions) || sceneGeometry.letterbox_bars)) {
@@ -135,6 +148,7 @@
     };
 
     return {
+      __px_geometry: true,
       canvas: [W, H],
       t: sec,
       faces: faces,
@@ -219,8 +233,21 @@
     var right = Math.max(margin, Math.round(num(extra.right, 0)));
     var top = Math.max(margin, Math.round(num(extra.top, 0)));
     var bottom = Math.max(margin, Math.round(num(extra.bottom, 0)));
-    var w = Math.max(64, W - left - right);
-    var h = Math.max(64, H - top - bottom);
+    var minDim = 64;
+    if (left + right > W - minDim) {
+      var maxHInset = Math.max(0, W - minDim);
+      var hSum = left + right;
+      left = Math.floor(left * maxHInset / hSum);
+      right = maxHInset - left;
+    }
+    if (top + bottom > H - minDim) {
+      var maxVInset = Math.max(0, H - minDim);
+      var vSum = top + bottom;
+      top = Math.floor(top * maxVInset / vSum);
+      bottom = maxVInset - top;
+    }
+    var w = Math.max(1, W - left - right);
+    var h = Math.max(1, H - top - bottom);
     return { x: left, y: top, w: w, h: h, margin: margin };
   }
 
@@ -297,27 +324,38 @@
     list.push(cand);
   }
 
-  function shouldDegradeSplit2Col(subBox, safeRect, minFontPx, maxTotalLines) {
-    if (!subBox) return { degrade: false, reason: null };
+  function shouldDegradeSplit2Col(subBox, effectiveBoxW, fontPx, minFontPx, maxTotalLines) {
+    if (!subBox) return { degrade: false, reason: null, fittedFontPx: fontPx };
     if (subBox.fits_split === false) {
-      return { degrade: true, reason: 'explicit_split_overflow' };
+      return { degrade: true, reason: 'explicit_split_overflow', fittedFontPx: fontPx };
     }
     var colGap = Math.max(16, Math.round(num(subBox.col_gap_px, 24)));
-    var colW = subBox.col_w ? Math.round(num(subBox.col_w, 0)) : Math.floor((safeRect.w - colGap) / 2);
+    var colW = subBox.col_w ? Math.min(effectiveBoxW, Math.round(num(subBox.col_w, 0))) : Math.floor((effectiveBoxW - colGap) / 2);
     if (colW < 180) {
-      return { degrade: true, reason: 'narrow_col_width' };
+      return { degrade: true, reason: 'narrow_col_width', fittedFontPx: fontPx };
     }
     var pText = subBox.primaryText !== undefined ? subBox.primaryText : (subBox.primary_text || '');
     var sText = subBox.secondaryText !== undefined ? subBox.secondaryText : (subBox.secondary_text || '');
     if (pText || sText) {
-      var pLines = pText ? estimateLines(pText, minFontPx, colW) : 0;
-      var sLines = sText ? estimateLines(sText, Math.max(20, Math.round(minFontPx * 0.85)), colW) : 0;
       var maxPerCol = Math.max(1, Math.round(num(subBox.max_lines_per_col, 2)));
-      if (pLines > maxPerCol || sLines > maxPerCol || (pLines + sLines) > maxTotalLines + 1) {
-        return { degrade: true, reason: 'narrow_col_overflow' };
+      var pLinesMin = pText ? estimateLines(pText, minFontPx, colW) : 0;
+      var sLinesMin = sText ? estimateLines(sText, Math.max(20, Math.round(minFontPx * 0.85)), colW) : 0;
+      if (pLinesMin > maxPerCol || sLinesMin > maxPerCol || (pLinesMin + sLinesMin) > maxTotalLines + 1) {
+        return { degrade: true, reason: 'narrow_col_overflow', fittedFontPx: fontPx };
       }
+      // Fit the returned font size to the selected split column width (never below minFontPx).
+      var fitted = minFontPx;
+      for (var sz = fontPx; sz >= minFontPx; sz -= 2) {
+        var pl = pText ? estimateLines(pText, sz, colW) : 0;
+        var sl = sText ? estimateLines(sText, Math.max(20, Math.round(sz * 0.85)), colW) : 0;
+        if (pl <= maxPerCol && sl <= maxPerCol && (pl + sl) <= maxTotalLines + 1) {
+          fitted = sz;
+          break;
+        }
+      }
+      return { degrade: false, reason: null, fittedFontPx: fitted };
     }
-    return { degrade: false, reason: null };
+    return { degrade: false, reason: null, fittedFontPx: fontPx };
   }
 
   function resolveSubtitle(prefs, geom, safeRect, subBox, obstacles) {
@@ -347,13 +385,15 @@
     var boxH = Math.min(safeRect.h, Math.round(num(subBox.h, 120)));
 
     if (requestedSplit) {
-      var check = shouldDegradeSplit2Col(subBox, safeRect, minFontPx, maxTotalLines);
+      var check = shouldDegradeSplit2Col(subBox, boxW, fontPx, minFontPx, maxTotalLines);
       if (check.degrade) {
         mode = 'stacked_full';
         degraded = true;
         degradeReason = check.reason;
         boxW = Math.min(safeRect.w, Math.round(W * num(prefs.full_width_ratio, 0.86)));
         boxH = Math.min(safeRect.h, Math.round(num(subBox.stacked_h, Math.round(boxH * 1.15))));
+      } else {
+        fontPx = check.fittedFontPx;
       }
     }
 
@@ -386,20 +426,20 @@
       addCand(pos.x, pos.y, boxW, boxH, a, i);
     }
 
-    // 2. Horizontal escape around lower-corner obstacles (e.g. bottom-right circular PiP speaker)
+    // 2. Horizontal escape around lower-corner obstacles (faces, pip_speaker, name_strap, burned_caption, title_burnin, ui_focus)
     var minReadableW = Math.min(boxW, Math.max(Math.round(safeRect.w * 0.48), 320));
+    var defaultBottomY = anchorPosition('bottom_center', boxW, boxH, safeRect, bars, W, H).y;
     for (var k = 0; k < obstacles.length; k++) {
       var obs = obstacles[k];
-      if (obs.kind === 'pip_speaker' || obs.kind === 'name_strap' || obs.kind === 'face') {
-        var bottomY = anchorPosition('bottom_center', boxW, boxH, safeRect, bars, W, H).y;
+      if (obs.y + obs.h >= defaultBottomY - gapPx) {
         // Obstacle on right half -> shift subtitle left and narrow if needed
         if (obs.x + obs.w / 2 > W * 0.52) {
           var availLeftW = Math.floor(obs.x - gapPx - safeRect.x);
           if (availLeftW >= minReadableW) {
             var leftW = Math.min(boxW, availLeftW);
             var centeredLeftX = safeRect.x + Math.round((availLeftW - leftW) / 2);
-            addCand(safeRect.x, bottomY, leftW, boxH, 'bottom_left', 1, 'stacked_full', requestedSplit || degraded, requestedSplit ? 'obstacle_collision' : degradeReason);
-            addCand(centeredLeftX, bottomY, leftW, boxH, 'bottom_left', 1, 'stacked_full', requestedSplit || degraded, requestedSplit ? 'obstacle_collision' : degradeReason);
+            addCand(safeRect.x, defaultBottomY, leftW, boxH, 'bottom_left', 1, 'stacked_full', requestedSplit || degraded, requestedSplit ? 'obstacle_collision' : degradeReason);
+            addCand(centeredLeftX, defaultBottomY, leftW, boxH, 'bottom_left', 1, 'stacked_full', requestedSplit || degraded, requestedSplit ? 'obstacle_collision' : degradeReason);
           }
         }
         // Obstacle on left half -> shift subtitle right and narrow if needed
@@ -408,7 +448,7 @@
           var availRightW = Math.floor((safeRect.x + safeRect.w) - rightStart);
           if (availRightW >= minReadableW) {
             var rightW = Math.min(boxW, availRightW);
-            addCand(rightStart, bottomY, rightW, boxH, 'bottom_right', 1, 'stacked_full', requestedSplit || degraded, requestedSplit ? 'obstacle_collision' : degradeReason);
+            addCand(rightStart, defaultBottomY, rightW, boxH, 'bottom_right', 1, 'stacked_full', requestedSplit || degraded, requestedSplit ? 'obstacle_collision' : degradeReason);
           }
         }
       }
