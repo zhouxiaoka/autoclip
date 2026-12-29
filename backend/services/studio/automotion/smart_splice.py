@@ -826,6 +826,8 @@ def _run_single_pass_fallback(
             frames=int(meta["frames"]),
             has_audio=bool(meta["has_audio"]),
         )
+    except _CANCEL_ERRORS:
+        raise
     except (OSError, subprocess.SubprocessError) as exc:
         logger.warning("Smart splice single_pass_fallback failed: %s", type(exc).__name__)
         return SmartSpliceResult(
@@ -846,6 +848,7 @@ def _verify_spliced_output(
     ffprobe_bin: str | None,
     ffmpeg_bin: str,
     check_cfr_fps: bool = True,
+    expected_frames: int | None = None,
 ) -> tuple[bool, str, dict[str, Any]]:
     if not candidate.is_file() or candidate.stat().st_size == 0:
         return False, "missing_output", {}
@@ -859,6 +862,10 @@ def _verify_spliced_output(
         return False, "audio_missing", {}
     if abs(out_stream.duration - expected_stream.duration) > 0.25:
         return False, f"duration_mismatch:{out_stream.duration:.2f}!={expected_stream.duration:.2f}", {}
+    out_frames = int(stats.get("nb_read_frames") or 0)
+    if expected_frames is not None and expected_frames > 0 and out_frames > 0:
+        if abs(out_frames - expected_frames) > 2:
+            return False, f"frame_count_mismatch:{out_frames}!={expected_frames}", {}
     if check_cfr_fps and expected_stream.is_cfr and out_stream.r_frame_rate > 0:
         rel_diff = abs(float(out_stream.r_frame_rate) - expected_stream.fps) / expected_stream.fps
         if rel_diff > 0.03:
@@ -870,7 +877,7 @@ def _verify_spliced_output(
             "width": out_stream.width,
             "height": out_stream.height,
             "duration": out_stream.duration,
-            "frames": int(stats.get("nb_read_frames") or 0),
+            "frames": out_frames,
             "has_audio": bool(stats.get("has_audio")),
         },
     )
@@ -1001,12 +1008,15 @@ def smart_splice_cutaways(
             _checkpoint_if_bound()
             _run_media_cmd(mux_cmd, timeout=120.0, check=True)
 
+        orig_stats = _probe_media_stats(orig_mp4, ffprobe_bin=probe)
+        expected_frames = int(orig_stats["nb_read_frames"]) if orig_stats and orig_stats.get("nb_read_frames") else None
         ok, detail, meta = _verify_spliced_output(
             partial,
             expected_stream=stream,
             ffprobe_bin=probe,
             ffmpeg_bin=ffmpeg_bin,
             check_cfr_fps=True,
+            expected_frames=expected_frames,
         )
         if ok:
             partial.replace(output_path)
