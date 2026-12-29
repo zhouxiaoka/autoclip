@@ -3425,5 +3425,12 @@
   "editor.more_landscape_templates": "Meer liggend →",
   "editor.more_portrait_templates": "Meer staand →",
   "styles_lib.dual_tab_landscape": "16:9 Liggend · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Staand · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Staand · {{name}}",
+  "显示画面标题": "Schermtitel tonen",
+  "studio.launcher.output_language_pill": "Taal: {{language}}",
+  "studio.launcher.output_language_title": "Uitvoertaal",
+  "studio.launcher.output_language_hint": "Bepaalt de taal van ondertitels, titels en postteksten. Een specifieke taal overschrijft platformstandaarden.",
+  "studio.launcher.output_language_source": "Bron volgen",
+  "studio.launcher.output_language_platform_zh": "Chinees (platform)",
+  "studio.launcher.output_language_mixed": "Bron / Chinees"
 }

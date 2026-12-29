@@ -3425,5 +3425,12 @@
   "editor.more_landscape_templates": "Plus en paysage →",
   "editor.more_portrait_templates": "Plus en portrait →",
   "styles_lib.dual_tab_landscape": "16:9 Paysage · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Portrait · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Portrait · {{name}}",
+  "显示画面标题": "Afficher le titre à l’écran",
+  "studio.launcher.output_language_pill": "Langue : {{language}}",
+  "studio.launcher.output_language_title": "Langue de sortie",
+  "studio.launcher.output_language_hint": "Définit la langue des sous-titres, titres et légendes. Une langue choisie prévaut sur la plateforme.",
+  "studio.launcher.output_language_source": "Suivre la source",
+  "studio.launcher.output_language_platform_zh": "Chinois (plateforme)",
+  "studio.launcher.output_language_mixed": "Source / Chinois"
 }

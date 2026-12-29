@@ -3425,5 +3425,12 @@
   "editor.more_landscape_templates": "Lebih banyak lanskap →",
   "editor.more_portrait_templates": "Lebih banyak potret →",
   "styles_lib.dual_tab_landscape": "16:9 Lanskap · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Potret · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Potret · {{name}}",
+  "显示画面标题": "Tampilkan judul di layar",
+  "studio.launcher.output_language_pill": "Bahasa: {{language}}",
+  "studio.launcher.output_language_title": "Bahasa keluaran",
+  "studio.launcher.output_language_hint": "Mengatur bahasa takarir, judul, dan teks unggahan. Memilih bahasa tertentu menimpa bawaan platform.",
+  "studio.launcher.output_language_source": "Ikuti sumber",
+  "studio.launcher.output_language_platform_zh": "Mandarin (platform)",
+  "studio.launcher.output_language_mixed": "Sumber / Mandarin"
 }

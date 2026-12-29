@@ -3425,5 +3425,12 @@
   "editor.more_landscape_templates": "Daha fazla yatay →",
   "editor.more_portrait_templates": "Daha fazla dikey →",
   "styles_lib.dual_tab_landscape": "16:9 Yatay · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Dikey · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Dikey · {{name}}",
+  "显示画面标题": "Ekran başlığını göster",
+  "studio.launcher.output_language_pill": "Dil: {{language}}",
+  "studio.launcher.output_language_title": "Çıktı dili",
+  "studio.launcher.output_language_hint": "Altyazı, başlık ve gönderi metni dilini belirler. Belirli bir dil seçmek platform varsayılanını geçersiz kılar.",
+  "studio.launcher.output_language_source": "Kaynağı izle",
+  "studio.launcher.output_language_platform_zh": "Çince (platform)",
+  "studio.launcher.output_language_mixed": "Kaynak / Çince"
 }

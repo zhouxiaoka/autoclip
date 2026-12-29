@@ -1,7 +1,12 @@
-# Editorial cutaways · experimental Studio adapter
+# Editorial cutaways · Studio AutoMotion Beta adapter
 
-This opt-in backend path consumes the existing layered plate and frame clock.
-It does not alter the default export or add a client switch.
+This production-hardened Studio adapter consumes the existing layered plate and
+frame clock to produce an enhanced sidecar copy without altering the original
+export. Progressive AutoMotion ships enabled by default in `top1` mode
+(configurable as `top1` / `all` / `off` in Import Preferences), uses a 40s
+wall-clock budget (`AUTOMOTION_BETA_BUDGET_SEC = 40.0`), and is gated by the
+PostHog remote feature flag `studio_automotion_beta_v1` (default `true`,
+safe-mode `false`) for instant remote kill-switch or percentage rollout.
 
 1. Use a fresh, immutable Studio snapshot. Supply a clean 1920×1080
    `editorial_landscape` or 1080×1920 `editorial` plate, ordered cues, shot boundaries and real protected
@@ -78,9 +83,11 @@ uses the v1.0 subset below. No template ZIP changes are required.
 
 ## Studio Beta handoff (autoclip.motion/0.2)
 
-Call the following on the host job worker after the user opts in. Keep the
-original variant until the final hook succeeds. Verify the installed package,
-its permission for opaque cutaways and its digest before requesting a plan.
+Called on the host job worker either progressively (default `top1` mode after
+original delivery) or when the user manually triggers enhancement on an eligible
+variant (gated by `studio_automotion_beta_v1`). Keep the original variant
+intact until the final hook succeeds. Verify the installed package, its
+permission for opaque cutaways and its digest before requesting a plan.
 
 ```python
 from backend.services.studio.automotion import prepare_ink_cutaways
@@ -93,11 +100,11 @@ plan = prepare_ink_cutaways(
         "template_id": installed_id,
         "template_digest": installed_sha256,
         "caption_safe_rect": caption_safe_rect,
-        "llm_policy": {"max_calls": 1, "timeout_s": 25, "allow_cloud_llm": cloud_allowed},
+        "llm_policy": {"max_calls": 1, "timeout_s": 40, "allow_cloud_llm": cloud_allowed},
     },
     design_tokens,  # None selects the built-in profile
     llm_call,
-    budget_sec=25.0,
+    budget_sec=40.0,
 )
 if plan.receipt.status == "enhanced":
     prepared = plan.render(measure=measure, folder=private_scratch)

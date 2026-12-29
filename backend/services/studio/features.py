@@ -41,6 +41,7 @@ DEFAULTS: dict[str, bool | str] = {
     'studio_motion_custom_scene_v1': False,
     'studio_labs_visible': False,
     'studio_one_click_launcher_v1': True,
+    'studio_automotion_beta_v1': True,
 }
 
 # Safe mode value when it differs from the build default (default-on features).
@@ -56,6 +57,7 @@ SAFE_OFF: dict[str, bool | str] = {
     'studio_hook_studio_v1': False,
     'studio_labs_visible': False,
     'studio_one_click_launcher_v1': False,
+    'studio_automotion_beta_v1': False,
 }
 
 

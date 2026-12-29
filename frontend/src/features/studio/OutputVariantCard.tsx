@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import { acToast, Btn, Icon, fmtDuration } from '../../ui'
+import { useFlag } from '../../analytics/flags'
 import {
   trackAutoMotionRequested,
   trackAutoMotionVersionSwitched,
@@ -255,11 +256,12 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
       setSwitchingVersion(false)
     }
   }
+  const autoMotionFlagOn = useFlag('studio_automotion_beta_v1') !== false
   const timedOutKeptLive = autoMotion?.status === 'kept_live' && autoMotion?.reason === 'llm_timeout'
   const autoTriggerSilent = autoMotion?.trigger === 'auto'
     && (autoMotion.status === 'kept_live' || autoMotion.status === 'fallback' || autoMotion.status === 'failed')
   const autoMotionEligible = isAutoMotionTemplateEligible(variant, draft, job, autoMotion)
-  const showAutoMotionTrigger = completed && autoMotionEligible && !!variant.render_job_id && !hasEnhancedVideo && !autoMotionRunning && !autoMotionQueued && (autoMotion?.status !== 'kept_live' || timedOutKeptLive)
+  const showAutoMotionTrigger = autoMotionFlagOn && completed && autoMotionEligible && !!variant.render_job_id && !hasEnhancedVideo && !autoMotionRunning && !autoMotionQueued && (autoMotion?.status !== 'kept_live' || timedOutKeptLive)
   const showAutoMotionNote = completed && !autoMotionRunning && !autoTriggerSilent && (autoMotion?.status === 'kept_live' || autoMotion?.status === 'fallback' || autoMotion?.status === 'failed')
   const runningStageLabel = autoMotion?.stage === 'analyzing'
     ? t('automotion.beta.stage_analyzing')

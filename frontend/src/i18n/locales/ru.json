@@ -3425,5 +3425,12 @@
   "editor.more_landscape_templates": "Ещё 16:9 →",
   "editor.more_portrait_templates": "Ещё 9:16 →",
   "styles_lib.dual_tab_landscape": "16:9 Гориз. · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Вертик. · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Вертик. · {{name}}",
+  "显示画面标题": "Показывать заголовок на экране",
+  "studio.launcher.output_language_pill": "Язык: {{language}}",
+  "studio.launcher.output_language_title": "Язык итогового видео",
+  "studio.launcher.output_language_hint": "Определяет язык субтитров, заголовков и описаний. Явный выбор имеет приоритет над платформой.",
+  "studio.launcher.output_language_source": "Как в оригинале",
+  "studio.launcher.output_language_platform_zh": "Китайский (платформа)",
+  "studio.launcher.output_language_mixed": "Оригинал / Китайский"
 }

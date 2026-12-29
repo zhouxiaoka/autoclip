@@ -28,7 +28,7 @@ function loadTs(file, mocks = {}, fromDir = SETTINGS, resolvedMocks = null) {
     }
     return map
   })()
-  const source = fs.readFileSync(abs, 'utf8')
+  const source = fs.readFileSync(abs, 'utf8').replace(/\bimport\.meta\.env\b/g, '({})')
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
     fileName: abs,

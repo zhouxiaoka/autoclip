@@ -3425,5 +3425,12 @@
   "editor.more_landscape_templates": "المزيد من 16:9 →",
   "editor.more_portrait_templates": "المزيد من 9:16 →",
   "styles_lib.dual_tab_landscape": "16:9 أفقي · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 عمودي · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 عمودي · {{name}}",
+  "显示画面标题": "إظهار عنوان الشاشة",
+  "studio.launcher.output_language_pill": "اللغة: {{language}}",
+  "studio.launcher.output_language_title": "لغة المخرجات",
+  "studio.launcher.output_language_hint": "تحدد لغة الترجمة والعناوين ونص النشر. اختيار لغة محددة يتجاوز الإعداد الافتراضي للمنصة.",
+  "studio.launcher.output_language_source": "حسب الفيديو الأصلي",
+  "studio.launcher.output_language_platform_zh": "الصينية (المنصة)",
+  "studio.launcher.output_language_mixed": "الأصل / الصينية"
 }
