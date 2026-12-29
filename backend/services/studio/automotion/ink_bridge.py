@@ -213,6 +213,12 @@ def _prepare(c, tokens, llm_call, start, deadline, progress):
         calls_made += 1
         progress.candidate_windows = len(data["windows"])
         try:
+            from backend.core import llm_usage
+
+            llm_usage.set_last_finish_reason(None)
+        except Exception:  # noqa: BLE001
+            llm_usage = None  # type: ignore[assignment]
+        try:
             raw = ink_provider.invoke(llm_call, prompt_text, data, deadline)
         except TimeoutError:
             error = "llm_timeout"
@@ -236,26 +242,34 @@ def _prepare(c, tokens, llm_call, start, deadline, progress):
             if monotonic() >= deadline:
                 error = "llm_timeout"
             else:
-                try:
-                    return ink_provider.decision(raw)
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    AttributeError,
-                    RecursionError,
-                ) as exc:
+                finish_reason = llm_usage.last_finish_reason() if llm_usage is not None else None
+                if finish_reason in ("length", "max_tokens"):
                     error = "schema_invalid"
-                    if isinstance(exc, json.JSONDecodeError):
-                        error_detail = "invalid_json"
-                    else:
-                        msg = str(exc).strip()
-                        error_detail = msg[:80] if msg else type(exc).__name__
-                    logger.info(
-                        "AutoMotion ink decision parse rejected: template=%s detail=%s",
-                        template,
-                        error_detail,
-                    )
+                    error_detail = "incomplete"
+                elif finish_reason in ("content_filter", "safety", "recitation", "refusal"):
+                    error = "schema_invalid"
+                    error_detail = "refused"
+                else:
+                    try:
+                        return ink_provider.decision(raw)
+                    except (
+                        ValueError,
+                        TypeError,
+                        KeyError,
+                        AttributeError,
+                        RecursionError,
+                    ) as exc:
+                        error = "schema_invalid"
+                        if isinstance(exc, json.JSONDecodeError):
+                            error_detail = "invalid_json"
+                        else:
+                            msg = str(exc).strip()
+                            error_detail = msg[:80] if msg else type(exc).__name__
+                        logger.info(
+                            "AutoMotion ink decision parse rejected: template=%s detail=%s",
+                            template,
+                            error_detail,
+                        )
         return {"scenes": []}
 
     result = am.direct(

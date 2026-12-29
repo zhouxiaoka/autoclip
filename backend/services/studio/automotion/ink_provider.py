@@ -30,9 +30,9 @@ def _json(value):
     if fence:
         return json.loads(fence[1], object_pairs_hook=_object)
     # Some models prepend a brief lead-in sentence before a single fenced JSON block.
-    # Require exactly one pair of fence delimiters (no extra/unclosed blocks).
-    if text.count("```") == 2:
-        fences = re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.IGNORECASE | re.DOTALL)
+    # Count line-level fence delimiters so literal triple backticks inside JSON strings are not miscounted.
+    if len(re.findall(r"(?m)^\s*```", text)) == 2:
+        fences = re.findall(r"(?m)^\s*```(?:json)?\s*\n(\{.*?\})\s*\n\s*```", text, re.IGNORECASE | re.DOTALL)
         if len(fences) == 1:
             return json.loads(fences[0], object_pairs_hook=_object)
     return json.loads(text, object_pairs_hook=_object)

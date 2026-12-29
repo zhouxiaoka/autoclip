@@ -136,7 +136,7 @@ _LIMIT_PREFIX_RE = re.compile(
     re.IGNORECASE,
 )
 _UNIT_SUFFIX_RE = re.compile(
-    r"^(?:%|％|[万千亿]|美元|亿元|个百分点|(?:million|billion|percent|thousand|years?|plus)\b)",
+    r"^(?:亿元|万元|千元|美元|人民币|欧元|英镑|日元|港元|个百分点|百分点|%|％|[万千亿]|(?:million|billion|percent|thousand|years?|plus)\b)",
     re.IGNORECASE,
 )
 
@@ -703,6 +703,7 @@ def _compile(
     shots,
     *,
     repair: bool = False,
+    repair_flag: list[bool] | None = None,
 ):
     w = windows[scene.window]
     count = len(scene.beats)
@@ -729,6 +730,13 @@ def _compile(
     cue_order = {key: index for index, key in enumerate(cues)}
     last_offset = -1
     compiled_repaired = False
+
+    def _mark_repaired() -> None:
+        nonlocal compiled_repaired
+        compiled_repaired = True
+        if repair_flag is not None:
+            repair_flag[0] = True
+
     for i, b in enumerate(scene.beats):
         q = cues[b.cue]
         if i:
@@ -742,6 +750,7 @@ def _compile(
             span = (b.cue,)
         original = " ".join(" ".join(cues[q].text.split()) for q in span)
         text = _norm(original)
+        orig_cue_length = len(" ".join(q.text.split()))
         cue_length = len(_norm(q.text))
         label = _norm(b.label)
         prev = previous.get(b.cue)
@@ -749,11 +758,11 @@ def _compile(
         # Tier 1 deterministic quote/cue grounding repair (100% verbatim from cue, zero hallucination).
         first_hit = _find_quote(label, text, start) if repair else None
         if repair and (first_hit is None or first_hit.start() >= cue_length):
-            snapped = _snap_verbatim_quote(b.label, original, cue_length, start=start)
+            snapped = _snap_verbatim_quote(b.label, original, orig_cue_length, start=start)
             if snapped:
                 b = Beat(cue=b.cue, label=snapped)
                 label = _norm(b.label)
-                compiled_repaired = True
+                _mark_repaired()
             elif b.cue in w.cues:
                 min_order = cue_order[beats[-1].cue] if i else 0
                 for alt_id in w.cues:
@@ -763,22 +772,28 @@ def _compile(
                     alt_span = w.cues[alt_pos : alt_pos + 2]
                     alt_orig = " ".join(" ".join(cues[x].text.split()) for x in alt_span)
                     alt_text = _norm(alt_orig)
+                    alt_orig_cue_len = len(" ".join(cues[alt_id].text.split()))
                     alt_cue_len = len(_norm(cues[alt_id].text))
                     alt_start = last_offset + 1 if i and alt_id == beats[-1].cue else 0
                     alt_hit = _find_quote(label, alt_text, alt_start)
-                    alt_snapped = None if alt_hit else _snap_verbatim_quote(b.label, alt_orig, alt_cue_len, start=alt_start)
+                    alt_snapped = (
+                        None
+                        if (alt_hit and alt_hit.start() < alt_cue_len)
+                        else _snap_verbatim_quote(b.label, alt_orig, alt_orig_cue_len, start=alt_start)
+                    )
                     if (alt_hit and alt_hit.start() < alt_cue_len) or alt_snapped:
                         b = Beat(cue=alt_id, label=alt_snapped or b.label)
                         q = cues[alt_id]
                         span = alt_span
                         original = alt_orig
                         text = alt_text
+                        orig_cue_length = alt_orig_cue_len
                         cue_length = alt_cue_len
                         start = alt_start
                         label = _norm(b.label)
                         prev = previous.get(b.cue)
                         before = prev.text if prev else ""
-                        compiled_repaired = True
+                        _mark_repaired()
                         break
         # Tier 1 verbatim expansion for adjacent numeric qualifiers/units inside the same span.
         if repair and _has_number(label):
@@ -786,7 +801,9 @@ def _compile(
             if expanded:
                 b = Beat(cue=b.cue, label=expanded)
                 label = _norm(b.label)
-                compiled_repaired = True
+                _mark_repaired()
+        if repair and scene.kind == "metric" and (scene.relation == "pair" or i == count - 1):
+            require(_metric_quantity(b.label), "missing_metric")
         # Preserve the exact spoken polarity. Numbers still require all
         # qualifiers to be present in the director's own quote.
         if scene.kind != "metric" and (hit := _find_quote(label, text, start)):
@@ -988,6 +1005,7 @@ def direct(
     except Exception:  # noqa: BLE001 - optional provider boundary
         return Result("director_unavailable")
     tier1_repaired = False
+    compile_flag = [False]
     try:
         sanitized_raw, tier1_repaired = _sanitize_decision_payload(raw) if repair else (raw, False)
         decisions = Decision.model_validate(sanitized_raw)
@@ -1000,7 +1018,15 @@ def direct(
         for scene in decisions.scenes:
             try:
                 cut, scene_repaired = _compile(
-                    scene, windows, cues, previous, following, context_only, shots, repair=repair
+                    scene,
+                    windows,
+                    cues,
+                    previous,
+                    following,
+                    context_only,
+                    shots,
+                    repair=repair,
+                    repair_flag=compile_flag,
                 )
                 cuts.append(cut)
                 if scene_repaired:
@@ -1123,4 +1149,4 @@ def direct(
                 if raw_msg
                 else type(exc).__name__
             )
-        return Result("invalid_design", detail_reason=detail, repaired=tier1_repaired)
+        return Result("invalid_design", detail_reason=detail, repaired=tier1_repaired or compile_flag[0])

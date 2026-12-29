@@ -305,12 +305,58 @@ def test_coderabbit_edge_cases_casefold_relocation_extra_fence_and_dropped_code(
     bad_fences = 'Lead-in:\n```json\n{"scenes":[]}\n```\n```json\n[]\n```'
     assert prepare_ink_cutaways(clip, None, Mock(return_value=bad_fences)).receipt.reason == "schema_invalid"
 
-    # 4) Dropped 3rd scene containing security-sensitive key must still be rejected
-    three_scenes_bad = {
+    # 4) Dropped 3rd scene containing security-sensitive key must still be rejected,
+    #    while the exact same 3-scene payload without "code" truncates cleanly to enhanced.
+    three_scenes_ok = {
         "scenes": [
-            {"window": "w0", "kind": "metric", "relation": "focus", "beats": [{"cue": "q1", "label": "约50%"}], "reason": "ok"},
-            {"window": "w0", "kind": "metric", "relation": "focus", "beats": [{"cue": "q1", "label": "约50%"}], "reason": "ok"},
-            {"window": "w0", "kind": "metric", "relation": "focus", "beats": [{"cue": "q1", "label": "约50%"}], "reason": "ok", "code": "alert(1)"},
+            {"window": "w0", "kind": "metric", "relation": "focus", "beats": [{"cue": "q1", "label": "约50%"}], "reason": "ok1"},
+            {"window": "w2", "kind": "process", "relation": "parts", "beats": [{"cue": "q3", "label": "真实口播"}, {"cue": "q3", "label": "口播内容"}], "reason": "ok2"},
+            {"window": "w0", "kind": "metric", "relation": "focus", "beats": [{"cue": "q1", "label": "约50%"}], "reason": "extra"},
         ]
     }
+    assert prepare_ink_cutaways(clip, None, Mock(return_value=three_scenes_ok)).receipt.status == "enhanced"
+
+    three_scenes_bad = copy.deepcopy(three_scenes_ok)
+    three_scenes_bad["scenes"][2]["code"] = "alert(1)"
     assert prepare_ink_cutaways(clip, None, Mock(return_value=three_scenes_bad)).receipt.reason == "schema_invalid"
+
+    # 5) Full Chinese currency unit ("30亿元") must NOT truncate to "30亿"
+    clip_cny = _make_clip(
+        cues=[{"id": "q0", "start": 100, "end": 220, "text": "总投资达到30亿元"}],
+        max_calls=1,
+    )
+    out_cny = prepare_ink_cutaways(
+        clip_cny,
+        None,
+        Mock(
+            return_value={
+                "scenes": [
+                    {
+                        "window": "w0",
+                        "kind": "metric",
+                        "relation": "focus",
+                        "beats": [{"cue": "q0", "label": "30"}],
+                        "reason": "Investment scale.",
+                    }
+                ]
+            }
+        ),
+    )
+    assert out_cny.receipt.status == "enhanced"
+    assert out_cny._plan is not None
+    assert out_cny._plan.cuts[0].scene.beats[0].label == "30亿元"
+
+    # 6) Text-only adapter truncated by provider finish_reason="length" must NOT trigger Tier 2 retry
+    from backend.core import llm_usage
+
+    calls_trunc: list[int] = []
+
+    def truncated_text_llm(prompt, data, *, timeout_s=25.0):
+        calls_trunc.append(1)
+        llm_usage.set_last_finish_reason("length")
+        return '{"scenes": [{"window": "w0"'
+
+    out_trunc_text = prepare_ink_cutaways(_make_clip(max_calls=2), None, truncated_text_llm, budget_sec=25.0)
+    assert out_trunc_text.receipt.reason == "schema_invalid"
+    assert out_trunc_text.receipt.detail_reason == "incomplete"
+    assert len(calls_trunc) == 1
