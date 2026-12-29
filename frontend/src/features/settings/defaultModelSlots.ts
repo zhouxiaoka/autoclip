@@ -10,7 +10,7 @@ import { t } from '../../i18n'
 import { failedCheck, connectionReady, endpointProviderReady, visionFollowLacksCapability } from './modelSettingsLogic'
 export { modelHasVision } from './modelSettingsLogic'
 import { listFromOffers } from './customProvider'
-import { enabledModelIds } from './modelVisibility'
+import { enabledModelIds, isAimlapi, rankAimlapiModels } from './modelVisibility'
 import { findCatalogConnection, matchedCatalogPreset } from './providerCatalogView'
 import { syncFollowingCover } from './modelDefaults'
 import { analysisCandidates, getProvider } from './providerPresets'
@@ -118,7 +118,19 @@ export function collectModelGroups(settings: ModelSettings, lists: Record<string
       })
     }
   }
-  return Object.keys(byId).sort((a, b) => a.localeCompare(b)).map(modelId => ({
+  const ordered = Object.keys(byId).sort((a, b) => a.localeCompare(b))
+  if (purpose === 'vision' || purpose === 'cover') {
+    // Reorder only AIMLAPI slots, preserving the positions of other providers.
+    const accounts = settings.connections.filter(isAimlapi)
+    const accountIds = new Set(accounts.map(c => c.id))
+    const positions: number[] = []
+    ordered.forEach((id, i) => {
+      if (byId[id].some(offer => accountIds.has(offer.connectionId))) positions.push(i)
+    })
+    const eligible = positions.map(i => ({ id: ordered[i] }))
+    rankAimlapiModels(accounts[0], purpose, eligible).forEach(({ id }, i) => { ordered[positions[i]] = id })
+  }
+  return ordered.map(modelId => ({
     modelId,
     offers: byId[modelId].sort((a, b) => {
       if (a.connected !== b.connected) return a.connected ? -1 : 1

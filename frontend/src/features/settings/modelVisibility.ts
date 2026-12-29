@@ -110,7 +110,7 @@ function assignedModels(settings: ModelSettings, connectionId: string): string[]
   return bindings.filter(b => b?.connection_id === connectionId && b.model).map(b => b!.model!)
 }
 
-function isAimlapi(connection?: Connection | null): boolean {
+export function isAimlapi(connection?: Connection | null): boolean {
   if (!connection?.base_url) return false
   try {
     return new URL(connection.base_url).hostname === 'api.aimlapi.com'
@@ -120,7 +120,7 @@ function isAimlapi(connection?: Connection | null): boolean {
 }
 
 /** Rank only eligible entries. Never inject missing IDs or change a binding. */
-export function rankAimlapiModels(connection: Connection | null | undefined, role: Role, models: ModelEntry[]) {
+export function rankAimlapiModels<T extends { id: string }>(connection: Connection | null | undefined, role: Role, models: T[]) {
   if (role === 'transcription' || !isAimlapi(connection)) return models
   const ids = recommendations[role === 'cover' ? 'image' : role]
   const order = new Map(ids.map((id, index) => [id, index]))
