@@ -290,7 +290,10 @@ def _coalesce_replaceable_speaking_shots(shots: list[Shot]) -> list[Shot]:
             and shot.narrative_role == "speaking"
             and merged[-1].primary_subject in ("face", "body")
             and shot.primary_subject in ("face", "body")
+            and merged[-1].speaker_confidence in ("medium", "high")
+            and shot.speaker_confidence in ("medium", "high")
             and merged[-1].people_count == shot.people_count
+            and merged[-1].speaker_id is not None
             and merged[-1].speaker_id == shot.speaker_id
             and shot.source_end_us > merged[-1].source_start_us
         ):
@@ -366,7 +369,7 @@ def _timeline(c: ClipContext, base: dict):
                 )
         offset += duration
     require(abs(offset * rate - frames) < 1, "plate_duration")
-    effective_cues = cues if c.source_cues is not None else list(base.get("cues") or [])
+    effective_cues = cues if c.source_cues is not None else [_row(q) for q in (base.get("cues") or [])]
     shots = _promote_speech_backed_talking_shots(shots, effective_cues, aspect=aspect, rate=rate)
     shots = _coalesce_replaceable_speaking_shots(shots)
     base["shots"] = shots

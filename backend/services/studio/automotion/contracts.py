@@ -380,8 +380,8 @@ class InFrameOverlaySpec(_ContractModel):
     anchor: InFrameOverlayAnchor = "top_right"
     normalized_rect: tuple[float, float, float, float] = (0.56, 0.08, 0.38, 0.32)
     alpha_asset_path: str = ""
-    start_frame: int = 0
-    end_frame: int = 0
+    start_frame: int = Field(default=0, ge=0)
+    end_frame: int = Field(default=0, ge=0)
     avoid_face_collision: bool = True
 
     @model_validator(mode="after")

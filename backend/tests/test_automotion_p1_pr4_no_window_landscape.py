@@ -291,6 +291,9 @@ def test_demo_burned_caption_and_manual_guardrails_stay_strict(case_name, shot_s
         source_cues=_standard_cues(),
         has_demo_slide=has_demo_slide,
     )
+    frozen_ctx, _ = ink_context.freeze(ink_context.ClipContext.model_validate(raw))
+    assert frozen_ctx.shots[0].narrative_role != "speaking", f"{case_name} must not be promoted to speaking"
+
     llm_calls = []
     plan = ink_bridge.prepare_ink_cutaways(
         raw,
@@ -302,8 +305,100 @@ def test_demo_burned_caption_and_manual_guardrails_stay_strict(case_name, shot_s
     assert plan.receipt.reason in ("demo_preserved", "manual_preserved", "no_window")
 
 
+def test_coalesce_rejects_low_confidence_and_missing_speaker_id():
+    """Never coalesce across low-confidence boundaries or unidentified (None) speaker_ids."""
+    raw_low = _make_clip_context(
+        aspect="portrait",
+        template_id="editorial",
+        duration=10.0,
+        shot_states=[
+            {
+                "shot_start": 0.0,
+                "shot_end": 5.0,
+                "person_count": "solo",
+                "shot_scale": "closeup",
+                "narrative_role": "speaking",
+                "speaker_confidence": "high",
+                "active_speaker": "spk_a",
+                "protected_regions": [],
+            },
+            {
+                "shot_start": 5.0,
+                "shot_end": 10.0,
+                "person_count": "solo",
+                "shot_scale": "closeup",
+                "narrative_role": "speaking",
+                "speaker_confidence": "low",
+                "active_speaker": "spk_a",
+                "protected_regions": [],
+            },
+        ],
+        source_cues=[{"start": 1.0, "end": 8.0, "text": "Hello world."}],
+    )
+    ctx_low, _ = ink_context.freeze(ink_context.ClipContext.model_validate(raw_low))
+    assert len(ctx_low.shots) == 2
+    assert ctx_low.shots[1].protection_known is False
+
+    raw_none = _make_clip_context(
+        aspect="portrait",
+        template_id="editorial",
+        duration=10.0,
+        shot_states=[
+            {
+                "shot_start": 0.0,
+                "shot_end": 5.0,
+                "person_count": "solo",
+                "shot_scale": "closeup",
+                "narrative_role": "speaking",
+                "speaker_confidence": "high",
+                "active_speaker": None,
+                "protected_regions": [],
+            },
+            {
+                "shot_start": 5.0,
+                "shot_end": 10.0,
+                "person_count": "solo",
+                "shot_scale": "closeup",
+                "narrative_role": "speaking",
+                "speaker_confidence": "high",
+                "active_speaker": None,
+                "protected_regions": [],
+            },
+        ],
+        source_cues=[{"start": 1.0, "end": 8.0, "text": "Hello world."}],
+    )
+    ctx_none, _ = ink_context.freeze(ink_context.ClipContext.model_validate(raw_none))
+    assert len(ctx_none.shots) == 2
+
+
+def test_base_cues_with_validated_cue_models_do_not_raise():
+    """Validated Cue objects inside base['cues'] must be normalized cleanly during promotion."""
+    from backend.services.studio.automotion.director import Cue
+
+    raw = _make_clip_context(
+        aspect="landscape",
+        template_id="editorial_landscape",
+        shot_states=[
+            {
+                "shot_start": 0.0,
+                "shot_end": 14.0,
+                "person_count": "solo",
+                "shot_scale": "wide",
+                "narrative_role": "establishing",
+                "speaker_confidence": "unknown",
+                "protected_regions": [],
+            }
+        ],
+        source_cues=_standard_cues(),
+    )
+    raw["source_cues"] = None
+    raw["base"]["cues"] = [Cue(id="q0", start=15, end=375, text="Revenue doubled.")]
+    ctx, _ = ink_context.freeze(ink_context.ClipContext.model_validate(raw))
+    assert ctx.shots[0].narrative_role == "speaking"
+
+
 def test_in_frame_overlay_spec_phase2_reservation():
-    """Phase 2 Mode 2 InFrameOverlaySpec validates bounds and frame span."""
+    """Phase 2 Mode 2 InFrameOverlaySpec validates bounds and non-negative frame span."""
     spec = InFrameOverlaySpec(
         anchor="top_right",
         normalized_rect=(0.58, 0.08, 0.36, 0.30),
@@ -317,3 +412,5 @@ def test_in_frame_overlay_spec_phase2_reservation():
         InFrameOverlaySpec(normalized_rect=(0.8, 0.1, 0.3, 0.2), start_frame=0, end_frame=60)
     with pytest.raises(ValidationError):
         InFrameOverlaySpec(normalized_rect=(0.5, 0.1, 0.3, 0.2), start_frame=120, end_frame=60)
+    with pytest.raises(ValidationError):
+        InFrameOverlaySpec(start_frame=-90, end_frame=-1)
