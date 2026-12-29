@@ -65,6 +65,8 @@ class AccountModelList:
     network_kind: str = ""
     # Internal eligibility for recovery, classified from the same rows as settings.
     capabilities: dict[str, str] = field(default_factory=dict)
+    # Membership for non-chat probes only. Keep these IDs out of chat recovery.
+    account_ids: Optional[set[str]] = None
 
     def as_api(self) -> dict:
         return {
@@ -714,6 +716,7 @@ def fetch_provider_models(
     if aimlapi:
         url = _with_query(url, include=aimlapi_models.INCLUDE)
 
+    account_ids = set() if aimlapi else None
     collected: list[str] = []
     capabilities: dict[str, str] = {}
     seen: set[str] = set()
@@ -766,8 +769,16 @@ def fetch_provider_models(
             return _failed(_as_classified(UpstreamErrorType.BAD_ENDPOINT), host, pages=pages)
 
         page = payload
-        if aimlapi:
-            page = aimlapi_models.select_routes(_payload_items(payload, resolved_protocol), chat_only=True)
+        if account_ids is not None:
+            items = _payload_items(payload, resolved_protocol)
+            # Pagination follows the upstream page, even if it contains no chat rows.
+            route_ids = extract_model_ids(items, protocol=resolved_protocol)
+            for model_id in route_ids:
+                if len(account_ids) >= MAX_MODELS and model_id not in account_ids:
+                    truncated = True
+                    break
+                account_ids.add(model_id)
+            page = aimlapi_models.select_routes(items, chat_only=True)
         page_ids, page_caps = _page_models(page, resolved_protocol, provider)
         for name in page_ids:
             if name in seen:
@@ -782,7 +793,7 @@ def fetch_provider_models(
         if truncated:
             break
 
-        kind, cursor = _next_cursor(payload, resolved_protocol, page_ids=page_ids)
+        kind, cursor = _next_cursor(payload, resolved_protocol, page_ids=route_ids if account_ids is not None else page_ids)
         if not kind:
             break
         if cursor is None:
@@ -831,6 +842,7 @@ def fetch_provider_models(
     return AccountModelList(
         ok=True,
         models=models,
+        account_ids=account_ids,
         recommended=recommended,
         truncated=truncated,
         source="live",

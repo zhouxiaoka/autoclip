@@ -456,7 +456,7 @@ async def fetch_openai_compatible_models(base_url: str, api_key: str) -> List[st
         rows = data.get("data") if isinstance(data, dict) else data
         if not isinstance(rows, list):
             return []
-        return _extract_openai_model_ids(aimlapi_models.select_routes(rows, chat_only=True))
+        return _extract_openai_model_ids(aimlapi_models.select_routes(rows, legacy_catalog=True))
     data = await _http_get_json(f"{url}/models", headers=headers, trust_env=not is_local_url(url))
     return _extract_openai_model_ids(data)
 
