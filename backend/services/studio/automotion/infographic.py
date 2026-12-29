@@ -182,6 +182,46 @@ class WindowBudget(Record):
     min_gap_frames: int = Field(default=0, ge=0)
 
 
+def _classify_no_window(
+    c: Context,
+    budget: WindowBudget | None = None,
+    context_only: frozenset[str] = frozenset(),
+) -> str:
+    """Return a zero-PII machine sub-reason explaining why ``_windows`` returned empty."""
+    budget = budget or WindowBudget()
+    rate = Fraction(c.fps_num, c.fps_den)
+    minimum, target = math.ceil(3 * rate), math.floor(5 * rate)
+    minimum = max(minimum, budget.min_cutaway_frames)
+    target = min(target, budget.max_cutaway_frames or target)
+    if target < minimum or not budget.max_cutaways:
+        return "other"
+
+    if not any(s.protection_known for s in c.shots):
+        return "shot_states_missing"
+
+    speaking = [s for s in c.shots if not s.manual and s.protection_known and s.narrative_role == "speaking" and s.primary_subject in ("face", "body")]
+    if not speaking:
+        return "no_speaking_shot"
+
+    rep = [s for s in speaking if replaceable(s)]
+    if not rep:
+        return "protected_region_blocked"
+
+    has_long_enough = False
+    for shot in rep:
+        lead = 5 if shot.people_count in ("duo", "group") else 3
+        lo = max(shot.start, math.ceil(lead * rate), budget.min_live_lead_frames)
+        if shot.start < 3 * rate:
+            lo = max(lo, shot.start + math.ceil(rate))
+        hi = min(shot.end, c.frames - max(math.ceil(rate), budget.min_live_tail_frames))
+        if hi - lo >= minimum:
+            has_long_enough = True
+            break
+    if not has_long_enough:
+        return "all_shots_too_short"
+    return "no_cues_in_window"
+
+
 def _windows(
     c: Context,
     budget: WindowBudget | None = None,
@@ -633,7 +673,7 @@ def direct(
         require(all(a.start <= b.start for a, b in zip(c.cues, c.cues[1:])), "unsorted")
         windows = _windows(c, budget, context_only)
         if not windows:
-            return Result("no_window")
+            return Result("no_window", detail_reason=_classify_no_window(c, budget, context_only))
     except (ValueError, StopIteration, TypeError):
         return Result("invalid_input")
     cue_starts = {q.id: q.start for q in c.cues}

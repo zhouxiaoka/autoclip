@@ -2516,6 +2516,88 @@
             "off"
           ],
           "description": "Configured progressive auto-enhancement mode."
+        },
+        "detail_reason": {
+          "type": "string",
+          "description": "Zero-PII machine sub-reason slug for schema_invalid, no_window, or output_verification_failed."
+        },
+        "no_window_subreason": {
+          "type": "string",
+          "enum": [
+            "shot_states_missing",
+            "no_speaking_shot",
+            "protected_region_blocked",
+            "all_shots_too_short",
+            "no_cues_in_window",
+            "other"
+          ],
+          "description": "Fine-grained machine reason when AutoMotion ends with no_window."
+        },
+        "llm_provider_tier": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "gemini",
+            "deepseek",
+            "dashscope",
+            "volcengine",
+            "zhipu",
+            "moonshot",
+            "minimax",
+            "xai",
+            "openai_compatible",
+            "chatgpt_subscription",
+            "sponsor",
+            "other"
+          ],
+          "description": "Sanitized LLM provider family used for AutoMotion planning (zero PII)."
+        },
+        "model_family": {
+          "type": "string",
+          "enum": [
+            "gpt-5",
+            "gpt-4.1",
+            "gpt-4o",
+            "gpt-4",
+            "o3",
+            "o4-mini",
+            "claude-4",
+            "claude-3.7",
+            "claude-3.5",
+            "gemini-2.5-pro",
+            "gemini-2.5-flash",
+            "gemini-2.0-flash",
+            "deepseek-r1",
+            "deepseek-v3",
+            "deepseek-chat",
+            "qwen-max",
+            "qwen-plus",
+            "qwen-turbo",
+            "qwen3",
+            "doubao",
+            "glm",
+            "kimi",
+            "minimax",
+            "grok",
+            "other"
+          ],
+          "description": "Sanitized model family allowlist slug (never raw custom model names or URLs)."
+        },
+        "prepare_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Elapsed time in milliseconds for AutoMotion prepare/LLM planning."
+        },
+        "render_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Elapsed time in milliseconds for Ink cutaway and overlay rendering."
+        },
+        "splice_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Elapsed time in milliseconds for video splicing and caption compositing."
         }
       }
     },

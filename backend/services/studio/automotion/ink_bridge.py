@@ -103,11 +103,14 @@ def _prepare(c, tokens, llm_call, start, deadline, progress):
         return done("kept_live", "disabled")
     if not any(map(replaceable, ctx.shots)):
         reason = "no_window"
+        detail = None
         if any(s.manual for s in ctx.shots):
             reason = "manual_preserved"
         elif any(s.narrative_role == "demo" or s.protected_regions for s in ctx.shots):
             reason = "demo_preserved"
-        return done("kept_live", reason)
+        else:
+            detail = am._classify_no_window(ctx, c.budget, blocked)
+        return done("kept_live", reason, detail_reason=detail)
     portrait = ctx.aspect == "portrait"
     if (ctx.width, ctx.height) != ((1080, 1920) if portrait else (1920, 1080)):
         return done("kept_live", "unsupported_canvas")
@@ -230,7 +233,7 @@ def _prepare(c, tokens, llm_call, start, deadline, progress):
         return done(
             "kept_live",
             "no_cutaway_needed" if result.status == "keep_live" else result.status,
-            detail_reason="model_kept_live" if result.status == "keep_live" else None,
+            detail_reason="model_kept_live" if result.status == "keep_live" else result.detail_reason,
         )
     detail = result.detail_reason or result.status
     logger.info(

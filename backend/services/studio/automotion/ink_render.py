@@ -221,15 +221,23 @@ def render(cut: Cut, direction: Direction, path: Path, theme: dict):
                 )
             browser.close()
         movie = work / "clip.mp4"
+        ffmpeg_bin = get_ffmpeg_path()
         subprocess.run(
             [
-                get_ffmpeg_path(),
+                ffmpeg_bin,
+                "-y",
                 "-v",
                 "error",
                 "-framerate",
                 fps,
                 "-i",
                 str(work / "%04d.jpg"),
+                "-r",
+                fps,
+                "-fps_mode",
+                "cfr",
+                "-frames:v",
+                str(frames),
                 "-c:v",
                 "libx264",
                 "-pix_fmt",
@@ -241,10 +249,70 @@ def render(cut: Cut, direction: Direction, path: Path, theme: dict):
                 "-an",
                 str(movie),
             ],
+            stdin=subprocess.DEVNULL,
             check=True,
             timeout=90,
             capture_output=True,
         )
+        # Fail-fast verification: ensure the cutaway asset meets the exact frame budget
+        # before spending downstream plate/overlay/splice work. If 1-2 frames short, pad tail.
+        from .studio_bridge import (
+            LayeredFrameClock,
+            _available_frames_at_target_fps,
+            _probe_media_stats,
+            _resolve_ffprobe_bin,
+        )
+
+        ffprobe_bin = _resolve_ffprobe_bin(ffmpeg_bin)
+        if ffprobe_bin:
+            clock = LayeredFrameClock(
+                fps_num=ctx.fps_num,
+                fps_den=ctx.fps_den,
+                frames=frames,
+                width=ctx.width,
+                height=ctx.height,
+            )
+            stats = _probe_media_stats(movie, ffprobe_bin=ffprobe_bin)
+            avail = _available_frames_at_target_fps(stats, clock) if stats else 0
+            if 0 < avail < frames and (frames - avail) <= 2:
+                padded = work / "clip_padded.mp4"
+                subprocess.run(
+                    [
+                        ffmpeg_bin,
+                        "-y",
+                        "-v",
+                        "error",
+                        "-i",
+                        str(movie),
+                        "-vf",
+                        f"fps={fps},tpad=stop_mode=clone:stop_duration=0.25,trim=end_frame={frames},setpts=PTS-STARTPTS",
+                        "-r",
+                        fps,
+                        "-fps_mode",
+                        "cfr",
+                        "-frames:v",
+                        str(frames),
+                        "-c:v",
+                        "libx264",
+                        "-pix_fmt",
+                        "yuv420p",
+                        "-preset",
+                        "veryfast",
+                        "-crf",
+                        "15",
+                        "-an",
+                        str(padded),
+                    ],
+                    stdin=subprocess.DEVNULL,
+                    check=True,
+                    timeout=90,
+                    capture_output=True,
+                )
+                padded.replace(movie)
+                stats = _probe_media_stats(movie, ffprobe_bin=ffprobe_bin)
+                avail = _available_frames_at_target_fps(stats, clock) if stats else 0
+            if stats is None or avail < frames:
+                raise RuntimeError("cutaway_asset_too_short")
         os.link(movie, path)
 
 
@@ -333,10 +401,12 @@ def _materialize(result: Result, theme: dict, measure, folder: Path) -> Prepared
                 CutawayInterval(w.start, w.end, target, w.shot, ASSET, cut.scene.window)
             )
         require(len(intervals) == len(result.cuts), "partial_render")
-    except Exception:  # noqa: BLE001 - optional runtime boundary
+    except Exception as exc:  # noqa: BLE001 - optional runtime boundary
         for iv in intervals:
             # A locked scratch file must not prevent returning the live plate.
             with suppress(OSError):
                 iv.video_path.unlink(missing_ok=True)
+        if str(exc) == "cutaway_asset_too_short":
+            return Prepared("cutaway_asset_too_short")
         return Prepared("render_failed")
     return Prepared("prepared", tuple(intervals), exchange)
