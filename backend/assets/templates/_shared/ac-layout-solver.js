@@ -422,7 +422,7 @@
     var candidates = [];
     var seen = Object.create(null);
 
-    function addCand(rawX, rawY, rawW, rawH, anchor, prefRank, candMode, candDegraded, candReason) {
+    function addCand(rawX, rawY, rawW, rawH, anchor, prefRank, candMode, candDegraded, candReason, candFontPx) {
       var clamped = clampToSafe({ x: rawX, y: rawY, w: rawW, h: rawH }, safeRect);
       dedupePush(candidates, seen, {
         x: clamped.x,
@@ -433,7 +433,8 @@
         prefRank: prefRank,
         mode: candMode || mode,
         degraded: candDegraded !== undefined ? candDegraded : degraded,
-        degrade_reason: candReason !== undefined ? candReason : degradeReason
+        degrade_reason: candReason !== undefined ? candReason : degradeReason,
+        font_px: candFontPx !== undefined ? candFontPx : fontPx
       });
     }
 
@@ -465,6 +466,9 @@
           merged.push(bottomBandObs[m]);
         }
       }
+      var pText = subBox.primaryText !== undefined ? subBox.primaryText : (subBox.primary_text || '');
+      var sText = subBox.secondaryText !== undefined ? subBox.secondaryText : (subBox.secondary_text || '');
+      var maxPrimaryLines = sText ? 2 : maxTotalLines;
       var cursorX = safeRect.x;
       var safeRightX = safeRect.x + safeRect.w;
       for (var cIdx = 0; cIdx <= merged.length; cIdx++) {
@@ -472,10 +476,27 @@
         var corridorW = Math.floor(segEnd - cursorX);
         if (corridorW >= minReadableW) {
           var fitW = Math.min(boxW, corridorW);
+          var candFont = fontPx;
+          var candH = boxH;
+          if (fitW < boxW && (pText || sText)) {
+            var innerW = Math.max(64, fitW - 32);
+            candFont = minFontPx;
+            for (var sz = fontPx; sz >= minFontPx; sz -= 2) {
+              if (!pText || estimateLines(pText, sz, innerW) <= maxPrimaryLines) {
+                candFont = sz;
+                break;
+              }
+            }
+            var pL = pText ? estimateLines(pText, candFont, innerW) : 0;
+            var sFont = Math.max(Math.round(minFontPx * 0.82), Math.round(candFont * 0.72));
+            var sL = sText ? estimateLines(sText, sFont, innerW) : 0;
+            candH = Math.min(safeRect.h, Math.max(boxH, Math.round(pL * candFont * 1.32 + sL * sFont * 1.32 + (sL ? 28 : 20))));
+          }
+          var candY = Math.max(safeRect.y, Math.min(defaultBottomY, safeRect.y + safeRect.h - candH));
           var centeredX = cursorX + Math.round((corridorW - fitW) / 2);
           var anchorTag = cursorX === safeRect.x ? 'bottom_left' : (segEnd === safeRightX ? 'bottom_right' : 'bottom_center');
-          addCand(cursorX, defaultBottomY, fitW, boxH, anchorTag, 1, 'stacked_full', requestedSplit || degraded, requestedSplit ? 'obstacle_collision' : degradeReason);
-          addCand(centeredX, defaultBottomY, fitW, boxH, anchorTag, 1, 'stacked_full', requestedSplit || degraded, requestedSplit ? 'obstacle_collision' : degradeReason);
+          addCand(cursorX, candY, fitW, candH, anchorTag, 1, 'stacked_full', requestedSplit || degraded, requestedSplit ? 'obstacle_collision' : degradeReason, candFont);
+          addCand(centeredX, candY, fitW, candH, anchorTag, 1, 'stacked_full', requestedSplit || degraded, requestedSplit ? 'obstacle_collision' : degradeReason, candFont);
         }
         if (cIdx < merged.length) cursorX = Math.max(cursorX, merged[cIdx].x1);
       }
@@ -524,7 +545,7 @@
           mode: cand.mode,
           degraded: cand.degraded,
           degrade_reason: cand.degrade_reason,
-          font_px: fontPx,
+          font_px: cand.font_px,
           overlap_area: evalRes.overlap_area,
           in_letterbox: inBar,
           score: evalRes.score
