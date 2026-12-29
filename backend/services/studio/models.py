@@ -393,7 +393,7 @@ def sanitize_draft_dict(value: dict) -> dict:
                     sc_copy['crop_track'] = [
                         {k: v for k, v in pt.items() if k in crop_point_fields}
                         if isinstance(pt, dict) else pt
-                        for pt in sc_copy['crop_track'][:400]
+                        for pt in sc_copy['crop_track']
                     ]
                 clean_scenes.append(sc_copy)
             else:
@@ -417,7 +417,7 @@ def sanitize_draft_dict(value: dict) -> dict:
             pkg['issue'] = pkg['issue'][:80]
         if isinstance(pkg.get('cues'), list):
             clean_cues = []
-            for cue in pkg['cues'][:600]:
+            for cue in pkg['cues']:
                 if isinstance(cue, dict):
                     c = {k: v for k, v in cue.items() if k in cue_fields}
                     if isinstance(c.get('text'), str) and len(c['text']) > 600:

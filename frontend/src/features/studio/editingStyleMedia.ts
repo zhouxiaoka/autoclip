@@ -201,7 +201,7 @@ export function applyPosterFallback(
 
 /** Fetch one style's silent preview. Built-in bundled assets always win for 0ms offline-safe playback. */
 export function loadStylePreview(id: EditingStyle, item?: TemplateCatalogItem): Promise<PreviewUrls> {
-  const loader = loaders[id as BuiltinTemplateChoice]
+  const loader = Object.prototype.hasOwnProperty.call(loaders, id) ? loaders[id as BuiltinTemplateChoice] : undefined
   if (loader) {
     let pending = cache.get(id)
     if (!pending) {

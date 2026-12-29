@@ -41,12 +41,15 @@ def _validate_editor_draft_payload(raw_body: dict[str, Any], *, stored_draft: di
     """Validate an incoming editor Draft payload while tolerating benign persisted extras & offline remote slugs."""
     if not isinstance(raw_body, dict):
         raise HTTPException(422, "草稿数据格式无效")
-    # Preserve explicit empty title so intentional invalid-title requests still return 422.
-    explicit_empty_title = "title" in raw_body and (
+    # Preserve omitted or empty title so intentional invalid-title requests still return 422.
+    missing_title = "title" not in raw_body
+    explicit_empty_title = not missing_title and (
         not isinstance(raw_body.get("title"), str) or not str(raw_body.get("title") or "").strip()
     )
     cleaned = sanitize_draft_dict(raw_body)
-    if explicit_empty_title:
+    if missing_title:
+        cleaned.pop("title", None)
+    elif explicit_empty_title:
         cleaned["title"] = ""
     try:
         return Draft.model_validate(cleaned)
@@ -64,8 +67,13 @@ def _validate_editor_draft_payload(raw_body: dict[str, Any], *, stored_draft: di
             from backend.services.studio.templates.spec import is_valid_template_slug
 
             if is_valid_template_slug(req_tpl):
-                fallback = Draft.model_validate({**cleaned, "html_template": None})
-                return fallback.model_copy(update={"html_template": req_tpl})
+                try:
+                    fallback = Draft.model_validate({**cleaned, "html_template": None})
+                    return fallback.model_copy(update={"html_template": req_tpl})
+                except ValidationError as fb_exc:
+                    raise HTTPException(422, fb_exc.errors()) from None
+                except UserFacingError as fb_err:
+                    raise HTTPException(422, str(fb_err)) from None
         summary = [(e.get("loc"), e.get("type")) for e in errs[:5]]
         logger.warning("Studio editor draft validation failed (422): %s", summary)
         raise HTTPException(422, errs) from None

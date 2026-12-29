@@ -134,6 +134,6 @@ def test_template_preview_asset_returns_range_and_cache_headers(monkeypatch, tmp
     resp = templates_route.template_preview_asset("highlight_note", "preview.mp4")
     assert resp.media_type == "video/mp4"
     assert resp.headers.get("accept-ranges") == "bytes"
-    assert "max-age=" in (resp.headers.get("cache-control") or "")
+    assert resp.headers.get("cache-control") == "no-cache"
     # Sanity check sanitize_draft_dict passes through non-dict safely
     assert sanitize_draft_dict("raw") == "raw"

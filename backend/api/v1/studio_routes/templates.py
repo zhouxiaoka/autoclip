@@ -439,7 +439,7 @@ def template_preview_asset(template_id: str, filename: str):
         asset,
         media_type=media_type,
         headers={
-            "Cache-Control": "public, max-age=86400",
+            "Cache-Control": "no-cache",
             "Accept-Ranges": "bytes",
         },
     )
