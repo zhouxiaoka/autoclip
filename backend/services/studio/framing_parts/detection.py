@@ -49,12 +49,16 @@ def _hard_cuts(video: Path, start: float, length: float) -> list[float]:
     from backend.services import render_limits
 
     f = _framing()
+    # For long clips (>=20s), sample at 4fps before scene-change detection to cut
+    # CPU decode load ~7.5x on low-end Windows CPUs and avoid 120s auto-frame timeouts;
+    # keep full-framerate exact timestamps on short clips (<20s).
+    fps_prefix = "fps=4," if length >= 20.0 else ""
     cmd = [get_ffmpeg_path(), "-v", "info", "-nostats", *render_limits.input_args(), "-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", str(video),
-           "-an", "-vf", f"scale=320:-2,select='gt(scene,{CUT_THRESHOLD})',showinfo", *render_limits.output_args(), "-f", "null", "-"]
+           "-an", "-vf", f"{fps_prefix}scale=320:-2,select='gt(scene,{CUT_THRESHOLD})',showinfo", *render_limits.output_args(), "-f", "null", "-"]
     cmd, priority = render_limits.low_priority(cmd)
     try:
         proc = f.subprocess.run(
-            cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=max(60, length * 4), check=False, **priority,
         )
     except subprocess.TimeoutExpired:

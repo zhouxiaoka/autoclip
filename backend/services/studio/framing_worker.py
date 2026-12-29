@@ -26,8 +26,12 @@ def main() -> int:
     args = parser.parse_args()
 
     payload = json.loads(Path(args.input).read_text(encoding='utf-8'))
+    from backend.services.output_branding import replace_file_with_retry
     from backend.services.studio import framing
     from backend.services.studio.models import Scene
+
+    # Ensure portable/packaged framing site-packages are on sys.path before OpenCV/YuNet import.
+    framing.ensure_on_path()
 
     video = Path(payload['video'])
     scenes = [Scene.model_validate(item) for item in payload.get('scenes') or []]
@@ -40,7 +44,7 @@ def main() -> int:
     tmp_path = out_path.with_suffix('.tmp')
     try:
         tmp_path.write_text(json.dumps(scans, ensure_ascii=False), encoding='utf-8')
-        os.replace(tmp_path, out_path)
+        replace_file_with_retry(tmp_path, out_path)
     finally:
         tmp_path.unlink(missing_ok=True)
     return 0
