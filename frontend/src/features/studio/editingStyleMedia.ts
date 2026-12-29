@@ -199,24 +199,24 @@ export function applyPosterFallback(
   }
 }
 
-/** Fetch one style's silent preview. Supports built-in bundled assets and dynamic template URLs. */
+/** Fetch one style's silent preview. Built-in bundled assets always win for 0ms offline-safe playback. */
 export function loadStylePreview(id: EditingStyle, item?: TemplateCatalogItem): Promise<PreviewUrls> {
-  const dynamicMp4 = resolveTemplateAssetUrl(item?.preview_mp4_url)
-  const dynamicWebm = resolveTemplateAssetUrl(item?.preview_webm_url)
+  const loader = Object.prototype.hasOwnProperty.call(loaders, id) ? loaders[id as BuiltinTemplateChoice] : undefined
+  if (loader) {
+    let pending = cache.get(id)
+    if (!pending) {
+      pending = loader().catch(() => ({ webm: '', mp4: '' }))
+      cache.set(id, pending)
+    }
+    return pending
+  }
+  const dynamicMp4 = resolveTemplateAssetUrl(item?.preview_mp4_url) || ''
+  const dynamicWebm = resolveTemplateAssetUrl(item?.preview_webm_url) || ''
   if (dynamicMp4 || dynamicWebm) {
     return Promise.resolve({
-      webm: dynamicWebm || dynamicMp4 || '',
-      mp4: dynamicMp4 || dynamicWebm || '',
+      webm: dynamicWebm,
+      mp4: dynamicMp4,
     })
   }
-  const loader = loaders[id as BuiltinTemplateChoice]
-  if (!loader) {
-    return Promise.resolve({ webm: '', mp4: '' })
-  }
-  let pending = cache.get(id)
-  if (!pending) {
-    pending = loader().catch(() => ({ webm: '', mp4: '' }))
-    cache.set(id, pending)
-  }
-  return pending
+  return Promise.resolve({ webm: '', mp4: '' })
 }

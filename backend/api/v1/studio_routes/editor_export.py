@@ -2,15 +2,16 @@
 
 import hashlib
 import json
+import logging
 import re
 import subprocess
 import uuid
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy.orm import Session
 
 from backend.core.database import get_db
@@ -28,10 +29,56 @@ from backend.services.studio.models import (
     Preferences,
     RewriteRequest,
     Scene,
+    sanitize_draft_dict,
 )
 from backend.services.studio.render_parts.preflight_and_probe import check_remix_duration
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+def _validate_editor_draft_payload(raw_body: dict[str, Any], *, stored_draft: dict[str, Any] | None = None) -> Draft:
+    """Validate an incoming editor Draft payload while tolerating benign persisted extras & offline remote slugs."""
+    if not isinstance(raw_body, dict):
+        raise HTTPException(422, "草稿数据格式无效")
+    # Preserve omitted or empty title so intentional invalid-title requests still return 422.
+    missing_title = "title" not in raw_body
+    explicit_empty_title = not missing_title and (
+        not isinstance(raw_body.get("title"), str) or not str(raw_body.get("title") or "").strip()
+    )
+    cleaned = sanitize_draft_dict(raw_body)
+    if missing_title:
+        cleaned.pop("title", None)
+    elif explicit_empty_title:
+        cleaned["title"] = ""
+    try:
+        return Draft.model_validate(cleaned)
+    except ValidationError as exc:
+        # Offline resilience: allow saving an already-persisted remote template slug when catalog cache is cold.
+        errs = exc.errors()
+        stored_tpl = stored_draft.get("html_template") if isinstance(stored_draft, dict) else None
+        req_tpl = cleaned.get("html_template")
+        if (
+            len(errs) == 1
+            and errs[0].get("loc") == ("html_template",)
+            and isinstance(req_tpl, str)
+            and req_tpl == stored_tpl
+        ):
+            from backend.services.studio.templates.spec import is_valid_template_slug
+
+            if is_valid_template_slug(req_tpl):
+                try:
+                    fallback = Draft.model_validate({**cleaned, "html_template": None})
+                    return fallback.model_copy(update={"html_template": req_tpl})
+                except ValidationError as fb_exc:
+                    raise HTTPException(422, fb_exc.errors()) from None
+                except UserFacingError as fb_err:
+                    raise HTTPException(422, str(fb_err)) from None
+        summary = [(e.get("loc"), e.get("type")) for e in errs[:5]]
+        logger.warning("Studio editor draft validation failed (422): %s", summary)
+        raise HTTPException(422, errs) from None
+    except UserFacingError as error:
+        raise HTTPException(422, str(error)) from None
 
 
 def _studio():
@@ -93,9 +140,11 @@ def event_draft(project_id: str, event_id: str, db: Session = Depends(get_db)):
 
 
 @router.put("/{project_id}/drafts/{draft_id}")
-def save(project_id: str, draft_id: str, body: Draft, db: Session = Depends(get_db)):
+def save(project_id: str, draft_id: str, raw_body: dict[str, Any] = Body(...), db: Session = Depends(get_db)):
     s = _studio()
     s.project_or_404(project_id, db)
+    stored = next((d for d in s.store.read(project_id).get("drafts", []) if d.get("id") == draft_id), None)
+    body = _validate_editor_draft_payload(raw_body, stored_draft=stored)
     if draft_id != body.id:
         raise HTTPException(422, "草稿 ID 不匹配")
     s.call(s.validate_draft, project_id, body)
@@ -354,13 +403,15 @@ def packaging_install():
 
 
 @router.post("/{project_id}/auto-frame")
-def auto_frame(project_id: str, body: Draft, db: Session = Depends(get_db)):
+def auto_frame(project_id: str, raw_body: dict[str, Any] = Body(...), db: Session = Depends(get_db)):
     """Centre each scene's crop window on the speaker. Pure analysis: nothing is saved."""
     from backend.services.publish_export import _probe
     from backend.services.studio import framing
 
     s = _studio()
     s.project_or_404(project_id, db)
+    stored = next((d for d in s.store.read(project_id).get("drafts", []) if d.get("id") == raw_body.get("id")), None)
+    body = _validate_editor_draft_payload(raw_body, stored_draft=stored)
     if not framing.is_installed():
         raise HTTPException(409, framing.unavailable_reason())
     video = s.call(s.jobs.source, project_id)
@@ -380,7 +431,7 @@ def auto_frame(project_id: str, body: Draft, db: Session = Depends(get_db)):
 @router.post("/{project_id}/trim-silences")
 def trim_silences(
     project_id: str,
-    body: Draft,
+    raw_body: dict[str, Any] = Body(...),
     min_silence_sec: float = Query(0.70, ge=0.3, le=3.0),
     keep_pad_sec: float = Query(0.14, ge=0.04, le=0.5),
     db: Session = Depends(get_db),
@@ -392,6 +443,8 @@ def trim_silences(
 
     s = _studio()
     s.project_or_404(project_id, db)
+    stored = next((d for d in s.store.read(project_id).get("drafts", []) if d.get("id") == raw_body.get("id")), None)
+    body = _validate_editor_draft_payload(raw_body, stored_draft=stored)
     video = s.call(s.jobs.source, project_id)
     extra_cues: list[tuple[float, float]] = []
     if not (body.packaging and body.packaging.cues):
