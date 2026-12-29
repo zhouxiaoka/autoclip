@@ -562,6 +562,10 @@ async def list_available_models(
             result.image_models = merge_models(result.image_models, [n for n in raw if is_image_model(n)])
         result.source = "live"
         result.reachable = True
+        # The legacy cache stores bare IDs. Keep AIMLAPI image IDs (e.g. FLUX)
+        # out of chat on both live fetches and cache hits.
+        if key == "openai" and aimlapi_models.is_aimlapi(base_url):
+            raw = [n for n in raw if not is_image_model(n)]
         result.models = merge_models(curated, [n for n in raw if is_chat_model(n, key, official=official)])
         return result
 

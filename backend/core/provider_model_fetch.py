@@ -730,7 +730,7 @@ def fetch_provider_models(
     while pages < MAX_PAGES:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            if not collected:
+            if not collected and not account_ids:
                 return _failed(classify_upstream_error(None, "", error_name="TimeoutError"), host, pages=pages)
             truncated = True
             break
@@ -739,7 +739,7 @@ def fetch_provider_models(
             response = getter(url, headers=headers, timeout=min(timeout, remaining), trust_env=trust_env)
         except Exception as exc:
             name = type(exc).__name__
-            if not collected:
+            if not collected and not account_ids:
                 from backend.core.upstream_errors import network_kind_of
                 return _failed(classify_upstream_error(None, "", error_name=name), host, pages=pages,
                                network_kind=network_kind_of(exc))
@@ -773,11 +773,8 @@ def fetch_provider_models(
             items = _payload_items(payload, resolved_protocol)
             # Pagination follows the upstream page, even if it contains no chat rows.
             route_ids = extract_model_ids(items, protocol=resolved_protocol)
-            for model_id in route_ids:
-                if len(account_ids) >= MAX_MODELS and model_id not in account_ids:
-                    truncated = True
-                    break
-                account_ids.add(model_id)
+            # MAX_MODELS limits the chat picker, not authenticated media access.
+            account_ids.update(route_ids)
             page = aimlapi_models.select_routes(items, chat_only=True)
         page_ids, page_caps = _page_models(page, resolved_protocol, provider)
         for name in page_ids:
@@ -790,7 +787,7 @@ def fetch_provider_models(
             collected.append(name)
             if name in page_caps:
                 capabilities[name] = page_caps[name]
-        if truncated:
+        if truncated and account_ids is None:
             break
 
         kind, cursor = _next_cursor(payload, resolved_protocol, page_ids=route_ids if account_ids is not None else page_ids)
