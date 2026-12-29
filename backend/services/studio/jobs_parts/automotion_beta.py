@@ -853,6 +853,10 @@ def _settle_automotion_beta(
                 fin_props["repair_attempted"] = final_prepare_receipt["repair_attempted"]
             if isinstance(final_prepare_receipt.get("repair_succeeded"), bool):
                 fin_props["repair_succeeded"] = final_prepare_receipt["repair_succeeded"]
+        if isinstance(final_export_receipt, dict):
+            raw_splice_mode = final_export_receipt.get("splice_mode")
+            if raw_splice_mode in ("smart_concat", "single_pass_fallback", "legacy_layered"):
+                fin_props["splice_mode"] = raw_splice_mode
         settled_event = fin_props
 
     _j.store.change(project_id, mutate)
@@ -1408,8 +1412,48 @@ def _run_automotion_beta_job(
         template_id = _resolve_variant_template_id(variant, orig_job, aspect)
         template_digest = _compute_template_digest(template_id)
 
+        from backend.services.studio.automotion.smart_splice import (
+            SpliceCutaway,
+            composite_window_caption,
+            probe_source_stream,
+            smart_splice_cutaways,
+        )
+        from backend.services.studio.automotion.studio_bridge import _resolve_ffprobe_bin
+        from backend.utils.ffmpeg_utils import get_ffmpeg_path
+
+        ffmpeg_bin = get_ffmpeg_path()
+        ffprobe_bin = _resolve_ffprobe_bin(ffmpeg_bin)
+        orig_job_id = str(variant.get("render_job_id") or "").strip()
+        studio_out_dir = _j.store.directory(project_id) / "output" / "studio"
+        orig_mp4 = (studio_out_dir / f"{orig_job_id}.mp4") if orig_job_id else None
+        orig_stream_raw = (
+            probe_source_stream(orig_mp4, ffprobe_bin=ffprobe_bin, ffmpeg_bin=ffmpeg_bin)
+            if orig_mp4 is not None and orig_mp4.is_file()
+            else None
+        )
+        # Only use smart-splice when `orig_mp4` matches the expected output canvas dimensions;
+        # mismatched or synthetic stub dimensions fall back safely to the legacy layered path.
+        orig_stream = (
+            orig_stream_raw
+            if orig_stream_raw is not None
+            and orig_stream_raw.width == width
+            and orig_stream_raw.height == height
+            else None
+        )
+
         total_duration = sum(max(0.0, float(s.end) - float(s.start)) for s in draft.scenes)
-        total_frames = max(1, int(round(total_duration * AUTOMOTION_BETA_FPS)))
+        want_outro = _should_apply_brand_outro(data, orig_job, orig_res)
+        if orig_stream is not None:
+            effective_fps_num, effective_fps_den = orig_stream.fps_num, orig_stream.fps_den
+            effective_fps = effective_fps_num / effective_fps_den
+            outro_seconds = float(orig_res.get("outro_seconds") or 0.0)
+            if outro_seconds <= 0.0 and want_outro and orig_stream.duration > total_duration + 0.5:
+                outro_seconds = round(orig_stream.duration - total_duration, 3)
+        else:
+            effective_fps_num, effective_fps_den = AUTOMOTION_BETA_FPS, 1
+            effective_fps = float(AUTOMOTION_BETA_FPS)
+            outro_seconds = 0.0
+        total_frames = max(1, int(round(total_duration * effective_fps)))
 
         # 0. Zero-cost preflight checks before spending any LLM call or shot-solver work.
         _update_automotion_beta_stage(project_id, variant_id, run_token, "analyzing")
@@ -1442,8 +1486,8 @@ def _run_automotion_beta_job(
                 "aspect": aspect,
                 "width": width,
                 "height": height,
-                "fps_num": AUTOMOTION_BETA_FPS,
-                "fps_den": 1,
+                "fps_num": effective_fps_num,
+                "fps_den": effective_fps_den,
                 "frames": total_frames,
                 "stage": "layered",
                 "capabilities": ["live", "cutaway"],
@@ -1495,7 +1539,7 @@ def _run_automotion_beta_job(
             build_fill(
                 overlay_packaging,
                 total_duration,
-                fps=AUTOMOTION_BETA_FPS,
+                fps=max(1, int(round(effective_fps))),
                 safe_area=safe_area,
                 scenes=draft.scenes,
                 template=template_id,
@@ -1524,7 +1568,7 @@ def _run_automotion_beta_job(
                 template_id,
                 base_fill,
                 windows,
-                fps=AUTOMOTION_BETA_FPS,
+                fps=effective_fps,
                 caption_safe_rect=caption_safe_rect,
             )
 
@@ -1543,15 +1587,12 @@ def _run_automotion_beta_job(
             LayeredFrameClock,
             _available_frames_at_target_fps,
             _probe_media_stats,
-            _resolve_ffprobe_bin,
         )
-        from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
-        ffprobe_bin = _resolve_ffprobe_bin(get_ffmpeg_path())
         if ffprobe_bin:
             iv_clock = LayeredFrameClock(
-                fps_num=AUTOMOTION_BETA_FPS,
-                fps_den=1,
+                fps_num=effective_fps_num,
+                fps_den=effective_fps_den,
                 frames=total_frames,
                 width=width,
                 height=height,
@@ -1576,171 +1617,278 @@ def _run_automotion_beta_job(
                     _finish("fallback", "cutaway_asset_too_short", detail_reason="preflight_frame_short")
                     return
 
-        # 4. Render clean pre-caption layered live plate + single HTML caption overlay with caption_only intervals.
+        # 4 & 5. Splice cutaways into a brand-new enhanced_job_id MP4.
+        # Fast path: when `orig_mp4` is a real probeable video, capture `caption_only`
+        # overlays ONLY for cutaway windows (~90-150 frames) and GOP-aligned smart-splice
+        # directly onto `orig_mp4` (preserving untouched template segments, brand outro,
+        # native FPS, and continuous original audio).
+        # Legacy path: when `orig_mp4` is absent or non-video (e.g. unit-test stubs),
+        # fall back cleanly to the full layered plate + hook pipeline.
         project_cancellation.checkpoint(project_id)
-        live_plate = _render_clean_layered_plate(
-            project_id,
-            video,
-            draft,
-            scratch_dir / "live_plate.mp4",
-            width=width,
-            height=height,
-            fps=AUTOMOTION_BETA_FPS,
-            total_frames=total_frames,
-        )
-
-        automotion_intervals = [
-            {
-                "start_frame": int(iv.start_frame),
-                "end_frame": int(iv.end_frame),
-                "caption_safe_rect": caption_safe_rect,
-            }
-            for iv in prepared.intervals
-        ]
-        features = dict((data.get("generation") or {}).get("features") or {})
-        features["pkg_templates_v1"] = True
-        overlay_job = packaging_html.prepare_overlay(
-            project_id,
-            template_id,
-            overlay_packaging,
-            total_duration,
-            features=features,
-            safe_area=safe_area,
-            scenes=draft.scenes,
-            strip_caption_punctuation=draft.strip_caption_punctuation,
-            subtitle_mode=draft.subtitle_mode,
-            caption_appearance=draft.caption_appearance,
-            canvas_size=(width, height),
-            automotion_intervals=automotion_intervals,
-        )
-        if overlay_job.path is None or not Path(overlay_job.path).is_file():
-            export_receipt = {
-                "status": "overlay_failed",
-                "applied": False,
-                "downgrade_reason": overlay_job.downgrade_reason,
-                "failure_reason": overlay_job.failure_reason,
-            }
-            if overlay_job.error_detail:
-                export_receipt["error_detail"] = overlay_job.error_detail
-            _finish("fallback", "overlay_capture_failed")
-            return
-
-        # 5. Apply layered cutaway hook + unique single caption pass into a brand-new enhanced_job_id!
         enhanced_job_id = uuid.uuid4().hex
         studio_out = _j.store.directory(project_id) / "output" / "studio"
         studio_out.mkdir(parents=True, exist_ok=True)
         enhanced_mp4 = studio_out / f"{enhanced_job_id}.mp4"
-        substituted_plate = scratch_dir / "substituted_plate.mp4"
 
-        from backend.services.studio import audio as studio_audio
+        if orig_stream is not None and orig_mp4 is not None:
+            caption_windows = [
+                (int(iv.start_frame), int(iv.end_frame))
+                for iv in prepared.intervals
+                if int(iv.end_frame) > int(iv.start_frame)
+            ]
+            window_overlays: dict[tuple[int, int], Path] = {}
+            if draft.subtitles and caption_windows:
+                try:
+                    window_overlays = packaging_html.prepare_caption_window_overlays(
+                        template_id,
+                        base_fill,
+                        caption_windows,
+                        fps_num=effective_fps_num,
+                        fps_den=effective_fps_den,
+                        caption_safe_rect=caption_safe_rect,
+                        folder=scratch_dir / "caption_windows",
+                    )
+                except Exception as ov_err:  # noqa: BLE001
+                    stage_timings_ms["render_ms"] = max(0, int((time.monotonic() - render_started) * 1000))
+                    export_receipt = {
+                        "status": "overlay_failed",
+                        "applied": False,
+                        "error_detail": type(ov_err).__name__,
+                    }
+                    _finish("fallback", "overlay_capture_failed")
+                    return
 
-        has_audio = bool(draft.original_audio and studio_audio.has_audio(video))
-        caption_meta: dict[str, Any] = {}
-
-        def caption_pass(plate_in: Path, out_mp4: Path) -> None:
-            # If the layered cutaway hook fell back to live_plate, short-circuit immediately
-            # so we never waste work or mask the real layered-hook fallback reason.
-            if Path(plate_in).resolve() == Path(live_plate).resolve():
-                return
-            caption_meta.update(
-                _composite_single_caption_pass(
-                    plate_in,
-                    out_mp4,
-                    overlay_path=Path(overlay_job.path),
-                    expected_frames=total_frames,
-                    has_audio=has_audio,
-                    project_id=project_id,
-                )
-            )
-
-        from backend.utils.ffmpeg_utils import get_ffmpeg_path
-
-        stage_timings_ms["render_ms"] = max(0, int((time.monotonic() - render_started) * 1000))
-        splice_started = time.monotonic()
-
-        hook_result = _j.apply_layered_cutaway_hook(
-            live_plate_path=live_plate,
-            output_path=substituted_plate,
-            final_output_path=enhanced_mp4,
-            intervals=prepared.intervals,
-            clock={
-                "fps_num": AUTOMOTION_BETA_FPS,
-                "fps_den": 1,
-                "frames": total_frames,
-                "width": width,
-                "height": height,
-            },
-            stage="layered",
-            caption_owner="html_template",
-            enabled=True,
-            ffmpeg_bin=get_ffmpeg_path(),
-            caption_pass_fn=caption_pass,
-        )
-        stage_timings_ms["splice_ms"] = max(0, int((time.monotonic() - splice_started) * 1000))
-        hook_applied = str(getattr(hook_result, "outcome", "") or "") == "applied"
-        hook_detail = str(getattr(hook_result, "detail_reason", "") or "")
-        export_receipt = {
-            "status": "enhanced" if hook_applied else "preserved",
-            "applied": hook_applied,
-            "outcome": str(getattr(hook_result, "outcome", "") or ""),
-            "reason": str(getattr(hook_result, "reason", "") or ""),
-            **({"detail_reason": hook_detail} if hook_detail else {}),
-            "interval_count": len(prepared.intervals),
-            **caption_meta,
-        }
-        if not hook_applied or not enhanced_mp4.is_file():
-            with suppress(OSError):
-                enhanced_mp4.unlink(missing_ok=True)
-            _finish(
-                "fallback",
-                str(getattr(hook_result, "reason", "") or "hook_not_applied"),
-                detail_reason=hook_detail or None,
-            )
-            return
-
-        enhanced_w = int(caption_meta.get("width") or width)
-        enhanced_h = int(caption_meta.get("height") or height)
-        enhanced_duration = float(caption_meta.get("duration") or total_duration)
-        outro_applied = False
-        want_outro = _should_apply_brand_outro(data, orig_job, orig_res)
-        if want_outro:
-            from backend.services import output_branding
-
-            outro_source = enhanced_mp4.with_name(f"{enhanced_job_id}.body.mp4")
-            outro_report: dict[str, Any] = {}
-            try:
-                enhanced_mp4.replace(outro_source)
-                outro_applied = bool(
-                    output_branding.append_outro(
-                        outro_source,
-                        enhanced_mp4,
-                        width=enhanced_w,
-                        height=enhanced_h,
-                        enabled=True,
-                        report=outro_report,
+            captioned_dir = scratch_dir / "captioned_cuts"
+            splice_cutaways: list[SpliceCutaway] = []
+            for idx, iv in enumerate(prepared.intervals):
+                s_frame = int(iv.start_frame)
+                e_frame = int(iv.end_frame)
+                if e_frame <= s_frame:
+                    continue
+                iv_video = Path(iv.video_path)
+                win_ov = window_overlays.get((s_frame, e_frame))
+                if win_ov is not None:
+                    cap_mp4 = captioned_dir / f"cut_{idx:02d}.mp4"
+                    iv_video = composite_window_caption(
+                        iv_video,
+                        win_ov,
+                        cap_mp4,
+                        width=width,
+                        height=height,
+                        fps_num=effective_fps_num,
+                        fps_den=effective_fps_den,
+                        ffmpeg_bin=ffmpeg_bin,
+                    )
+                splice_cutaways.append(
+                    SpliceCutaway(
+                        start_sec=s_frame * effective_fps_den / effective_fps_num,
+                        end_sec=e_frame * effective_fps_den / effective_fps_num,
+                        video_path=iv_video,
                     )
                 )
-            except (
-                project_cancellation.JobStopped,
-                project_cancellation.ProjectDeleted,
-                project_cancellation.ServiceRestarted,
-            ):
-                raise
-            except Exception as outro_err:  # noqa: BLE001 - never lose a valid enhanced MP4 to outro failure
-                logger.warning("AutoMotion Beta brand outro skipped: %s", type(outro_err).__name__)
-                if not enhanced_mp4.is_file() and outro_source.is_file():
-                    outro_source.replace(enhanced_mp4)
-                outro_applied = False
-            finally:
+
+            stage_timings_ms["render_ms"] = max(0, int((time.monotonic() - render_started) * 1000))
+            splice_started = time.monotonic()
+            splice_res = smart_splice_cutaways(
+                orig_mp4,
+                splice_cutaways,
+                enhanced_mp4,
+                outro_seconds=outro_seconds,
+                ffmpeg_bin=ffmpeg_bin,
+                ffprobe_bin=ffprobe_bin,
+                stream_info=orig_stream,
+            )
+            stage_timings_ms["splice_ms"] = max(0, int((time.monotonic() - splice_started) * 1000))
+            export_receipt = {
+                "status": "enhanced" if splice_res.applied else "preserved",
+                "applied": splice_res.applied,
+                "outcome": "applied" if splice_res.applied else "fallback",
+                "reason": splice_res.reason,
+                "splice_mode": splice_res.splice_mode,
+                **({"detail_reason": splice_res.detail_reason} if splice_res.detail_reason else {}),
+                "interval_count": len(prepared.intervals),
+                "width": splice_res.width or width,
+                "height": splice_res.height or height,
+                "duration": splice_res.duration or orig_stream.duration,
+                "frames": splice_res.frames,
+                "audio": splice_res.has_audio,
+            }
+            if not splice_res.applied or not enhanced_mp4.is_file():
                 with suppress(OSError):
-                    outro_source.unlink(missing_ok=True)
+                    enhanced_mp4.unlink(missing_ok=True)
+                _finish(
+                    "fallback",
+                    splice_res.reason or "smart_splice_failed",
+                    detail_reason=splice_res.detail_reason or None,
+                )
+                return
+
+            enhanced_w = int(splice_res.width or width)
+            enhanced_h = int(splice_res.height or height)
+            enhanced_duration = float(splice_res.duration or orig_stream.duration)
+            # `orig_mp4` already includes the brand outro (preserved untouched by smart_splice).
+            outro_applied = bool(want_outro)
             if outro_applied:
-                outro_seconds = float(outro_report.get("outro_seconds") or 0.0)
-                if outro_seconds > 0:
-                    enhanced_duration = round(enhanced_duration + outro_seconds, 3)
                 export_receipt["outro_applied"] = True
                 if outro_seconds > 0:
                     export_receipt["outro_seconds"] = outro_seconds
+        else:
+            live_plate = _render_clean_layered_plate(
+                project_id,
+                video,
+                draft,
+                scratch_dir / "live_plate.mp4",
+                width=width,
+                height=height,
+                fps=AUTOMOTION_BETA_FPS,
+                total_frames=total_frames,
+            )
+
+            automotion_intervals = [
+                {
+                    "start_frame": int(iv.start_frame),
+                    "end_frame": int(iv.end_frame),
+                    "caption_safe_rect": caption_safe_rect,
+                }
+                for iv in prepared.intervals
+            ]
+            features = dict((data.get("generation") or {}).get("features") or {})
+            features["pkg_templates_v1"] = True
+            overlay_job = packaging_html.prepare_overlay(
+                project_id,
+                template_id,
+                overlay_packaging,
+                total_duration,
+                features=features,
+                safe_area=safe_area,
+                scenes=draft.scenes,
+                strip_caption_punctuation=draft.strip_caption_punctuation,
+                subtitle_mode=draft.subtitle_mode,
+                caption_appearance=draft.caption_appearance,
+                canvas_size=(width, height),
+                automotion_intervals=automotion_intervals,
+            )
+            if overlay_job.path is None or not Path(overlay_job.path).is_file():
+                export_receipt = {
+                    "status": "overlay_failed",
+                    "applied": False,
+                    "downgrade_reason": overlay_job.downgrade_reason,
+                    "failure_reason": overlay_job.failure_reason,
+                }
+                if overlay_job.error_detail:
+                    export_receipt["error_detail"] = overlay_job.error_detail
+                _finish("fallback", "overlay_capture_failed")
+                return
+
+            substituted_plate = scratch_dir / "substituted_plate.mp4"
+
+            from backend.services.studio import audio as studio_audio
+
+            has_audio = bool(draft.original_audio and studio_audio.has_audio(video))
+            caption_meta: dict[str, Any] = {}
+
+            def caption_pass(plate_in: Path, out_mp4: Path) -> None:
+                # If the layered cutaway hook fell back to live_plate, short-circuit immediately
+                # so we never waste work or mask the real layered-hook fallback reason.
+                if Path(plate_in).resolve() == Path(live_plate).resolve():
+                    return
+                caption_meta.update(
+                    _composite_single_caption_pass(
+                        plate_in,
+                        out_mp4,
+                        overlay_path=Path(overlay_job.path),
+                        expected_frames=total_frames,
+                        has_audio=has_audio,
+                        project_id=project_id,
+                    )
+                )
+
+            stage_timings_ms["render_ms"] = max(0, int((time.monotonic() - render_started) * 1000))
+            splice_started = time.monotonic()
+
+            hook_result = _j.apply_layered_cutaway_hook(
+                live_plate_path=live_plate,
+                output_path=substituted_plate,
+                final_output_path=enhanced_mp4,
+                intervals=prepared.intervals,
+                clock={
+                    "fps_num": AUTOMOTION_BETA_FPS,
+                    "fps_den": 1,
+                    "frames": total_frames,
+                    "width": width,
+                    "height": height,
+                },
+                stage="layered",
+                caption_owner="html_template",
+                enabled=True,
+                ffmpeg_bin=ffmpeg_bin,
+                caption_pass_fn=caption_pass,
+            )
+            stage_timings_ms["splice_ms"] = max(0, int((time.monotonic() - splice_started) * 1000))
+            hook_applied = str(getattr(hook_result, "outcome", "") or "") == "applied"
+            hook_detail = str(getattr(hook_result, "detail_reason", "") or "")
+            export_receipt = {
+                "status": "enhanced" if hook_applied else "preserved",
+                "applied": hook_applied,
+                "outcome": str(getattr(hook_result, "outcome", "") or ""),
+                "reason": str(getattr(hook_result, "reason", "") or ""),
+                "splice_mode": "legacy_layered",
+                **({"detail_reason": hook_detail} if hook_detail else {}),
+                "interval_count": len(prepared.intervals),
+                **caption_meta,
+            }
+            if not hook_applied or not enhanced_mp4.is_file():
+                with suppress(OSError):
+                    enhanced_mp4.unlink(missing_ok=True)
+                _finish(
+                    "fallback",
+                    str(getattr(hook_result, "reason", "") or "hook_not_applied"),
+                    detail_reason=hook_detail or None,
+                )
+                return
+
+            enhanced_w = int(caption_meta.get("width") or width)
+            enhanced_h = int(caption_meta.get("height") or height)
+            enhanced_duration = float(caption_meta.get("duration") or total_duration)
+            outro_applied = False
+            if want_outro:
+                from backend.services import output_branding
+
+                outro_source = enhanced_mp4.with_name(f"{enhanced_job_id}.body.mp4")
+                outro_report: dict[str, Any] = {}
+                try:
+                    enhanced_mp4.replace(outro_source)
+                    outro_applied = bool(
+                        output_branding.append_outro(
+                            outro_source,
+                            enhanced_mp4,
+                            width=enhanced_w,
+                            height=enhanced_h,
+                            enabled=True,
+                            report=outro_report,
+                        )
+                    )
+                except (
+                    project_cancellation.JobStopped,
+                    project_cancellation.ProjectDeleted,
+                    project_cancellation.ServiceRestarted,
+                ):
+                    raise
+                except Exception as outro_err:  # noqa: BLE001 - never lose a valid enhanced MP4 to outro failure
+                    logger.warning("AutoMotion Beta brand outro skipped: %s", type(outro_err).__name__)
+                    if not enhanced_mp4.is_file() and outro_source.is_file():
+                        outro_source.replace(enhanced_mp4)
+                    outro_applied = False
+                finally:
+                    with suppress(OSError):
+                        outro_source.unlink(missing_ok=True)
+                if outro_applied:
+                    outro_sec = float(outro_report.get("outro_seconds") or 0.0)
+                    if outro_sec > 0:
+                        enhanced_duration = round(enhanced_duration + outro_sec, 3)
+                    export_receipt["outro_applied"] = True
+                    if outro_sec > 0:
+                        export_receipt["outro_seconds"] = outro_sec
 
         enhanced_title = draft.title or orig_res.get("title") or ""
         enhanced_job_record = {
