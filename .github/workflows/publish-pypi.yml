@@ -59,7 +59,14 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "target=$TARGET" >> "$GITHUB_OUTPUT"
       - name: Build wheel and sdist
+        env:
+          # Same public write-only PostHog client key used by desktop-build.yml.
+          # Stamped into the built PyPI distribution only (never committed to git).
+          VITE_PUBLIC_POSTHOG_KEY: ${{ secrets.VITE_PUBLIC_POSTHOG_KEY }}
+          VITE_PUBLIC_POSTHOG_HOST: ${{ vars.VITE_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com' }}
+          BUILD_TARGET: ${{ steps.version.outputs.target }}
         run: |
+          python scripts/stamp_pypi_telemetry.py
           python -m pip install --upgrade build twine
           python -m build
           python -m twine check --strict dist/*
