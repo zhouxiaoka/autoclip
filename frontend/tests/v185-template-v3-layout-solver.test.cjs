@@ -230,13 +230,13 @@ test('split_2col preserves 2-column mode for short cues and degrades to stacked_
 })
 
 test('multi-segment scene_geometry timeline seeks deterministically and browser global UMD load works with <1KB V3 template', () => {
-  const vm = require('node:vm')
+  const { runInSandbox } = require('./vm-sandbox.cjs')
   const sandbox = { window: null }
   sandbox.window = sandbox
   sandbox.globalThis = sandbox
 
-  vm.runInNewContext(fs.readFileSync(path.join(catalogShared, 'ac-layout-solver.js'), 'utf8'), sandbox)
-  vm.runInNewContext(fs.readFileSync(path.join(catalogShared, 'ac-template-v3.js'), 'utf8'), sandbox)
+  runInSandbox(fs.readFileSync(path.join(catalogShared, 'ac-layout-solver.js'), 'utf8'), sandbox)
+  runInSandbox(fs.readFileSync(path.join(catalogShared, 'ac-template-v3.js'), 'utf8'), sandbox)
 
   // Minimal pure-visual V3 template (< 500 bytes!)
   const miniTemplateJs = `
@@ -253,7 +253,7 @@ test('multi-segment scene_geometry timeline seeks deterministically and browser 
     });
   `
   assert.ok(Buffer.byteLength(miniTemplateJs, 'utf8') < 1024, 'V3 template JS must stay well under 3KB')
-  vm.runInNewContext(miniTemplateJs, sandbox)
+  runInSandbox(miniTemplateJs, sandbox)
 
   sandbox.setData({
     title_lines: ['V3 Minimal Template'],
