@@ -416,6 +416,7 @@ test('AutoMotion eligibility: hides conflicting templates and respects backend c
         Icon: { Edit: () => null, ThumbsDown: () => null },
         fmtDuration: sec => `${sec}s`,
       },
+      '../../analytics/flags': { useFlag: () => true },
       '../../analytics/studio': {
         trackAutoMotionRequested: () => {},
         trackAutoMotionVersionSwitched: () => {},

@@ -3425,5 +3425,12 @@
   "editor.more_landscape_templates": "Altri orizzontali →",
   "editor.more_portrait_templates": "Altri verticali →",
   "styles_lib.dual_tab_landscape": "16:9 Orizzontale · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Verticale · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Verticale · {{name}}",
+  "显示画面标题": "Mostra titolo su schermo",
+  "studio.launcher.output_language_pill": "Lingua: {{language}}",
+  "studio.launcher.output_language_title": "Lingua di output",
+  "studio.launcher.output_language_hint": "Controlla la lingua di sottotitoli, titoli e testi del post. Una lingua specifica prevale sulla piattaforma.",
+  "studio.launcher.output_language_source": "Segui originale",
+  "studio.launcher.output_language_platform_zh": "Cinese (piattaforma)",
+  "studio.launcher.output_language_mixed": "Originale / Cinese"
 }

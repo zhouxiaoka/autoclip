@@ -3425,5 +3425,12 @@
   "editor.more_landscape_templates": "Thêm mẫu ngang →",
   "editor.more_portrait_templates": "Thêm mẫu dọc →",
   "styles_lib.dual_tab_landscape": "16:9 Ngang · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Dọc · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Dọc · {{name}}",
+  "显示画面标题": "Hiển thị tiêu đề trên màn hình",
+  "studio.launcher.output_language_pill": "Ngôn ngữ: {{language}}",
+  "studio.launcher.output_language_title": "Ngôn ngữ đầu ra",
+  "studio.launcher.output_language_hint": "Quyết định ngôn ngữ phụ đề, tiêu đề và nội dung đăng bài. Chọn ngôn ngữ cụ thể sẽ ưu tiên hơn mặc định nền tảng.",
+  "studio.launcher.output_language_source": "Theo video gốc",
+  "studio.launcher.output_language_platform_zh": "Tiếng Trung (nền tảng)",
+  "studio.launcher.output_language_mixed": "Gốc / Tiếng Trung"
 }

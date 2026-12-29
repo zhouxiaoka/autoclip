@@ -3425,5 +3425,12 @@
   "editor.more_landscape_templates": "More landscape →",
   "editor.more_portrait_templates": "More portrait →",
   "styles_lib.dual_tab_landscape": "16:9 Landscape · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Portrait · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Portrait · {{name}}",
+  "显示画面标题": "Show on-screen title",
+  "studio.launcher.output_language_pill": "Language: {{language}}",
+  "studio.launcher.output_language_title": "Output language",
+  "studio.launcher.output_language_hint": "Controls caption, title, and post copy language. Choosing a specific language overrides platform defaults.",
+  "studio.launcher.output_language_source": "Follow source",
+  "studio.launcher.output_language_platform_zh": "Chinese (platform)",
+  "studio.launcher.output_language_mixed": "Source / Chinese"
 }

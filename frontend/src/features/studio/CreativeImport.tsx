@@ -19,6 +19,8 @@ import StyleProbeLine from './StyleProbeLine'
 import { beginStyleRecommendation, readStyle, subscribeStyle } from './editingStyleSession'
 import { defaultImportOptions, FIRST_WINDOW_END_SEC, ImportOptions } from './types'
 import ImportPreferences from './ImportPreferences'
+import { useOutputLanguages } from './outputLanguages'
+import { resolveLauncherOutputLanguage } from './outputLanguageSummary'
 import { detectBilingualSrtText } from './bilingualSrt'
 import apiClient, { speechApi } from '../../services/api'
 import { CLOUD_TRANSCRIPTION_DESTINATION, analysisNeedsSetup, asrReadinessProperties, durationBucket, isLowSpecHardware, probeReadiness, repairDestination, submissionBlock, transcriptionRoute, visibleIssues, type ImportReadiness, type ReadinessCheck, type ReadinessIssue } from './importReadiness'
@@ -455,6 +457,8 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const currentReadiness = readiness
   const [settled, setSettled] = useState(false)
   const [platformOpen, setPlatformOpen] = useState(!!reuse.current?.platforms?.length)
+  const [languageOpen, setLanguageOpen] = useState(false)
+  const outputLanguages = useOutputLanguages(uiLocale())
   const [pending, setPending] = useState<{ trigger: 'paste' | 'drop' } | null>(null)
   const [urlPreview, setUrlPreview] = useState<UrlInspectPreview | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
@@ -1271,6 +1275,14 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     ? t('styles_lib.dual_aspect_summary')
     : t('风格：{{name}}', { name: resolvedStyleName })
   const styleLibraryTarget = `/styles?aspect=${styleAspectMode === 'dual' ? 'featured' : styleAspectMode}`
+  const resolvedOutputLanguage = resolveLauncherOutputLanguage(options.language, platforms)
+  const outputLanguageLabel = resolvedOutputLanguage.mode === 'explicit'
+    ? (outputLanguages.find(l => l.code === resolvedOutputLanguage.code)?.native_name || resolvedOutputLanguage.code)
+    : resolvedOutputLanguage.mode === 'platform_zh'
+      ? t('studio.launcher.output_language_platform_zh')
+      : resolvedOutputLanguage.mode === 'mixed'
+        ? t('studio.launcher.output_language_mixed')
+        : t('studio.launcher.output_language_source')
   const customOptionsCount = [
     Boolean(options.instruction.trim()),
     Boolean(subtitle),
@@ -1958,6 +1970,22 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
             </button>
           )}
 
+          <button
+            type="button"
+            className={`ac-launcher-pill${options.language !== 'source' ? ' is-customized' : ''}`}
+            data-testid="launcher-language-pill"
+            data-output-language-mode={resolvedOutputLanguage.mode}
+            data-output-language-code={resolvedOutputLanguage.code}
+            title={t('studio.launcher.output_language_hint')}
+            aria-haspopup="dialog"
+            aria-expanded={languageOpen}
+            disabled={busy}
+            onClick={() => setLanguageOpen(true)}
+          >
+            <span>{t('studio.launcher.output_language_pill', { language: outputLanguageLabel })}</span>
+            <span className="ac-launcher-caret" aria-hidden="true"><Icon.ChevronDown size={14} /></span>
+          </button>
+
           {!hidePreferences && (
             <button
               type="button"
@@ -1985,6 +2013,49 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       </div>
     </div>
     {persistentQueueBanner}
+
+    <Dialog
+      open={languageOpen}
+      onClose={() => setLanguageOpen(false)}
+      title={t('studio.launcher.output_language_title')}
+      description={t('studio.launcher.output_language_hint')}
+      closable
+      closeLabel={t('关闭')}
+      className="ac-launcher-dialog"
+      footer={<div className="ac-launcher-dialog-foot is-end"><Btn variant="cta" onClick={() => setLanguageOpen(false)}>{t('完成')}</Btn></div>}
+    >
+      <div className="ac-launcher-lang-grid" data-testid="launcher-language-dialog" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8 }}>
+        {[
+          { code: 'source', label: t('沿用素材语言（推荐）') },
+          ...outputLanguages.map(item => ({ code: item.code, label: item.native_name })),
+        ].map(item => {
+          const active = options.language === item.code
+          return (
+            <button
+              key={item.code}
+              type="button"
+              className={`ac-launcher-pill${active ? ' is-customized' : ''}`}
+              data-testid={`launcher-language-option-${item.code}`}
+              aria-pressed={active}
+              style={{ justifyContent: 'space-between', width: '100%' }}
+              onClick={() => {
+                const nextLang = item.code as ImportOptions['language']
+                setOptions(prev => ({
+                  ...prev,
+                  ui_locale: prev.ui_locale || uiLocale(),
+                  language: nextLang,
+                  ...(nextLang === 'source' && !bilingualSrt ? { subtitle_mode: 'single' } : {}),
+                }))
+                setLanguageOpen(false)
+              }}
+            >
+              <span>{item.label}</span>
+              {active && <span aria-hidden="true">✓</span>}
+            </button>
+          )
+        })}
+      </div>
+    </Dialog>
 
     <Dialog
       open={platformOpen}

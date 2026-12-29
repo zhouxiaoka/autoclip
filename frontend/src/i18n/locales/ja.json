@@ -3425,5 +3425,12 @@
   "editor.more_landscape_templates": "横向きをもっと見る →",
   "editor.more_portrait_templates": "縦向きをもっと見る →",
   "styles_lib.dual_tab_landscape": "16:9 横向き · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 縦向き · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 縦向き · {{name}}",
+  "显示画面标题": "画面タイトルを表示",
+  "studio.launcher.output_language_pill": "言語：{{language}}",
+  "studio.launcher.output_language_title": "出力言語",
+  "studio.launcher.output_language_hint": "字幕・タイトル・投稿文の言語を指定します。特定の言語を選ぶとプラットフォーム既定より優先されます。",
+  "studio.launcher.output_language_source": "元動画に合わせる",
+  "studio.launcher.output_language_platform_zh": "中国語（プラットフォーム既定）",
+  "studio.launcher.output_language_mixed": "元動画 / 中国語"
 }

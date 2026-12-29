@@ -3425,5 +3425,12 @@
   "editor.more_landscape_templates": "更多橫式範本 →",
   "editor.more_portrait_templates": "更多直式範本 →",
   "styles_lib.dual_tab_landscape": "16:9 橫式 · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 直式 · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 直式 · {{name}}",
+  "显示画面标题": "顯示畫面標題",
+  "studio.launcher.output_language_pill": "語言：{{language}}",
+  "studio.launcher.output_language_title": "成片輸出語言",
+  "studio.launcher.output_language_hint": "決定成片字幕、標題與發佈文案的語言；指定語言將優先於平台預設規則。",
+  "studio.launcher.output_language_source": "跟隨原片",
+  "studio.launcher.output_language_platform_zh": "中文（依平台）",
+  "studio.launcher.output_language_mixed": "跟隨原片 / 中文"
 }

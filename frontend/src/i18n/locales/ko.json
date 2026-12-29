@@ -3425,5 +3425,12 @@
   "editor.more_landscape_templates": "가로 템플릿 더 보기 →",
   "editor.more_portrait_templates": "세로 템플릿 더 보기 →",
   "styles_lib.dual_tab_landscape": "16:9 가로 · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 세로 · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 세로 · {{name}}",
+  "显示画面标题": "화면 제목 표시",
+  "studio.launcher.output_language_pill": "언어: {{language}}",
+  "studio.launcher.output_language_title": "출력 언어",
+  "studio.launcher.output_language_hint": "자막, 제목 및 게시물 문구의 언어를 결정합니다. 특정 언어를 선택하면 플랫폼 기본값보다 우선합니다.",
+  "studio.launcher.output_language_source": "원본 따라가기",
+  "studio.launcher.output_language_platform_zh": "중국어(플랫폼 기본)",
+  "studio.launcher.output_language_mixed": "원본 / 중국어"
 }

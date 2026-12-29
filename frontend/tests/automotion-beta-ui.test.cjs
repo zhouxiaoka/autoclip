@@ -61,6 +61,7 @@ async function mountCard(props, {
       },
       fmtDuration: sec => `${sec}s`,
     },
+    '../../analytics/flags': { useFlag: () => true },
     '../../analytics/studio': {
       trackOutputPlayed: () => {},
       trackAutoMotionRequested: (pid, payload) => tracked.push(['requested', pid, payload]),

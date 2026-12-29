@@ -3425,5 +3425,12 @@
   "editor.more_landscape_templates": "เทมเพลตแนวนอนเพิ่มเติม →",
   "editor.more_portrait_templates": "เทมเพลตแนวตั้งเพิ่มเติม →",
   "styles_lib.dual_tab_landscape": "16:9 แนวนอน · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 แนวตั้ง · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 แนวตั้ง · {{name}}",
+  "显示画面标题": "แสดงหัวข้อบนหน้าจอ",
+  "studio.launcher.output_language_pill": "ภาษา: {{language}}",
+  "studio.launcher.output_language_title": "ภาษาผลลัพธ์",
+  "studio.launcher.output_language_hint": "กำหนดภาษาของคำบรรยาย หัวข้อ และข้อความโพสต์ การเลือกภาษาเฉพาะจะแทนที่ค่าเริ่มต้นของแพลตฟอร์ม",
+  "studio.launcher.output_language_source": "ตามต้นฉบับ",
+  "studio.launcher.output_language_platform_zh": "จีน (แพลตฟอร์ม)",
+  "studio.launcher.output_language_mixed": "ต้นฉบับ / จีน"
 }

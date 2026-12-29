@@ -295,6 +295,8 @@ test('1-Click Launcher (flag ON): renders single-box launcher, auto-previews on 
     assert.ok(view.host.querySelector('[data-testid="one-click-launcher"]'), 'single-box launcher should render when flag is true')
     assert.ok(view.host.querySelector('[data-testid="launcher-platform-pill"]'))
     assert.ok(view.host.querySelector('[data-testid="launcher-style-pill"]'))
+    const langPill = view.host.querySelector('[data-testid="launcher-language-pill"]')
+    assert.ok(langPill, 'output language pill renders on Home launcher toolbar')
     assert.ok(view.host.querySelector('[data-testid="launcher-options-pill"]'))
     assert.ok(view.host.querySelector('[data-testid="launcher-submit-btn"]'))
     assert.equal(view.host.querySelector('[data-testid="platform-picker-mock"]'), null, 'platform grid stays collapsed until pill clicked')
@@ -328,6 +330,17 @@ test('1-Click Launcher (flag ON): renders single-box launcher, auto-previews on 
     assert.equal(dialog.querySelector('[data-testid="template-picker-mock"]').getAttribute('data-hide-legend'), 'true', 'style dialog suppresses duplicate inner legend')
     assert.ok(dialog.querySelector('.ac-launcher-dialog-foot.is-end'), 'style dialog right-aligns 完成 button')
     await React.act(async () => { dialog.querySelector('.ac-dialog-close').click() })
+
+    // Language dialog: 1-click output language switch updates pill mode & code
+    await React.act(async () => { view.host.querySelector('[data-testid="launcher-language-pill"]').click() })
+    dialog = view.host.querySelector('[role="dialog"]')
+    assert.ok(dialog && dialog.querySelector('[data-testid="launcher-language-dialog"]'), 'output language dialog opens')
+    const enOpt = dialog.querySelector('[data-testid="launcher-language-option-en"]')
+    assert.ok(enOpt, 'English output language option renders')
+    await React.act(async () => { enOpt.click() })
+    assert.equal(view.host.querySelector('[role="dialog"]'), null, 'picking an output language closes dialog')
+    assert.equal(view.host.querySelector('[data-testid="launcher-language-pill"]').getAttribute('data-output-language-mode'), 'explicit')
+    assert.equal(view.host.querySelector('[data-testid="launcher-language-pill"]').getAttribute('data-output-language-code'), 'en')
 
     // Options dialog: closable ×, space-between footer (恢复自动 left, 完成 right)
     await React.act(async () => { view.host.querySelector('[data-testid="launcher-options-pill"]').click() })

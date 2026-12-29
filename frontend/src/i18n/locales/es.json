@@ -3425,5 +3425,12 @@
   "editor.more_landscape_templates": "Más horizontales →",
   "editor.more_portrait_templates": "Más verticales →",
   "styles_lib.dual_tab_landscape": "16:9 Horizontal · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Vertical · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Vertical · {{name}}",
+  "显示画面标题": "Mostrar título en pantalla",
+  "studio.launcher.output_language_pill": "Idioma: {{language}}",
+  "studio.launcher.output_language_title": "Idioma de salida",
+  "studio.launcher.output_language_hint": "Controla el idioma de subtítulos, títulos y texto de publicación. Elegir un idioma específico prevalece sobre la plataforma.",
+  "studio.launcher.output_language_source": "Seguir original",
+  "studio.launcher.output_language_platform_zh": "Chino (plataforma)",
+  "studio.launcher.output_language_mixed": "Original / Chino"
 }

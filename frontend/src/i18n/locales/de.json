@@ -3425,5 +3425,12 @@
   "editor.more_landscape_templates": "Mehr Querformat →",
   "editor.more_portrait_templates": "Mehr Hochformat →",
   "styles_lib.dual_tab_landscape": "16:9 Querformat · {{name}}",
-  "styles_lib.dual_tab_portrait": "9:16 Hochformat · {{name}}"
+  "styles_lib.dual_tab_portrait": "9:16 Hochformat · {{name}}",
+  "显示画面标题": "Bildschirmtitel anzeigen",
+  "studio.launcher.output_language_pill": "Sprache: {{language}}",
+  "studio.launcher.output_language_title": "Ausgabesprache",
+  "studio.launcher.output_language_hint": "Bestimmt die Sprache für Untertitel, Titel und Begleittext. Eine explizite Auswahl überschreibt Plattform-Standards.",
+  "studio.launcher.output_language_source": "Quelle folgen",
+  "studio.launcher.output_language_platform_zh": "Chinesisch (Plattform)",
+  "studio.launcher.output_language_mixed": "Quelle / Chinesisch"
 }
