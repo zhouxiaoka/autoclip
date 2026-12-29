@@ -317,3 +317,100 @@ def test_no_window_subreason_classification():
         }],
     })
     assert am._classify_no_window(ctx_short) == "all_shots_too_short"
+
+
+def test_snapshot_llm_telemetry_meta_reads_route_info_backend_provider(monkeypatch):
+    fake_route = SimpleNamespace(
+        provider=object(),
+        info={"backend_provider": "deepseek", "model_name": "deepseek-chat"},
+        identity={"provider": "deepseek"},
+    )
+    fake_mgr = SimpleNamespace(_snapshot_call_route=lambda: fake_route)
+    monkeypatch.setattr("backend.core.llm_manager.get_llm_manager", lambda: fake_mgr)
+    tier, family = ab._snapshot_llm_telemetry_meta()
+    assert tier == "deepseek"
+    assert family == "deepseek-chat"
+
+
+def test_caption_pass_frame_mismatch_records_detail_reason_in_telemetry(tmp_path, monkeypatch):
+    monkeypatch.delenv("AUTOCLIP_FLAGS", raising=False)
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(ab, "_is_llm_ready", lambda: True)
+    monkeypatch.setattr(ab, "_is_packaging_runtime_ready", lambda: True)
+    monkeypatch.setattr(ab, "_is_framing_runtime_ready", lambda: True)
+
+    pid = "proj-cap-mismatch"
+    vid = "var-1"
+    rjid = "orig-job-1"
+    proj_dir = store.directory(pid)
+    (proj_dir / "raw").mkdir(parents=True)
+    (proj_dir / "output" / "studio").mkdir(parents=True)
+    src = proj_dir / "raw" / "input.mp4"
+    src.write_bytes(b"mp4")
+    (proj_dir / "output" / "studio" / f"{rjid}.mp4").write_bytes(b"mp4")
+
+    draft = Draft(
+        id="draft-1",
+        title="Caption Mismatch",
+        aspect="portrait",
+        subtitles=True,
+        scenes=[Scene(id="s1", start=0.0, end=10.0, shot_states=[{"shot_start": 0.0, "shot_end": 10.0, "narrative_role": "speaking", "person_count": "solo", "shot_scale": "medium", "protected_regions": []}])],
+    )
+    store.write(
+        pid,
+        {
+            "generation": {"status": "completed", "features": {"studio_automotion_beta_v1": True}},
+            "drafts": [draft.model_dump()],
+            "jobs": [{"job_id": rjid, "status": "completed", "result": {"width": 1080, "height": 1920}}],
+            "output_variants": [
+                {
+                    "id": vid,
+                    "draft_id": "draft-1",
+                    "status": "completed",
+                    "render_job_id": rjid,
+                    "aspect": "portrait",
+                    "automotion_beta": {"status": "running", "_run_token": "tok-cm"},
+                }
+            ],
+        },
+    )
+    monkeypatch.setattr(jobs, "source", lambda _pid: src)
+    monkeypatch.setattr(ab, "_extract_source_cues", lambda _p, _d: [{"start": 1.0, "end": 5.0, "text": "hello world"}])
+    monkeypatch.setattr(ab, "_render_clean_layered_plate", lambda _p, _v, _d, dest, **_kw: (dest.write_bytes(b"plate"), dest)[1])
+    fake_overlay = tmp_path / "ov.mkv"
+    fake_overlay.write_bytes(b"ov")
+    monkeypatch.setattr(
+        packaging_html,
+        "prepare_overlay",
+        lambda *_a, **_kw: packaging_html.OverlayJob(fake_overlay, "editorial", False, "none", "none", "completed", requested_template="editorial"),
+    )
+    monkeypatch.setattr("backend.services.studio.audio.has_audio", lambda _v: True)
+
+    class FakePlan:
+        receipt = ink_bridge.RenderReceipt(status="enhanced", reason="ok", elapsed_ms=100, candidate_windows=1)
+
+        def render(self, *, measure, folder):
+            return SimpleNamespace(status="prepared", intervals=(SimpleNamespace(start_frame=30, end_frame=120),))
+
+    monkeypatch.setattr("backend.services.studio.automotion.prepare_ink_cutaways", lambda *_a, **_kw: FakePlan())
+    monkeypatch.setattr(
+        ab,
+        "_composite_single_caption_pass",
+        lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("caption_pass_frame_mismatch:290!=300")),
+    )
+
+    def fake_hook(*, output_path, final_output_path, caption_pass_fn, **_kw):
+        output_path.write_bytes(b"sub-plate")
+        caption_pass_fn(output_path, final_output_path)
+        return SimpleNamespace(outcome="applied", reason="ok")
+
+    monkeypatch.setattr(jobs, "apply_layered_cutaway_hook", fake_hook)
+
+    emitted: list[tuple[str, dict]] = []
+    monkeypatch.setattr(ab, "_emit_beta_event", lambda ev, props: emitted.append((ev, dict(props))))
+
+    ab._run_automotion_beta_job(pid, vid, "tok-cm", trigger="auto", auto_motion_mode="top1")
+    fin = [p for ev, p in emitted if ev == "automotion_beta_finished"]
+    assert len(fin) == 1
+    assert fin[0]["outcome"] == "failed"
+    assert fin[0]["detail_reason"] == "frame_mismatch"

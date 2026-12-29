@@ -702,8 +702,24 @@ def _snapshot_llm_telemetry_meta() -> tuple[str | None, str | None]:
         route = get_llm_manager()._snapshot_call_route()
         if route is None or getattr(route, "provider", None) is None:
             return None, None
-        provider_type = getattr(route, "provider_type", None) or getattr(getattr(route, "provider", None), "provider_type", None)
-        model_name = getattr(route, "model_name", None) or getattr(getattr(route, "provider", None), "model_name", None)
+        info = getattr(route, "info", None)
+        info_dict = info if isinstance(info, dict) else {}
+        ident = getattr(route, "identity", None)
+        ident_dict = ident if isinstance(ident, dict) else {}
+        provider = getattr(route, "provider", None)
+        provider_type = (
+            info_dict.get("backend_provider")
+            or info_dict.get("provider")
+            or ident_dict.get("provider")
+            or getattr(route, "provider_type", None)
+            or getattr(provider, "provider_type", None)
+        )
+        model_name = (
+            info_dict.get("model_name")
+            or info_dict.get("model")
+            or getattr(route, "model_name", None)
+            or getattr(provider, "model_name", None)
+        )
         return _classify_provider_tier(provider_type), _classify_model_family(model_name)
     except Exception:  # noqa: BLE001
         return None, None
@@ -1773,8 +1789,24 @@ def _run_automotion_beta_job(
         raw_msg = str(error).strip()
         err_detail = f"{type(error).__name__}: {raw_msg}"[:240] if raw_msg else type(error).__name__
         logger.warning("AutoMotion Beta failed on %s/%s: %s", project_id, variant_id, err_detail)
-        export_receipt = {"status": "failed", "applied": False, "error": err_detail}
-        _finish("failed", studio_error_code(error) or "automotion_failed")
+        caption_detail: str | None = None
+        if raw_msg.startswith("caption_pass_frame_mismatch"):
+            caption_detail = "frame_mismatch"
+        elif raw_msg == "caption_pass_audio_missing":
+            caption_detail = "audio_missing"
+        elif raw_msg == "caption_pass_probe_failed":
+            caption_detail = "probe_failed"
+        export_receipt = {
+            "status": "failed",
+            "applied": False,
+            "error": err_detail,
+            **({"detail_reason": caption_detail} if caption_detail else {}),
+        }
+        _finish(
+            "failed",
+            studio_error_code(error) or "automotion_failed",
+            detail_reason=caption_detail,
+        )
     finally:
         _unregister_active_run(run_token)
         shutil.rmtree(scratch_dir, ignore_errors=True)

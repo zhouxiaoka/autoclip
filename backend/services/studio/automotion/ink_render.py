@@ -311,7 +311,7 @@ def render(cut: Cut, direction: Direction, path: Path, theme: dict):
                 padded.replace(movie)
                 stats = _probe_media_stats(movie, ffprobe_bin=ffprobe_bin)
                 avail = _available_frames_at_target_fps(stats, clock) if stats else 0
-            if stats is not None and avail < frames:
+            if stats is None or avail < frames:
                 raise RuntimeError("cutaway_asset_too_short")
         os.link(movie, path)
 
