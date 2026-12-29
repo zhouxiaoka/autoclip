@@ -373,7 +373,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
             onPlaySubtitle={cue => playback.jumpSubtitle(cue, true)}
             onShot={setShot}
             framing={framing}
-            onAutoFrame={() => void autoFrame()}
+            onAutoFrame={() => { if (!silenceTrim.busy) void autoFrame() }}
             onInstallFraming={() => void installFraming()}
             silenceTrim={silenceTrim}
             onTrimSilences={() => void handleTrimSilences()}

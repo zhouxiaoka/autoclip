@@ -1024,10 +1024,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       return
     }
     setPending(null); clearPreview(); setFile(null); setSubtitle(null); setRemote(undefined)
-    const baseBatchOptions = autoEditFlag ? { ...options, workflow_mode: workflowMode, motion_skin: motionSkin } : options
-    const batchOptions = featureSnapshot().studio_automotion_beta_v1 === false
-      ? { ...baseBatchOptions, auto_motion_mode: 'off' as const }
-      : baseBatchOptions
+    const batchOptions = autoEditFlag ? { ...options, workflow_mode: workflowMode, motion_skin: motionSkin } : options
     batchSession.add(files, { options: batchOptions, platforms })
     setBatchActive(true)
   }
