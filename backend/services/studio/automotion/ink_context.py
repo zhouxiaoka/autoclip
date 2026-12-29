@@ -48,8 +48,8 @@ def _row(item):
     return item
 
 
-def _is_benign_interview_graphic(r: dict[str, Any]) -> bool:
-    """Return True for small non-manual lower-third nameplates or top-corner channel bugs.
+def _is_benign_interview_graphic(r: dict[str, Any], *, aspect: str = "portrait") -> bool:
+    """Return True for small non-manual lower-third nameplates or corner channel bugs.
 
     Real demos/slides/screens (`slide_or_demo`), burned captions (`burned_caption`),
     mid-frame graphics, and any `manual` protected region are NEVER treated as benign.
@@ -61,27 +61,32 @@ def _is_benign_interview_graphic(r: dict[str, Any]) -> bool:
     if kind in ("slide_or_demo", "burned_caption"):
         return False
     try:
+        x = float(r["x"])
         y = float(r["y"])
         w = float(r["w"])
         h = float(r["h"])
     except (KeyError, TypeError, ValueError):
         return False
-    # Lower-third speaker nameplate badge (matches framing_parts/evidence.py lower-third band)
-    if kind == "nameplate_lower_third" and y >= 0.66 and h <= 0.16 and w <= 0.45:
+    # Lower-third speaker nameplate badge (wider allowance on 16:9 landscape lower-thirds)
+    max_lt_w = 0.55 if aspect == "landscape" else 0.45
+    if kind == "nameplate_lower_third" and y >= 0.66 and h <= 0.16 and w <= max_lt_w:
         return True
     # Small top-corner channel logo / watermark / podcast header badge
     if kind in ("nameplate_lower_third", "subject") and (y + h) <= 0.22 and h <= 0.10 and w <= 0.25:
         return True
+    # Tiny edge-anchored channel bug / studio watermark (never center content)
+    if kind == "nameplate_lower_third" and h <= 0.10 and w <= 0.18 and (x <= 0.08 or (x + w) >= 0.92):
+        return True
     return False
 
 
-def _regions(rows):
+def _regions(rows, *, aspect: str = "portrait"):
     # Solver clusters also include left/top/right/bottom. Use the same
     # normalized x/y/w/h as composition_protocol.ProtectedRegion.
     result = []
     for raw in rows:
         r = _row(raw)
-        if _is_benign_interview_graphic(r):
+        if _is_benign_interview_graphic(r, aspect=aspect):
             continue
         result.append(
             Region(
@@ -110,14 +115,14 @@ def _speaker_id(name):
 
 
 def _append_shots(
-    shots, scene, global_regions, rate, frames, index, start, offset, duration, final
+    shots, scene, global_regions, rate, frames, index, start, offset, duration, final, *, aspect: str = "portrait"
 ):
     manual = (
         scene.get("framing_source") == "manual"
         or scene.get("framing_adjusted", False)
         or scene.get("manual", False)
     )
-    regions = global_regions + _regions(scene.get("protected_regions", []))
+    regions = global_regions + _regions(scene.get("protected_regions", []), aspect=aspect)
 
     states = [_row(row) for row in scene.get("shot_states") or []]
     unlocalized_demo = scene.get("has_demo_slide") and not any(
@@ -161,7 +166,7 @@ def _append_shots(
                 protection_known=known
                 and "protected_regions" in s
                 and s.get("protection_known", True),
-                protected_regions=regions + _regions(s.get("protected_regions", [])),
+                protected_regions=regions + _regions(s.get("protected_regions", []), aspect=aspect),
             )
         )
 
@@ -182,9 +187,131 @@ def _append_shots(
     add(cursor, frames if final else stop)
 
 
+def _cue_overlap_frames(shot: Shot, cues: list[dict[str, Any]]) -> int:
+    """Return total frames within `shot` covered by active speech cues."""
+    intervals = sorted(
+        (max(shot.start, int(q["start"])), min(shot.end, int(q["end"])))
+        for q in cues
+        if int(q["end"]) > shot.start and int(q["start"]) < shot.end and str(q.get("text") or "").strip()
+    )
+    total = 0
+    cur_s, cur_e = -1, -1
+    for a, b in intervals:
+        if b <= a:
+            continue
+        if a > cur_e:
+            if cur_e > cur_s:
+                total += cur_e - cur_s
+            cur_s, cur_e = a, b
+        else:
+            cur_e = max(cur_e, b)
+    if cur_e > cur_s:
+        total += cur_e - cur_s
+    return total
+
+
+def _promote_speech_backed_talking_shots(
+    shots: list[Shot],
+    cues: list[dict[str, Any]],
+    *,
+    aspect: str,
+    rate: Fraction,
+) -> list[Shot]:
+    """Unlock talking-head & landscape podcast shots where lip-motion missed active speech.
+
+    Strictly preserves all `demo`, `manual`, `protection_known=False`, `people_count=='none'`,
+    and any shot carrying non-benign `protected_regions` (`slide_or_demo`, `burned_caption`, etc.).
+    """
+    if not cues:
+        return shots
+    out: list[Shot] = []
+    min_solo_speech = math.ceil(2 * rate)
+    min_duo_speech = math.ceil(3 * rate)
+    for shot in shots:
+        if (
+            shot.manual
+            or not shot.protection_known
+            or shot.protected_regions
+            or shot.narrative_role != "establishing"
+            or aspect != "landscape"
+        ):
+            out.append(shot)
+            continue
+        shot_len = shot.end - shot.start
+        if shot_len <= 0:
+            out.append(shot)
+            continue
+        overlap = _cue_overlap_frames(shot, cues)
+        coverage = overlap / shot_len
+        promote_solo = (
+            shot.people_count == "solo"
+            and (coverage >= 0.45 or overlap >= min_solo_speech)
+        )
+        promote_landscape_duo = (
+            shot.people_count == "duo"
+            and (coverage >= 0.50 or overlap >= min_duo_speech)
+        )
+        if promote_solo or promote_landscape_duo:
+            out.append(
+                shot.model_copy(
+                    update={
+                        "narrative_role": "speaking",
+                        "primary_subject": "face",
+                        "speaker_confidence": "medium" if shot.speaker_confidence in ("low", "unknown") else shot.speaker_confidence,
+                    }
+                )
+            )
+        else:
+            out.append(shot)
+    return out
+
+
+def _coalesce_replaceable_speaking_shots(shots: list[Shot]) -> list[Shot]:
+    """Coalesce adjacent identical-speaker, zero-protected-region speaking shots within the same scene.
+
+    Eliminates false `all_shots_too_short` splits caused by detector micro-cuts while
+    strictly preserving demo/manual/protected/cross-scene boundaries.
+    """
+    if len(shots) < 2:
+        return shots
+    merged: list[Shot] = []
+    for shot in shots:
+        if (
+            merged
+            and merged[-1].end == shot.start
+            and merged[-1].track_ref == shot.track_ref
+            and not merged[-1].manual
+            and not shot.manual
+            and merged[-1].protection_known
+            and shot.protection_known
+            and not merged[-1].protected_regions
+            and not shot.protected_regions
+            and merged[-1].narrative_role == "speaking"
+            and shot.narrative_role == "speaking"
+            and merged[-1].primary_subject in ("face", "body")
+            and shot.primary_subject in ("face", "body")
+            and merged[-1].speaker_confidence in ("medium", "high")
+            and shot.speaker_confidence in ("medium", "high")
+            and merged[-1].people_count == shot.people_count
+            and merged[-1].speaker_id is not None
+            and merged[-1].speaker_id == shot.speaker_id
+            and shot.source_end_us > merged[-1].source_start_us
+        ):
+            merged[-1] = merged[-1].model_copy(
+                update={
+                    "end": shot.end,
+                    "source_end_us": shot.source_end_us,
+                }
+            )
+        else:
+            merged.append(shot)
+    return [s.model_copy(update={"id": f"s{i}"}) for i, s in enumerate(merged)]
+
+
 def _timeline(c: ClipContext, base: dict):
     rate = Fraction(base["fps_num"], base["fps_den"])
     frames = base["frames"]
+    aspect = str(base.get("aspect") or "portrait")
     require(rate > 0 and frames > 0, "clock")
     scenes = c.scenes
     if scenes is None:
@@ -192,7 +319,7 @@ def _timeline(c: ClipContext, base: dict):
     require(0 < len(scenes) <= 128, "scene_count")
     shots, cues = [], []
     blocked = set()
-    global_regions = _regions(c.protected_regions)
+    global_regions = _regions(c.protected_regions, aspect=aspect)
     offset = Fraction(0)
     for index, raw in enumerate(scenes):
         scene = _row(raw)
@@ -212,6 +339,7 @@ def _timeline(c: ClipContext, base: dict):
             offset,
             duration,
             index == len(scenes) - 1,
+            aspect=aspect,
         )
         if c.source_cues is not None:
             for raw_cue in c.source_cues:
@@ -241,6 +369,9 @@ def _timeline(c: ClipContext, base: dict):
                 )
         offset += duration
     require(abs(offset * rate - frames) < 1, "plate_duration")
+    effective_cues = cues if c.source_cues is not None else [_row(q) for q in (base.get("cues") or [])]
+    shots = _promote_speech_backed_talking_shots(shots, effective_cues, aspect=aspect, rate=rate)
+    shots = _coalesce_replaceable_speaking_shots(shots)
     base["shots"] = shots
     if c.source_cues is not None:
         require(not base.get("cues"), "ambiguous_cues")

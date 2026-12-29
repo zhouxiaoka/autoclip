@@ -359,6 +359,43 @@ class PipelineRunResult(_ContractModel):
     transparent_track_paths: list[str] = Field(default_factory=list)
 
 
+InFrameOverlayAnchor = Literal[
+    "top_right",
+    "top_left",
+    "bottom_right",
+    "bottom_left",
+    "side_panel_right",
+    "side_panel_left",
+]
+
+
+class InFrameOverlaySpec(_ContractModel):
+    """Reserved Phase 2 Mode 2 (`in-frame` overlay) placement contract.
+
+    Phase 1 exclusively emits Mode 1 full-frame cutaways (`mode="cutaway"`).
+    Phase 2 will populate this spec to composite transparent animated cards
+    directly onto live frames without replacing the speaker.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    anchor: InFrameOverlayAnchor = "top_right"
+    normalized_rect: tuple[float, float, float, float] = (0.56, 0.08, 0.38, 0.32)
+    alpha_asset_path: str = ""
+    start_frame: int = Field(default=0, ge=0)
+    end_frame: int = Field(default=0, ge=0)
+    avoid_face_collision: bool = True
+
+    @model_validator(mode="after")
+    def _validate_overlay_bounds(self) -> InFrameOverlaySpec:
+        x, y, w, h = self.normalized_rect
+        if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0 and w > 0.0 and h > 0.0 and x + w <= 1.0001 and y + h <= 1.0001):
+            raise ValueError("InFrameOverlaySpec normalized_rect must stay inside [0, 1]")
+        if self.end_frame < self.start_frame:
+            raise ValueError("InFrameOverlaySpec end_frame must be >= start_frame")
+        return self
+
+
 __all__ = [
     "ArtDirectionSpec",
     "AspectSource",
@@ -377,6 +414,8 @@ __all__ = [
     "FaceTrackSample",
     "FootageProfile",
     "GateTier",
+    "InFrameOverlayAnchor",
+    "InFrameOverlaySpec",
     "LayoutGrammar",
     "NoiseAndTexture",
     "PipCorner",
