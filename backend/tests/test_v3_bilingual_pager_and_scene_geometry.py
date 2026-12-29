@@ -1,0 +1,171 @@
+"""Deterministic regression tests for V3 Backend PR A:
+- Layer 1 Symmetric Bilingual Semantic Pager (Badcases #19, #20, #22, #24, #26, #27)
+- Layer 2 Standardized `scene_geometry` contract (faces, name_strap, pip_speaker, burned_caption, ui_focus, letterbox)
+- CaptionLayoutSpec V3 fields & unified `build_overlay_fill()` entrypoint.
+"""
+from __future__ import annotations
+
+from backend.services.studio import overlay_fill
+from backend.services.studio.overlay_fill_parts.bilingual_pager import (
+    estimate_bilingual_lines,
+    paginate_bilingual_cue,
+    should_takeover_bilingual_cue,
+)
+from backend.services.studio.overlay_fill_parts.scene_geometry import build_scene_geometry
+from backend.services.studio.overlay_fill_parts.timing import _en_for_groups
+from backend.services.studio.templates.spec import CaptionLayoutSpec
+
+
+def test_badcase_27_en_primary_zh_secondary_never_drops_chinese():
+    """Round 13c #27 (YC podcast): English primary + no-space Chinese secondary must NEVER drop Chinese on page 1."""
+    # Direct _en_for_groups regression (even for legacy synced templates)
+    zh_single_token = [{'w': '当你打开Cursor写代码时，感觉非常神奇。', 't0': 0.4, 't1': 3.5, 'key': False}]
+    groups = [
+        [('When you open Cursor', 0.4, 1.9, 12, 57)],
+        [('and write code, it feels magical.', 1.9, 3.5, 57, 105)],
+    ]
+    distributed = _en_for_groups(zh_single_token, groups, timed=True)
+    assert len(distributed) == 2
+    assert all(len(page) >= 1 and ''.join(w['w'] for w in page).strip() for page in distributed)
+
+    # Full build_overlay_fill runtime takeover on legacy template
+    packaging = {
+        'audience_language': 'en',
+        'source_language': 'zh',
+        'title_lines': ['YC Podcast'],
+        'cues': [
+            {
+                'start': 0.4,
+                'end': 3.5,
+                'text': 'When you open Cursor and write code, it feels magical.',
+                'original': '当你打开Cursor写代码时，感觉非常神奇。',
+            }
+        ],
+    }
+    fill = overlay_fill.build_overlay_fill(packaging, 4.0, template='editorial')
+    assert len(fill['screens']) >= 1
+    assert len(fill['moments']) == len(fill['screens'])
+    for scr in fill['screens']:
+        assert scr['primary']['text'].strip()
+        assert scr['primary']['lang'] == 'en'
+        assert scr['secondary'] is not None
+        assert scr['secondary']['text'].strip()
+        assert scr['secondary']['lang'] == 'zh'
+    for mom in fill['moments']:
+        assert mom['zh'] and mom['zh'][0]['s'].strip()
+        assert mom['en'] and mom['en'][0]['w'].strip()
+
+
+def test_badcase_26_long_bilingual_30zh_90en_splits_paired_under_3_lines():
+    """Badcase #26: 30 CJK + 90 Latin long bilingual sentence must split paired into <=3 lines/screen, never 4-5 lines."""
+    zh = '我们把字幕分页引擎彻底拆分成独立层，修改一处就能让所有模板受益。'
+    en = (
+        'We decoupled the subtitle pager into its own layer, '
+        'so fixing one place upgrades every template.'
+    )
+    assert should_takeover_bilingual_cue(zh, en, canvas_w=1080, box_width_ratio=0.86, font_px=52, max_total_lines=3)
+    pages = paginate_bilingual_cue(
+        zh,
+        en,
+        0.0,
+        6.0,
+        canvas_w=1080,
+        box_width_ratio=0.86,
+        font_px=52,
+        max_total_lines=3,
+    )
+    assert len(pages) == 2
+    for p in pages:
+        assert p.primary_text.strip()
+        assert p.secondary_text and p.secondary_text.strip()
+        _, _, total = estimate_bilingual_lines(
+            p.primary_text,
+            p.secondary_text,
+            canvas_w=1080,
+            box_width_ratio=0.86,
+            font_px=52,
+        )
+        assert total <= 3
+
+
+def test_badcase_22_26_cursor_unpunctuated_sentence_never_cuts_unreadable_fragment():
+    """Badcase #22/#26/#27: Unpunctuated Cursor sentence must NEVER be blindly split into `Cursor 是` fragments."""
+    zh = 'Cursor 是目前开发体验最丝滑的编辑器'
+    en = 'Cursor is the smoothest AI code editor right now'
+    pages = paginate_bilingual_cue(zh, en, 0.0, 3.0, canvas_w=1080, box_width_ratio=0.86, font_px=52, max_total_lines=3)
+    assert len(pages) == 1
+    assert pages[0].primary_text == zh
+    assert pages[0].secondary_text == en
+
+
+def test_badcase_19_short_english_interview_stays_intact_without_half_fragments():
+    """Badcase #19: Short English interview sentence <=3 lines must NOT split into awkward half fragments."""
+    en = 'What really matters is shipping something people actually love.'
+    pages = paginate_bilingual_cue(en, '', 0.0, 3.0, canvas_w=1080, box_width_ratio=0.86, font_px=52, max_total_lines=3)
+    assert len(pages) == 1
+    assert pages[0].primary_text == en
+
+
+def test_tier0_llm_paired_screens_honored_directly():
+    """Tier 0: LLM pre-paired `paired_screens` are consumed directly with proportional timing."""
+    pages = paginate_bilingual_cue(
+        '第一句很清晰，第二句也完整。',
+        'First clause is clear, second clause is complete.',
+        1.0,
+        5.0,
+        paired_screens=[
+            {'primary': '第一句很清晰', 'secondary': 'First clause is clear'},
+            {'primary': '第二句也完整', 'secondary': 'second clause is complete'},
+        ],
+    )
+    assert len(pages) == 2
+    assert pages[0].primary_text == '第一句很清晰'
+    assert pages[0].secondary_text == 'First clause is clear'
+    assert pages[1].primary_text == '第二句也完整'
+    assert pages[1].secondary_text == 'second clause is complete'
+    assert pages[0].t0 == 1.0 and pages[1].t1 == 5.0
+
+
+def test_scene_geometry_normalizes_faces_pip_name_strap_burned_caption_and_letterbox():
+    """Layer 2 V3 `scene_geometry` emits exact locked contract for ac-layout-solver.js."""
+    scenes = [
+        {
+            'start': 10.0,
+            'end': 16.0,
+            'crop_track': [{'start': 0.0, 'crop_x': 0.5, 'mode': 'fit', 'face_band': [0.2, 0.5]}],
+            'shot_states': [
+                {
+                    'shot_start': 0.0,
+                    'shot_end': 6.0,
+                    'faces': [{'x': 0.76, 'y': 0.70, 'w': 0.18, 'h': 0.22}],
+                    'protected_regions': [
+                        {'kind': 'nameplate_lower_third', 'x': 0.05, 'y': 0.78, 'w': 0.42, 'h': 0.09},
+                        {'kind': 'burned_caption', 'x': 0.15, 'y': 0.86, 'w': 0.70, 'h': 0.08},
+                        {'kind': 'slide_or_demo', 'x': 0.05, 'y': 0.10, 'w': 0.85, 'h': 0.55},
+                    ],
+                }
+            ],
+        }
+    ]
+    geo = build_scene_geometry(scenes, canvas_w=1080, canvas_h=1920, duration=6.0)
+    assert geo['canvas'] == [1080, 1920]
+    assert len(geo['timeline']) == 1
+    span = geo['timeline'][0]
+    assert span['t0'] == 0.0 and span['t1'] == 6.0
+    assert len(span['faces']) == 1
+    kinds = {r['kind'] for r in span['protected_regions']}
+    assert {'name_strap', 'burned_caption', 'ui_focus', 'pip_speaker'} <= kinds
+    assert span['letterbox_bars']['top'] > 0.0 and span['letterbox_bars']['bottom'] > 0.0
+
+
+def test_caption_layout_spec_v3_fields_backward_compatible():
+    """CaptionLayoutSpec accepts V3 fields while preserving existing defaults."""
+    legacy = CaptionLayoutSpec()
+    assert legacy.max_total_lines == 3
+    assert legacy.sdk_version == 1
+    assert legacy.box_width_ratio is None
+
+    v3 = CaptionLayoutSpec(box_width_ratio=0.86, min_font_px=34, max_total_lines=3, sdk_version=3)
+    assert v3.box_width_ratio == 0.86
+    assert v3.min_font_px == 34
+    assert v3.sdk_version == 3

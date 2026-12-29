@@ -101,6 +101,11 @@ class CaptionLayoutSpec(BaseModel):
     content_binding: Literal["legacy", "focus", "focus_emoji"] = "legacy"
     # Keep each clause's trailing punctuation (，。？) on the caption pieces instead of stripping it.
     keep_punctuation: bool = False
+    # V3 physical caption constraints (optional, backward-compatible with V1/V2 templates).
+    box_width_ratio: float | None = Field(default=None, gt=0.1, le=1.0)
+    min_font_px: int | None = Field(default=None, ge=14, le=80)
+    max_total_lines: int = Field(default=3, ge=1, le=6)
+    sdk_version: int = Field(default=1, ge=1, le=3)
 
 
 class ScrimSpec(BaseModel):

@@ -459,6 +459,23 @@ def _en_for_groups(english: list[dict], groups: list[list], timed: bool) -> list
     """
     if not english or not groups:
         return [[] for _ in groups]
+    # V3 symmetric guard (Round 13c #27): when the secondary language is CJK/no-space
+    # (e.g. English primary + Chinese secondary), whitespace tokenization yields 1 token
+    # whose midpoint would drop Chinese completely from earlier screens. Split at CJK clause
+    # boundaries across groups, or hold complete Chinese across all screens — never drop it.
+    from backend.services.studio.overlay_fill_parts.bilingual_pager import (
+        _split_cjk_to_k_clauses,
+        is_cjk_no_space,
+    )
+
+    joined_sec = ' '.join(str(w.get('w') or '') for w in english).strip()
+    if len(groups) > 1 and is_cjk_no_space(joined_sec) and len(english) < len(groups):
+        parts = _split_cjk_to_k_clauses(joined_sec, len(groups))
+        out_cjk: list[list[dict]] = []
+        for group, part in zip(groups, parts):
+            t0, t1 = group[0][1], group[-1][2]
+            out_cjk.append([{'w': part, 't0': t0, 't1': t1, 'key': False}])
+        return out_cjk
     # The punctuation in "一、" or "1." is not a clause boundary.
     prefix = LIST_PREFIX.match(' '.join(w['w'] for w in english))
     first_end = 2 if prefix and prefix.group().strip() == english[0]['w'] else 1
