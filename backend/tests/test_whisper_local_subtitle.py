@@ -527,6 +527,38 @@ def test_mps_warmup_releases_model_before_cpu_load(tmp_path, monkeypatch):
     assert result == output
 
 
+def test_mps_transcribe_error_releases_model_before_cpu_load(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUTOCLIP_WHISPER_DEVICE", "mps")
+    events = []
+
+    class FakeModel:
+        def __init__(self, model, device="auto", compute_type="int8", download_root=None, **kwargs):
+            self.device = device
+            events.append(("init", device))
+
+        def transcribe(self, path, language=None, vad_filter=False, word_timestamps=False):
+            if self.device == "mps":
+                if str(path).endswith(".wav"):
+                    return [], None  # warm-up succeeds
+                raise RuntimeError("MPS transcription failed")
+            return [SimpleNamespace(start=0.0, end=1.0, text="ok")], None
+
+        def __del__(self):
+            events.append(("del", self.device))
+
+    _install_fake_whisper(monkeypatch, FakeModel)
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"video")
+    output = tmp_path / "clip.srt"
+
+    result = _recognizer()._generate_subtitle_whisper_local(video, output, SpeechRecognitionConfig())
+
+    assert ("del", "mps") in events
+    assert events.index(("del", "mps")) < events.index(("init", "cpu"))
+    assert result == output
+    assert output.read_text(encoding="utf-8").count("ok") == 1
+
+
 def test_pyav19_metadata_api_failure_recovers_via_real_ffmpeg(tmp_path, monkeypatch):
     import subprocess
     np = pytest.importorskip('numpy')
