@@ -157,8 +157,6 @@ def replace_file_with_retry(src: Path, dst: Path) -> None:
 
 def _designed_outro(width: int, height: int, params: dict) -> Path | None:
     """The animation conformed to this output, from the cache when it was made before."""
-    import uuid
-
     asset = OUTRO_DIR / ('outro-vertical.mp4' if height > width else 'outro-horizontal.mp4')
     if not asset.is_file():
         return None
@@ -168,7 +166,7 @@ def _designed_outro(width: int, height: int, params: dict) -> Path | None:
         if target.is_file() and target.stat().st_size:
             return target
         layout = 'mono' if params['channels'] == 1 else 'stereo'
-        partial = target.with_name(f'{target.stem}.{os.getpid()}.{uuid.uuid4().hex[:8]}.part.mp4')
+        partial = target.with_suffix('.part.mp4')
         try:
             _ffmpeg([
                 get_ffmpeg_path(), '-v', 'error', '-i', str(asset),
@@ -208,7 +206,10 @@ def append_outro(source: Path, destination: Path, *, width: int, height: int, en
         project_cancellation.ProjectDeleted,
         project_cancellation.ServiceRestarted,
     ):
-        partial.unlink(missing_ok=True)
+        try:
+            partial.unlink(missing_ok=True)
+        except OSError:
+            pass
         raise
     except (OSError, subprocess.SubprocessError, ValueError, KeyError) as error:
         # no paths or command lines in the log, only the error class and a fixed reason.

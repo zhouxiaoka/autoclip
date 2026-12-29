@@ -190,5 +190,7 @@ def test_is_model_not_found_distinguishes_missing_model_from_bad_param():
     assert _is_model_not_found_error(_HttpErr(400, "Error code: 400 - {'error': {'message': '模型不存在'}}")) is True
     assert _is_model_not_found_error(_HttpErr(400, "Error code: 400 - {'error': {'message': 'no available channel for model foo'}}")) is True
     assert _is_model_not_found_error(_HttpErr(400, "Error code: 400 - {'error': {'code': 'model_not_found'}}")) is True
+    # 5xx transient channel outage must NEVER be treated as model_not_found
+    assert _is_model_not_found_error(_HttpErr(503, "Error code: 503 - {'error': {'message': '没有可用渠道'}}")) is False
     assert _is_model_not_found_error(_HttpErr(400, "Error code: 400 - response_format json_object is not supported")) is False
     assert _is_model_not_found_error(_HttpErr(400, "Error code: 400 - unknown parameter enable_thinking")) is False

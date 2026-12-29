@@ -137,7 +137,9 @@ def _scan_speakers_subprocess(video: Path, scenes) -> list[dict[str, Any]]:
             ) from None
         if completed.returncode != 0 or not out_path.is_file():
             err_tail = ""
-            raw_err = getattr(completed, "stderr", None) or ""
+            raw_err = getattr(completed, "stderr", None)
+            if isinstance(raw_err, (bytes, bytearray)):
+                raw_err = raw_err.decode("utf-8", errors="replace")
             if isinstance(raw_err, str):
                 lines = [ln.strip() for ln in raw_err.splitlines() if ln.strip()]
                 if lines:

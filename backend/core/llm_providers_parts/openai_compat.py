@@ -138,10 +138,12 @@ def _fallback_model_for_404(base_url: Optional[str], current_model: str) -> Opti
 
 
 def _is_model_not_found_error(error: Exception) -> bool:
-    """Return True when an upstream 404 or 400 indicates a missing/retired model (not an unsupported param)."""
+    """Return True when an upstream 404 or 400 indicates a missing/retired model (not an unsupported param or 5xx outage)."""
     status = getattr(error, "status_code", None)
     if status == 404:
         return True
+    if status is not None and status >= 500:
+        return False
     if _rejects_response_format_400(error) or _rejects_thinking_param(error) or asks_for_max_completion_tokens(error):
         return False
     msg = str(error).lower()
@@ -372,7 +374,12 @@ class OpenAIProvider(LLMProvider):
                     ):
                         retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
                         logger.info("接口拒绝 response_format 参数，移除后重试一次 (%s)", sanitize_model(model))
-                    elif _is_model_not_found_error(error) and allow_substitute and not recovery_managed:
+                    elif (
+                        classified_err.error_type is not UpstreamErrorType.UPSTREAM_UNAVAILABLE
+                        and _is_model_not_found_error(error)
+                        and allow_substitute
+                        and not recovery_managed
+                    ):
                         fallback_model: Optional[str] = None
                         if is_local_url(self.base_url):
                             fallback_model = _fallback_model_for_404(self.base_url, model)
