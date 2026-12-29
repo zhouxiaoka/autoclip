@@ -141,6 +141,23 @@ _UNIT_SUFFIX_RE = re.compile(
 )
 
 
+_ALLOWED_SCENE_KEYS = frozenset(Scene.model_fields.keys()) | _HARMLESS_SCENE_KEYS
+_ALLOWED_BEAT_KEYS = frozenset(Beat.model_fields.keys()) | _HARMLESS_BEAT_KEYS
+
+
+def _scene_has_disallowed_keys(item: object) -> bool:
+    if not isinstance(item, dict):
+        return False
+    if any(k not in _ALLOWED_SCENE_KEYS for k in item):
+        return True
+    beats = item.get("beats")
+    if isinstance(beats, list):
+        for b in beats:
+            if isinstance(b, dict) and any(k not in _ALLOWED_BEAT_KEYS for k in b):
+                return True
+    return False
+
+
 def _sanitize_decision_payload(raw: object) -> tuple[object, bool]:
     """Tier 1 deterministic schema hygiene (zero hallucination, strict allowlist stripping).
 
@@ -161,7 +178,7 @@ def _sanitize_decision_payload(raw: object) -> tuple[object, bool]:
         repaired = True
 
     raw_scenes = out["scenes"]
-    if 2 < len(raw_scenes) <= 6:
+    if 2 < len(raw_scenes) <= 6 and not any(_scene_has_disallowed_keys(s) for s in raw_scenes[2:]):
         raw_scenes = raw_scenes[:2]
         repaired = True
 
@@ -266,10 +283,10 @@ def _snap_verbatim_quote(label: str, original: str, cue_len: int, start: int = 0
     norm_chars: list[str] = []
     orig_indices: list[int] = []
     for idx, ch in enumerate(original):
-        low = ch.casefold()
-        if re.match(r"[\w%$€£¥]", low):
-            norm_chars.append(low)
-            orig_indices.append(idx)
+        for c_folded in ch.casefold():
+            if re.match(r"[\w%$€£¥]", c_folded):
+                norm_chars.append(c_folded)
+                orig_indices.append(idx)
     haystack = "".join(norm_chars)
     pos = 0
     while True:
@@ -711,6 +728,7 @@ def _compile(
     beats = []
     cue_order = {key: index for index, key in enumerate(cues)}
     last_offset = -1
+    compiled_repaired = False
     for i, b in enumerate(scene.beats):
         q = cues[b.cue]
         if i:
@@ -729,11 +747,13 @@ def _compile(
         prev = previous.get(b.cue)
         before = prev.text if prev else ""
         # Tier 1 deterministic quote/cue grounding repair (100% verbatim from cue, zero hallucination).
-        if repair and _find_quote(label, text, start) is None:
+        first_hit = _find_quote(label, text, start) if repair else None
+        if repair and (first_hit is None or first_hit.start() >= cue_length):
             snapped = _snap_verbatim_quote(b.label, original, cue_length, start=start)
             if snapped:
                 b = Beat(cue=b.cue, label=snapped)
                 label = _norm(b.label)
+                compiled_repaired = True
             elif b.cue in w.cues:
                 min_order = cue_order[beats[-1].cue] if i else 0
                 for alt_id in w.cues:
@@ -758,6 +778,7 @@ def _compile(
                         label = _norm(b.label)
                         prev = previous.get(b.cue)
                         before = prev.text if prev else ""
+                        compiled_repaired = True
                         break
         # Tier 1 verbatim expansion for adjacent numeric qualifiers/units inside the same span.
         if repair and _has_number(label):
@@ -765,6 +786,7 @@ def _compile(
             if expanded:
                 b = Beat(cue=b.cue, label=expanded)
                 label = _norm(b.label)
+                compiled_repaired = True
         # Preserve the exact spoken polarity. Numbers still require all
         # qualifiers to be present in the director's own quote.
         if scene.kind != "metric" and (hit := _find_quote(label, text, start)):
@@ -822,7 +844,7 @@ def _compile(
         gap = 0.24 if recalled and q.start <= w.start else 0.12
         onsets.append(max(onset, onsets[-1] + gap if i else 0))
     require(onsets[0] <= 0.33 and onsets[-1] <= 0.72, "insufficient_read_time")
-    return Cut(scene.model_copy(update={"beats": beats}), w, tuple(onsets))
+    return Cut(scene.model_copy(update={"beats": beats}), w, tuple(onsets)), compiled_repaired
 
 
 def _plan(c, kit, asset, cuts):
@@ -965,6 +987,7 @@ def direct(
         raw = director(PROMPT, data)
     except Exception:  # noqa: BLE001 - optional provider boundary
         return Result("director_unavailable")
+    tier1_repaired = False
     try:
         sanitized_raw, tier1_repaired = _sanitize_decision_payload(raw) if repair else (raw, False)
         decisions = Decision.model_validate(sanitized_raw)
@@ -976,11 +999,12 @@ def direct(
         dropped = None
         for scene in decisions.scenes:
             try:
-                cuts.append(
-                    _compile(
-                        scene, windows, cues, previous, following, context_only, shots, repair=repair
-                    )
+                cut, scene_repaired = _compile(
+                    scene, windows, cues, previous, following, context_only, shots, repair=repair
                 )
+                cuts.append(cut)
+                if scene_repaired:
+                    tier1_repaired = True
             except (ValueError, KeyError) as exc:
                 # Never salvage part of a comparison, sequence or linked pair within one scene;
                 # when repair=True on a 2-scene response without an opening, keep the surviving valid scene.
@@ -1099,4 +1123,4 @@ def direct(
                 if raw_msg
                 else type(exc).__name__
             )
-        return Result("invalid_design", detail_reason=detail)
+        return Result("invalid_design", detail_reason=detail, repaired=tier1_repaired)

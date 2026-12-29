@@ -103,6 +103,7 @@ class _Progress:
     # One worker writes once before dispatch. The deadline path can read
     # this snapshot without waiting for an unresponsive provider.
     candidate_windows: int = 0
+    repair_attempted: bool = False
 
 
 def _prepare(c, tokens, llm_call, start, deadline, progress):
@@ -270,7 +271,7 @@ def _prepare(c, tokens, llm_call, start, deadline, progress):
 
     # Tier 2: budget-gated single self-healing retry ONLY on repairable schema_invalid
     # when caller opted into max_calls >= 2 and >= 12s budget remains.
-    repair_attempted = bool(result.repaired) if result.status == "planned" else False
+    repair_attempted = bool(result.repaired)
     repair_succeeded = bool(result.repaired) if result.status == "planned" else False
     is_repairable_failure = (
         (error == "schema_invalid" and (error_detail or "") not in _NON_REPAIRABLE_PARSE_DETAILS)
@@ -285,6 +286,7 @@ def _prepare(c, tokens, llm_call, start, deadline, progress):
         fail_code = error_detail if error == "schema_invalid" else (result.detail_reason or "schema_validation_error")
         hint = _REPAIR_HINTS.get(str(fail_code or ""), _REPAIR_HINTS["schema_validation_error"])
         repair_attempted = True
+        progress.repair_attempted = True
 
         def _repair_director(prompt_text, data):
             repair_prompt = (
@@ -363,6 +365,8 @@ def prepare_ink_cutaways(
                 reason,
                 int((monotonic() - start) * 1000),
                 candidate_windows=progress.candidate_windows,
+                repair_attempted=progress.repair_attempted,
+                repair_succeeded=False,
             )
         )
 

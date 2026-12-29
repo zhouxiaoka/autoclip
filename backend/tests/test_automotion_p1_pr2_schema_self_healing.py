@@ -234,3 +234,83 @@ def test_event_catalog_byte_identical_with_repair_fields():
             "repair_succeeded": True,
         },
     )
+
+
+def test_coderabbit_edge_cases_casefold_relocation_extra_fence_and_dropped_code():
+    # 1) Casefold expansion (ß -> ss) must not raise IndexError
+    clip_de = _make_clip(
+        cues=[{"id": "q0", "start": 100, "end": 220, "text": "Neue Welt Straße"}],
+        max_calls=1,
+    )
+    out_de = prepare_ink_cutaways(
+        clip_de,
+        None,
+        Mock(
+            return_value={
+                "scenes": [
+                    {
+                        "window": "w0",
+                        "kind": "contrast",
+                        "relation": "pair",
+                        "beats": [
+                            {"cue": "q0", "label": "Neue Welt"},
+                            {"cue": "q0", "label": "Stra sse"},
+                        ],
+                        "reason": "German street contrast.",
+                    }
+                ]
+            }
+        ),
+    )
+    assert out_de.receipt.status == "enhanced"
+    assert out_de.receipt.repair_attempted is True
+    assert out_de.receipt.repair_succeeded is True
+
+    # 2) First match starting in next cue q2 inside same window relocates beat.cue from q1 -> q2
+    clip_reloc = _make_clip(
+        cues=[
+            {"id": "q1", "start": 100, "end": 150, "text": "initial costs were high"},
+            {"id": "q2", "start": 151, "end": 210, "text": "rising costs fell"},
+        ],
+        max_calls=1,
+    )
+    out_reloc = prepare_ink_cutaways(
+        clip_reloc,
+        None,
+        Mock(
+            return_value={
+                "scenes": [
+                    {
+                        "window": "w0",
+                        "kind": "contrast",
+                        "relation": "pair",
+                        "beats": [
+                            {"cue": "q1", "label": "costs were high"},
+                            {"cue": "q1", "label": "rising costs"},
+                        ],
+                        "reason": "Relocate second beat to q2.",
+                    }
+                ]
+            }
+        ),
+    )
+    assert out_reloc.receipt.status == "enhanced"
+    assert out_reloc._plan is not None
+    assert out_reloc._plan.cuts[0].scene.beats[1].cue == "q2"
+    assert out_reloc.receipt.repair_attempted is True
+    assert out_reloc.receipt.repair_succeeded is True
+
+    # 3) Extra/unclosed fence delimiter must be rejected
+    clip = _make_clip(max_calls=1)
+    bad_fences = 'Lead-in:\n```json\n{"scenes":[]}\n```\n```json\n[]\n```'
+    assert prepare_ink_cutaways(clip, None, Mock(return_value=bad_fences)).receipt.reason == "schema_invalid"
+
+    # 4) Dropped 3rd scene containing security-sensitive key must still be rejected
+    three_scenes_bad = {
+        "scenes": [
+            {"window": "w0", "kind": "metric", "relation": "focus", "beats": [{"cue": "q1", "label": "约50%"}], "reason": "ok"},
+            {"window": "w0", "kind": "metric", "relation": "focus", "beats": [{"cue": "q1", "label": "约50%"}], "reason": "ok"},
+            {"window": "w0", "kind": "metric", "relation": "focus", "beats": [{"cue": "q1", "label": "约50%"}], "reason": "ok", "code": "alert(1)"},
+        ]
+    }
+    assert prepare_ink_cutaways(clip, None, Mock(return_value=three_scenes_bad)).receipt.reason == "schema_invalid"
