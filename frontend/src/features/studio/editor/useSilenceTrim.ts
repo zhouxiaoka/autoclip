@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react'
 import { t } from '../../../i18n'
 import { errorText, studioApi } from '../api'
 import type { SilenceTrimState } from '../DraftSettingsPanel'
@@ -28,15 +28,18 @@ export function useSilenceTrim({
   const silenceUndoRef = useRef<{ prevScenes: Draft['scenes']; appliedScenesSnap: string } | null>(null)
   const inFlightRef = useRef(false)
 
-  // Invalidate restore snapshot as soon as the user modifies scenes after a silence trim.
-  useEffect(() => {
+  const draftScenesSnap = draft ? JSON.stringify(draft.scenes) : ''
+
+  // Invalidate restore snapshot synchronously when scenes change after a silence trim
+  // (keyed on serialized scenes so non-scene save commits never spuriously clear canUndo).
+  useLayoutEffect(() => {
     const saved = silenceUndoRef.current
-    if (!saved || !draft) return
-    if (JSON.stringify(draft.scenes) !== saved.appliedScenesSnap) {
+    if (!saved || !draftScenesSnap) return
+    if (draftScenesSnap !== saved.appliedScenesSnap) {
       silenceUndoRef.current = null
       setSilenceTrim(prev => (prev.canUndo ? { ...prev, canUndo: false } : prev))
     }
-  }, [draft])
+  }, [draftScenesSnap])
 
   const trimSilences = useCallback(async () => {
     const current = draftRef.current
