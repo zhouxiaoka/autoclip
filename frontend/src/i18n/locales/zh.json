@@ -3433,5 +3433,6 @@
   "studio.launcher.output_language_source": "跟随原片",
   "studio.launcher.output_language_platform_zh": "中文（按平台）",
   "studio.launcher.output_language_mixed": "跟随原片 / 中文",
-  "studio.workbench.silence_trim_stale": "去停顿期间片段已修改，已保留你的最新编辑；如需去停顿请重新点击。"
+  "studio.workbench.silence_trim_stale": "去停顿期间片段已修改，已保留你的最新编辑；如需去停顿请重新点击。",
+  "studio.workbench.auto_frame_stale": "自动取景期间片段已修改，已保留你的最新编辑；如需自动取景请重新点击。"
 }

@@ -74,6 +74,7 @@ export default function EditorInspector({
   onShot,
   framing,
   onAutoFrame,
+  onCancelAutoFrame,
   onInstallFraming,
   silenceTrim,
   onTrimSilences,
@@ -109,6 +110,7 @@ export default function EditorInspector({
   onShot: (sceneId: string, changes: Partial<CropPoint>, coalesceKey?: string) => void
   framing: FramingState
   onAutoFrame: () => void
+  onCancelAutoFrame?: () => void
   onInstallFraming: () => void
   silenceTrim?: SilenceTrimState
   onTrimSilences?: () => void
@@ -492,9 +494,16 @@ export default function EditorInspector({
                   <Row label={t('人物居中')}>
                     <div className="studio-actions">
                       {runtime === 'installed' && (
-                        <Btn size="sm" loading={framing.busy} disabled={framing.busy || silenceTrim?.busy} onClick={onAutoFrame}>
-                          {t(framing.busy ? '分析中…' : '自动取景')}
-                        </Btn>
+                        <>
+                          <Btn size="sm" loading={framing.busy} disabled={framing.busy || silenceTrim?.busy} onClick={onAutoFrame}>
+                            {t(framing.busy ? '分析中…' : '自动取景')}
+                          </Btn>
+                          {framing.busy && onCancelAutoFrame && (
+                            <Btn size="sm" variant="text" data-testid="inspector-cancel-autoframe-btn" onClick={onCancelAutoFrame}>
+                              {t('取消')}
+                            </Btn>
+                          )}
+                        </>
                       )}
                       {runtime === 'not_installed' && (
                         <Btn size="sm" onClick={onInstallFraming}>{t('安装自动取景')}</Btn>

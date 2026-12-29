@@ -3433,5 +3433,6 @@
   "studio.launcher.output_language_source": "Quelle folgen",
   "studio.launcher.output_language_platform_zh": "Chinesisch (Plattform)",
   "studio.launcher.output_language_mixed": "Quelle / Chinesisch",
-  "studio.workbench.silence_trim_stale": "Szenen wurden während der Pausenentfernung geändert — deine letzten Änderungen wurden behalten. Bei Bedarf erneut ausführen."
+  "studio.workbench.silence_trim_stale": "Szenen wurden während der Pausenentfernung geändert — deine letzten Änderungen wurden behalten. Bei Bedarf erneut ausführen.",
+  "studio.workbench.auto_frame_stale": "Szenen wurden während des Auto-Framings geändert — deine letzten Änderungen wurden behalten. Bei Bedarf erneut ausführen."
 }

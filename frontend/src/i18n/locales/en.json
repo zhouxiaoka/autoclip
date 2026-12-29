@@ -3433,5 +3433,6 @@
   "studio.launcher.output_language_source": "Follow source",
   "studio.launcher.output_language_platform_zh": "Chinese (platform)",
   "studio.launcher.output_language_mixed": "Source / Chinese",
-  "studio.workbench.silence_trim_stale": "Scenes changed while trimming silences — your latest edits were kept. Run Trim Silences again if needed."
+  "studio.workbench.silence_trim_stale": "Scenes changed while trimming silences — your latest edits were kept. Run Trim Silences again if needed.",
+  "studio.workbench.auto_frame_stale": "Scenes changed during auto-framing — your latest edits were kept. Run Auto-Frame again if needed."
 }

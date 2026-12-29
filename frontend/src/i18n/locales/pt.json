@@ -3433,5 +3433,6 @@
   "studio.launcher.output_language_source": "Seguir original",
   "studio.launcher.output_language_platform_zh": "Chinês (plataforma)",
   "studio.launcher.output_language_mixed": "Original / Chinês",
-  "studio.workbench.silence_trim_stale": "As cenas foram alteradas durante o corte de silêncios — suas edições mais recentes foram mantidas. Execute novamente se necessário."
+  "studio.workbench.silence_trim_stale": "As cenas foram alteradas durante o corte de silêncios — suas edições mais recentes foram mantidas. Execute novamente se necessário.",
+  "studio.workbench.auto_frame_stale": "As cenas foram alteradas durante o enquadramento automático — suas edições mais recentes foram mantidas. Execute novamente se necessário."
 }

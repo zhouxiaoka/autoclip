@@ -3433,5 +3433,6 @@
   "studio.launcher.output_language_source": "ตามต้นฉบับ",
   "studio.launcher.output_language_platform_zh": "จีน (แพลตฟอร์ม)",
   "studio.launcher.output_language_mixed": "ต้นฉบับ / จีน",
-  "studio.workbench.silence_trim_stale": "มีการแก้ไขฉากระหว่างตัดช่วงเงียบ ระบบเก็บการแก้ไขล่าสุดของคุณไว้แล้ว หากต้องการกรุณากดอีกครั้ง"
+  "studio.workbench.silence_trim_stale": "มีการแก้ไขฉากระหว่างตัดช่วงเงียบ ระบบเก็บการแก้ไขล่าสุดของคุณไว้แล้ว หากต้องการกรุณากดอีกครั้ง",
+  "studio.workbench.auto_frame_stale": "มีการแก้ไขฉากระหว่างจัดเฟรมอัตโนมัติ ระบบเก็บการแก้ไขล่าสุดของคุณไว้แล้ว หากต้องการกรุณากดอีกครั้ง"
 }
