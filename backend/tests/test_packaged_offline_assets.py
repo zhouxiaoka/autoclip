@@ -59,6 +59,8 @@ def test_critical_offline_runtime_assets_exist_and_are_packaged() -> None:
         "assets/fonts/NotoSerifSC-OFL.txt",
         "assets/fonts/ZCOOLQingKeHuangYou-Regular.ttf",
         "assets/fonts/ZCOOLQingKeHuangYou-OFL.txt",
+        "assets/fonts/NotoSansDevanagari-Bold.ttf",
+        "assets/fonts/NotoSansDevanagari-OFL.txt",
         "assets/fonts/manifest.json",
         "assets/models/face_detection_yunet_2023mar.onnx",
         "assets/templates/_shared/ac-template-sdk.js",

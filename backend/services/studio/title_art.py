@@ -10,6 +10,7 @@ import re
 from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFilter, ImageFont
 
 from backend.core.failure_codes import UserFacingError
+from backend.services.studio import devanagari
 from backend.services.studio.title_materials import (
     frosted_layers,
     gloss_text,
@@ -40,6 +41,8 @@ def _check_canvas(w: int, h: int, style: str | None = None) -> None:
 
 
 def font_for(text: str, size: int, italic: bool = False):
+    if devanagari.has_devanagari(text):
+        return devanagari.ShapedFont(size)
     latin = all(ord(c) < 0x250 for c in text)
     name = (
         ("BarlowCondensed-BlackItalic.ttf" if italic else "BarlowCondensed-Black.ttf")
@@ -53,6 +56,8 @@ def font_for(text: str, size: int, italic: bool = False):
 
 
 def _anton_or_cjk_font(text: str, size: int, weight: int = 900):
+    if devanagari.has_devanagari(text):
+        return devanagari.ShapedFont(size)
     if all(ord(c) < 0x250 for c in text):
         return ImageFont.truetype(str(FONTS / "Anton-Regular.ttf"), size)
     font = font_for(text, size)
@@ -62,14 +67,14 @@ def _anton_or_cjk_font(text: str, size: int, weight: int = 900):
 
 def lines_for(text: str, font, max_width: float) -> list[str]:
     lines: list[str] = []
-    # Explicit line breaks are intentional; automatic breaks keep Latin words intact.
+    # Explicit line breaks are intentional; automatic breaks keep Latin and Hindi words intact.
     for paragraph in text.splitlines():
         line = ""
-        for token in re.findall(r"[a-zA-Z0-9'’]+|[^a-zA-Z0-9'’]", paragraph):
+        for token in re.findall(rf"[a-zA-Z0-9'’]+|{devanagari.WORD}|[^a-zA-Z0-9'’]", paragraph):
             if line and font.getlength(line + token) > max_width:
                 lines.append(line.strip())
                 line = ""
-            for ch in token:
+            for ch in devanagari.syllables(token):
                 if line and font.getlength(line + ch) > max_width:
                     lines.append(line.strip())
                     line = ""

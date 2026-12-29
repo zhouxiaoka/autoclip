@@ -4,6 +4,7 @@ import re
 import unicodedata
 from pathlib import Path
 from backend.services.publish_export import _escape_filter_path
+from backend.services.studio import devanagari
 
 
 def text_width(text):
@@ -16,13 +17,13 @@ def text_width(text):
 
 
 def wrap_title(text, capacity):
-    # Preserve Latin word boundaries; CJK and overlong words can wrap per character.
-    tokens = re.findall(r"[a-zA-Z0-9'’]+|[^a-zA-Z0-9'’]", text)
+    # Preserve Latin and Hindi word boundaries; CJK and overlong words can wrap per character.
+    tokens = re.findall(rf"[a-zA-Z0-9'’]+|{devanagari.WORD}|[^a-zA-Z0-9'’]", text)
     lines, line = [], ''
     for token in tokens:
         if line and text_width(line + token) > capacity:
             lines.append(line.strip()); line = ''
-        for c in token:
+        for c in devanagari.syllables(token):
             if line and text_width(line + c) > capacity:
                 lines.append(line.strip()); line = ''
             line += c
@@ -166,6 +167,14 @@ def template_filters(hook, style, w, h, folder, fallback, last, duration, *, y_r
         color = '0xffec47' if style == 'impact' else 'white'
         stroke = max(1, round(size * .055)) if style == 'impact' else 0
         shadow = max(1, round(size * .045)) if style == 'impact' else 0
+        if devanagari.has_devanagari(line):
+            art = path.with_suffix('.png')
+            margin = devanagari.save_title([line], size, art, fill=color.replace('0x', '#'), stroke=stroke,
+                                           stroke_fill='#10141c', shadow=shadow)
+            x = '(W-w)/2' if style == 'impact' else f'W*0.12-{margin}'
+            parts.append(f"movie=filename={_escape_filter_path(art)}[{output}art];[{last}][{output}art]overlay=x={x}:y={y+index*gap-margin}:enable='{enable}'[{output}]")
+            last = output
+            continue
         parts.append(f"[{last}]drawtext=fontfile={_escape_filter_path(font)}:textfile={_escape_filter_path(path)}:expansion=none:fontsize={size}:fontcolor={color}:x={x}:y={y+index*gap}:borderw={stroke}:bordercolor=0x10141c:shadowy={shadow}:shadowcolor=0x10141c:enable='{enable}'[{output}]")
         last = output
     return parts, last
