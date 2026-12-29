@@ -265,12 +265,12 @@ def _coded_types() -> tuple[type, ...]:
     try:
         from backend.pipeline.failures import PipelineFailure
         out.append(PipelineFailure)
-    except ImportError:  # pragma: no cover
+    except Exception:  # pragma: no cover - defensive: attribution must never break error handling
         pass
     try:
         from backend.services.studio.intelligence import VisionRequestError
         out.append(VisionRequestError)
-    except ImportError:  # pragma: no cover
+    except Exception:  # pragma: no cover - defensive: attribution must never break error handling
         pass
     return tuple(out)
 
@@ -278,7 +278,7 @@ def _coded_types() -> tuple[type, ...]:
 def _api_types() -> tuple[type, ...]:
     try:
         from openai import APIError
-    except ImportError:  # pragma: no cover
+    except Exception:  # pragma: no cover - defensive: e.g. broken Windows SSL store raising OSError on import
         return ()
     return (APIError,)
 

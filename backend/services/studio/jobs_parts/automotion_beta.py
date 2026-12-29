@@ -1147,7 +1147,9 @@ def _run_automotion_beta_job(
         project_cancellation.checkpoint(project_id)
         data = _j.store.read(project_id)
         variant, orig_job, draft_dict = _find_variant_and_draft(data, variant_id)
-        draft = Draft.model_validate(draft_dict)
+        from backend.services.studio.models import sanitize_draft_dict
+
+        draft = Draft.model_validate(sanitize_draft_dict(draft_dict))
         video = Path(_j.source(project_id))
 
         orig_res = orig_job.get("result") or {}
@@ -1537,7 +1539,9 @@ def _variant_has_usable_speech(
 ) -> tuple[bool, bool]:
     """Return `(has_subtitles, is_speaking_non_demo)` for progressive candidate ranking."""
     try:
-        draft = Draft.model_validate(draft_dict)
+        from backend.services.studio.models import sanitize_draft_dict
+
+        draft = Draft.model_validate(sanitize_draft_dict(draft_dict))
     except Exception:  # noqa: BLE001
         return False, False
     if not draft.subtitles:

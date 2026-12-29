@@ -168,6 +168,7 @@ def _probe_runtime_import() -> None:
         raise ImportError(cached[3] or "Whisper runtime isolated probe failed")
 
     kwargs: dict[str, Any] = {
+        "stdin": subprocess.DEVNULL,
         "capture_output": True,
         "text": True,
         "timeout": _PROBE_TIMEOUT_SECONDS,
