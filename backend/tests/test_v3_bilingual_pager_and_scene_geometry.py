@@ -265,3 +265,101 @@ def test_build_overlay_fill_landscape_canvas_size_updates_scene_geometry():
     assert geo['timeline'][0]['letterbox_bars']['top'] == 0.0
     assert geo['timeline'][0]['letterbox_bars']['bottom'] == 0.0
 
+
+def test_paired_screens_rejects_non_finite_timestamps():
+    """PackagingCue must reject NaN/Inf timestamps in paired_screens and pager must sanitize raw dicts."""
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        PackagingCue(
+            start=0.0,
+            end=3.0,
+            text='Hello world.',
+            paired_screens=[{'primary': 'Hello world.', 'secondary': '你好世界。', 't0': float('nan'), 't1': float('inf')}],
+        )
+
+    # Raw dict bypassing Pydantic must still produce finite timestamps in paginate_bilingual_cue
+    pages = paginate_bilingual_cue(
+        primary='Hello world.',
+        secondary='你好世界。',
+        t0=0.0,
+        t1=3.0,
+        paired_screens=[{'primary': 'Hello world.', 'secondary': '你好世界。', 't0': float('nan'), 't1': float('inf')}],
+    )
+    assert len(pages) == 1
+    assert 0.0 <= pages[0].t0 < pages[0].t1 <= 3.05
+
+
+def test_coalesce_short_latin_cues_preserves_paired_screens():
+    """coalesce_short_latin_cues must not merge across cues carrying explicit paired_screens."""
+    from backend.services.studio.speech_unit import coalesce_short_latin_cues
+
+    cues = [
+        {'start': 0.0, 'end': 0.4, 'text': 'Yeah.', 'original': '是的。'},
+        {
+            'start': 0.5,
+            'end': 3.0,
+            'text': 'We shipped the feature.',
+            'original': '我们上线了功能。',
+            'paired_screens': [{'primary': 'We shipped the feature.', 'secondary': '我们上线了功能。'}],
+        },
+    ]
+    out = coalesce_short_latin_cues(cues)
+    assert len(out) == 2
+    assert out[0]['text'] == 'Yeah.'
+    assert out[1]['paired_screens'] == [{'primary': 'We shipped the feature.', 'secondary': '我们上线了功能。'}]
+
+
+def test_scene_trimming_invalidates_stale_paired_screens():
+    """When scene trimming removes earlier speech, stale paired_screens must be discarded instead of resurrecting cut text."""
+    packaging = {
+        'audience_language': 'en',
+        'source_language': 'zh',
+        'title_lines': ['Trim'],
+        'cues': [
+            {
+                'start': 0.0,
+                'end': 6.0,
+                'text': 'We started the project early. We shipped the feature.',
+                'original': '我们很早启动项目。我们上线了功能。',
+                'paired_screens': [
+                    {'primary': 'We started the project early.', 'secondary': '我们很早启动项目。'},
+                    {'primary': 'We shipped the feature.', 'secondary': '我们上线了功能。'},
+                ],
+            }
+        ],
+    }
+    scenes = [Scene(id='s1', start=3.0, end=6.0)]
+    fill = overlay_fill.build_overlay_fill(packaging, 3.0, template='editorial', scenes=scenes)
+    combined_primary = ' '.join((s.get('primary') or {}).get('text', '') for s in fill['screens'])
+    assert 'We started' not in combined_primary
+    assert 'shipped' in combined_primary
+
+
+def test_paired_page_identity_preserved_for_short_and_repeated_primary_text():
+    """Scene-aware placement must preserve both short consecutive paired pages and duplicate primary text with distinct translations."""
+    packaging = {
+        'audience_language': 'en',
+        'source_language': 'zh',
+        'title_lines': ['Identity'],
+        'cues': [
+            {
+                'start': 0.0,
+                'end': 4.0,
+                'text': 'Right. Right.',
+                'original': '向右。对的。',
+                'paired_screens': [
+                    {'primary': 'Right.', 'secondary': '向右。', 't0': 0.0, 't1': 2.0},
+                    {'primary': 'Right.', 'secondary': '对的。', 't0': 2.0, 't1': 4.0},
+                ],
+            }
+        ],
+    }
+    scenes = [Scene(id='s1', start=0.0, end=4.0)]
+    fill = overlay_fill.build_overlay_fill(packaging, 4.0, template='editorial', scenes=scenes)
+    assert len(fill['screens']) == 2
+    secs = [(s.get('secondary') or {}).get('text', '') for s in fill['screens']]
+    assert secs == ['向右。', '对的。']
+
+

@@ -249,7 +249,7 @@ def coalesce_short_latin_cues(
         return obj.get(key, default) if isinstance(obj, dict) else getattr(obj, key, default)
 
     def _has_explicit_meta(item: Any) -> bool:
-        return bool(_get(item, "emoji")) or bool(_get(item, "emphasis"))
+        return bool(_get(item, "emoji")) or bool(_get(item, "emphasis")) or bool(_get(item, "paired_screens"))
 
     def _clone(obj: Any, **updates: Any) -> Any:
         if isinstance(obj, dict):

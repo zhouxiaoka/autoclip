@@ -380,12 +380,20 @@ def paginate_bilingual_cue(
             out: list[BilingualScreen] = []
             for idx, (item, w) in enumerate(zip(valid_pairs, weights)):
                 dur = (t1_f - t0_f) * (w / total_w)
-                seg_t0 = float(item['t0']) if isinstance(item.get('t0'), (int, float)) else cursor
+                raw_t0 = item.get('t0')
+                raw_t1 = item.get('t1')
+                seg_t0 = (
+                    float(raw_t0)
+                    if (not isinstance(raw_t0, bool) and isinstance(raw_t0, (int, float)) and math.isfinite(float(raw_t0)))
+                    else cursor
+                )
                 seg_t1 = (
-                    float(item['t1'])
-                    if isinstance(item.get('t1'), (int, float))
+                    float(raw_t1)
+                    if (not isinstance(raw_t1, bool) and isinstance(raw_t1, (int, float)) and math.isfinite(float(raw_t1)))
                     else (t1_f if idx == len(valid_pairs) - 1 else cursor + dur)
                 )
+                seg_t0 = max(t0_f, min(t1_f, seg_t0))
+                seg_t1 = max(seg_t0 + 0.05, min(t1_f, seg_t1)) if seg_t0 < t1_f else seg_t0 + 0.05
                 cursor = seg_t1
                 p_part = ' '.join(str(item.get('primary') or '').split())
                 s_part = ' '.join(str(item.get('secondary') or '').split())

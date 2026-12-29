@@ -219,12 +219,15 @@ def build_fill(
                     if isinstance(w, dict) and 'start' in w and 'end' in w
                     and str(w.get('text') if 'text' in w else w.get('word') or '').strip()
                 ] or None
+        trimmed_changed = False
         if scenes:
             trimmed_text, kept_start, kept_end = trim_cue_to_scenes(
                 text, cue_start, cue_end, scenes, words=cue_words,
             )
             if not trimmed_text:
                 continue
+            if trimmed_text != text or abs(kept_start - cue_start) > 1e-6 or abs(kept_end - cue_end) > 1e-6:
+                trimmed_changed = True
             if trimmed_text != text:
                 text = trimmed_text
                 if original:
@@ -232,7 +235,7 @@ def build_fill(
                     original = orig_trimmed
                 cue_start, cue_end = kept_start, kept_end
         phrase = of._cue_phrase(cue, text, emphasis)
-        cue_paired = of._get(cue, 'paired_screens', None)
+        cue_paired = None if trimmed_changed else of._get(cue, 'paired_screens', None)
         if single_forced and isinstance(cue_paired, list):
             cue_paired = [{**item, 'secondary': ''} for item in cue_paired if isinstance(item, dict)]
         # Preserve `sentence_screens` (e.g. `street` template) unless V3 SDK, Tier 0 paired_screens,
@@ -274,6 +277,9 @@ def build_fill(
             )
             # Place V3 paired screens through scene-aware `_once_per_clip` so cut gaps,
             # dropped pages, and ASR line/word timestamps are strictly respected.
+            # Pass a tiny positive `line_limit=1e-6` so `_hold_phrases` borrows time
+            # without merging distinct paired pages, and match pages in order via a
+            # forward cursor so duplicate primary texts keep their own translations.
             lines_here = of.cue_lines(cue_start, cue_end, rows, scenes) if rows else None
             placed_rows: list[tuple[BilingualScreen, float, float, int, int]] = []
             if v3_pages and (scenes or lines_here or cue_words):
@@ -285,16 +291,21 @@ def build_fill(
                     total,
                     fps,
                     cue_words,
-                    0,
+                    1e-6,
                     lines=lines_here,
                     text=text,
                 )
-                page_by_text = {p.primary_text: p for p in v3_pages}
+                page_cursor = 0
                 for piece_txt, p_t0, p_t1, f0, f1 in cand:
-                    matched_page = page_by_text.get(piece_txt)
-                    if matched_page is None:
+                    matched_idx = None
+                    for idx in range(page_cursor, len(v3_pages)):
+                        if v3_pages[idx].primary_text == piece_txt:
+                            matched_idx = idx
+                            break
+                    if matched_idx is None:
                         continue
-                    placed_rows.append((matched_page, f0 / fps, f1 / fps, f0, f1))
+                    page_cursor = matched_idx + 1
+                    placed_rows.append((v3_pages[matched_idx], f0 / fps, f1 / fps, f0, f1))
             else:
                 for page in v3_pages:
                     f0 = max(0, min(total - 1, of._frames(page.t0, fps)))

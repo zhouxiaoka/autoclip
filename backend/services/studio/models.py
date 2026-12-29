@@ -143,6 +143,22 @@ class PackagingCue(BaseModel):
     def drop_removed_caption_identity(cls, value):
         return _without_removed_caption_keys(value, frozenset({'source_id', 'manually_edited'}))
 
+    @field_validator('paired_screens')
+    @classmethod
+    def validate_paired_screen_timestamps(cls, value):
+        if value is None:
+            return value
+        import math
+        for idx, item in enumerate(value):
+            if not isinstance(item, dict):
+                raise ValueError(f'paired_screens[{idx}] must be a dict')
+            for key in ('t0', 't1'):
+                if key in item and item[key] is not None:
+                    raw = item[key]
+                    if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(float(raw)):
+                        raise ValueError(f'paired_screens[{idx}].{key} must be a finite number')
+        return value
+
 
 class PackagingSpeaker(BaseModel):
     """Lower-third nameplate shown when this person first appears (source seconds)."""
