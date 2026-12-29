@@ -236,15 +236,33 @@
     var minDim = 64;
     if (left + right > W - minDim) {
       var maxHInset = Math.max(0, W - minDim);
-      var hSum = left + right;
-      left = Math.floor(left * maxHInset / hSum);
-      right = maxHInset - left;
+      if (maxHInset >= 2 * margin) {
+        var availExtraH = maxHInset - 2 * margin;
+        var exL = Math.max(0, left - margin);
+        var exR = Math.max(0, right - margin);
+        var exHSum = exL + exR;
+        left = margin + (exHSum > 0 ? Math.floor(exL * availExtraH / exHSum) : 0);
+        right = margin + (availExtraH - (left - margin));
+      } else {
+        var hSum = left + right;
+        left = Math.floor(left * maxHInset / hSum);
+        right = maxHInset - left;
+      }
     }
     if (top + bottom > H - minDim) {
       var maxVInset = Math.max(0, H - minDim);
-      var vSum = top + bottom;
-      top = Math.floor(top * maxVInset / vSum);
-      bottom = maxVInset - top;
+      if (maxVInset >= 2 * margin) {
+        var availExtraV = maxVInset - 2 * margin;
+        var exT = Math.max(0, top - margin);
+        var exB = Math.max(0, bottom - margin);
+        var exVSum = exT + exB;
+        top = margin + (exVSum > 0 ? Math.floor(exT * availExtraV / exVSum) : 0);
+        bottom = margin + (availExtraV - (top - margin));
+      } else {
+        var vSum = top + bottom;
+        top = Math.floor(top * maxVInset / vSum);
+        bottom = maxVInset - top;
+      }
     }
     var w = Math.max(1, W - left - right);
     var h = Math.max(1, H - top - bottom);
@@ -426,32 +444,44 @@
       addCand(pos.x, pos.y, boxW, boxH, a, i);
     }
 
-    // 2. Horizontal escape around lower-corner obstacles (faces, pip_speaker, name_strap, burned_caption, title_burnin, ui_focus)
+    // 2. Horizontal escape into free corridors between bottom-band obstacles (faces, pip_speaker, name_strap, etc.)
     var minReadableW = Math.min(boxW, Math.max(Math.round(safeRect.w * 0.48), 320));
     var defaultBottomY = anchorPosition('bottom_center', boxW, boxH, safeRect, bars, W, H).y;
+    var bottomBandObs = [];
     for (var k = 0; k < obstacles.length; k++) {
-      var obs = obstacles[k];
-      if (obs.y + obs.h >= defaultBottomY - gapPx) {
-        // Obstacle on right half -> shift subtitle left and narrow if needed
-        if (obs.x + obs.w / 2 > W * 0.52) {
-          var availLeftW = Math.floor(obs.x - gapPx - safeRect.x);
-          if (availLeftW >= minReadableW) {
-            var leftW = Math.min(boxW, availLeftW);
-            var centeredLeftX = safeRect.x + Math.round((availLeftW - leftW) / 2);
-            addCand(safeRect.x, defaultBottomY, leftW, boxH, 'bottom_left', 1, 'stacked_full', requestedSplit || degraded, requestedSplit ? 'obstacle_collision' : degradeReason);
-            addCand(centeredLeftX, defaultBottomY, leftW, boxH, 'bottom_left', 1, 'stacked_full', requestedSplit || degraded, requestedSplit ? 'obstacle_collision' : degradeReason);
-          }
-        }
-        // Obstacle on left half -> shift subtitle right and narrow if needed
-        if (obs.x + obs.w / 2 < W * 0.48) {
-          var rightStart = obs.x + obs.w + gapPx;
-          var availRightW = Math.floor((safeRect.x + safeRect.w) - rightStart);
-          if (availRightW >= minReadableW) {
-            var rightW = Math.min(boxW, availRightW);
-            addCand(rightStart, defaultBottomY, rightW, boxH, 'bottom_right', 1, 'stacked_full', requestedSplit || degraded, requestedSplit ? 'obstacle_collision' : degradeReason);
-          }
+      var o = obstacles[k];
+      if (o.y + o.h >= defaultBottomY - gapPx && o.y <= defaultBottomY + boxH + gapPx) {
+        bottomBandObs.push({ x0: Math.max(safeRect.x, o.x - gapPx), x1: Math.min(safeRect.x + safeRect.w, o.x + o.w + gapPx) });
+      }
+    }
+    if (bottomBandObs.length) {
+      bottomBandObs.sort(function (a, b) { return a.x0 - b.x0; });
+      var merged = [bottomBandObs[0]];
+      for (var m = 1; m < bottomBandObs.length; m++) {
+        var prevObs = merged[merged.length - 1];
+        if (bottomBandObs[m].x0 <= prevObs.x1) {
+          prevObs.x1 = Math.max(prevObs.x1, bottomBandObs[m].x1);
+        } else {
+          merged.push(bottomBandObs[m]);
         }
       }
+      var cursorX = safeRect.x;
+      var safeRightX = safeRect.x + safeRect.w;
+      for (var cIdx = 0; cIdx <= merged.length; cIdx++) {
+        var segEnd = cIdx < merged.length ? merged[cIdx].x0 : safeRightX;
+        var corridorW = Math.floor(segEnd - cursorX);
+        if (corridorW >= minReadableW) {
+          var fitW = Math.min(boxW, corridorW);
+          var centeredX = cursorX + Math.round((corridorW - fitW) / 2);
+          var anchorTag = cursorX === safeRect.x ? 'bottom_left' : (segEnd === safeRightX ? 'bottom_right' : 'bottom_center');
+          addCand(cursorX, defaultBottomY, fitW, boxH, anchorTag, 1, 'stacked_full', requestedSplit || degraded, requestedSplit ? 'obstacle_collision' : degradeReason);
+          addCand(centeredX, defaultBottomY, fitW, boxH, anchorTag, 1, 'stacked_full', requestedSplit || degraded, requestedSplit ? 'obstacle_collision' : degradeReason);
+        }
+        if (cIdx < merged.length) cursorX = Math.max(cursorX, merged[cIdx].x1);
+      }
+    }
+    for (var k2 = 0; k2 < obstacles.length; k2++) {
+      var obs = obstacles[k2];
       // 3. Vertical escape directly above lower obstacles (burned_caption, name_strap, low faces)
       var aboveY = obs.y - gapPx - boxH;
       if (aboveY >= safeRect.y) {

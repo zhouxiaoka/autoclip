@@ -289,9 +289,9 @@
       var sText = screen.secondary && screen.secondary.text ? screen.secondary.text : '';
       var maxPrimaryLines = sText ? 2 : maxTotalLines;
       var fittedPrimary = fitFontPx(pText, subW - 32, fontPx, minFontPx, maxPrimaryLines);
-      var pLines = ACLayoutSolver ? Math.min(maxPrimaryLines, ACLayoutSolver.estimateLines(pText, fittedPrimary, subW - 32)) : 1;
+      var pLines = ACLayoutSolver ? ACLayoutSolver.estimateLines(pText, fittedPrimary, subW - 32) : 1;
       var secFont = Math.max(Math.round(minFontPx * 0.82), Math.round(fittedPrimary * 0.72));
-      var sLines = (sText && ACLayoutSolver) ? Math.min(2, ACLayoutSolver.estimateLines(sText, secFont, subW - 32)) : (sText ? 1 : 0);
+      var sLines = (sText && ACLayoutSolver) ? ACLayoutSolver.estimateLines(sText, secFont, subW - 32) : (sText ? 1 : 0);
       var subH = Math.round(pLines * fittedPrimary * 1.32 + sLines * secFont * 1.32 + (sLines ? 28 : 20));
       subBox = {
         w: subW,
