@@ -1890,6 +1890,8 @@
   "Ollama（本地）": "Ollama(로컬)",
   "OpenAI": "OpenAI",
   "OpenRouter": "OpenRouter",
+  "Ainestra Cloud": "Ainestra Cloud",
+  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Ainestra Cloud 통합 AI 게이트웨이. OpenAI 호환 및 멀티 그룹 라우팅 지원.",
   "OpenRouter 聚合网关。": "OpenRouter 집계 게이트웨이.",
   "Seed": "Seed",
   "Seed（火山方舟）": "Seed(Volcengine Ark)",
@@ -3433,6 +3435,5 @@
   "studio.launcher.output_language_source": "원본 따라가기",
   "studio.launcher.output_language_platform_zh": "중국어(플랫폼 기본)",
   "studio.launcher.output_language_mixed": "원본 / 중국어",
-  "Ainestra Cloud": "Ainestra Cloud",
-  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Ainestra Cloud 통합 AI 게이트웨이. OpenAI 호환 및 멀티 그룹 라우팅 지원."
+  "studio.workbench.silence_trim_stale": "무음 제거 중 장면이 수정되어 최신 편집 내용을 유지했습니다. 필요하면 다시 실행해 주세요."
 }

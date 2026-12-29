@@ -296,6 +296,7 @@ def _format_diagnostic_suffix(label: str, value: str, returncode: int, tail: str
 
 
 def _run_subprocess(command, **kwargs):
+    kwargs.setdefault('stdin', subprocess.DEVNULL)
     from backend.core import project_cancellation
     if project_cancellation._current.get():
         return project_cancellation.run(command, **kwargs)
@@ -368,7 +369,7 @@ def _prepare():
         shutil.rmtree(runtime, ignore_errors=True)
         with tempfile.TemporaryFile() as log:
             try:
-                completed = subprocess.run(command, stdout=log, stderr=log, timeout=1800,
+                completed = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=log, stderr=log, timeout=1800,
                                            env={**os.environ, 'PIP_PROGRESS_BAR': 'off', 'PYTHONIOENCODING': 'utf-8'})
             except subprocess.TimeoutExpired as exc:
                 _log_subprocess_failure('pip timeout', log)

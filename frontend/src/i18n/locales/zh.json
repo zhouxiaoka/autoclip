@@ -1890,6 +1890,8 @@
   "Ollama（本地）": "Ollama（本地）",
   "OpenAI": "OpenAI",
   "OpenRouter": "OpenRouter",
+  "Ainestra Cloud": "Ainestra Cloud",
+  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。",
   "OpenRouter 聚合网关。": "OpenRouter 聚合网关。",
   "Seed": "Seed",
   "Seed（火山方舟）": "Seed（火山方舟）",
@@ -3433,6 +3435,5 @@
   "studio.launcher.output_language_source": "跟随原片",
   "studio.launcher.output_language_platform_zh": "中文（按平台）",
   "studio.launcher.output_language_mixed": "跟随原片 / 中文",
-  "Ainestra Cloud": "Ainestra Cloud",
-  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。"
+  "studio.workbench.silence_trim_stale": "去停顿期间片段已修改，已保留你的最新编辑；如需去停顿请重新点击。"
 }

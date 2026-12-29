@@ -1890,6 +1890,8 @@
   "Ollama（本地）": "Ollama（ローカル）",
   "OpenAI": "OpenAI",
   "OpenRouter": "OpenRouter",
+  "Ainestra Cloud": "Ainestra Cloud",
+  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Ainestra Cloud 統合 AI ゲートウェイ。OpenAI 互換・マルチグループルーティング対応。",
   "OpenRouter 聚合网关。": "OpenRouter の集約ゲートウェイ。",
   "Seed": "Seed",
   "Seed（火山方舟）": "Seed（Volcengine Ark）",
@@ -3433,6 +3435,5 @@
   "studio.launcher.output_language_source": "元動画に合わせる",
   "studio.launcher.output_language_platform_zh": "中国語（プラットフォーム既定）",
   "studio.launcher.output_language_mixed": "元動画 / 中国語",
-  "Ainestra Cloud": "Ainestra Cloud",
-  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Ainestra Cloud 統合 AI ゲートウェイ。OpenAI 互換・マルチグループルーティング対応。"
+  "studio.workbench.silence_trim_stale": "無音カット処理中にクリップが編集されたため、最新の編集を保持しました。必要であれば再度実行してください。"
 }

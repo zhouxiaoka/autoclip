@@ -183,6 +183,11 @@ export function batchImportBody(item: BatchItem, settings: BatchSettings, flowId
   if (options.duration) body.append('duration', String(options.duration))
   if (options.workflow_mode) body.append('workflow_mode', options.workflow_mode)
   if (options.motion_skin) body.append('motion_skin', options.motion_skin)
+  if ((features as { studio_automotion_beta_v1?: boolean }).studio_automotion_beta_v1 === false) {
+    body.append('auto_motion_mode', 'off')
+  } else if (options.auto_motion_mode) {
+    body.append('auto_motion_mode', options.auto_motion_mode)
+  }
   if (template) body.append('html_template', template)
   if (item.window === 'first') { body.append('source_window_start', '0'); body.append('source_window_end', '1800') }
   body.append('features', JSON.stringify(features)); body.append('flow_id', flowId)

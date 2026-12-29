@@ -1895,6 +1895,8 @@
   "Ollama（本地）": "Ollama (محلی)",
   "OpenAI": "OpenAI",
   "OpenRouter": "OpenRouter",
+  "Ainestra Cloud": "Ainestra Cloud",
+  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "درگاه یکپارچه هوش مصنوعی Ainestra Cloud. سازگار با OpenAI با پشتیبانی از مسیریابی چندگروهی.",
   "OpenRouter 聚合网关。": "درگاه تجمیعی OpenRouter.",
   "Seed": "Seed",
   "Seed（火山方舟）": "Seed (Volcengine Ark)",
@@ -3433,6 +3435,5 @@
   "studio.launcher.output_language_source": "مطابق ویدیوی اصلی",
   "studio.launcher.output_language_platform_zh": "چینی (پلتفرم)",
   "studio.launcher.output_language_mixed": "اصلی / چینی",
-  "Ainestra Cloud": "Ainestra Cloud",
-  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "درگاه یکپارچه هوش مصنوعی Ainestra Cloud. سازگار با OpenAI با پشتیبانی از مسیریابی چندگروهی."
+  "studio.workbench.silence_trim_stale": "صحنه‌ها هنگام حذف سکوت تغییر کردند — آخرین ویرایش‌های شما حفظ شد. در صورت نیاز دوباره اجرا کنید."
 }

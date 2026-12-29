@@ -142,8 +142,9 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
   const toggleDislike = () => {
     setFeedbackMode(prev => (prev === 'card_dislike' ? null : 'card_dislike'))
   }
+  const autoMotionFlagOn = useFlag('studio_automotion_beta_v1') !== false
   const handleTriggerAutoMotion = async () => {
-    if (!completed || !variant.render_job_id || autoMotionRunning) return
+    if (!autoMotionFlagOn || !completed || !variant.render_job_id || autoMotionRunning) return
     setAutoMotionBusy(true)
     setLocalAutoMotion(prev => ({
       ...(prev || { active_version: 'original' }),
@@ -183,7 +184,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
     }
   }, [])
   const handleInlineRuntimeInstall = async (kind: 'framing' | 'packaging') => {
-    if (runtimeInstall && !runtimeInstall.error) return
+    if (!autoMotionFlagOn || (runtimeInstall && !runtimeInstall.error)) return
     if (runtimePollRef.current !== null) {
       window.clearInterval(runtimePollRef.current)
       runtimePollRef.current = null
@@ -256,7 +257,6 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
       setSwitchingVersion(false)
     }
   }
-  const autoMotionFlagOn = useFlag('studio_automotion_beta_v1') !== false
   const timedOutKeptLive = autoMotion?.status === 'kept_live' && autoMotion?.reason === 'llm_timeout'
   const autoTriggerSilent = autoMotion?.trigger === 'auto'
     && (autoMotion.status === 'kept_live' || autoMotion.status === 'fallback' || autoMotion.status === 'failed')
@@ -431,22 +431,26 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
                       const failedMsg = runtimeInstall?.kind === kind ? runtimeInstall.error : ''
                       return <>
                         {t(kind === 'packaging' ? 'automotion.beta.missing_runtime' : 'automotion.beta.missing_framing')}
-                        {' · '}
-                        <button
-                          type="button"
-                          className="ac-link"
-                          style={{ background: 'none', border: 'none', padding: 0, cursor: installing ? 'wait' : 'pointer', font: 'inherit' }}
-                          disabled={installing}
-                          data-testid="automotion-inline-install-btn"
-                          data-runtime-kind={kind}
-                          onClick={() => void handleInlineRuntimeInstall(kind)}
-                        >
-                          {installing
-                            ? t('automotion.beta.installing_runtime', { percent: runtimeInstall?.percent ?? 0 })
-                            : failedMsg
-                              ? t('automotion.beta.install_retry')
-                              : t('automotion.beta.install_and_run')}
-                        </button>
+                        {autoMotionFlagOn && (
+                          <>
+                            {' · '}
+                            <button
+                              type="button"
+                              className="ac-link"
+                              style={{ background: 'none', border: 'none', padding: 0, cursor: installing ? 'wait' : 'pointer', font: 'inherit' }}
+                              disabled={installing}
+                              data-testid="automotion-inline-install-btn"
+                              data-runtime-kind={kind}
+                              onClick={() => void handleInlineRuntimeInstall(kind)}
+                            >
+                              {installing
+                                ? t('automotion.beta.installing_runtime', { percent: runtimeInstall?.percent ?? 0 })
+                                : failedMsg
+                                  ? t('automotion.beta.install_retry')
+                                  : t('automotion.beta.install_and_run')}
+                            </button>
+                          </>
+                        )}
                         {' · '}
                         <Link className="ac-link" to="/settings?section=app">{t('automotion.beta.install_runtime')}</Link>
                         {failedMsg && <> ({failedMsg})</>}

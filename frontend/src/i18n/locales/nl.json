@@ -1890,6 +1890,8 @@
   "Ollama（本地）": "Ollama (lokaal)",
   "OpenAI": "OpenAI",
   "OpenRouter": "OpenRouter",
+  "Ainestra Cloud": "Ainestra Cloud",
+  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Geünificeerde AI-gateway Ainestra Cloud. OpenAI-compatibel met multi-group routing.",
   "OpenRouter 聚合网关。": "OpenRouter-aggregatiegateway.",
   "Seed": "Seed",
   "Seed（火山方舟）": "Seed (Volcengine Ark)",
@@ -3433,6 +3435,5 @@
   "studio.launcher.output_language_source": "Bron volgen",
   "studio.launcher.output_language_platform_zh": "Chinees (platform)",
   "studio.launcher.output_language_mixed": "Bron / Chinees",
-  "Ainestra Cloud": "Ainestra Cloud",
-  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Geünificeerde AI-gateway Ainestra Cloud. OpenAI-compatibel met multi-group routing."
+  "studio.workbench.silence_trim_stale": "Scènes zijn gewijzigd tijdens het verwijderen van stiltes — je laatste bewerkingen zijn behouden. Voer indien nodig opnieuw uit."
 }

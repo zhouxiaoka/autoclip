@@ -1,6 +1,6 @@
 """Studio project workspace, media previews, plan/retry, and output-variant cover/kit routes."""
 
-from typing import Literal
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, Response
@@ -666,10 +666,21 @@ class AutomotionVersionRequest(BaseModel):
     version: Literal["original", "enhanced"]
 
 
+class AutomotionTriggerRequest(BaseModel):
+    features: Optional[dict[str, Any]] = None
+
+
 @router.post("/{project_id}/output-variants/{variant_id}/automotion")
-def trigger_output_variant_automotion(project_id: str, variant_id: str, db: Session = Depends(get_db)):
+def trigger_output_variant_automotion(
+    project_id: str,
+    variant_id: str,
+    body: Optional[AutomotionTriggerRequest] = None,
+    db: Session = Depends(get_db),
+):
     s = _studio()
     s.project_or_404(project_id, db)
+    if body is not None and body.features is not None:
+        return s.call(s.jobs.request_automotion_beta, project_id, variant_id, features=body.features)
     return s.call(s.jobs.request_automotion_beta, project_id, variant_id)
 
 

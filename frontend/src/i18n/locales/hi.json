@@ -1890,6 +1890,8 @@
   "Ollama（本地）": "Ollama (लोकल)",
   "OpenAI": "OpenAI",
   "OpenRouter": "OpenRouter",
+  "Ainestra Cloud": "Ainestra Cloud",
+  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Ainestra Cloud एकीकृत AI गेटवे। OpenAI-संगत और मल्टी-ग्रुप रूटिंग समर्थित।",
   "OpenRouter 聚合网关。": "OpenRouter एग्रीगेशन गेटवे।",
   "Seed": "Seed",
   "Seed（火山方舟）": "Seed (Volcengine Ark)",
@@ -3433,6 +3435,5 @@
   "studio.launcher.output_language_source": "मूल वीडियो के अनुसार",
   "studio.launcher.output_language_platform_zh": "चीनी (प्लेटफ़ॉर्म)",
   "studio.launcher.output_language_mixed": "मूल / चीनी",
-  "Ainestra Cloud": "Ainestra Cloud",
-  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Ainestra Cloud एकीकृत AI गेटवे। OpenAI-संगत और मल्टी-ग्रुप रूटिंग समर्थित।"
+  "studio.workbench.silence_trim_stale": "साइलेंस हटाते समय दृश्य बदल गए — आपके नवीनतम बदलाव सुरक्षित रखे गए हैं। ज़रूरत होने पर फिर चलाएं।"
 }

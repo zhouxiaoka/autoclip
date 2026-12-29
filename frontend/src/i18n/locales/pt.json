@@ -1890,6 +1890,8 @@
   "Ollama（本地）": "Ollama (local)",
   "OpenAI": "OpenAI",
   "OpenRouter": "OpenRouter",
+  "Ainestra Cloud": "Ainestra Cloud",
+  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Gateway unificado de IA Ainestra Cloud. Compatível com OpenAI e roteamento multigrupo.",
   "OpenRouter 聚合网关。": "Gateway de agregação OpenRouter.",
   "Seed": "Seed",
   "Seed（火山方舟）": "Seed (Volcengine Ark)",
@@ -3433,6 +3435,5 @@
   "studio.launcher.output_language_source": "Seguir original",
   "studio.launcher.output_language_platform_zh": "Chinês (plataforma)",
   "studio.launcher.output_language_mixed": "Original / Chinês",
-  "Ainestra Cloud": "Ainestra Cloud",
-  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Gateway unificado de IA Ainestra Cloud. Compatível com OpenAI e roteamento multigrupo."
+  "studio.workbench.silence_trim_stale": "As cenas foram alteradas durante o corte de silêncios — suas edições mais recentes foram mantidas. Execute novamente se necessário."
 }

@@ -2556,7 +2556,8 @@
       "status": "keep",
       "domain": "settings",
       "required": [
-        "outcome"
+        "outcome",
+        "callback_received"
       ],
       "properties": {
         "outcome": {
@@ -2577,6 +2578,10 @@
           "type": "integer",
           "minimum": 0,
           "description": "Wall-clock duration of the OAuth sign-in attempt in milliseconds."
+        },
+        "callback_received": {
+          "type": "boolean",
+          "description": "Whether the local loopback callback listener actually received the browser redirect."
         }
       }
     }

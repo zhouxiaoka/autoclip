@@ -1890,6 +1890,8 @@
   "Ollama（本地）": "Ollama (cục bộ)",
   "OpenAI": "OpenAI",
   "OpenRouter": "OpenRouter",
+  "Ainestra Cloud": "Ainestra Cloud",
+  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Cổng AI hợp nhất Ainestra Cloud. Tương thích OpenAI, hỗ trợ định tuyến đa nhóm.",
   "OpenRouter 聚合网关。": "Cổng tổng hợp OpenRouter.",
   "Seed": "Seed",
   "Seed（火山方舟）": "Seed (Volcengine Ark)",
@@ -3433,6 +3435,5 @@
   "studio.launcher.output_language_source": "Theo video gốc",
   "studio.launcher.output_language_platform_zh": "Tiếng Trung (nền tảng)",
   "studio.launcher.output_language_mixed": "Gốc / Tiếng Trung",
-  "Ainestra Cloud": "Ainestra Cloud",
-  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "Cổng AI hợp nhất Ainestra Cloud. Tương thích OpenAI, hỗ trợ định tuyến đa nhóm."
+  "studio.workbench.silence_trim_stale": "Cảnh đã thay đổi trong lúc cắt khoảng lặng — chỉnh sửa mới nhất của bạn đã được giữ lại. Hãy chạy lại nếu cần."
 }

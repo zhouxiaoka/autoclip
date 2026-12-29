@@ -373,3 +373,35 @@ def test_mcp_render_from_plan_forwards_portrait_layout(monkeypatch):
     )
     mcp_server.render_from_plan_tool("proj-1", [{"title": "x", "start": 0.0, "end": 5.0}], portrait_layout="blur")
     assert seen["portrait_layout"] == "blur"
+
+
+@pytest.mark.parametrize(
+    ("payload", "enabled", "template", "mode"),
+    [
+        ("One short line\n一句话", True, "editorial", "bilingual"),
+        ("One short line\ncontinued here", True, "editorial", "single"),
+        ("One short line\n一句话", False, "editorial", "single"),
+        ("One short line\n一句话", True, "classic", "single"),
+    ],
+)
+def test_imported_subtitle_mode(render_plan_project, monkeypatch, payload, enabled, template, mode):
+    from backend.services.studio import render as studio_render
+
+    project_id, root, encode = render_plan_project
+    monkeypatch.setattr(studio_render, "_probe", lambda _p: {"duration": 15., "video_duration": 15.})
+    (root / "raw" / "input.srt").write_text(
+        f"1\n00:00:00,000 --> 00:00:03,000\n{payload}\n", encoding="utf-8"
+    )
+    zero_key_pipeline.render_from_plan(
+        project_id,
+        {
+            "clips": [{"title": "Imported", "start": 0., "end": 3.}],
+            "subtitles": enabled,
+            "template": template,
+            "platforms": ["douyin"],
+        },
+        export_kits=False,
+    )
+    draft = encode.call_args.args[2]
+    assert draft.subtitle_mode == mode
+    assert draft.subtitles == enabled

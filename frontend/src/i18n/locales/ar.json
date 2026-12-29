@@ -1890,6 +1890,8 @@
   "Ollama（本地）": "Ollama (محلي)",
   "OpenAI": "OpenAI",
   "OpenRouter": "OpenRouter",
+  "Ainestra Cloud": "Ainestra Cloud",
+  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "بوابة ذكاء اصطناعي موحدة Ainestra Cloud. متوافقة مع OpenAI وتدعم التوجيه متعدد المجموعات.",
   "OpenRouter 聚合网关。": "بوابة تجميع OpenRouter.",
   "Seed": "Seed",
   "Seed（火山方舟）": "Seed (Volcengine Ark)",
@@ -3433,6 +3435,5 @@
   "studio.launcher.output_language_source": "حسب الفيديو الأصلي",
   "studio.launcher.output_language_platform_zh": "الصينية (المنصة)",
   "studio.launcher.output_language_mixed": "الأصل / الصينية",
-  "Ainestra Cloud": "Ainestra Cloud",
-  "Ainestra Cloud 聚合网关。OpenAI 兼容，支持多分组路由。": "بوابة ذكاء اصطناعي موحدة Ainestra Cloud. متوافقة مع OpenAI وتدعم التوجيه متعدد المجموعات."
+  "studio.workbench.silence_trim_stale": "تم تعديل المشاهد أثناء إزالة الصمت — تم الاحتفاظ بأحدث تعديلاتك. أعد التشغيل عند الحاجة."
 }
