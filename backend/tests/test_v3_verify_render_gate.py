@@ -267,57 +267,90 @@ def test_verify_template_render_rejects_empty_fill_and_runs_render_assertions(tm
     assert any(v.code == 'RENDER' for v in rep_err.violations)
 
     # 4. static_only=False with clean non-overlapping snapshots matching every timed piece -> passes
-    from scripts.template_verify_render import _extract_sample_times
+    from scripts.template_verify_render import _extract_sample_times, _text_matches_expected
+
+    seen_payloads: list[dict] = []
 
     def _good_provider(_folder, _spec, sc, fill):
+        seen_payloads.append(fill)
         samples = _extract_sample_times(fill, sc)
         return [
             {
                 't': t_sec,
                 'expected_primary': exp_p,
+                'expected_secondary': exp_s,
                 'primary_text': exp_p or 'When you ship an agent, reliability wins.',
-                'secondary_text': '当你交付智能体时，稳定性最重要。' if sc.bilingual else '',
+                'secondary_text': (exp_s or '当你交付智能体时，稳定性最重要。') if sc.bilingual else '',
                 'rendered_lines': 2,
                 'font_px': 48.0,
                 'element_boxes_px': [{'x': 80, 'y': 1150, 'w': 900, 'h': 120}],
             }
-            for t_sec, exp_p in samples
+            for t_sec, exp_p, exp_s in samples
         ]
 
     rep_ok = verify_template_render(tpl, static_only=False, snapshot_provider=_good_provider)
     assert rep_ok.passed is True
     assert rep_ok.triage == 'keep'
+    assert seen_payloads and all('canvas' in p and 'aspect' in p for p in seen_payloads)
 
     # 5. Mismatched branding/title text (not scenario subtitle) -> fails A1
+    assert _text_matches_expected(
+        'ACME STUDIO PRESENTS',
+        'When you ship an agent to real users, reliability beats cleverness.',
+    ) is False
+
     def _branding_only_provider(_folder, _spec, sc, fill):
         samples = _extract_sample_times(fill, sc)
         return [
             {
                 't': t_sec,
                 'expected_primary': exp_p,
+                'expected_secondary': exp_s,
                 'primary_text': 'ACME STUDIO PRESENTS',
                 'secondary_text': 'OFFICIAL CHANNEL' if sc.bilingual else '',
                 'rendered_lines': 2,
                 'font_px': 48.0,
                 'element_boxes_px': [{'x': 80, 'y': 1150, 'w': 900, 'h': 120}],
             }
-            for t_sec, exp_p in samples
+            for t_sec, exp_p, exp_s in samples
         ]
 
     rep_brand = verify_template_render(tpl, static_only=False, snapshot_provider=_branding_only_provider)
     assert rep_brand.passed is False
     assert any(v.code == 'A1' and 'does not match expected scenario text' in v.message for v in rep_brand.violations)
 
+    # 5b. Copying primary text into secondary track -> fails A1 secondary translation check
+    def _copied_primary_into_secondary_provider(_folder, _spec, sc, fill):
+        samples = _extract_sample_times(fill, sc)
+        return [
+            {
+                't': t_sec,
+                'expected_primary': exp_p,
+                'expected_secondary': exp_s,
+                'primary_text': exp_p,
+                'secondary_text': exp_p if sc.bilingual else '',
+                'rendered_lines': 2,
+                'font_px': 48.0,
+                'element_boxes_px': [{'x': 80, 'y': 1150, 'w': 900, 'h': 120}],
+            }
+            for t_sec, exp_p, exp_s in samples
+        ]
+
+    rep_dup = verify_template_render(tpl, static_only=False, snapshot_provider=_copied_primary_into_secondary_provider)
+    assert rep_dup.passed is False
+    assert any(v.code == 'A1' and 'does not match expected translation' in v.message for v in rep_dup.violations)
+
     # 6. Defect on a later timed piece (excluding cue midpoint) -> still caught by multi-piece sampling
     def _late_piece_defect_provider(_folder, _spec, sc, fill):
         samples = _extract_sample_times(fill, sc)
         snaps = []
-        for idx, (t_sec, exp_p) in enumerate(samples):
+        for idx, (t_sec, exp_p, exp_s) in enumerate(samples):
             snaps.append({
                 't': t_sec,
                 'expected_primary': exp_p,
+                'expected_secondary': exp_s,
                 'primary_text': exp_p or 'When you ship an agent, reliability wins.',
-                'secondary_text': '' if (idx == len(samples) - 1 and sc.bilingual) else ('译文示例。' if sc.bilingual else ''),
+                'secondary_text': '' if (idx == len(samples) - 1 and sc.bilingual) else ((exp_s or '译文示例。') if sc.bilingual else ''),
                 'rendered_lines': 2,
                 'font_px': 48.0,
                 'element_boxes_px': [{'x': 80, 'y': 1150, 'w': 900, 'h': 120}],

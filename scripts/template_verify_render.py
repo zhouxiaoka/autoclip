@@ -7,6 +7,7 @@ template packages before they ever reach manual QA or Grok blind testing.
 from __future__ import annotations
 
 import contextlib
+import difflib
 import hashlib
 import json
 import re
@@ -460,17 +461,27 @@ def _scenario_protected_boxes(scenario: GoldenScenario) -> list[dict[str, float]
 
 @contextlib.contextmanager
 def _temporary_registered_template(spec: Any, folder: Path) -> Iterator[str]:
-    """Temporarily register an arbitrary local template folder so `build_fill` uses its real caption layout."""
+    """Temporarily register a local template folder with unconditional precedence over installed templates."""
     from backend.services.studio.templates import registry
 
     tid = spec.id
+    local_loaded = registry.LoadedTemplate(spec=spec, root=folder, source='builtin')
     prev_builtin = registry._BUILTIN_LOADED.get(tid)
     prev_tpl = registry.TEMPLATES.get(tid)
-    registry._BUILTIN_LOADED[tid] = registry.LoadedTemplate(spec=spec, root=folder, source='builtin')
+    prev_get_loaded = registry.get_loaded
+
+    def _scoped_get_loaded(template_id: str, *, user_root: Path | None = None):
+        if template_id == tid:
+            return local_loaded
+        return prev_get_loaded(template_id, user_root=user_root)
+
+    registry._BUILTIN_LOADED[tid] = local_loaded
     registry.TEMPLATES[tid] = spec
+    registry.get_loaded = _scoped_get_loaded
     try:
         yield tid
     finally:
+        registry.get_loaded = prev_get_loaded
         if prev_builtin is None:
             registry._BUILTIN_LOADED.pop(tid, None)
         else:
@@ -481,12 +492,12 @@ def _temporary_registered_template(spec: Any, folder: Path) -> Iterator[str]:
             registry.TEMPLATES[tid] = prev_tpl
 
 
-def _extract_sample_times(fill: dict[str, Any], scenario: GoldenScenario) -> list[tuple[float, str]]:
-    """Derive (midpoint_sec, expected_primary_text) for every timed caption piece in `fill`.
+def _extract_sample_times(fill: dict[str, Any], scenario: GoldenScenario) -> list[tuple[float, str, str]]:
+    """Derive (midpoint_sec, expected_primary, expected_secondary) for every timed caption piece in `fill`.
 
     Falls back to scenario cue midpoints only when no timed pieces exist in `fill`.
     """
-    samples: list[tuple[float, str]] = []
+    samples: list[tuple[float, str, str]] = []
     screens = fill.get('screens')
     if isinstance(screens, list) and screens:
         for scr in screens:
@@ -495,9 +506,11 @@ def _extract_sample_times(fill: dict[str, Any], scenario: GoldenScenario) -> lis
             t0 = scr.get('t0')
             t1 = scr.get('t1')
             p_raw = scr.get('primary')
+            s_raw = scr.get('secondary')
             p_txt = str((p_raw.get('text') if isinstance(p_raw, dict) else p_raw) or '').strip()
+            s_txt = str((s_raw.get('text') if isinstance(s_raw, dict) else s_raw) or '').strip()
             if isinstance(t0, (int, float)) and isinstance(t1, (int, float)) and t1 > t0:
-                samples.append((round((float(t0) + float(t1)) / 2.0, 3), p_txt))
+                samples.append((round((float(t0) + float(t1)) / 2.0, 3), p_txt, s_txt))
     if not samples:
         moments = fill.get('moments')
         if isinstance(moments, list) and moments:
@@ -505,13 +518,26 @@ def _extract_sample_times(fill: dict[str, Any], scenario: GoldenScenario) -> lis
                 if not isinstance(moment, dict):
                     continue
                 zh_items = [seg for seg in (moment.get('zh') or []) if isinstance(seg, dict)]
+                en_items = [seg for seg in (moment.get('en') or []) if isinstance(seg, dict)]
+                sec_full = ' '.join(
+                    str(seg.get('w') or seg.get('s') or '').strip() for seg in en_items
+                ).strip()
                 piece_found = False
                 for seg in zh_items:
                     t0 = seg.get('t0')
                     t1 = seg.get('t1')
                     txt = str(seg.get('s') or seg.get('w') or '').strip()
                     if isinstance(t0, (int, float)) and isinstance(t1, (int, float)) and t1 > t0 and txt:
-                        samples.append((round((float(t0) + float(t1)) / 2.0, 3), txt))
+                        # Match secondary tokens overlapping this piece, or fall back to moment secondary
+                        ov_sec = ' '.join(
+                            str(e.get('w') or e.get('s') or '').strip()
+                            for e in en_items
+                            if isinstance(e.get('t0'), (int, float))
+                            and isinstance(e.get('t1'), (int, float))
+                            and float(e['t1']) > float(t0)
+                            and float(e['t0']) < float(t1)
+                        ).strip() or sec_full
+                        samples.append((round((float(t0) + float(t1)) / 2.0, 3), txt, ov_sec))
                         piece_found = True
                 if not piece_found:
                     mt0 = moment.get('t0')
@@ -520,23 +546,27 @@ def _extract_sample_times(fill: dict[str, Any], scenario: GoldenScenario) -> lis
                         str(seg.get('s') or seg.get('w') or '').strip() for seg in zh_items
                     ).strip()
                     if isinstance(mt0, (int, float)) and isinstance(mt1, (int, float)) and mt1 > mt0 and p_txt:
-                        samples.append((round((float(mt0) + float(mt1)) / 2.0, 3), p_txt))
+                        samples.append((round((float(mt0) + float(mt1)) / 2.0, 3), p_txt, sec_full))
     if not samples:
         cues = scenario.packaging.get('cues') or []
         for cue in cues:
             if isinstance(cue, dict):
                 c0 = float(cue.get('start', 0.0))
                 c1 = float(cue.get('end', 1.0))
-                samples.append((round((c0 + c1) / 2.0, 3), str(cue.get('text') or '').strip()))
+                samples.append((
+                    round((c0 + c1) / 2.0, 3),
+                    str(cue.get('text') or '').strip(),
+                    str(cue.get('original') or '').strip(),
+                ))
     if not samples:
-        samples.append((1.0, ''))
+        samples.append((1.0, '', ''))
     # Deduplicate identical timestamps while keeping order
-    deduped: list[tuple[float, str]] = []
+    deduped: list[tuple[float, str, str]] = []
     seen_t: set[float] = set()
-    for t_val, txt in samples:
+    for t_val, p_txt, s_txt in samples:
         if t_val not in seen_t:
             seen_t.add(t_val)
-            deduped.append((t_val, txt))
+            deduped.append((t_val, p_txt, s_txt))
     return deduped
 
 
@@ -571,7 +601,7 @@ def _capture_dom_snapshots_playwright(
                 '(payload) => { if (typeof window.setData === "function") window.setData(payload); }',
                 fill,
             )
-            for t_sec, expected_primary in sample_entries:
+            for t_sec, expected_primary, expected_secondary in sample_entries:
                 page.evaluate(
                     '(t) => { if (typeof window.renderFrame === "function") window.renderFrame(t); }',
                     t_sec,
@@ -664,6 +694,7 @@ def _capture_dom_snapshots_playwright(
                 if isinstance(snap, dict):
                     snap['t'] = t_sec
                     snap['expected_primary'] = expected_primary
+                    snap['expected_secondary'] = expected_secondary
                     snapshots.append(snap)
         finally:
             browser.close()
@@ -671,19 +702,22 @@ def _capture_dom_snapshots_playwright(
 
 
 def _text_matches_expected(rendered: str, expected: str) -> bool:
-    """Return True if rendered subtitle text shares meaningful content with expected scenario text."""
-    exp_clean = re.sub(r'\s+', '', (expected or '').lower())
-    ren_clean = re.sub(r'\s+', '', (rendered or '').lower())
+    """Order-preserving check that rendered subtitle text matches expected scenario content."""
+    norm = lambda s: re.sub(r'[\s，。！？；：、,.;:!?\'"()\[\]{}]+', '', (s or '').lower())
+    exp_clean = norm(expected)
+    ren_clean = norm(rendered)
     if not exp_clean:
         return bool(ren_clean)
     if not ren_clean:
         return False
-    # Exact or substring match either way, or >=40% token/char overlap
-    if ren_clean in exp_clean or exp_clean in ren_clean:
+    if ren_clean == exp_clean:
         return True
-    exp_chars = set(exp_clean)
-    overlap = len(exp_chars & set(ren_clean)) / max(1, len(exp_chars))
-    return overlap >= 0.4
+    # Bounded substring match: require at least 40% coverage of the longer string
+    shorter, longer = (ren_clean, exp_clean) if len(ren_clean) <= len(exp_clean) else (exp_clean, ren_clean)
+    if shorter in longer and (len(shorter) / max(1, len(longer))) >= 0.4:
+        return True
+    # Order-preserving sequence similarity (rejects unrelated text sharing common letters)
+    return difflib.SequenceMatcher(None, ren_clean, exp_clean).ratio() >= 0.6
 
 
 def verify_template_render(
@@ -728,6 +762,8 @@ def verify_template_render(
                 scenes=None,
                 template=registered_tid,
             )
+            if isinstance(fill, dict) and fill:
+                fill = {**fill, 'canvas': list(sc.canvas), 'aspect': sc.aspect}
             rows = _extract_fill_subtitle_rows(fill)
             has_cues = bool(sc.packaging.get('cues'))
             if has_cues and not rows:
@@ -772,12 +808,30 @@ def verify_template_render(
                         snap.get('expected_primary')
                         or (expected_samples[idx][1] if idx < len(expected_samples) else '')
                     )
+                    exp_secondary = str(
+                        snap.get('expected_secondary')
+                        or (expected_samples[idx][2] if idx < len(expected_samples) else '')
+                    )
                     if has_cues and exp_primary and p_rendered.strip() and not _text_matches_expected(p_rendered, exp_primary):
                         violations.append(
                             AssertionViolation(
                                 'A1',
                                 sc.id,
                                 f'rendered subtitle does not match expected scenario text ({p_rendered!r} vs {exp_primary!r})',
+                            )
+                        )
+                    if (
+                        has_cues
+                        and sc.bilingual
+                        and exp_secondary
+                        and s_rendered.strip()
+                        and not _text_matches_expected(s_rendered, exp_secondary)
+                    ):
+                        violations.append(
+                            AssertionViolation(
+                                'A1',
+                                sc.id,
+                                f'rendered secondary subtitle does not match expected translation ({s_rendered!r} vs {exp_secondary!r})',
                             )
                         )
                     violations.extend(
