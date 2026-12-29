@@ -266,25 +266,82 @@ def test_verify_template_render_rejects_empty_fill_and_runs_render_assertions(tm
     assert rep_err.passed is False
     assert any(v.code == 'RENDER' for v in rep_err.violations)
 
-    # 4. static_only=False with clean non-overlapping snapshot -> passes
-    def _good_provider(_folder, _spec, sc, _fill):
-        return [{
-            'primary_text': 'When you ship an agent, reliability wins.',
-            'secondary_text': '当你交付智能体时，稳定性最重要。' if sc.bilingual else '',
-            'rendered_lines': 2,
-            'font_px': 48.0,
-            'element_boxes_px': [{'x': 80, 'y': 1150, 'w': 900, 'h': 120}],
-        }]
+    # 4. static_only=False with clean non-overlapping snapshots matching every timed piece -> passes
+    from scripts.template_verify_render import _extract_sample_times
+
+    def _good_provider(_folder, _spec, sc, fill):
+        samples = _extract_sample_times(fill, sc)
+        return [
+            {
+                't': t_sec,
+                'expected_primary': exp_p,
+                'primary_text': exp_p or 'When you ship an agent, reliability wins.',
+                'secondary_text': '当你交付智能体时，稳定性最重要。' if sc.bilingual else '',
+                'rendered_lines': 2,
+                'font_px': 48.0,
+                'element_boxes_px': [{'x': 80, 'y': 1150, 'w': 900, 'h': 120}],
+            }
+            for t_sec, exp_p in samples
+        ]
 
     rep_ok = verify_template_render(tpl, static_only=False, snapshot_provider=_good_provider)
     assert rep_ok.passed is True
     assert rep_ok.triage == 'keep'
 
-    # 5. Missing fill inputs (neither screens nor moments) -> fails A1 even in static_only=True
+    # 5. Mismatched branding/title text (not scenario subtitle) -> fails A1
+    def _branding_only_provider(_folder, _spec, sc, fill):
+        samples = _extract_sample_times(fill, sc)
+        return [
+            {
+                't': t_sec,
+                'expected_primary': exp_p,
+                'primary_text': 'ACME STUDIO PRESENTS',
+                'secondary_text': 'OFFICIAL CHANNEL' if sc.bilingual else '',
+                'rendered_lines': 2,
+                'font_px': 48.0,
+                'element_boxes_px': [{'x': 80, 'y': 1150, 'w': 900, 'h': 120}],
+            }
+            for t_sec, exp_p in samples
+        ]
+
+    rep_brand = verify_template_render(tpl, static_only=False, snapshot_provider=_branding_only_provider)
+    assert rep_brand.passed is False
+    assert any(v.code == 'A1' and 'does not match expected scenario text' in v.message for v in rep_brand.violations)
+
+    # 6. Defect on a later timed piece (excluding cue midpoint) -> still caught by multi-piece sampling
+    def _late_piece_defect_provider(_folder, _spec, sc, fill):
+        samples = _extract_sample_times(fill, sc)
+        snaps = []
+        for idx, (t_sec, exp_p) in enumerate(samples):
+            snaps.append({
+                't': t_sec,
+                'expected_primary': exp_p,
+                'primary_text': exp_p or 'When you ship an agent, reliability wins.',
+                'secondary_text': '' if (idx == len(samples) - 1 and sc.bilingual) else ('译文示例。' if sc.bilingual else ''),
+                'rendered_lines': 2,
+                'font_px': 48.0,
+                'element_boxes_px': [{'x': 80, 'y': 1150, 'w': 900, 'h': 120}],
+            })
+        return snaps
+
+    rep_late = verify_template_render(tpl, static_only=False, snapshot_provider=_late_piece_defect_provider)
+    assert rep_late.passed is False
+    assert any(v.code == 'A1' for v in rep_late.violations)
+
+    # 7. Missing fill inputs (neither screens nor moments) -> fails A1 even in static_only=True
     from backend.services.studio import overlay_fill
 
     monkeypatch.setattr(overlay_fill, 'build_fill', lambda *a, **kw: {})
     rep_no_fill = verify_template_render(tpl, static_only=True)
     assert rep_no_fill.passed is False
     assert any(v.code == 'A1' for v in rep_no_fill.violations)
+
+
+def test_playwright_renderer_uses_install_sync_sandbox_and_template_layout():
+    """Playwright verifier must install the Chromium network sandbox and pass real template id to build_fill."""
+    src = (Path(__file__).resolve().parents[2] / 'scripts' / 'template_verify_render.py').read_text(encoding='utf-8')
+    assert 'install_sync_sandbox' in src
+    assert 'ASSET_ROOT' in src
+    assert '_temporary_registered_template' in src
+
 

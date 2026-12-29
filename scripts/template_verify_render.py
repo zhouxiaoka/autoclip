@@ -6,13 +6,14 @@ template packages before they ever reach manual QA or Grok blind testing.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 # A6 static purity patterns: forbid client-side secondary splitters and hardcoded test-sample tables.
 _FORBIDDEN_JS_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -457,14 +458,99 @@ def _scenario_protected_boxes(scenario: GoldenScenario) -> list[dict[str, float]
     return boxes
 
 
+@contextlib.contextmanager
+def _temporary_registered_template(spec: Any, folder: Path) -> Iterator[str]:
+    """Temporarily register an arbitrary local template folder so `build_fill` uses its real caption layout."""
+    from backend.services.studio.templates import registry
+
+    tid = spec.id
+    prev_builtin = registry._BUILTIN_LOADED.get(tid)
+    prev_tpl = registry.TEMPLATES.get(tid)
+    registry._BUILTIN_LOADED[tid] = registry.LoadedTemplate(spec=spec, root=folder, source='builtin')
+    registry.TEMPLATES[tid] = spec
+    try:
+        yield tid
+    finally:
+        if prev_builtin is None:
+            registry._BUILTIN_LOADED.pop(tid, None)
+        else:
+            registry._BUILTIN_LOADED[tid] = prev_builtin
+        if prev_tpl is None:
+            registry.TEMPLATES.pop(tid, None)
+        else:
+            registry.TEMPLATES[tid] = prev_tpl
+
+
+def _extract_sample_times(fill: dict[str, Any], scenario: GoldenScenario) -> list[tuple[float, str]]:
+    """Derive (midpoint_sec, expected_primary_text) for every timed caption piece in `fill`.
+
+    Falls back to scenario cue midpoints only when no timed pieces exist in `fill`.
+    """
+    samples: list[tuple[float, str]] = []
+    screens = fill.get('screens')
+    if isinstance(screens, list) and screens:
+        for scr in screens:
+            if not isinstance(scr, dict):
+                continue
+            t0 = scr.get('t0')
+            t1 = scr.get('t1')
+            p_raw = scr.get('primary')
+            p_txt = str((p_raw.get('text') if isinstance(p_raw, dict) else p_raw) or '').strip()
+            if isinstance(t0, (int, float)) and isinstance(t1, (int, float)) and t1 > t0:
+                samples.append((round((float(t0) + float(t1)) / 2.0, 3), p_txt))
+    if not samples:
+        moments = fill.get('moments')
+        if isinstance(moments, list) and moments:
+            for moment in moments:
+                if not isinstance(moment, dict):
+                    continue
+                zh_items = [seg for seg in (moment.get('zh') or []) if isinstance(seg, dict)]
+                piece_found = False
+                for seg in zh_items:
+                    t0 = seg.get('t0')
+                    t1 = seg.get('t1')
+                    txt = str(seg.get('s') or seg.get('w') or '').strip()
+                    if isinstance(t0, (int, float)) and isinstance(t1, (int, float)) and t1 > t0 and txt:
+                        samples.append((round((float(t0) + float(t1)) / 2.0, 3), txt))
+                        piece_found = True
+                if not piece_found:
+                    mt0 = moment.get('t0')
+                    mt1 = moment.get('t1')
+                    p_txt = ' '.join(
+                        str(seg.get('s') or seg.get('w') or '').strip() for seg in zh_items
+                    ).strip()
+                    if isinstance(mt0, (int, float)) and isinstance(mt1, (int, float)) and mt1 > mt0 and p_txt:
+                        samples.append((round((float(mt0) + float(mt1)) / 2.0, 3), p_txt))
+    if not samples:
+        cues = scenario.packaging.get('cues') or []
+        for cue in cues:
+            if isinstance(cue, dict):
+                c0 = float(cue.get('start', 0.0))
+                c1 = float(cue.get('end', 1.0))
+                samples.append((round((c0 + c1) / 2.0, 3), str(cue.get('text') or '').strip()))
+    if not samples:
+        samples.append((1.0, ''))
+    # Deduplicate identical timestamps while keeping order
+    deduped: list[tuple[float, str]] = []
+    seen_t: set[float] = set()
+    for t_val, txt in samples:
+        if t_val not in seen_t:
+            seen_t.add(t_val)
+            deduped.append((t_val, txt))
+    return deduped
+
+
 def _capture_dom_snapshots_playwright(
     folder: Path,
     spec: Any,
     scenario: GoldenScenario,
     fill: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    """Render template in headless Chromium via Playwright and collect DOM metrics for A1-A5."""
+    """Render template in sandboxed headless Chromium via Playwright and collect subtitle DOM metrics."""
     from playwright.sync_api import sync_playwright
+
+    from backend.services.studio.chromium_sandbox import install_sync_sandbox
+    from backend.services.studio.templates.registry import ASSET_ROOT
 
     entry = getattr(getattr(spec, 'overlay', None), 'entry', 'index.html') or 'index.html'
     entry_path = (folder / entry).resolve()
@@ -472,66 +558,132 @@ def _capture_dom_snapshots_playwright(
         raise FileNotFoundError(f'template overlay entry not found: {entry_path}')
 
     cw, ch = scenario.canvas
-    cues = scenario.packaging.get('cues') or []
-    sample_times = [
-        round((float(c.get('start', 0.0)) + float(c.get('end', 1.0))) / 2.0, 3)
-        for c in cues
-        if isinstance(c, dict)
-    ] or [1.0]
+    sample_entries = _extract_sample_times(fill, scenario)
 
     snapshots: list[dict[str, Any]] = []
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         try:
             page = browser.new_page(viewport={'width': int(cw), 'height': int(ch)})
+            install_sync_sandbox(page, [folder.resolve(), (ASSET_ROOT / '_shared').resolve()])
             page.goto(entry_path.as_uri(), wait_until='load', timeout=15000)
             page.evaluate(
                 '(payload) => { if (typeof window.setData === "function") window.setData(payload); }',
                 fill,
             )
-            for t_sec in sample_times:
+            for t_sec, expected_primary in sample_entries:
                 page.evaluate(
                     '(t) => { if (typeof window.renderFrame === "function") window.renderFrame(t); }',
                     t_sec,
                 )
                 snap = page.evaluate(
                     """() => {
-                        const boxes = [];
-                        let texts = [];
-                        let minFont = 0;
-                        let totalLines = 0;
-                        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-                        let node;
-                        while ((node = walker.nextNode())) {
-                            const txt = (node.nodeValue || '').trim();
-                            if (!txt) continue;
-                            const el = node.parentElement;
-                            if (!el) continue;
-                            const style = window.getComputedStyle(el);
-                            if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity || '1') <= 0.01) continue;
-                            const rect = el.getBoundingClientRect();
-                            if (rect.width <= 0 || rect.height <= 0) continue;
-                            const fontPx = parseFloat(style.fontSize || '0') || 0;
-                            if (fontPx > 0 && (minFont === 0 || fontPx < minFont)) minFont = fontPx;
-                            const lineH = parseFloat(style.lineHeight || '0') || (fontPx * 1.2) || 1;
-                            totalLines += Math.max(1, Math.round(rect.height / lineH));
-                            texts.push(txt);
-                            boxes.push({x: rect.x, y: rect.y, w: rect.width, h: rect.height});
+                        const PRIMARY_SEL = '[data-role="subtitle-primary"], [data-track="primary"], .subtitle-primary, .caption-primary, .sub-zh, .zh, .caption-zh, .subtitle-zh, #subtitle-primary, #sub-zh, [data-slot="subtitle"] .primary';
+                        const SECONDARY_SEL = '[data-role="subtitle-secondary"], [data-track="secondary"], .subtitle-secondary, .caption-secondary, .sub-en, .en, .caption-en, .subtitle-en, #subtitle-secondary, #sub-en, [data-slot="subtitle"] .secondary';
+                        const FALLBACK_SUB_SEL = '[data-slot="subtitle"], .subtitle, .caption, #subtitle, #caption';
+
+                        function isPreloadOrHidden(el) {
+                            let cur = el;
+                            while (cur && cur.nodeType === 1) {
+                                if (cur.getAttribute('aria-hidden') === 'true') return true;
+                                const ident = ((cur.className || '') + ' ' + (cur.id || '')).toLowerCase();
+                                if (ident.includes('preload') || ident.includes('measure') || ident.includes('sr-only')) return true;
+                                const st = window.getComputedStyle(cur);
+                                if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') <= 0.01) return true;
+                                cur = cur.parentElement;
+                            }
+                            return false;
                         }
+
+                        function measureTrack(roots) {
+                            const texts = [];
+                            const boxes = [];
+                            const lineBands = [];
+                            let minFont = 0;
+                            for (const root of roots) {
+                                if (!root || isPreloadOrHidden(root)) continue;
+                                const rRect = root.getBoundingClientRect();
+                                if (rRect.width <= 0 || rRect.height <= 0) continue;
+                                const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+                                let node;
+                                let rootHasText = false;
+                                while ((node = walker.nextNode())) {
+                                    const txt = (node.nodeValue || '').trim();
+                                    if (!txt) continue;
+                                    const el = node.parentElement;
+                                    if (!el || isPreloadOrHidden(el)) continue;
+                                    const st = window.getComputedStyle(el);
+                                    const fontPx = parseFloat(st.fontSize || '0') || 0;
+                                    if (fontPx > 0 && (minFont === 0 || fontPx < minFont)) minFont = fontPx;
+                                    const range = document.createRange();
+                                    range.selectNodeContents(node);
+                                    const rects = Array.from(range.getClientRects()).filter(r => r.width > 0.5 && r.height > 0.5);
+                                    const useRects = rects.length ? rects : [el.getBoundingClientRect()];
+                                    for (const rect of useRects) {
+                                        if (rect.width <= 0 || rect.height <= 0) continue;
+                                        const tol = Math.max(4, rect.height * 0.45);
+                                        if (!lineBands.some(y => Math.abs(y - rect.top) <= tol)) {
+                                            lineBands.push(rect.top);
+                                        }
+                                    }
+                                    texts.push(txt);
+                                    rootHasText = true;
+                                }
+                                if (rootHasText) {
+                                    boxes.push({x: rRect.x, y: rRect.y, w: rRect.width, h: rRect.height});
+                                }
+                            }
+                            return {
+                                text: texts.join(' ').trim(),
+                                lines: lineBands.length,
+                                fontPx: minFont,
+                                boxes,
+                            };
+                        }
+
+                        let pNodes = Array.from(document.querySelectorAll(PRIMARY_SEL)).filter(el => !isPreloadOrHidden(el));
+                        let sNodes = Array.from(document.querySelectorAll(SECONDARY_SEL)).filter(el => !isPreloadOrHidden(el));
+                        if (!pNodes.length && !sNodes.length) {
+                            const subContainers = Array.from(document.querySelectorAll(FALLBACK_SUB_SEL)).filter(el => !isPreloadOrHidden(el));
+                            if (subContainers.length >= 1) pNodes = [subContainers[0]];
+                            if (subContainers.length >= 2) sNodes = [subContainers[1]];
+                        }
+
+                        const pRes = measureTrack(pNodes);
+                        const sRes = measureTrack(sNodes);
+                        const fonts = [pRes.fontPx, sRes.fontPx].filter(v => v > 0);
                         return {
-                            primary_text: texts[0] || '',
-                            secondary_text: texts.length > 1 ? texts[1] : '',
-                            rendered_lines: totalLines,
-                            font_px: minFont,
-                            element_boxes_px: boxes,
+                            primary_text: pRes.text,
+                            secondary_text: sRes.text,
+                            rendered_lines: pRes.lines + sRes.lines,
+                            font_px: fonts.length ? Math.min(...fonts) : 0,
+                            element_boxes_px: [...pRes.boxes, ...sRes.boxes],
                         };
                     }"""
                 )
                 if isinstance(snap, dict):
+                    snap['t'] = t_sec
+                    snap['expected_primary'] = expected_primary
                     snapshots.append(snap)
         finally:
             browser.close()
     return snapshots
+
+
+def _text_matches_expected(rendered: str, expected: str) -> bool:
+    """Return True if rendered subtitle text shares meaningful content with expected scenario text."""
+    exp_clean = re.sub(r'\s+', '', (expected or '').lower())
+    ren_clean = re.sub(r'\s+', '', (rendered or '').lower())
+    if not exp_clean:
+        return bool(ren_clean)
+    if not ren_clean:
+        return False
+    # Exact or substring match either way, or >=40% token/char overlap
+    if ren_clean in exp_clean or exp_clean in ren_clean:
+        return True
+    exp_chars = set(exp_clean)
+    overlap = len(exp_chars & set(ren_clean)) / max(1, len(exp_chars))
+    return overlap >= 0.4
 
 
 def verify_template_render(
@@ -543,9 +695,9 @@ def verify_template_render(
     """Run V3 `verify-render` (A1-A6) against a template folder.
 
     - `static_only=True`: runs A6 static purity + fill-level A1/A3 contract checks.
-    - `static_only=False`: additionally executes browser/DOM snapshot checks (A1-A5)
-      via `snapshot_provider` or headless Playwright; fails explicitly if rendering
-      cannot run or yields no visible subtitle snapshots.
+    - `static_only=False`: additionally executes sandboxed browser/DOM snapshot checks (A1-A5)
+      for every timed caption piece via `snapshot_provider` or headless Playwright; fails
+      explicitly if rendering cannot run or yields missing/mismatched subtitle snapshots.
     """
     from backend.services.studio.templates.registry import load_folder
 
@@ -561,62 +713,86 @@ def verify_template_render(
     matching_scenarios = [sc for sc in golden_stress_scenarios() if sc.aspect in aspects]
     checked_ids = [sc.id for sc in matching_scenarios]
 
-    # Fill-level A1/A3 checks across matching golden scenarios (fast, deterministic)
+    # Fill-level A1/A3 checks using the template's real caption layout
     from backend.services.studio import overlay_fill
 
     caption_spec = getattr(getattr(spec, 'overlay', None), 'caption_layout', None)
     min_font_px = float(getattr(caption_spec, 'min_font_px', 32.0) or 32.0)
     max_total_lines = int(getattr(caption_spec, 'max_total_lines', 3) or 3)
 
-    for sc in matching_scenarios:
-        fill = overlay_fill.build_fill(
-            sc.packaging,
-            sc.duration,
-            scenes=None,
-            template=None,
-        )
-        rows = _extract_fill_subtitle_rows(fill)
-        has_cues = bool(sc.packaging.get('cues'))
-        if has_cues and not rows:
-            violations.append(
-                AssertionViolation('A1', sc.id, 'fill produced no screens or moments for scenario cues (incomplete verification)')
+    with _temporary_registered_template(spec, resolved) as registered_tid:
+        for sc in matching_scenarios:
+            fill = overlay_fill.build_fill(
+                sc.packaging,
+                sc.duration,
+                scenes=None,
+                template=registered_tid,
             )
-        else:
-            for p_txt, s_txt in rows:
-                if sc.bilingual and (not p_txt.strip() or not s_txt.strip()):
-                    violations.append(AssertionViolation('A1', sc.id, 'fill subtitle row missing primary or secondary'))
-                if _is_fragment(p_txt):
-                    violations.append(AssertionViolation('A3', sc.id, f'fill subtitle fragment: {p_txt!r}'))
+            rows = _extract_fill_subtitle_rows(fill)
+            has_cues = bool(sc.packaging.get('cues'))
+            if has_cues and not rows:
+                violations.append(
+                    AssertionViolation('A1', sc.id, 'fill produced no screens or moments for scenario cues (incomplete verification)')
+                )
+            else:
+                for p_txt, s_txt in rows:
+                    if sc.bilingual and (not p_txt.strip() or not s_txt.strip()):
+                        violations.append(AssertionViolation('A1', sc.id, 'fill subtitle row missing primary or secondary'))
+                    if _is_fragment(p_txt):
+                        violations.append(AssertionViolation('A3', sc.id, f'fill subtitle fragment: {p_txt!r}'))
 
-        if not static_only:
-            provider = snapshot_provider or _capture_dom_snapshots_playwright
-            try:
-                snapshots = provider(resolved, spec, sc, fill)
-            except Exception as exc:  # noqa: BLE001
-                violations.append(
-                    AssertionViolation('RENDER', sc.id, f'render verification incomplete: {type(exc).__name__}: {exc}')
-                )
-                continue
-            if has_cues and not snapshots:
-                violations.append(
-                    AssertionViolation('A1', sc.id, 'template rendered no visible subtitle snapshot')
-                )
-                continue
-            protected_norm = _scenario_protected_boxes(sc)
-            for snap in snapshots:
-                violations.extend(
-                    evaluate_dom_snapshot(
-                        scenario=sc,
-                        primary_text=str(snap.get('primary_text') or ''),
-                        secondary_text=str(snap.get('secondary_text') or ''),
-                        rendered_lines=int(snap.get('rendered_lines') or 0),
-                        font_px=float(snap.get('font_px') or 0.0),
-                        min_font_px=min_font_px,
-                        max_total_lines=max_total_lines,
-                        element_boxes_px=list(snap.get('element_boxes_px') or []),
-                        protected_boxes_norm=protected_norm,
+            if not static_only:
+                expected_samples = _extract_sample_times(fill, sc)
+                provider = snapshot_provider or _capture_dom_snapshots_playwright
+                try:
+                    snapshots = provider(resolved, spec, sc, fill)
+                except Exception as exc:  # noqa: BLE001
+                    violations.append(
+                        AssertionViolation('RENDER', sc.id, f'render verification incomplete: {type(exc).__name__}: {exc}')
                     )
-                )
+                    continue
+                if has_cues and not snapshots:
+                    violations.append(
+                        AssertionViolation('A1', sc.id, 'template rendered no visible subtitle snapshot')
+                    )
+                    continue
+                if has_cues and len(snapshots) < len(expected_samples):
+                    violations.append(
+                        AssertionViolation(
+                            'RENDER',
+                            sc.id,
+                            f'incomplete render coverage: got {len(snapshots)} snapshots for {len(expected_samples)} timed pieces',
+                        )
+                    )
+                protected_norm = _scenario_protected_boxes(sc)
+                for idx, snap in enumerate(snapshots):
+                    p_rendered = str(snap.get('primary_text') or '')
+                    s_rendered = str(snap.get('secondary_text') or '')
+                    exp_primary = str(
+                        snap.get('expected_primary')
+                        or (expected_samples[idx][1] if idx < len(expected_samples) else '')
+                    )
+                    if has_cues and exp_primary and p_rendered.strip() and not _text_matches_expected(p_rendered, exp_primary):
+                        violations.append(
+                            AssertionViolation(
+                                'A1',
+                                sc.id,
+                                f'rendered subtitle does not match expected scenario text ({p_rendered!r} vs {exp_primary!r})',
+                            )
+                        )
+                    violations.extend(
+                        evaluate_dom_snapshot(
+                            scenario=sc,
+                            primary_text=p_rendered,
+                            secondary_text=s_rendered,
+                            rendered_lines=int(snap.get('rendered_lines') or 0),
+                            font_px=float(snap.get('font_px') or 0.0),
+                            min_font_px=min_font_px,
+                            max_total_lines=max_total_lines,
+                            element_boxes_px=list(snap.get('element_boxes_px') or []),
+                            protected_boxes_norm=protected_norm,
+                        )
+                    )
 
     passed = len(violations) == 0
     triage = 'keep' if passed else 'migrate_v3'
