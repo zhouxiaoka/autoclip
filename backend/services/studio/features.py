@@ -41,6 +41,7 @@ DEFAULTS: dict[str, bool | str] = {
     'studio_motion_custom_scene_v1': False,
     'studio_labs_visible': False,
     'studio_one_click_launcher_v1': True,
+    'studio_automotion_beta_v1': True,
 }
 
 # Safe mode value when it differs from the build default (default-on features).
@@ -56,6 +57,7 @@ SAFE_OFF: dict[str, bool | str] = {
     'studio_hook_studio_v1': False,
     'studio_labs_visible': False,
     'studio_one_click_launcher_v1': False,
+    'studio_automotion_beta_v1': False,
 }
 
 
@@ -135,3 +137,15 @@ def auto_edit_v1_enabled(features: dict | None) -> bool:
     if not isinstance(features, dict) or features.get('autoclip_safe_mode') is True:
         return False
     return flag_enabled(features, 'studio_auto_edit_v1')
+
+
+def automotion_beta_enabled(features: dict | None = None) -> bool:
+    """True only when studio_automotion_beta_v1 is enabled and autoclip_safe_mode is off.
+
+    Re-resolves through ``resolve_features`` so live ``AUTOCLIP_FLAGS`` overrides or
+    ``autoclip_safe_mode`` can immediately disable AutoMotion even on existing projects.
+    """
+    resolved = resolve_features(features if isinstance(features, dict) else None)
+    if resolved.get('autoclip_safe_mode') is True:
+        return False
+    return flag_enabled(resolved, 'studio_automotion_beta_v1')

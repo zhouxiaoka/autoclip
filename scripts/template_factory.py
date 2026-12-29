@@ -289,6 +289,11 @@ def cmd_pack(args: argparse.Namespace) -> int:
         'tags': meta.tags,
         'category': meta.category,
         'order': meta.order,
+        'featured': bool(getattr(meta, 'featured', False)),
+        'aspects': list(spec.canvas.aspects or ('portrait',)),
+        'collection': meta.collection,
+        'archetype': meta.archetype,
+        'match_profile': meta.match_profile,
         'sha256': sha256,
         'archive_file': zip_name,
         'size_bytes': size_bytes,
@@ -300,6 +305,46 @@ def cmd_pack(args: argparse.Namespace) -> int:
     entry_path.write_text(json.dumps(entry_payload, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print(f'PACKED {zip_name} ({size_bytes} bytes, sha256={sha256[:12]}...)')
     return 0
+
+
+def merge_catalog_manifests(
+    existing: CatalogManifest | None,
+    new_entries: list[CatalogEntry],
+    *,
+    allow_shrink: bool = False,
+) -> CatalogManifest:
+    """Incrementally merge newly packed entries into an existing remote CatalogManifest.
+
+    Preserves every remote-only template entry (such as cloud-only studio packs not tracked
+    in ``templates-catalog/``) and rejects accidental catalog shrinkage unless ``allow_shrink=True``.
+    """
+    merged_by_id: dict[str, CatalogEntry] = {}
+    if existing is not None:
+        for entry in existing.templates:
+            merged_by_id[entry.id] = entry
+    for entry in new_entries:
+        merged_by_id[entry.id] = entry
+
+    existing_count = len(existing.templates) if existing is not None else 0
+    if existing is not None and not allow_shrink and len(merged_by_id) < existing_count:
+        raise ValueError(
+            f'Refusing to shrink template catalog from {existing_count} to {len(merged_by_id)} entries '
+            '(pass --allow-shrink to override)'
+        )
+
+    next_revision = (
+        existing.catalog_revision + 1
+        if (existing is not None and existing.catalog_revision is not None)
+        else None
+    )
+    return CatalogManifest(
+        schema_version=1,
+        catalog_revision=next_revision,
+        updated_at=datetime.now(timezone.utc).isoformat(),
+        templates=sorted(merged_by_id.values(), key=lambda e: (e.order, e.id)),
+        overrides=dict(existing.overrides) if existing is not None else {},
+        removed_ids=list(existing.removed_ids) if existing is not None else [],
+    )
 
 
 def cmd_build_catalog(args: argparse.Namespace) -> int:
@@ -317,6 +362,11 @@ def cmd_build_catalog(args: argparse.Namespace) -> int:
             tags=raw.get('tags') or [],
             category=raw.get('category') or 'general',
             order=int(raw.get('order', 100)),
+            featured=bool(raw.get('featured', False)),
+            aspects=raw.get('aspects') or ['portrait'],
+            collection=raw.get('collection'),
+            archetype=raw.get('archetype'),
+            match_profile=raw.get('match_profile'),
             sha256=raw['sha256'],
             download_url=f'{base_url}/{raw["archive_file"]}',
             size_bytes=int(raw.get('size_bytes', 0)),
@@ -328,15 +378,33 @@ def cmd_build_catalog(args: argparse.Namespace) -> int:
         )
         entries.append(entry)
 
-    manifest = CatalogManifest(
-        schema_version=1,
-        updated_at=datetime.now(timezone.utc).isoformat(),
-        templates=sorted(entries, key=lambda e: (e.order, e.id)),
-    )
+    existing_manifest: CatalogManifest | None = None
+    merge_path_raw = getattr(args, 'merge_existing', None)
+    if merge_path_raw:
+        merge_path = Path(merge_path_raw).resolve()
+        if not merge_path.is_file():
+            raise SystemExit(f'Existing catalog not found for --merge-existing: {merge_path}')
+        existing_manifest = CatalogManifest.model_validate_json(merge_path.read_text(encoding='utf-8'))
+
+    try:
+        manifest = merge_catalog_manifests(
+            existing_manifest,
+            entries,
+            allow_shrink=bool(getattr(args, 'allow_shrink', False)),
+        )
+    except ValueError as err:
+        raise SystemExit(str(err)) from None
+
     out_path = Path(args.out).resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(manifest.model_dump(mode='json'), ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    print(f'WROTE {out_path} ({len(entries)} templates)')
+    if existing_manifest is not None:
+        print(
+            f'WROTE {out_path} ({len(manifest.templates)} templates: '
+            f'merged {len(entries)} local into {len(existing_manifest.templates)} existing)'
+        )
+    else:
+        print(f'WROTE {out_path} ({len(manifest.templates)} templates)')
     return 0
 
 
@@ -455,6 +523,16 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument('dist_dir', help='Directory containing packed *.entry.json files')
     c.add_argument('--base-url', required=True, help='Release download base URL')
     c.add_argument('--out', required=True, help='Output catalog.json path')
+    c.add_argument(
+        '--merge-existing',
+        default='',
+        help='Optional existing remote catalog.json to merge into (preserves remote-only entries)',
+    )
+    c.add_argument(
+        '--allow-shrink',
+        action='store_true',
+        help='Allow merged catalog to have fewer templates than --merge-existing',
+    )
     c.set_defaults(func=cmd_build_catalog)
 
     ig = sub.add_parser('ingest', help='Push built catalog.json entries into AutoClip Admin (/templates/ingest)')

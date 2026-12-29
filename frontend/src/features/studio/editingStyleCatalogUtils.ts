@@ -16,11 +16,16 @@ export const CATEGORY_ORDER = ['gaming', 'interview', 'knowledge', 'general'] as
 export type PreviewUrls = { webm: string; mp4: string }
 export type PreviewErrorKind = 'decode' | 'stalled' | 'unsupported' | 'unknown'
 
-export function previewUrl(_node: HTMLVideoElement | null, urls: PreviewUrls): string {
+export function previewUrl(node: HTMLVideoElement | null, urls: PreviewUrls): string {
   // Prefer H.264 MP4 (yuv420p tv) over VP9 WebM: universal native decode on both
   // macOS WKWebView and Windows WebView2, avoiding Windows VP9 extension/DXVA failures.
-  if (urls.mp4) return urls.mp4
-  return urls.webm
+  if (urls.mp4) {
+    const canPlayMp4 = typeof node?.canPlayType === 'function'
+      ? node.canPlayType('video/mp4; codecs="avc1.42E01E"')
+      : 'probably'
+    if (canPlayMp4 !== '' || !urls.webm) return urls.mp4
+  }
+  return urls.webm || urls.mp4 || ''
 }
 
 export function fallbackPreviewUrl(currentSrc: string, urls: PreviewUrls): string {
@@ -31,7 +36,9 @@ export function fallbackPreviewUrl(currentSrc: string, urls: PreviewUrls): strin
 }
 
 export function assignPreview(node: HTMLVideoElement, src: string, fallbackSrc = '') {
-  if (node.getAttribute('data-src') === src) {
+  if (!src) return
+  const hadError = Boolean(node.error || node.dataset.fallbackTried === '1')
+  if (node.getAttribute('data-src') === src && !hadError) {
     if (fallbackSrc && !node.dataset.fallbackSrc) node.dataset.fallbackSrc = fallbackSrc
     return
   }
@@ -41,6 +48,7 @@ export function assignPreview(node: HTMLVideoElement, src: string, fallbackSrc =
   node.dataset.fallbackSrc = fallbackSrc
   delete node.dataset.fallbackTried
   node.src = src
+  if (hadError && typeof node.load === 'function') node.load()
 }
 
 export function tryFallbackPreview(node: HTMLVideoElement): boolean {

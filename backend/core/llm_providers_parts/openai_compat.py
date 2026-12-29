@@ -138,11 +138,31 @@ def _fallback_model_for_404(base_url: Optional[str], current_model: str) -> Opti
 
 
 def _is_model_not_found_error(error: Exception) -> bool:
+    """Return True when an upstream 404 or 400 indicates a missing/retired model (not an unsupported param or 5xx outage)."""
     status = getattr(error, "status_code", None)
     if status == 404:
         return True
+    if status is not None and status >= 500:
+        return False
+    if _rejects_response_format_400(error) or _rejects_thinking_param(error) or asks_for_max_completion_tokens(error):
+        return False
     msg = str(error).lower()
-    return "model_not_found" in msg or ("model" in msg and "not found" in msg)
+    if any(
+        marker in msg
+        for marker in (
+            "model_not_found",
+            "model_not_available",
+            "模型不存在",
+            "no available channel",
+            "没有可用渠道",
+        )
+    ):
+        return True
+    if ("model" in msg or "模型" in msg) and any(
+        phrase in msg for phrase in ("not found", "does not exist", "not exist")
+    ):
+        return True
+    return False
 
 
 class OpenAIProvider(LLMProvider):
@@ -329,6 +349,16 @@ class OpenAIProvider(LLMProvider):
                     except Exception:
                         raise error from None
                 else:
+                    from backend.core.upstream_errors import UpstreamErrorType, classify_exception
+
+                    classified_err = classify_exception(error)
+                    if classified_err.error_type in (
+                        UpstreamErrorType.INVALID_KEY,
+                        UpstreamErrorType.INSUFFICIENT_QUOTA,
+                        UpstreamErrorType.PERMISSION_DENIED,
+                    ):
+                        raise
+
                     retry_payload = None
                     if (
                         payload.get("max_tokens") is not None
@@ -344,22 +374,12 @@ class OpenAIProvider(LLMProvider):
                     ):
                         retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
                         logger.info("接口拒绝 response_format 参数，移除后重试一次 (%s)", sanitize_model(model))
-                    elif getattr(error, "status_code", None) == 400 and (
-                        _strip_thinking_extra_body(payload) is not None
-                        or _rejects_thinking_param(error)
-                        or is_local_url(self.base_url)
+                    elif (
+                        classified_err.error_type is not UpstreamErrorType.UPSTREAM_UNAVAILABLE
+                        and _is_model_not_found_error(error)
+                        and allow_substitute
+                        and not recovery_managed
                     ):
-                        retry_payload = _strip_thinking_extra_body(payload)
-                        if retry_payload is not None:
-                            stripped_thinking = True
-                            logger.info("接口拒绝关闭思考参数，移除 thinking/enable_thinking 后重试一次 (%s)", sanitize_model(model))
-                        elif is_local_url(self.base_url) and payload.get("stream") is True:
-                            retry_payload = {**payload, "stream": False}
-                            logger.info("本地接口返回 400，改用非流式重试一次 (%s)", sanitize_model(model))
-                        elif is_local_url(self.base_url) and "response_format" in payload:
-                            retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
-                            logger.info("本地接口返回 400，移除 response_format 后重试一次 (%s)", sanitize_model(model))
-                    elif _is_model_not_found_error(error) and allow_substitute and not recovery_managed:
                         fallback_model: Optional[str] = None
                         if is_local_url(self.base_url):
                             fallback_model = _fallback_model_for_404(self.base_url, model)
@@ -382,6 +402,25 @@ class OpenAIProvider(LLMProvider):
                                 sanitize_model(model),
                                 sanitize_model(fallback_model),
                             )
+                    elif (
+                        not _is_model_not_found_error(error)
+                        and getattr(error, "status_code", None) == 400
+                        and (
+                            _strip_thinking_extra_body(payload) is not None
+                            or _rejects_thinking_param(error)
+                            or is_local_url(self.base_url)
+                        )
+                    ):
+                        retry_payload = _strip_thinking_extra_body(payload)
+                        if retry_payload is not None:
+                            stripped_thinking = True
+                            logger.info("接口拒绝关闭思考参数，移除 thinking/enable_thinking 后重试一次 (%s)", sanitize_model(model))
+                        elif is_local_url(self.base_url) and payload.get("stream") is True:
+                            retry_payload = {**payload, "stream": False}
+                            logger.info("本地接口返回 400，改用非流式重试一次 (%s)", sanitize_model(model))
+                        elif is_local_url(self.base_url) and "response_format" in payload:
+                            retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
+                            logger.info("本地接口返回 400，移除 response_format 后重试一次 (%s)", sanitize_model(model))
                     if retry_payload is None:
                         raise
                     # The manager reserved the first SDK call, not this compatibility

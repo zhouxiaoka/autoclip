@@ -2,6 +2,13 @@ import { isBuiltinTemplate, isValidTemplateChoice, type HtmlTemplateChoice } fro
 
 /** Last chosen editing style template (builtin or user-cloned). Stored only on this device. */
 export const TEMPLATE_MEMORY_KEY = 'autoclip.template.v1'
+/** Independent landscape (16:9) editing style template slot. Never pollutes portrait slot. */
+export const LANDSCAPE_TEMPLATE_MEMORY_KEY = 'autoclip.template.landscape.v1'
+export type TemplateAspectSlot = 'portrait' | 'landscape'
+
+function memoryKeyForAspect(aspect: TemplateAspectSlot): string {
+  return aspect === 'landscape' ? LANDSCAPE_TEMPLATE_MEMORY_KEY : TEMPLATE_MEMORY_KEY
+}
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
@@ -33,29 +40,51 @@ export function normalizeTemplateId(value: unknown): HtmlTemplateChoice | null {
   return isValidTemplateChoice(trimmed) ? trimmed : null
 }
 
-export function readRememberedTemplate(box: StorageLike = storage): HtmlTemplateChoice | null {
+export function readRememberedTemplateForAspect(
+  aspect: TemplateAspectSlot,
+  box: StorageLike = storage,
+): HtmlTemplateChoice | null {
   try {
-    return normalizeTemplateId(box.getItem(TEMPLATE_MEMORY_KEY))
+    return normalizeTemplateId(box.getItem(memoryKeyForAspect(aspect)))
   } catch {
     return null
   }
 }
 
-export function writeRememberedTemplate(id: string | undefined | null, box: StorageLike = storage): boolean {
+export function writeRememberedTemplateForAspect(
+  aspect: TemplateAspectSlot,
+  id: string | undefined | null,
+  box: StorageLike = storage,
+): boolean {
   const normalized = normalizeTemplateId(id)
   if (!normalized) return false
   try {
-    box.setItem(TEMPLATE_MEMORY_KEY, normalized)
+    box.setItem(memoryKeyForAspect(aspect), normalized)
     return true
   } catch {
     return false
   }
 }
 
-export function clearRememberedTemplate(box: StorageLike = storage): void {
+export function clearRememberedTemplateForAspect(
+  aspect: TemplateAspectSlot,
+  box: StorageLike = storage,
+): void {
   try {
-    box.removeItem(TEMPLATE_MEMORY_KEY)
+    box.removeItem(memoryKeyForAspect(aspect))
   } catch { /* ignore */ }
+}
+
+export function readRememberedTemplate(box: StorageLike = storage): HtmlTemplateChoice | null {
+  return readRememberedTemplateForAspect('portrait', box)
+}
+
+export function writeRememberedTemplate(id: string | undefined | null, box: StorageLike = storage): boolean {
+  return writeRememberedTemplateForAspect('portrait', id, box)
+}
+
+export function clearRememberedTemplate(box: StorageLike = storage): void {
+  clearRememberedTemplateForAspect('portrait', box)
 }
 
 /**

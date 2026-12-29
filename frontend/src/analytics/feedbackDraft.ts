@@ -22,6 +22,8 @@ export interface FeedbackDraftInput {
   arch: string
   llmProvider?: string
   llmModel?: string
+  recentErrorCode?: string
+  recentFailureStage?: string
 }
 
 export interface FeedbackDraft {
@@ -33,6 +35,8 @@ export interface FeedbackDraft {
   stage?: string
   errorMessage?: string
   errorCode?: string
+  recentErrorCode?: string
+  recentFailureStage?: string
   unexpectedType?: string
   transcriptionProvider?: string
   transcriptionModel?: string
@@ -45,9 +49,55 @@ export interface FeedbackDraft {
 }
 
 const SECRET = /sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|xox[baprs]-[A-Za-z0-9-]+|(?:api[_-]?key|token|secret|password|bearer)\s*[:=]\s*\S+/gi
+const RECENT_FAILURE_KEY = 'autoclip.feedback.recent_failure.v1'
+const RECENT_FAILURE_TTL_MS = 30 * 60 * 1000
+const ALLOWED_FAILURE_STAGES = new Set([
+  'screening', 'dispatch', 'production', 'ingest', 'subtitle', 'analyze',
+  'vision', 'render', 'outline', 'timeline', 'scoring', 'title', 'clustering', 'other',
+])
 
 export function safeFeedbackErrorCode(value?: string): string | undefined {
   return value && ERROR_CODE.test(value) ? value : undefined
+}
+
+export function safeFailureStage(value?: string | null): string | undefined {
+  return value && ALLOWED_FAILURE_STAGES.has(value) ? value : undefined
+}
+
+/** Record the latest closed-enum failure in sessionStorage (30 min TTL, zero PII/URLs). */
+export function recordRecentFailure(errorCode?: string | null, stage?: string | null, now = Date.now()): void {
+  const safeCode = safeFeedbackErrorCode(errorCode || undefined)
+  if (!safeCode) return
+  const safeStage = safeFailureStage(stage)
+  try {
+    if (typeof sessionStorage === 'undefined') return
+    sessionStorage.setItem(RECENT_FAILURE_KEY, JSON.stringify({ errorCode: safeCode, stage: safeStage, at: now }))
+  } catch { /* sessionStorage optional */ }
+}
+
+/** Read the latest session failure if recorded within 30 minutes. */
+export function readRecentFailure(now = Date.now()): { errorCode: string; stage?: string } | null {
+  try {
+    if (typeof sessionStorage === 'undefined') return null
+    const raw = sessionStorage.getItem(RECENT_FAILURE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { errorCode?: string; stage?: string; at?: number }
+    if (!parsed || typeof parsed.at !== 'number' || now - parsed.at > RECENT_FAILURE_TTL_MS || parsed.at > now + 60_000) {
+      sessionStorage.removeItem(RECENT_FAILURE_KEY)
+      return null
+    }
+    const safeCode = safeFeedbackErrorCode(parsed.errorCode)
+    if (!safeCode) return null
+    return { errorCode: safeCode, stage: safeFailureStage(parsed.stage) }
+  } catch {
+    return null
+  }
+}
+
+export function clearRecentFailure(): void {
+  try {
+    if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(RECENT_FAILURE_KEY)
+  } catch { /* ignore */ }
 }
 
 export function newFeedbackId(): string {
@@ -70,6 +120,9 @@ export function buildFeedbackDraft(input: FeedbackDraftInput): FeedbackDraft {
   const line = text.split('\n')[0].replace(/\s+/g, ' ').trim()
   const title = (prefix + (line || '应用内反馈')).slice(0, 120)
   const contact = scrubText(input.contact, 200)
+  const errorCode = safeFeedbackErrorCode(input.errorCode)
+  const recentErrorCode = !errorCode ? safeFeedbackErrorCode(input.recentErrorCode) : undefined
+  const recentFailureStage = recentErrorCode ? safeFailureStage(input.recentFailureStage) : undefined
   return {
     feedbackId: input.feedbackId,
     category,
@@ -78,7 +131,9 @@ export function buildFeedbackDraft(input: FeedbackDraftInput): FeedbackDraft {
     source: scrubText(input.source, 40),
     stage: scrubText(input.stage, 80) || undefined,
     errorMessage: scrubText(input.errorMessage, 500) || undefined,
-    errorCode: safeFeedbackErrorCode(input.errorCode),
+    errorCode,
+    recentErrorCode,
+    recentFailureStage,
     unexpectedType: scrubText(input.unexpectedType, 40) || undefined,
     transcriptionProvider: ['whisper_local', 'sensevoice_local', 'cloud'].includes(input.transcriptionProvider || '') ? input.transcriptionProvider : undefined,
     transcriptionModel: scrubText(input.transcriptionModel, 80) || undefined,
@@ -110,6 +165,8 @@ export function captureProperties(draft: FeedbackDraft): Record<string, string |
   if (draft.stage) props.stage = draft.stage
   if (draft.errorMessage) props.error_message = draft.errorMessage
   if (draft.errorCode) props.error_code = draft.errorCode
+  if (draft.recentErrorCode) props.recent_error_code = draft.recentErrorCode
+  if (draft.recentFailureStage) props.recent_failure_stage = draft.recentFailureStage
   if (draft.unexpectedType) props.unexpected_type = draft.unexpectedType
   if (draft.transcriptionProvider) props.transcription_provider = draft.transcriptionProvider
   if (draft.transcriptionModel) props.transcription_model = draft.transcriptionModel
@@ -138,6 +195,7 @@ function publicLines(draft: FeedbackDraft): string {
   ]
   if (draft.stage) lines.push(`阶段：${draft.stage}`)
   if (draft.errorCode) lines.push(`错误码：${draft.errorCode}`)
+  if (draft.recentErrorCode) lines.push(`最近失败码：${draft.recentErrorCode}${draft.recentFailureStage ? ` (${draft.recentFailureStage})` : ''}`)
   if (draft.unexpectedType) lines.push(`异常类型：${draft.unexpectedType}`)
   if (draft.transcriptionProvider) lines.push(`转写模型：${draft.transcriptionProvider}${draft.transcriptionModel ? ` / ${draft.transcriptionModel}` : ''}`)
   if (draft.llmProvider) lines.push(`模型：${draft.llmProvider}${draft.llmModel ? ` / ${draft.llmModel}` : ''}`)

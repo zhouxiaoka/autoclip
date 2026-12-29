@@ -480,6 +480,7 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
           {failed && (
             <div className="ac-failure-summary" role="alert">
               <p className="ac-failure-reason">{t(failureView.brief, failureView.briefValues)}</p>
+              {primary?.id === 'browser' && <p className="ac-note" data-testid="source-blocked-not-ai-hint">{t('studio.source_blocked.not_ai_hint')}</p>}
               {weakLocalTimeline && replacement?.displayName && <p className="ac-project-weak-suggest">{suggestLine(replacement.displayName)}</p>}
               {preservedCount > 0 && <p className="ac-failure-outcome">{t(failureView.outcome, { count: preservedCount })}</p>}
             </div>
@@ -489,6 +490,7 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
             <div className="ac-card-foot">
               <div className="ac-failure-actions" aria-busy={isRetrying}>
                 {primary && <Btn variant="cta" size="sm" loading={isRetrying} onClick={() => runPrimary(primary)}>{t(primary.label)}</Btn>}
+                {primary?.id === 'browser' && <Btn size="sm" data-testid="source-blocked-upload-local-btn" onClick={() => navigate('/?source=file')}>{t('studio.source_blocked.upload_local')}</Btn>}
                 {primary?.id === 'view_results' && <Btn variant="text" size="sm" disabled={isRetrying} onClick={() => runPrimary(failureView.recovery)}>{t(failureView.recovery.label)}</Btn>}
                 {primary?.id !== 'view_results' && failureView.briefValues && onChangeVideo && <Btn variant="text" size="sm" onClick={onChangeVideo}>{t("换一个视频")}</Btn>}
               </div>

@@ -397,6 +397,7 @@ async def import_visual(
     auto_start: bool = Form(False),
     portrait_style: Literal["auto", "interview", "podcast"] = Form("auto"),
     html_template: str | None = Form(None),
+    landscape_template: str | None = Form(None),
     recommended_template: str | None = Form(None),
     workflow_mode: Literal["clip", "auto_edit"] = Form("clip"),
     motion_skin: Literal["kinetic_frameless", "warm_paper_collage", "swiss_editorial"] = Form("kinetic_frameless"),
@@ -462,6 +463,8 @@ async def import_visual(
 
     if html_template is not None and not template_registry.is_valid_style(html_template):
         html_template = await asyncio.to_thread(_resolve_or_install_import_template, html_template)
+    if landscape_template is not None and not template_registry.is_valid_style(landscape_template):
+        landscape_template = await asyncio.to_thread(_resolve_or_install_import_template, landscape_template)
     if (
         recommended_template is not None
         and recommended_template != "classic"
@@ -496,6 +499,7 @@ async def import_visual(
             auto_start=auto_start,
             portrait_style=portrait_style,
             html_template=html_template,
+            landscape_template=landscape_template,
             recommended_template=recommended_template,
             workflow_mode=workflow_mode,
             motion_skin=motion_skin,
@@ -600,6 +604,7 @@ async def import_visual(
             auto_start=auto_start,
             portrait_style=portrait_style,
             html_template=html_template,
+            landscape_template=landscape_template,
             recommended_template=recommended_template,
             workflow_mode=workflow_mode,
             motion_skin=motion_skin,

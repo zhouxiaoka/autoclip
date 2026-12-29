@@ -6,7 +6,6 @@ import { Btn, Dialog, ProgressLine, Skeleton } from '../../ui'
 import { useWorkspace } from './useWorkspace'
 import { studioApi } from './api'
 import StudioPublishPreview from './StudioPublishPreview'
-import { studioPublishPreviewPath } from './outputVariantPublish'
 import { outputAnalytics } from './outputVariantPublish'
 import ExportCover from './ExportCover'
 import { Draft, draftDuration } from './types'
@@ -22,6 +21,7 @@ import { useEditorExport } from './editor/useEditorExport'
 import { useEditorPlayback } from './editor/useEditorPlayback'
 import { useEditorSubtitles } from './editor/useEditorSubtitles'
 import { useEditorFraming } from './editor/useEditorFraming'
+import { useSilenceTrim } from './editor/useSilenceTrim'
 import EditorTopbar from './editor/EditorTopbar'
 import EditorPanelDivider from './editor/EditorPanelDivider'
 import EditorStage from './editor/EditorStage'
@@ -87,6 +87,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     selectedVariant,
     previewJob,
     effectiveTemplate,
+    exportOutdated,
     currentJob,
     active,
     coverVariant,
@@ -97,6 +98,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     setNleBusy,
     perform,
     exportAndSaveMp4,
+    rerenderForPreview,
+    openPublish,
   } = useEditorExport({
     projectId,
     draftId,
@@ -108,6 +111,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     setBusy,
     setError,
     setSearchParams,
+    navigateToPublish: path => navigate(path),
     saveNow,
     refresh,
   })
@@ -149,12 +153,20 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const quotes = useMemo(() => draft && inspectorTab === 'captions'
     ? quoteRows(draft.scenes, effectiveCues) : [], [draft?.scenes, effectiveCues, inspectorTab])
 
-  const { framing, cropping, autoFrame, installFraming, setShot } = useEditorFraming({
+  const { framing, cropping, autoFrame, cancelAutoFrame, installFraming, setShot } = useEditorFraming({
     projectId,
     draft,
     draftRef,
     currentTimeRef: playback.currentTimeRef,
     publishJobId,
+    patch,
+  })
+
+  const { silenceTrim, trimSilences: handleTrimSilences, undoSilenceTrim: handleUndoSilenceTrim } = useSilenceTrim({
+    projectId,
+    draft,
+    draftRef,
+    framingBusy: framing.busy,
     patch,
   })
 
@@ -234,6 +246,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
         canRedo={future.length > 0}
         busy={busy}
         exportBusy={exportBusy}
+        exportOutdated={exportOutdated}
         nleEnabled={nleExportOn}
         sourcePreviewMode={!playback.showingExport}
         onBackOverview={() => navigate(`/project/${projectId}`)}
@@ -244,7 +257,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
         onExportMp4={() => void exportAndSaveMp4()}
         onExportCleanSource={() => void exportAndSaveMp4({ cleanSource: true })}
         onExportNle={() => setShowNleModal(true)}
-        onOpenPublish={previewJob ? () => navigate(studioPublishPreviewPath(projectId, draft.id, previewJob.job_id, variantId)) : undefined}
+        onOpenPublish={previewJob ? () => void openPublish() : undefined}
       />
 
       <fieldset disabled={!!busy} className="studio-fieldset" style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
@@ -258,6 +271,9 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
               selectedScene={selectedScene}
               showingExport={playback.showingExport}
               previewJob={previewJob}
+              exportOutdated={exportOutdated}
+              exportBusy={exportBusy}
+              onRerenderExport={() => void rerenderForPreview()}
               sourcePreview={playback.sourcePreview}
               playbackError={playback.playbackError}
               failedExportPreview={playback.failedExportPreview}
@@ -357,8 +373,12 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
             onPlaySubtitle={cue => playback.jumpSubtitle(cue, true)}
             onShot={setShot}
             framing={framing}
-            onAutoFrame={() => void autoFrame()}
+            onAutoFrame={() => { if (!silenceTrim.busy) void autoFrame() }}
+            onCancelAutoFrame={cancelAutoFrame}
             onInstallFraming={() => void installFraming()}
+            silenceTrim={silenceTrim}
+            onTrimSilences={() => void handleTrimSilences()}
+            onUndoSilenceTrim={handleUndoSilenceTrim}
             coverControl={currentJob?.status === 'completed' ? <ExportCover key={currentJob.job_id} projectId={projectId} job={currentJob} variant={coverVariant} currentTime={playback.inspectorTime} onCoverChanged={refresh} /> : undefined}
             onExportForCover={() => void exportAndSaveMp4()}
             exportBusy={exportBusy}

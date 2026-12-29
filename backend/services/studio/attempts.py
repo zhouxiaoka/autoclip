@@ -370,6 +370,43 @@ def generation_summary(data, variants=None, started=None) -> dict:
     # duration_ms runs from THIS attempt's start (an appended round never includes earlier rounds)
     created, finished = _millis(started) or _millis(generation.get('created_at')), _millis(generation.get('finished_at'))
     branding = generation.get('branding') if isinstance(generation.get('branding'), dict) else {}
+    def _downgrade_bucket(rep) -> str | None:
+        if not isinstance(rep, dict) or rep.get('downgraded') is not True:
+            return None
+        dr = str(rep.get('downgrade_reason') or '').strip()
+        fr = str(rep.get('failure_reason') or '').strip()
+        if dr == 'missing_runtime' or fr == 'runtime':
+            return 'chromium_missing'
+        if dr == 'over_budget' or fr == 'timeout':
+            return 'overlay_timeout'
+        if dr == 'capture' or fr == 'capture':
+            return 'html_error'
+        if dr == 'encode' or fr == 'encode':
+            return 'encode_error'
+        if dr == 'aspect_mismatch':
+            return 'aspect_mismatch'
+        if dr == 'matte_failed':
+            return 'matte_failed'
+        return 'other'
+
+    dg_buckets = [b for b in (_downgrade_bucket(report(v)) for v in variants) if b is not None]
+    matte_failed_count = count(lambda v: (report(v) or {}).get('matte_failed') is True or (report(v) or {}).get('downgrade_reason') == 'matte_failed')
+    dg_counts = {
+        'html_downgrade_missing_runtime_count': sum(1 for b in dg_buckets if b == 'chromium_missing'),
+        'html_downgrade_timeout_count': sum(1 for b in dg_buckets if b == 'overlay_timeout'),
+        'html_downgrade_matte_failed_count': matte_failed_count,
+        'html_downgrade_capture_count': sum(1 for b in dg_buckets if b == 'html_error'),
+        'html_downgrade_encode_count': sum(1 for b in dg_buckets if b == 'encode_error'),
+        'html_downgrade_other_count': sum(1 for b in dg_buckets if b in ('aspect_mismatch', 'other')),
+    }
+    primary_dg_reason = None
+    if dg_buckets:
+        primary_dg_reason = max(
+            dict.fromkeys(dg_buckets),
+            key=lambda key: sum(1 for b in dg_buckets if b == key),
+        )
+    elif matte_failed_count > 0:
+        primary_dg_reason = 'matte_failed'
     out = {
         'variant_count': len(all_variants),
         'completed_variant_count': count(lambda v: v.get('status') == 'completed'),
@@ -386,6 +423,8 @@ def generation_summary(data, variants=None, started=None) -> dict:
         'cinema_count': count(lambda v: (report(v) or {}).get('template') == 'cinema' and (report(v) or {}).get('downgraded') is not True),
         'classic_count': count(classic),
         'html_downgrade_count': count(lambda v: (report(v) or {}).get('downgraded') is True),
+        **dg_counts,
+        **({'html_downgrade_reason': primary_dg_reason} if primary_dg_reason else {}),
         'speaker_framed_count': count(lambda v: v.get('framing') == 'speaker'),
         'full_frame_count': count(lambda v: v.get('framing') == 'full_frame'),
         'framing_pending_count': count(lambda v: v.get('framing') == 'full_frame_pending'),

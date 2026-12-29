@@ -21,6 +21,7 @@ test('completed videos with a confirmed outro show a visible shortcut to the out
     'react-router-dom': { useNavigate: () => empty, Link: ({ to, children }) => h('a', { href: to }, children) },
     '../../i18n': { t: key => key },
     '../../ui': { Btn: empty, Icon: { ThumbsDown: empty }, fmtDuration: String },
+    '../../analytics/flags': { useFlag: () => true },
     '../../analytics/studio': {},
     './StudioDownloadLink': { default: empty },
     './OutputFeedback': { default: empty },

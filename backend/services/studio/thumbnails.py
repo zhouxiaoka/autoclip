@@ -58,7 +58,9 @@ def draft_frame(project_id: str, draft_id: str, revision: int, job_id: str | Non
     raw = next((d for d in state['drafts'] if d['id'] == draft_id), None)
     if raw is None:
         raise FileNotFoundError('草稿不存在')
-    draft = Draft.model_validate(raw)
+    from backend.services.studio.models import sanitize_draft_dict
+
+    draft = Draft.model_validate(sanitize_draft_dict(raw))
     if draft.revision != revision:
         raise store.ConflictError('草稿版本已更新，请刷新缩略图')
     if job_id:

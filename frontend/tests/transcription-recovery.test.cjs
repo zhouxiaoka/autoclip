@@ -1497,7 +1497,7 @@ function mount({ readiness, importImpl, dropZone = false, autostart = false, spe
     '../../analytics/workflow': { telemetryId: () => 't-importflow-aaaaaaaa' },
     '../../analytics/flags': { useFlag: () => false, flagEnabled: name => dropZone && name === 'import_drop_zone', flagValue: name => autostart && name === 'one_click_paste_start' ? 'autostart' : 'button', flagAssigned: () => false, featureSnapshot: () => ({}) },
     '../../analytics/experience': { trackExperience() {} },
-    './TemplatePicker': { default: () => null, templateImportFields: () => ({}) },
+    './TemplatePicker': { default: () => null, chosenTemplate: v => v || "editorial", templateImportFields: () => ({}) },
     './StyleProbeLine': { default: () => null },
     './editingStyleSession': { readStyle: () => ({ key: '', result: null }) },
     './types': { defaultImportOptions: { goal: 'auto', language: 'source', aspect: null, duration: null, instruction: '' } },

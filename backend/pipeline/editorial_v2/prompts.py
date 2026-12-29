@@ -64,6 +64,33 @@ def format_platform_rule(platform_min_sec: float | None, platform_min_label: str
     )
 
 
+def format_rescreen_rule(
+    exclude_ranges: list[tuple[float, float]] | tuple[tuple[float, float], ...] | None = None,
+    angle_hint: str = "",
+) -> str:
+    """Return prompt instructions excluding previously selected ranges and guiding a fresh angle."""
+    parts: list[str] = []
+    cleaned_ranges = [
+        (float(s), float(e))
+        for s, e in (exclude_ranges or ())
+        if float(e) > float(s) >= 0.0
+    ]
+    if cleaned_ranges:
+        def _fmt(sec: float) -> str:
+            m, s = divmod(int(round(sec)), 60)
+            return f"{m:02d}:{s:02d}"
+
+        spans = "、".join(f"{_fmt(s)}–{_fmt(e)}" for s, e in cleaned_ranges[:16])
+        parts.append(
+            f"【排重换一批要求】以下时间段已在上轮选过，严禁重复挑选与它们重叠超过 40% 的片段：{spans}。"
+            "请优先挖掘原片中其他尚未被选中的独立精彩段落。"
+        )
+    hint = str(angle_hint or "").strip()
+    if hint:
+        parts.append(f"【本轮选段角度偏好】{hint}")
+    return ("\n".join(parts) + "\n") if parts else ""
+
+
 EDITORIAL_DISCOVERY_PROMPT = (
     "你是资深短视频与纪实内容主编，需要从带有话语轮次和真实停顿标注的字幕中，挑出值得独立发布的完整叙事片段。\n"
     "\n"
@@ -121,9 +148,10 @@ COMPACT_EDITORIAL_PROMPT = (
     "{genre_hint}\n"
     "三条铁律：1) 必须是完整问答或观点闭环（>= {soft_min_sec}s，参考 {sweet_lo}-{sweet_hi}s，完整长故事可至 {safety_max_sec}s，绝不半路截断、绝不跨话题凑时长）；"
     "2) 绝不选纯 [Q-SETUP] 铺垫、纯 [INTRO] 导语、纯 [NOISE] 或未答提问；"
-    "3) end 含当前回答/观点最后一句，绝不带入下一问或新话题开头。\n"
+    "3) end 含当前回答/观点最后一句，绝不带入下一问或新话题开头；"
+    "4) 黄金前 2-3 秒（Hook-First）：优先选开头 2-3 秒即抛出尖锐问题、反常识结论或具体数字的片段，避开「嗯/然后/大家好」等冷启动废话。\n"
     "{platform_rule}"
-    "title/reason/thesis 用中文，start_quote/end_quote/payoff_quote 摘抄原文。只返回严格 JSON：\n"
+    "title/reason/thesis 用自然口语化中文（title 10-20 字，禁止「关于…的探讨」「深度解析：」「探索…的奥秘」等翻译腔），start_quote/end_quote/payoff_quote 摘抄原文。只返回严格 JSON：\n"
     "{{\"clips\":[{{"
     "\"start\":0,\"end\":10,"
     "\"start_quote\":\"原文首句\",\"end_quote\":\"原文尾句\","
@@ -137,7 +165,7 @@ COMPACT_EDITORIAL_PROMPT = (
 CLOSURE_VERIFY_PROMPT = (
     "你是终审剪辑校验官，逐条核查候选片段的叙事闭环与起止边界（提供候选周围 [-25s, +70s] 的带 [T/S/角色/pXs] 字幕上下文）。\n"
     "对每条候选必须裁决为以下四种 action 之一：\n"
-    "1. `keep_or_polish`：论点与 payoff_quote 完整，仅微调 start_row/end_row 到干净起手句与自然收束气口；\n"
+    "1. `keep_or_polish`：论点与 payoff_quote 完整，仅微调 start_row/end_row 到干净起手句（去掉开头「嗯/然后/接下来」等无效铺垫，保留前 2-3 秒高能开场）与自然收束气口；\n"
     "2. `shift_to_answer`：原候选停在主持人 [Q]/[Q-SETUP] 提问铺垫处，且紧随其后有嘉宾 [ANS] 实质回答——请将 start_row 前移至核心问句，将 end_row 延展至嘉宾回答完整收束处，并同步更新 thesis/payoff_quote；\n"
     "3. `rollback_trailing_leak`：末尾带入了下一问、新话题起手句或悬空半句，将 end_row 回滚至当前论点收束句；\n"
     "4. `reject`：纯栏目导语/噪音/直播口号，或提问后根本无实质回答，无法独立成片。\n"
@@ -160,9 +188,11 @@ def build_discovery_prompt(
     count_hi: int,
     platform_min_sec: float | None = None,
     platform_min_label: str = "",
+    exclude_ranges: list[tuple[float, float]] | tuple[tuple[float, float], ...] | None = None,
+    angle_hint: str = "",
 ) -> str:
     """Build the Cloud / >=16K full editorial discovery prompt for ``genre`` and ``envelope``."""
-    return EDITORIAL_DISCOVERY_PROMPT.format(
+    base = EDITORIAL_DISCOVERY_PROMPT.format(
         genre_guidance=GENRE_GUIDANCE[genre],
         soft_min_sec=int(round(envelope.soft_min_sec)),
         sweet_lo=int(round(envelope.sweet_spot_sec[0])),
@@ -172,6 +202,8 @@ def build_discovery_prompt(
         count_hi=max(max(1, int(count_lo)), int(count_hi)),
         platform_rule=format_platform_rule(platform_min_sec, platform_min_label),
     )
+    extra = format_rescreen_rule(exclude_ranges, angle_hint)
+    return (base + "\n" + extra) if extra else base
 
 
 def build_compact_discovery_prompt(
@@ -182,9 +214,11 @@ def build_compact_discovery_prompt(
     count_hi: int,
     platform_min_sec: float | None = None,
     platform_min_label: str = "",
+    exclude_ranges: list[tuple[float, float]] | tuple[tuple[float, float], ...] | None = None,
+    angle_hint: str = "",
 ) -> str:
     """Build the compact Local 4K-16K / retry prompt while preserving closure rules."""
-    return COMPACT_EDITORIAL_PROMPT.format(
+    base = COMPACT_EDITORIAL_PROMPT.format(
         genre_hint=_GENRE_COMPACT_HINTS[genre],
         soft_min_sec=int(round(envelope.soft_min_sec)),
         sweet_lo=int(round(envelope.sweet_spot_sec[0])),
@@ -194,6 +228,8 @@ def build_compact_discovery_prompt(
         count_hi=max(max(1, int(count_lo)), int(count_hi)),
         platform_rule=format_platform_rule(platform_min_sec, platform_min_label),
     )
+    extra = format_rescreen_rule(exclude_ranges, angle_hint)
+    return (base + "\n" + extra) if extra else base
 
 
 __all__ = [

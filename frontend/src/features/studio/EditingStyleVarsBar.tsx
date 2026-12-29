@@ -16,6 +16,8 @@ export default function EditingStyleVarsBar({
 }: EditingStyleVarsBarProps) {
   const vars = item?.variables || []
   if (!item) return null
+  const isRemovableUserPack = item.source === 'installed' && Boolean(item.removable)
+  if (vars.length === 0 && !isRemovableUserPack) return null
   const cur = item.user_vars || {}
   const accent = String(cur.accent_color || vars.find(v => v.key === 'accent_color')?.default || '#FFE548').toUpperCase()
   const fontScale = String(cur.font_scale || vars.find(v => v.key === 'font_scale')?.default || 'M')

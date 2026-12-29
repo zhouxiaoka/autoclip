@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { getLocale, t } from '../../i18n'
 import { acToast } from '../../ui'
 import { studioApi, exportPoster } from '../studio/api'
+import { isZhLocale } from '../studio/platformRegistry'
 import CompletionScreeningModal from '../share/CompletionScreeningModal'
 import type { ScreeningClipItem } from '../share/shareApi'
 import {
@@ -13,6 +14,22 @@ import {
 import './LocalVideoPreview.css'
 
 export type LocalPreviewTriggerSource = 'setup_modal' | 'import_blocked_card' | 'welcome_drop'
+
+/**
+ * Derive default target platform and output language for zero-key local preview.
+ * Only zh / zh-TW locales route to domestic platforms (`xiaohongshu`); all other
+ * locales (en, ru, fr, es, pt, de, ja, ko, id, vi, th, ar, hi, tr, ...) route to
+ * international `youtube_shorts` and default output language to `'source'` (follow video).
+ */
+export function resolveLocalPreviewDefaults(locale?: string | null): {
+  platform: 'xiaohongshu' | 'youtube_shorts'
+  language: 'source'
+} {
+  return {
+    platform: isZhLocale(locale) ? 'xiaohongshu' : 'youtube_shorts',
+    language: 'source',
+  }
+}
 
 export interface LocalVideoPreviewController {
   busy: boolean
@@ -72,9 +89,7 @@ export function useLocalVideoPreview(opts: {
     setPercent(8)
     setError(null)
     const startedAt = Date.now()
-    const locale = getLocale()
-    const language = locale.toLowerCase().startsWith('en') ? 'en' : 'zh'
-    const platform = language === 'zh' ? 'xiaohongshu' : 'youtube_shorts'
+    const { platform, language } = resolveLocalPreviewDefaults(getLocale())
 
     trackStudioLocalPreviewStarted({
       template_id: templateId,

@@ -5,7 +5,7 @@ const path = require('node:path')
 
 const src = path.join(__dirname, '../src')
 const read = rel => fs.readFileSync(path.join(src, rel), 'utf8')
-const STYLES = ['editorial', 'street', 'news', 'cinema', 'classic']
+const STYLES = ['editorial', 'editorial_landscape', 'street', 'news', 'cinema', 'classic']
 
 test('every style poster and preview (webm + mp4) is a local bundled asset', () => {
   const media = read('features/studio/editingStyleMedia.ts')
@@ -16,6 +16,8 @@ test('every style poster and preview (webm + mp4) is a local bundled asset', () 
       assert.ok(fs.statSync(path.join(src, 'assets/editing-style', file)).size > 0, file)
     }
   }
+  assert.ok(media.includes('../../assets/editing-style/classic_landscape.poster.webp'), 'classic_landscape.poster.webp')
+  assert.ok(fs.statSync(path.join(src, 'assets/editing-style', 'classic_landscape.poster.webp')).size > 0)
 })
 
 test('picker keeps a static poster under the video and hides the video on load error', () => {

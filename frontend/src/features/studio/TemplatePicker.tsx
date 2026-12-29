@@ -4,7 +4,7 @@ import { trackTemplateOverride, trackTemplatePickerShown } from '../../analytics
 import { telemetryId } from '../../analytics/workflow'
 import EditingStylePicker from './EditingStylePicker'
 import { HTML_TEMPLATE_CHOICES, chosenTemplate, isBuiltinTemplate, templateImportFields, type BuiltinTemplateChoice, type HtmlTemplateChoice } from './editingStyle'
-import { resolveLocalizedCopy, useTemplateCatalog } from './templateCatalogClient'
+import { resolveLocalizedCopy, templateSupportsAspect, useTemplateCatalog, type TemplateAspect } from './templateCatalogClient'
 
 export { HTML_TEMPLATE_CHOICES, chosenTemplate, templateImportFields }
 export type { HtmlTemplateChoice }
@@ -18,7 +18,7 @@ const COPY: Record<BuiltinTemplateChoice, { name: string; hint: string }> = {
 }
 
 export default function TemplatePicker({
-  value, disabled, onChange, visual = false, sourceKey = null, url, file, sourceKind = 'none', hideLegend = false,
+  value, disabled, onChange, visual = false, sourceKey = null, url, file, sourceKind = 'none', hideLegend = false, aspect,
 }: {
   value: string | undefined
   disabled?: boolean
@@ -29,16 +29,18 @@ export default function TemplatePicker({
   file?: File | null
   sourceKind?: 'link' | 'file' | 'none'
   hideLegend?: boolean
+  aspect?: TemplateAspect
 }) {
   const shown = useRef(false)
-  const { installed } = useTemplateCatalog()
+  const { installed: rawInstalled } = useTemplateCatalog()
+  const installed = aspect ? rawInstalled.filter(item => templateSupportsAspect(item, aspect)) : rawInstalled
   useEffect(() => {
     if (visual || shown.current) return
     shown.current = true
     trackTemplatePickerShown({ recommended: 'editorial', reason_code: 'default', flag_variant: 'text', source_kind: sourceKind, latency_ms: 0 })
   }, [visual, sourceKind])
   if (visual) {
-    return <EditingStylePicker value={value} disabled={disabled} onChange={onChange} sourceKey={sourceKey} url={url} file={file} hideLegend={hideLegend} />
+    return <EditingStylePicker value={value} disabled={disabled} onChange={onChange} sourceKey={sourceKey} url={url} file={file} hideLegend={hideLegend} aspect={aspect} />
   }
   const current = chosenTemplate(value)
   const locale = getLocale()

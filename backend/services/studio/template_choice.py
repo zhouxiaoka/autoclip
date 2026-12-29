@@ -48,6 +48,45 @@ def selected_template(generation: dict | None) -> str | None:
     return name if _is_html(name) else None
 
 
+def selected_landscape_template(generation: dict | None) -> str | None:
+    """The selected landscape HTML template when the feature is enabled."""
+    if not isinstance(generation, dict):
+        return None
+    if not flag_enabled(_resolved(generation.get('features')), 'pkg_templates_v1'):
+        return None
+    name = generation.get('landscape_template')
+    return name if _is_html(name) else None
+
+
+def selected_template_for_aspect(generation: dict | None, aspect: str) -> str | None:
+    """Resolve the HTML template for one output variant's effective aspect without aspect_mismatch.
+
+    - ``landscape`` / ``original``: prefer explicit ``landscape_template`` (respecting explicit
+      ``'classic'``); otherwise reuse ``html_template`` only when it actually supports ``landscape``.
+    - ``portrait``: use ``html_template`` only when it supports ``portrait`` (never forcing a
+      landscape-only template onto vertical outputs).
+    """
+    if not isinstance(generation, dict):
+        return None
+    if not flag_enabled(_resolved(generation.get('features')), 'pkg_templates_v1'):
+        return None
+    portrait_raw = generation.get('html_template')
+    landscape_raw = generation.get('landscape_template')
+    if aspect in ('landscape', 'original'):
+        if landscape_raw == 'classic':
+            return None
+        if _is_html(landscape_raw) and template_registry.template_supports_aspect(landscape_raw, aspect):
+            return landscape_raw
+        if _is_html(portrait_raw) and template_registry.template_supports_aspect(portrait_raw, 'landscape'):
+            return portrait_raw
+        return None
+    if portrait_raw == 'classic':
+        return None
+    if _is_html(portrait_raw) and template_registry.template_supports_aspect(portrait_raw, aspect):
+        return portrait_raw
+    return None
+
+
 def style_for_request(template: str | None, features: dict | None = None) -> dict[str, str]:
     """The style a request will actually use. Unsupported names raise ValueError."""
     if template is not None and not _is_style(template):
@@ -81,15 +120,32 @@ def style_from_generation(generation: dict | None) -> dict[str, str]:
     return {'template': applied, 'requested_template': requested or 'classic'}
 
 
-def manual_draft_template(state: dict) -> str | None:
+def manual_draft_template(state: dict, *, aspect: str | None = None) -> str | None:
     """A confirmed plan owns its request, including an explicit classic choice.
 
     Older plans can lack the raw import options. Only inherit an actual request
     from that generation, never reconstruct a choice from its applied default.
     """
     overrides = (state.get('plan') or {}).get('overrides') or {}
-    value = overrides.get('html_template', (state.get('generation') or {}).get('html_template'))
-    return value if _is_style(value) else None
+    generation = state.get('generation') or {}
+    if aspect in ('landscape', 'original'):
+        land = overrides.get('landscape_template', generation.get('landscape_template'))
+        if land == 'classic':
+            return 'classic'
+        if _is_html(land) and template_registry.template_supports_aspect(land, 'landscape'):
+            return land
+        raw = overrides.get('html_template', generation.get('html_template'))
+        if raw == 'classic':
+            return 'classic'
+        if _is_html(raw) and template_registry.template_supports_aspect(raw, 'landscape'):
+            return raw
+        return None
+    value = overrides.get('html_template', generation.get('html_template'))
+    if not _is_style(value):
+        return None
+    if aspect == 'portrait' and value != 'classic' and not template_registry.template_supports_aspect(value, 'portrait'):
+        return None
+    return value
 
 
 def restore_manual_draft_templates(state: dict) -> None:

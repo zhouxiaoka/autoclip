@@ -15,6 +15,40 @@ def _siwc():
     return chatgpt_siwc
 
 
+def _emit_siwc_event(event: str, properties: dict[str, Any]) -> None:
+    """Emit a pure-enum/numeric SIWC OAuth telemetry event asynchronously (zero PII)."""
+    try:
+        from backend.core import llm_emit
+        from backend.core.event_catalog import validate_event
+
+        payload = {k: v for k, v in properties.items() if v is not None}
+        if validate_event(event, payload):
+            return
+        llm_emit._submit_event(event, payload)
+    except Exception:  # noqa: BLE001 - telemetry must never affect OAuth sign-in
+        pass
+
+
+def _emit_siwc_finished(flow: dict[str, Any], outcome: str, *, reason: str | None = None) -> None:
+    with flow["lock"]:
+        if flow.get("telemetry_finished"):
+            return
+        flow["telemetry_finished"] = True
+        started_at = flow.get("started_at")
+        callback_received = bool(flow.get("callback_received") or flow.get("callback_arrived"))
+    duration_ms = max(0, int(round((time.monotonic() - started_at) * 1000))) if isinstance(started_at, (int, float)) else 0
+    props: dict[str, Any] = {
+        "outcome": outcome,
+        "duration_ms": duration_ms,
+        "callback_received": callback_received,
+    }
+    if reason:
+        # Transport secret guard rejects payloads containing the substring "authorization".
+        safe_code = "oauth_callback_failed" if "authorization" in str(reason).lower() else str(reason)
+        props["error_code"] = safe_code[:64]
+    _emit_siwc_event("chatgpt_oauth_finished", props)
+
+
 def _start_loopback_callback(flow: dict[str, Any], port: int) -> str:
     s = _siwc()
     callback_path = s.CALLBACK_PATH
@@ -28,6 +62,8 @@ def _start_loopback_callback(flow: dict[str, Any], port: int) -> str:
             if parsed.path != callback_path:
                 self.send_error(404)
                 return
+            with flow["lock"]:
+                flow["callback_arrived"] = True
             params = parse_qs(parsed.query)
             state_vals = params.get("state", [""])
             if not secrets.compare_digest(state_vals[0].encode("utf-8"), flow["state"].encode("utf-8")):
@@ -99,6 +135,7 @@ def _prune_attempts(now: Optional[float] = None) -> None:
     """Drop stale completed or timed-out sign-in attempts."""
     s = _siwc()
     ts = time.monotonic() if now is None else now
+    expired_flows: list[dict[str, Any]] = []
     with s._attempts_lock:
         for aid, flow in list(s._attempts.items()):
             with flow["lock"]:
@@ -109,18 +146,35 @@ def _prune_attempts(now: Optional[float] = None) -> None:
                 if not flow.get("completed") and not flow.get("exchanging") and not flow.get("callback_received") and ts >= flow["deadline"]:
                     flow["cancel"].set()
                     s._attempts.pop(aid, None)
+                    expired_flows.append(flow)
+    for flow in expired_flows:
+        _emit_siwc_finished(flow, "expired", reason="attempt_expired")
 
 
 def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]:
     """Start a local PKCE + loopback OAuth sign-in flow and return {attempt_id, auth_url, expires_in}."""
     s = _siwc()
-    if not s.keychain_available():
-        raise s.SIWCError(
-            "keychain_unavailable",
-            "ChatGPT subscription sign-in requires the desktop OS credential store (macOS Keychain or Windows Credential Manager).",
+    started_at = time.monotonic()
+    _emit_siwc_event("chatgpt_oauth_started", {"surface": "settings"})
+    try:
+        if not s.keychain_available():
+            raise s.SIWCError(
+                "keychain_unavailable",
+                "ChatGPT subscription sign-in requires the desktop OS credential store (macOS Keychain or Windows Credential Manager).",
+            )
+        cfg = s.get_config()
+        doc = s.discover(cfg)
+    except s.SIWCError as exc:
+        _emit_siwc_event(
+            "chatgpt_oauth_finished",
+            {
+                "outcome": "error",
+                "error_code": exc.code,
+                "duration_ms": max(0, int(round((time.monotonic() - started_at) * 1000))),
+                "callback_received": False,
+            },
         )
-    cfg = s.get_config()
-    doc = s.discover(cfg)
+        raise
 
     with s._conn_lock(connection_id):
         existing = None
@@ -131,6 +185,7 @@ def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]
 
         _prune_attempts()
         # Cancel any prior pending attempt for this connection; retain completed attempts for the grace window.
+        superseded: list[dict[str, Any]] = []
         with s._attempts_lock:
             for aid, prev in list(s._attempts.items()):
                 if prev.get("connection_id") == connection_id:
@@ -138,6 +193,9 @@ def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]
                         if not prev.get("completed"):
                             prev["cancel"].set()
                             s._attempts.pop(aid, None)
+                            superseded.append(prev)
+        for prev in superseded:
+            _emit_siwc_finished(prev, "cancelled", reason="superseded")
 
         attempt_id = secrets.token_urlsafe(24)
         state = secrets.token_urlsafe(32)
@@ -152,16 +210,23 @@ def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]
             "verifier": verifier,
             "cancel": threading.Event(),
             "lock": threading.Lock(),
+            "started_at": started_at,
             "deadline": time.monotonic() + s.ATTEMPT_TTL_SEC,
             "callback_received": False,
+            "callback_arrived": False,
             "exchanging": False,
             "completed": False,
             "completed_at": None,
             "result": None,
+            "telemetry_finished": False,
             "previous_client_id": (existing or {}).get("client_id") or cfg.client_id_override,
             "previous_subject": (existing or {}).get("subject"),
         }
-        redirect_uri = s._start_loopback_callback(flow, cfg.callback_port)
+        try:
+            redirect_uri = s._start_loopback_callback(flow, cfg.callback_port)
+        except s.SIWCError as exc:
+            _emit_siwc_finished(flow, "error", reason=exc.code)
+            raise
         flow["redirect_uri"] = redirect_uri
 
         requested_client_id = flow["previous_client_id"] or s.DEFAULT_CLIENT_ID
@@ -197,6 +262,10 @@ def cancel_sign_in(attempt_id: str) -> dict[str, Any]:
         flow = s._attempts.pop(attempt_id, None)
     if flow:
         flow["cancel"].set()
+        with flow["lock"]:
+            can_emit_cancel = not flow.get("exchanging") and not flow.get("completed")
+        if can_emit_cancel:
+            _emit_siwc_finished(flow, "cancelled", reason="cancelled")
     return {"cancelled": True}
 
 
@@ -236,6 +305,12 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
         if should_pop:
             with s._attempts_lock:
                 s._attempts.pop(attempt_id, None)
+        early_status = str(early_result.get("status") or "error")
+        _emit_siwc_finished(
+            flow,
+            early_status if early_status in ("cancelled", "expired") else "error",
+            reason=str(early_result.get("reason") or early_status),
+        )
         return early_result
 
     def _finish_flow(result: dict[str, Any]) -> dict[str, Any]:
@@ -244,6 +319,13 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
             flow["completed"] = True
             flow["completed_at"] = time.monotonic()
             flow["exchanging"] = False
+        st = str(result.get("status") or "error")
+        if st == "connected":
+            _emit_siwc_finished(flow, "success")
+        elif st == "cancelled":
+            _emit_siwc_finished(flow, "cancelled", reason="cancelled")
+        else:
+            _emit_siwc_finished(flow, "error", reason=str(result.get("reason") or "unknown"))
         return dict(result)
 
     connection_id = flow["connection_id"]
@@ -342,6 +424,13 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
                 "supports_vision": supports_vision,
             }
         )
+    except Exception as exc:
+        _emit_siwc_finished(
+            flow,
+            "error",
+            reason=str(getattr(exc, "code", None) or type(exc).__name__),
+        )
+        raise
     finally:
         needs_cleanup = False
         with flow["lock"]:

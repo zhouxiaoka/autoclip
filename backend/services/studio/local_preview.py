@@ -313,8 +313,12 @@ def start_local_preview(
     check_heavy_job_disk_space((get_data_directory(),))
 
     resolved_template, requested_template, fallback_used = resolve_preview_template(template_id)
-    safe_platform = platform if platform in _ALLOWED_PLATFORMS else 'xiaohongshu'
-    is_zh = not (language or 'zh').lower().startswith('en')
+    safe_platform = platform if platform in _ALLOWED_PLATFORMS else 'youtube_shorts'
+    norm_lang = (language or 'source').strip().lower()
+    is_zh = norm_lang.startswith('zh') or (
+        norm_lang == 'source' and safe_platform in {'xiaohongshu', 'douyin', 'bilibili', 'wechat_channels', 'kuaishou'}
+    )
+    resolved_draft_language = 'source' if norm_lang == 'source' else ('zh' if is_zh else 'en')
     clamped_max = clamp_preview_duration(max_duration_sec)
 
     width, height, source_dur = probe_video_info(video_path)
@@ -370,7 +374,7 @@ def start_local_preview(
             'creative': {
                 'goal': 'content',
                 'aspect': resolved_aspect,
-                'language': 'zh' if is_zh else 'en',
+                'language': resolved_draft_language,
             },
         },
     )
@@ -401,7 +405,7 @@ def start_local_preview(
                 evidence=title,
             )
         ],
-        language='zh' if is_zh else 'en',
+        language=resolved_draft_language,
         aspect=resolved_aspect,
         layout=resolved_layout,
         subtitles=has_subtitles,

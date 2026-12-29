@@ -224,6 +224,23 @@ def align_quote_to_row(
     return row_id, confidence, matched
 
 
+def _complete_split_payoff(
+    doc: DiscourseDocument, start: int, end: int, normalized_quote: str,
+) -> tuple[int, int]:
+    """Only extend a fuzzy hit for a contiguous quote crossing a cut in the same turn."""
+    lo = max(0, start - _PAYOFF_START_EXPAND_ROWS)
+    hi = min(len(doc.rows) - 1, end + _PAYOFF_END_EXPAND_ROWS)
+    text, char_map = _build_window_index(doc, lo, hi)
+    for left, right in _find_exact_matches(text, normalized_quote):
+        first, last = char_map[left][0], char_map[right][0]
+        # A separate repetition outside the clip is not a continuation.
+        if last < start or first > end:
+            continue
+        if doc.rows[first].turn_id == doc.rows[last].turn_id:
+            return min(first, start), max(last, end)
+    return start, end
+
+
 def align_candidate(
     doc: DiscourseDocument,
     cand: NarrativeCandidate,
@@ -301,8 +318,9 @@ def align_candidate(
 
     # 3. Verify payoff_quote coverage (and expand modestly within the same turn if 1-3 rows outside)
     payoff_covered = True
-    if cand.payoff_quote and normalize_for_quote_match(cand.payoff_quote):
-        _p_row, _p_off, _p_cov, inside_matched = _locate_quote_in_range(
+    norm_payoff = normalize_for_quote_match(cand.payoff_quote)
+    if norm_payoff:
+        _, _, coverage, payoff_covered = _locate_quote_in_range(
             doc,
             aligned_start,
             aligned_end,
@@ -310,10 +328,18 @@ def align_candidate(
             cand.payoff_quote,
             is_end=True,
         )
-        if inside_matched:
-            payoff_covered = True
-        else:
-            payoff_covered = False
+        if payoff_covered and coverage < 1.0:
+            # A fuzzy hit can omit the last word (or the opening) of a split quote.
+            first, last = _complete_split_payoff(doc, aligned_start, aligned_end, norm_payoff)
+            if last > aligned_end:
+                aligned_end = last
+                end_offset = None
+                ops.append("payoff_expanded_end")
+            if first < aligned_start:
+                aligned_start = first
+                start_offset = 0
+                ops.append("payoff_expanded_start")
+        elif not payoff_covered:
             # Try modest forward expansion within the same turn as aligned_end
             end_turn_id = doc.rows[aligned_end].turn_id
             fwd_hi = aligned_end

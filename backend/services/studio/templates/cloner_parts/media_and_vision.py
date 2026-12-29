@@ -91,8 +91,20 @@ def _ffmpeg_bin() -> str:
     cl = _cl()
     env_ff = (cl.os.getenv('AUTOCLIP_FFMPEG_PATH') or '').strip()
     if env_ff and Path(env_ff).is_file():
-        return env_ff
-    found = cl.shutil.which('ffmpeg')
+        return cl.os.path.abspath(env_ff)
+    try:
+        from backend.utils.ffmpeg_utils import get_ffmpeg_path
+
+        resolved = get_ffmpeg_path()
+        if resolved:
+            if Path(resolved).is_file():
+                return cl.os.path.abspath(resolved)
+            which_resolved = cl.shutil.which(resolved)
+            if which_resolved:
+                return which_resolved
+    except Exception:
+        pass
+    found = cl.shutil.which('ffmpeg') or cl.shutil.which('ffmpeg.exe')
     if not found:
         raise UserFacingError('未找到 ffmpeg，无法抽取参考画面')
     return found
@@ -102,8 +114,20 @@ def _ffprobe_bin() -> str | None:
     cl = _cl()
     env_fp = (cl.os.getenv('AUTOCLIP_FFPROBE_PATH') or '').strip()
     if env_fp and Path(env_fp).is_file():
-        return env_fp
-    return cl.shutil.which('ffprobe')
+        return cl.os.path.abspath(env_fp)
+    try:
+        from backend.utils.ffmpeg_utils import get_ffprobe_path
+
+        resolved = get_ffprobe_path()
+        if resolved:
+            if Path(resolved).is_file():
+                return cl.os.path.abspath(resolved)
+            which_resolved = cl.shutil.which(resolved)
+            if which_resolved:
+                return which_resolved
+    except Exception:
+        pass
+    return cl.shutil.which('ffprobe') or cl.shutil.which('ffprobe.exe')
 
 
 def extract_reference_frames(video_path: Path, out_dir: Path, *, count: int = 6) -> list[Path]:
@@ -210,7 +234,17 @@ def validate_public_reference_url(url: str) -> str:
     ):
         raise UserFacingError('仅支持公开 HTTPS 参考视频链接', code='validation')
 
-    _TUN_FAKE_IP_NET = ipaddress.ip_network('198.18.0.0/15')
+    _TUN_FAKE_IP4_NET = ipaddress.ip_network('198.18.0.0/15')
+    # Symmetric IPv6 TUN proxy fake-IP ranges:
+    # - 2001:2::/48 (RFC 5180 IPv6 benchmark counterpart of 198.18.0.0/15, used by Clash/Surge)
+    # - fc00::/18 (Clash/mihomo/sing-box default fake-ip-range6)
+    # - 2001:db8::/32 (RFC 3849 placeholder)
+    # Real ULA LANs (fd00::/8), loopback (::1), link-local (fe80::/10), and literal-IP URLs remain strictly blocked.
+    _TUN_FAKE_IP6_NETS = (
+        ipaddress.ip_network('2001:2::/48'),
+        ipaddress.ip_network('fc00::/18'),
+        ipaddress.ip_network('2001:db8::/32'),
+    )
 
     def _parse_ip(raw_ip: str):
         try:
@@ -219,8 +253,11 @@ def validate_public_reference_url(url: str) -> str:
             return None
 
     def _is_non_public_ip(addr, *, allow_tun_fake_ip: bool = False) -> bool:
-        if allow_tun_fake_ip and addr.version == 4 and addr in _TUN_FAKE_IP_NET:
-            return False
+        if allow_tun_fake_ip:
+            if addr.version == 4 and addr in _TUN_FAKE_IP4_NET:
+                return False
+            if addr.version == 6 and any(addr in net for net in _TUN_FAKE_IP6_NETS):
+                return False
         return (
             addr.is_private
             or addr.is_loopback

@@ -690,7 +690,9 @@ def picture_only(
     if chain.endswith('[base]'):
         # Scale/pad can retain a fractional SAR after rounding to even pixels.
         # The HTML overlay and output canvas both use square pixel coordinates.
-        chain = chain[:-6] + ',setsar=1,setpts=PTS-STARTPTS[base]'
+        prefix = chain[:-6]
+        sar_suffix = '' if prefix.endswith(',setsar=1') else ',setsar=1'
+        chain = prefix + f'{sar_suffix},setpts=PTS-STARTPTS[base]'
     return chain, 'base'
 
 

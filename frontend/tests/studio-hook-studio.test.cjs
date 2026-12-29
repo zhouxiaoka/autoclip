@@ -121,3 +121,169 @@ test('studio_hook_applied telemetry conforms to event_catalog contract', () => {
   const errors = catalogApi.validateEvent('studio_hook_applied', props, docsCatalog)
   assert.equal(errors.length, 0, JSON.stringify(errors))
 })
+
+test('issue #1375: formatOpeningHeadlineInput and EditorInspector preserve spaces while typing and across redraws', async () => {
+  const vt = loadTs(path.join(ROOT, 'frontend/src/features/studio/editor/virtualTimeline.ts'))
+
+  // 1. Pure round-trip across 20 redraws for English & CJK titles
+  const english = 'Defending Your Faith Without Training Is Like Firing a Bazooka Blindly'
+  let text = english
+  for (let i = 0; i < 20; i += 1) {
+    const lines = vt.splitOpeningHeadline(text)
+    assert.equal(lines.length, 2)
+    text = vt.formatOpeningHeadlineInput(lines)
+  }
+  assert.equal(text, english)
+
+  const chinese = '剪得越精细，播客切片反而没人看？'
+  assert.equal(vt.formatOpeningHeadlineInput(vt.splitOpeningHeadline(chinese)), chinese)
+
+  // 2. Mounted EditorInspector character-by-character typing + blur persistence
+  const { Window } = await import('happy-dom')
+  const win = new Window({ url: 'http://localhost/' })
+  win.document.body.innerHTML = '<div id="root"></div>'
+  const prevWindow = global.window
+  const prevDocument = global.document
+  const prevNavigatorDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  const prevHTMLElement = global.HTMLElement
+  const prevHTMLInputElement = global.HTMLInputElement
+  const prevEvent = global.Event
+  const prevActEnv = global.IS_REACT_ACT_ENVIRONMENT
+  global.window = win
+  global.document = win.document
+  Object.defineProperty(globalThis, 'navigator', { value: win.navigator, writable: true, configurable: true })
+  global.HTMLElement = win.HTMLElement
+  global.HTMLInputElement = win.HTMLInputElement
+  global.Event = win.Event
+  global.IS_REACT_ACT_ENVIRONMENT = true
+  const React = require('react')
+  const { act } = React
+  const { createRoot } = require('react-dom/client')
+
+  const EditorInspector = loadTs(path.join(ROOT, 'frontend/src/features/studio/editor/EditorInspector.tsx'), {
+    antd: { Switch: () => null },
+    '../../../i18n': { getLocale: () => 'en', t: k => k },
+    '../../../utils/pipInstallError': { pipInstallErrorText: () => '' },
+    '../../../ui': {
+      Btn: ({ children, onClick }) => React.createElement('button', { type: 'button', onClick }, children),
+      Dialog: () => null,
+      ProgressLine: () => null,
+      Row: ({ children }) => React.createElement('div', null, children),
+      Segmented: () => null,
+      StatusDot: () => null,
+      acToast: { success: () => {}, error: () => {}, info: () => {}, warning: () => {} },
+      fmtDuration: s => `${s}s`,
+    },
+    '../../../analytics/flags': { useFlag: () => false },
+    '../editingStyleMedia': { posterForTemplate: () => '' },
+    '../templateCatalogClient': {
+      installRemoteTemplate: async () => ({}),
+      resolveLocalizedCopy: v => v,
+      useTemplateCatalog: () => ({ items: [], installed: [], loading: false, refresh: () => {} }),
+    },
+    '../TemplateCloneModal': { __esModule: true, default: () => null },
+    '../outputShare': { copyText: async () => true },
+    './FullTranscriptEditor': { __esModule: true, default: () => null },
+    __globals: { window: win, document: win.document, navigator: win.navigator },
+  }).default
+
+  let currentDraft = {
+    id: 'draft-1375',
+    title: 'Clip',
+    hook: '',
+    aspect: 'portrait',
+    layout: 'crop',
+    crop_x: 0.5,
+    subtitles: true,
+    scenes: [{ id: 's1', label: 'A', start: 0, end: 10, evidence: '', crop_x: 0.5 }],
+    packaging: {
+      version: 1,
+      template: 'interview_zh',
+      audience_language: 'en',
+      source_language: 'en',
+      title_lines: [''],
+      title_enabled: true,
+      title_accent_line: 0,
+      cues: [],
+      speakers: [],
+      tags: [],
+      tags_enabled: false,
+      highlights: [],
+      burned_captions: false,
+      fallback: false,
+    },
+  }
+
+  const container = win.document.getElementById('root')
+  const root = createRoot(container)
+  const renderInspector = () => {
+    act(() => {
+      root.render(React.createElement(EditorInspector, {
+        activeTab: 'frame',
+        onTabChange: () => {},
+        draft: currentDraft,
+        scene: currentDraft.scenes[0],
+        currentTime: 0,
+        cues: [],
+        sourceCues: [],
+        editableTimeline: true,
+        getSubtitlePosition: () => null,
+        framing: { status: null, busy: false, error: '' },
+        patch: changes => {
+          currentDraft = { ...currentDraft, ...changes }
+          renderInspector()
+        },
+        onSeekSubtitle: () => {},
+        onPlaySubtitle: () => {},
+        onShot: () => {},
+        onAutoFrame: () => {},
+        onInstallFraming: () => {},
+        onExtendStartToCue: () => {},
+        onExtendEndToCue: () => {},
+        onTrimFirstCue: () => {},
+        onTrimLastCue: () => {},
+      }))
+    })
+  }
+
+  const setInputValue = (el, val) => {
+    const setter = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set
+    setter.call(el, val)
+    el.dispatchEvent(new win.Event('input', { bubbles: true }))
+  }
+
+  try {
+    renderInspector()
+    const input = container.querySelector('input[aria-label="画面标题"]')
+    assert.ok(input, 'headline input must render in frame tab')
+
+    const target = 'Hello world 2026'
+    let typed = ''
+    for (const ch of target) {
+      typed += ch
+      act(() => {
+        setInputValue(input, typed)
+      })
+      assert.equal(input.value, typed, `space/char lost while typing "${typed}"`)
+    }
+
+    // Blur resyncs from stored packaging.title_lines without dropping any space
+    act(() => {
+      input.dispatchEvent(new win.FocusEvent('blur', { bubbles: true }))
+    })
+    assert.equal(input.value, 'Hello world 2026')
+    assert.deepEqual([...currentDraft.packaging.title_lines], ['Hello', 'world 2026'])
+    assert.equal(currentDraft.packaging.title_enabled, true)
+  } finally {
+    act(() => { root.unmount() })
+    global.window = prevWindow
+    global.document = prevDocument
+    if (prevNavigatorDesc) Object.defineProperty(globalThis, 'navigator', prevNavigatorDesc)
+    else delete globalThis.navigator
+    global.HTMLElement = prevHTMLElement
+    global.HTMLInputElement = prevHTMLInputElement
+    global.Event = prevEvent
+    global.IS_REACT_ACT_ENVIRONMENT = prevActEnv
+    win.close()
+  }
+})

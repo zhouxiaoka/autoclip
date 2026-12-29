@@ -294,6 +294,12 @@ Docker içinde `localhost` konteynerin kendisidir. Konteynerin erişebildiği bi
 ## Özel teşekkürler ❤️
 
 <p>
+  <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart-banner-en.jpg" alt="APIMart" width="100%"></a>
+</p>
+
+<p>Bu projeye sponsor olduğu için <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>’a teşekkürler! <strong>APIMart</strong>, yapay zekâ görsel ve video üretimi için düşük maliyetli bir API platformudur. GPT-Image-2 <strong>görsel başına $0,0085</strong>’ten (dolar başına <strong>115+</strong> görsel), Nano Banana 2 ise <strong>görsel başına $0,012</strong>’den (dolar başına <strong>80+</strong> görsel) başlar; hızlı üretim ve uzun vadeli kararlılık sunar. Tek bir asenkron API hem görsel hem videoyu kapsar: görevi gönderin, ID alın ve sonuçları callback ile alın. Zaman aşımı olmadan on binlerce görseli toplu işleyin ve kod değiştirmeden model değiştirin. Aylık ücret olmadan kullandıkça öde — başlamak için <a href="https://go.apimart.ai/tw-autoclip"><strong>bu kayıt bağlantısından</strong></a> kaydolun.</p>
+
+<p>
   <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
 </p>
 
@@ -302,15 +308,6 @@ Docker içinde `localhost` konteynerin kendisidir. Konteynerin erişebildiği bi
 <p>🎁 <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>AutoClip özel bağlantısı</strong></a> ile kaydolarak <strong>DeepSeek V4.1 Flash'ta %40 indirim</strong> ve ilk yüklemede <strong>$25'a kadar bonus kredi</strong> kazanın · <a href="../MODELGO_SETUP.en.md">Kurulum</a></p>
 
 <table>
-  <tr>
-    <td align="center" width="140">
-      <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart.png" alt="APIMart" width="88"></a><br>
-      <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
-    </td>
-    <td>
-      Bu projeye sponsor olduğu için <strong>APIMart</strong>'a teşekkürler! <strong>APIMart</strong>, yapay zekâ görsel ve video üretimi için düşük maliyetli bir API platformudur — GPT-Image-2 <strong>görsel başına 0,006 $</strong>'dan başlar, dolar başına <strong>160+</strong> görsel. Tek bir asenkron API hem görsel hem video kapsar: görev gönderin, bir kimlik alın, sonuçları polling veya callback ile çekin. Zaman aşımı olmadan on binlerce görseli toplu üretin, kodu değiştirmeden model değiştirin. Aylık ücret yok, kullandıkça öde — başlamak için <a href="https://go.apimart.ai/tw-autoclip">buradan kaydolun</a>.
-    </td>
-  </tr>
   <tr>
     <td align="center" width="140">
       <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>

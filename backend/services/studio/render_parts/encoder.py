@@ -16,6 +16,7 @@ from backend.services.studio.source_health import (
     stderr_indicates_unreadable_source,
     unreadable_source_error,
 )
+from backend.utils.ffmpeg_utils import get_ffprobe_path as _default_ffprobe_path
 
 
 def _r():
@@ -181,7 +182,7 @@ def _render_tier2_deterministic_fallback(
             source_file_missing_or_empty(video)
             or stderr_indicates_unreadable_source(str(os_err))
             or stderr_indicates_unreadable_source(getattr(cause, 'stderr', None) or str(cause))
-            or not probe_has_video_stream(video, ffprobe_path=r.get_ffprobe_path())
+            or not probe_has_video_stream(video, ffprobe_path=getattr(r, 'get_ffprobe_path', _default_ffprobe_path)())
         ):
             raise unreadable_source_error() from None
         raise cause from None
@@ -193,7 +194,7 @@ def _render_tier2_deterministic_fallback(
             source_file_missing_or_empty(video)
             or stderr_indicates_unreadable_source(getattr(t2_err, 'stderr', None) or str(t2_err))
             or stderr_indicates_unreadable_source(getattr(cause, 'stderr', None) or str(cause))
-            or not probe_has_video_stream(video, ffprobe_path=r.get_ffprobe_path())
+            or not probe_has_video_stream(video, ffprobe_path=getattr(r, 'get_ffprobe_path', _default_ffprobe_path)())
         ):
             raise unreadable_source_error() from None
         raise cause from None
@@ -224,6 +225,7 @@ def _encode_draft(
     packaged = draft.packaging is not None
     overlay_path = None
     back_overlay_path = None
+    matte_failed = False
     overlay_grade = ''
     overlay_spec = None
     overlay_root = None
@@ -302,9 +304,10 @@ def _encode_draft(
                         end=clip_end if clip_end > clip_start else None,
                         pack=pack,
                     )
+                clip_dur = sum(r.audio.scene_duration(scene) for scene in draft.scenes)
                 overlay_job = packaging_html.prepare_overlay(
                     project_id, html_template, overlay_packaging,
-                    sum(r.audio.scene_duration(scene) for scene in draft.scenes),
+                    clip_dur,
                     features=features, safe_area=safe_area, scenes=draft.scenes,
                     creator_pack_overrides=effective_cp_overrides,
                     strip_caption_punctuation=draft.strip_caption_punctuation,
@@ -319,21 +322,33 @@ def _encode_draft(
                     and overlay_spec.base.subject_layer
                     and overlay_spec.overlay.back_entry
                 ):
-                    from backend.services.studio import subject_matte
-                    if subject_matte.ensure_ready():
-                        back_job = packaging_html.prepare_overlay(
-                            project_id, html_template, overlay_packaging,
-                            sum(r.audio.scene_duration(scene) for scene in draft.scenes),
-                            features=features, safe_area=safe_area, scenes=draft.scenes,
-                            creator_pack_overrides=effective_cp_overrides,
-                            strip_caption_punctuation=draft.strip_caption_punctuation,
-                            subtitle_mode=draft.subtitle_mode,
-                            caption_appearance=draft.caption_appearance,
-                            entry=overlay_spec.overlay.back_entry,
-                            canvas_size=(w, h),
-                        )
-                        if back_job and back_job.path:
-                            back_overlay_path = back_job.path
+                    try:
+                        from backend.services.studio import subject_matte
+                        if subject_matte.ensure_ready(wait_sec=30.0):
+                            back_budget = min(60.0, max(20.0, float(clip_dur) * 1.5))
+                            back_job = packaging_html.prepare_overlay(
+                                project_id, html_template, overlay_packaging,
+                                clip_dur,
+                                features=features, safe_area=safe_area, scenes=draft.scenes,
+                                creator_pack_overrides=effective_cp_overrides,
+                                strip_caption_punctuation=draft.strip_caption_punctuation,
+                                subtitle_mode=draft.subtitle_mode,
+                                caption_appearance=draft.caption_appearance,
+                                entry=overlay_spec.overlay.back_entry,
+                                canvas_size=(w, h),
+                                budget_override=back_budget,
+                            )
+                            if back_job and back_job.path:
+                                back_overlay_path = back_job.path
+                            else:
+                                matte_failed = True
+                        else:
+                            matte_failed = True
+                    except (r.project_cancellation.ProjectDeleted, r.project_cancellation.JobStopped):
+                        raise
+                    except Exception as back_err:  # noqa: BLE001 - secondary back overlay failure degrades gracefully to 2-layer
+                        matte_failed = True
+                        r.logger.warning('Back depth overlay skipped (%s); keeping primary 2-layer HTML overlay', type(back_err).__name__)
         except (r.project_cancellation.ProjectDeleted, r.project_cancellation.JobStopped):
             raise
         except Exception as error:  # noqa: BLE001 - overlay capture/fill failure always degrades to classic
@@ -399,6 +414,7 @@ def _encode_draft(
                 else hook
             )
             packaging_plan = _resolve_plan()
+            effective_layout_used = draft.layout
             while True:
                 packaging_plan = _resolve_plan()
                 parts = []
@@ -485,6 +501,7 @@ def _encode_draft(
                                 if scene_matte is None:
                                     # Graceful degradation: without matte, do not double-draw back overlay over face.
                                     scene_back_overlay = None
+                                    matte_failed = True
                             next_in = 2 + int(camera_video is not None)
                             back_idx = None
                             if scene_back_overlay is not None:
@@ -521,8 +538,42 @@ def _encode_draft(
                             )
                             built = packaging_render.scene_video_graph(draft, scene, i, ass_path, w, h)
                         else:
+                            effective_layout = draft.layout
+                            src_w = int(info.get('width') or 0)
+                            src_h = int(info.get('height') or 0)
+                            if int(info.get('rotation') or 0) % 180 == 90:
+                                src_w, src_h = src_h, src_w
+                            needs_canvas_reframe = (
+                                draft.aspect in ('portrait', 'landscape')
+                                and w > 0
+                                and h > 0
+                                and (src_w != w or src_h != h)
+                            )
+                            if effective_layout not in ('crop', 'blur', 'fit') and needs_canvas_reframe:
+                                # Classic path with burned-in captions skips ASS (`burn_classic_subtitles=False`)
+                                # and `publish_export._layout_filters` only knows crop/blur/fit (not `window`).
+                                # Use `blur` on portrait (preserves full 16:9 frame + burned captions) and `fit`
+                                # on landscape so we never silently pass through raw 1920x1080 on a 9:16 target.
+                                effective_layout = 'blur' if h > w else 'fit'
+                            elif (
+                                effective_layout == 'crop'
+                                and h > w
+                                and needs_canvas_reframe
+                                and (
+                                    getattr(draft, 'preserve_full_frame', False)
+                                    or bool(draft.packaging and draft.packaging.burned_captions)
+                                )
+                            ):
+                                effective_layout = 'blur'
+                            effective_layout_used = effective_layout
+                            eff_spec = {**spec, 'layout': effective_layout}
+                            eff_req = (
+                                req
+                                if effective_layout == req.layout
+                                else r.ExportRequest(project_id, draft.id, layout=effective_layout)
+                            )
                             built = r._build_filter(
-                                req, spec,
+                                eff_req, eff_spec,
                                 srt if (body and packaging_plan.burn_classic_subtitles) else None,
                                 title if effective_hook and i == 0 and draft.title_style == 'plain' else None,
                                 font, draft.subtitle_style,
@@ -585,11 +636,16 @@ def _encode_draft(
                             graph = (
                                 graph.replace(':reload=0', ':expansion=none:reload=0')
                                 .replace(':fontsize=42:', f':fontsize={r.plain_hook_fontsize(w, h)}:')
+                                .replace(f'[fg]scale={w}:-2,setsar=1[fg2]', f'[fg]scale={w}:{h}:force_original_aspect_ratio=decrease,setsar=1[fg2]')
                                 .replace(f'[fg]scale={w}:-2[fg2]', f'[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[fg2]')
                             )
                             if draft.layout == 'crop':
                                 from backend.services.studio.framing import layout_filter
-                                graph = graph.replace(f'[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}[base]', layout_filter(scene, draft.crop_x, w, h))
+                                lf = layout_filter(scene, draft.crop_x, w, h)
+                                graph = (
+                                    graph.replace(f'[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1[base]', lf)
+                                    .replace(f'[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}[base]', lf)
+                                )
                             if backdrop:
                                 # Keep all three inputs on one clock and use RGB masks:
                                 # a gray mask converted to YUV has neutral chroma (128),
@@ -988,12 +1044,20 @@ def _encode_draft(
             track_path = out_dir / f'{job_id}.framing_track.json'
             src_w = int(info.get('width') or w)
             src_h = int(info.get('height') or h)
-            _framing.export_framing_track(draft, src_w, src_h, window=(w, h), fps=10.0, out_path=track_path)
+            track_draft = (
+                draft.model_copy(update={'layout': effective_layout_used})
+                if effective_layout_used != draft.layout
+                else draft
+            )
+            _framing.export_framing_track(track_draft, src_w, src_h, window=(w, h), fps=10.0, out_path=track_path)
             result['framing_track_path'] = str(track_path)
         except Exception as _track_exc:  # noqa: BLE001
             r.logger.debug('Framing track sidecar export skipped: %s', _track_exc)
         if overlay_job is not None:
-            result['template_render'] = r._template_report(overlay_job, video_encoder.encoder())
+            tpl_report = r._template_report(overlay_job, video_encoder.encoder())
+            if isinstance(tpl_report, dict) and matte_failed:
+                tpl_report = {**tpl_report, 'matte_failed': True}
+            result['template_render'] = tpl_report
             result['template'] = overlay_job.template
             result['requested_template'] = overlay_job.requested_template
         else:

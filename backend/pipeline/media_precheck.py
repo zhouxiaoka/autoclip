@@ -58,7 +58,7 @@ def probe(video) -> dict:
         result = subprocess.run(
             [get_ffprobe_path(), "-v", "error", "-show_entries", "stream=codec_type:format=duration",
              "-of", "json", str(video)],
-            capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=30,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=30,
         )
         if result.returncode != 0:
             return unknown
@@ -154,7 +154,7 @@ def ffmpeg_decode_duration(video) -> tuple[Optional[float], str]:
         result = subprocess.run(
             [get_ffmpeg_path(), "-hide_banner", "-nostdin", "-i", str(video), "-map", "0:v:0?", "-map", "0:a:0?",
              "-f", "null", "-"],
-            capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=180,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=180,
         )
     except Exception as error:  # noqa: BLE001
         return None, f"ffmpeg fallback unavailable: {type(error).__name__}"

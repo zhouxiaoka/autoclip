@@ -45,6 +45,7 @@ def test_gemini_requests_error_attribution(case, status, upstream, code, retryab
         raise original
 
     monkeypatch.setattr(requests, 'post', fail)
+    monkeypatch.setattr(requests.Session, 'post', fail)
     with pytest.raises(RuntimeError) as caught:
         GeminiProvider('AQ.test-key', 'gemini-2.5-flash').call('sample')
     error = caught.value
@@ -75,6 +76,7 @@ def test_gemini_local_errors_do_not_gain_model_attribution(error_type, monkeypat
         raise error_type('fixture invalid input')
 
     monkeypatch.setattr(requests, 'post', fail)
+    monkeypatch.setattr(requests.Session, 'post', fail)
     with pytest.raises(RuntimeError) as caught:
         GeminiProvider('AQ.test-key', 'gemini-2.5-flash').call('sample')
     assert not classify_failure(caught.value).decided

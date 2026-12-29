@@ -357,6 +357,22 @@
       "status": "keep",
       "domain": "studio"
     },
+    "studio_rescreen_completed": {
+      "status": "keep",
+      "domain": "studio"
+    },
+    "studio_retry_requested": {
+      "status": "keep",
+      "domain": "studio"
+    },
+    "studio_retry_accepted": {
+      "status": "keep",
+      "domain": "studio"
+    },
+    "studio_retry_request_failed": {
+      "status": "keep",
+      "domain": "studio"
+    },
     "studio_plan_update_requested": {
       "status": "keep",
       "domain": "studio"
@@ -599,6 +615,10 @@
       "domain": "studio"
     },
     "studio_output_played": {
+      "status": "keep",
+      "domain": "studio"
+    },
+    "studio_output_play_ended": {
       "status": "keep",
       "domain": "studio"
     },
@@ -887,6 +907,14 @@
     "automotion_beta_version_switched": {
       "status": "keep",
       "domain": "studio"
+    },
+    "chatgpt_oauth_started": {
+      "status": "keep",
+      "domain": "settings"
+    },
+    "chatgpt_oauth_finished": {
+      "status": "keep",
+      "domain": "settings"
     }
   }
 }

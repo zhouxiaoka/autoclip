@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from typing import Optional
 
@@ -54,15 +55,33 @@ def _clean_yt_env(env: dict) -> dict:
     return env
 
 
+_YT_ENV_LOCK = threading.Lock()
+_YT_ENV_DEPTH = 0
+_YT_ENV_SAVED: dict[str, str] = {}
+
+
 @contextmanager
 def sanitized_yt_env():
-    orig = os.environ.copy()
+    """Temporarily strip yt-dlp env overrides without racing across threads."""
+    global _YT_ENV_DEPTH, _YT_ENV_SAVED
+    with _YT_ENV_LOCK:
+        if _YT_ENV_DEPTH == 0:
+            _YT_ENV_SAVED = {
+                k: v
+                for k, v in os.environ.items()
+                if k.upper().startswith(("YT_DLP", "YTDL", "YOUTUBE_DL", "YOUTUBEDL"))
+            }
+            for k in _YT_ENV_SAVED:
+                os.environ.pop(k, None)
+        _YT_ENV_DEPTH += 1
     try:
-        _clean_yt_env(os.environ)
         yield
     finally:
-        os.environ.clear()
-        os.environ.update(orig)
+        with _YT_ENV_LOCK:
+            _YT_ENV_DEPTH -= 1
+            if _YT_ENV_DEPTH == 0:
+                os.environ.update(_YT_ENV_SAVED)
+                _YT_ENV_SAVED = {}
 
 
 def _apply_yt_opts(
@@ -308,8 +327,11 @@ async def process_youtube_download_task(
                 )
 
                 subtitle_path = str(
-                    generate_subtitle_for_video(
-                        Path(video_path), language="auto", model=None
+                    await asyncio.to_thread(
+                        generate_subtitle_for_video,
+                        Path(video_path),
+                        language="auto",
+                        model=None,
                     )
                 )
                 await update_project_download_progress(

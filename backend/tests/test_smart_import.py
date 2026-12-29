@@ -417,11 +417,11 @@ def test_correction_keeps_existing_drafts_and_exports(client,monkeypatch):
     assert new['language']=='en' and new['aspect']=='portrait'
 
 
-def test_correction_during_analysis_is_rejected_without_changing_config(client):
-    store.change('p1',lambda s:s.update(analysis={'status':'running','instance':store.INSTANCE}))
+def test_correction_during_analysis_supersedes_running_run_without_409(client):
+    store.change('p1',lambda s:s.update(analysis={'status':'running','run_id':'old-run','instance':store.INSTANCE}))
     response=client.put('/studio/p1/plan',json={'goal':'content'})
-    assert response.status_code==409
-    assert client.get('/studio/p1').json().get('plan') is None
+    assert response.status_code==200, response.text
+    assert response.json().get('analysis_run_id') and response.json()['analysis_run_id'] != 'old-run'
 
 
 def test_classifier_failure_keeps_source_for_retry(client,source,monkeypatch):

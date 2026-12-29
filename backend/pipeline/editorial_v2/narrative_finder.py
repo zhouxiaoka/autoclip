@@ -569,6 +569,8 @@ def discover_narrative_candidates(
     window: Any = None,
     platform_min_sec: float | None = None,
     platform_min_label: str = "",
+    exclude_ranges: list[tuple[float, float]] | tuple[tuple[float, float], ...] | None = None,
+    angle_hint: str = "",
 ) -> tuple[list[AlignedCandidate], dict[str, Any]]:
     """Run Layer 2 narrative discovery across turn-aware windows and return aligned candidates.
 
@@ -660,6 +662,8 @@ def discover_narrative_candidates(
             count_hi=count_hi,
             platform_min_sec=platform_min_sec,
             platform_min_label=platform_min_label,
+            exclude_ranges=exclude_ranges,
+            angle_hint=angle_hint,
         )
         compact_prompt = build_compact_discovery_prompt(
             doc.genre,
@@ -668,25 +672,34 @@ def discover_narrative_candidates(
             count_hi=count_hi,
             platform_min_sec=platform_min_sec,
             platform_min_label=platform_min_label,
+            exclude_ranges=exclude_ranges,
+            angle_hint=angle_hint,
         )
         active_prompt = compact_prompt if prefer_compact_first else full_prompt
         payload: dict[str, Any] = {"rows": format_discourse_rows(doc, first, last + 1)}
         cache_generation = shard_cache.generation(metadata_dir) if metadata_dir is not None else None
+        window_key = {
+            'index': win_idx,
+            'span_index': span_index.get(span, -1),
+            'first_row': first,
+            'last_row': last,
+            'content_hash': shard_cache.digest([
+                dataclasses.asdict(row) for row in doc.rows[first:last + 1]
+            ]),
+        }
+        if exclude_ranges:
+            window_key['exclude_ranges'] = [
+                (round(float(s), 2), round(float(e), 2)) for s, e in exclude_ranges
+            ]
+        if angle_hint:
+            window_key['angle_hint'] = str(angle_hint).strip()
         logical_key = shard_cache.make_key(
             engine='editorial_v2_discovery',
             engine_version=1,
             source=[dataclasses.asdict(row) for row in doc.rows],
             prompt=active_prompt,
             payload=payload,
-            window={
-                'index': win_idx,
-                'span_index': span_index.get(span, -1),
-                'first_row': first,
-                'last_row': last,
-                'content_hash': shard_cache.digest([
-                    dataclasses.asdict(row) for row in doc.rows[first:last + 1]
-                ]),
-            },
+            window=window_key,
             route=cache_route,
             generation=cache_generation,
         )

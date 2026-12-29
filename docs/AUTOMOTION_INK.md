@@ -1,7 +1,12 @@
-# Editorial cutaways · experimental Studio adapter
+# Editorial cutaways · Studio AutoMotion Beta adapter
 
-This opt-in backend path consumes the existing layered plate and frame clock.
-It does not alter the default export or add a client switch.
+This production-hardened Studio adapter consumes the existing layered plate and
+frame clock to produce an enhanced sidecar copy without altering the original
+export. Progressive AutoMotion ships enabled by default in `top1` mode
+(configurable as `top1` / `all` / `off` in Import Preferences), uses a 40s
+wall-clock budget (`AUTOMOTION_BETA_BUDGET_SEC = 40.0`), and is gated by the
+PostHog remote feature flag `studio_automotion_beta_v1` (default `true`,
+safe-mode `false`) for instant remote kill-switch or percentage rollout.
 
 1. Use a fresh, immutable Studio snapshot. Supply a clean 1920×1080
    `editorial_landscape` or 1080×1920 `editorial` plate, ordered cues, shot boundaries and real protected
@@ -45,6 +50,8 @@ window ID, its first cue ID and a short, sourced topic. The window must begin
 within five seconds. The host reuses this title over exactly one later diagram.
 Only the topic and visual motif appear in the lead. The answer stays with its
 own spoken evidence. Independent diagrams and staying live remain valid.
+A diagram can quote an earlier completed cue alongside the current window’s first cue.
+Only the current window sets the cutaway time. Quotes follow transcript order.
 Short labels replace sentence-length captions. The renderer reserves arrows
 for sequences and keeps limits such as “up to” attached to a figure.
 
@@ -57,7 +64,11 @@ uses the v1.0 subset below. No template ZIP changes are required.
 - Hash the entire sidecar without `tokens_digest` using SHA-256 over sorted,
   compact UTF-8 JSON (unescaped Unicode). Set `tokens_digest` to lowercase hex.
 - Supply opaque six-digit hex values for `palette.bg_primary`,
-  `text_primary` and `accent`. Foreground contrast must reach 3:1.
+  `text_primary` and `accent`. Both foreground colors must reach 3:1 against the background.
+  For rendering, Ink increases text contrast to at least 7:1 by moving the
+  foreground and background toward opposite extremes, preserving polarity.
+  If the accent falls below 7:1, Ink uses the adjusted text color for it.
+  The supplied palette and digest stay unchanged.
 - `typography.display_font` and `body_font` use installed Instrument Serif,
   Inter Tight or Anton. Inter in the body role resolves to Inter Tight.
   The renderer uses bundled SC fallback. Other type and motion fields are
@@ -72,9 +83,11 @@ uses the v1.0 subset below. No template ZIP changes are required.
 
 ## Studio Beta handoff (autoclip.motion/0.2)
 
-Call the following on the host job worker after the user opts in. Keep the
-original variant until the final hook succeeds. Verify the installed package,
-its permission for opaque cutaways and its digest before requesting a plan.
+Called on the host job worker either progressively (default `top1` mode after
+original delivery) or when the user manually triggers enhancement on an eligible
+variant (gated by `studio_automotion_beta_v1`). Keep the original variant
+intact until the final hook succeeds. Verify the installed package, its
+permission for opaque cutaways and its digest before requesting a plan.
 
 ```python
 from backend.services.studio.automotion import prepare_ink_cutaways
@@ -87,11 +100,11 @@ plan = prepare_ink_cutaways(
         "template_id": installed_id,
         "template_digest": installed_sha256,
         "caption_safe_rect": caption_safe_rect,
-        "llm_policy": {"max_calls": 1, "timeout_s": 25, "allow_cloud_llm": cloud_allowed},
+        "llm_policy": {"max_calls": 1, "timeout_s": 40, "allow_cloud_llm": cloud_allowed},
     },
     design_tokens,  # None selects the built-in profile
     llm_call,
-    budget_sec=25.0,
+    budget_sec=40.0,
 )
 if plan.receipt.status == "enhanced":
     prepared = plan.render(measure=measure, folder=private_scratch)

@@ -98,9 +98,11 @@ from backend.services.studio.jobs_parts.pipeline import (  # noqa: F401
     _prepare_obs_replay,
     _produce_selected,
     _remake_layouts,
+    _run_rescreen_clips,
     _untracked_subtitle_crop,
     confirm_project,
     inspect_project,
+    rescreen_project,
 )
 from backend.services.studio.jobs_parts.render_export import (  # noqa: F401
     _build_plain_fallback_draft,

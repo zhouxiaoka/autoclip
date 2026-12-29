@@ -353,3 +353,17 @@
   text-align: left;
 }
 
+
+
+/* === v1.8.4 Grouped Platform Picker (16:9 Landscape / 9:16 Portrait) === */
+.studio-platform-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.studio-platform-group-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ac-text-secondary);
+  margin-bottom: 8px;
+}

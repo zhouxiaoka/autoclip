@@ -356,6 +356,87 @@ class Draft(BaseModel):
             raise UserFacingError('像素与磨砂模板需要文字模板版本 3 或 6')
         return self
 
+
+def sanitize_draft_dict(value: dict) -> dict:
+    """Strip non-Draft metadata extras (e.g. rescreen score/reason) and clamp overlong text fields.
+
+    Used at persisted/editor draft validation boundaries so strict ``extra='forbid'``
+    never rejects benign metadata keys or minor LLM length drift (Sentry PYTHON-FASTAPI-F6/FB,
+    studio_draft_save_request_failed 7ms 422s).
+    """
+    if not isinstance(value, dict):
+        return value
+    allowed_fields = set(Draft.model_fields)
+    cleaned = {k: v for k, v in value.items() if k in allowed_fields}
+    raw_title = cleaned.get('title')
+    if not isinstance(raw_title, str) or not raw_title.strip():
+        cleaned['title'] = '内容片段'
+    else:
+        cleaned['title'] = raw_title.strip()[:200]
+    raw_hook = cleaned.get('hook')
+    if raw_hook is None:
+        cleaned['hook'] = ''
+    elif isinstance(raw_hook, str) and len(raw_hook) > 120:
+        cleaned['hook'] = raw_hook[:120]
+    if isinstance(cleaned.get('scenes'), list):
+        scene_fields = set(Scene.model_fields)
+        crop_point_fields = set(CropPoint.model_fields)
+        clean_scenes = []
+        for sc in cleaned['scenes']:
+            if isinstance(sc, dict):
+                sc_copy = {k: v for k, v in sc.items() if k in scene_fields}
+                if isinstance(sc_copy.get('label'), str) and len(sc_copy['label']) > 120:
+                    sc_copy['label'] = sc_copy['label'][:120]
+                if isinstance(sc_copy.get('evidence'), str) and len(sc_copy['evidence']) > 1000:
+                    sc_copy['evidence'] = sc_copy['evidence'][:1000]
+                if isinstance(sc_copy.get('crop_track'), list):
+                    sc_copy['crop_track'] = [
+                        {k: v for k, v in pt.items() if k in crop_point_fields}
+                        if isinstance(pt, dict) else pt
+                        for pt in sc_copy['crop_track']
+                    ]
+                clean_scenes.append(sc_copy)
+            else:
+                clean_scenes.append(sc)
+        cleaned['scenes'] = clean_scenes
+    if isinstance(cleaned.get('packaging'), dict):
+        pkg_fields = set(Packaging.model_fields)
+        cue_fields = set(PackagingCue.model_fields)
+        pkg = {k: v for k, v in cleaned['packaging'].items() if k in pkg_fields}
+        if isinstance(pkg.get('title_lines'), list):
+            pkg['title_lines'] = [
+                line.strip()[:40]
+                for line in pkg['title_lines']
+                if isinstance(line, str) and line.strip()
+            ][:2]
+        if isinstance(pkg.get('kicker'), str) and len(pkg['kicker']) > 16:
+            pkg['kicker'] = pkg['kicker'][:16]
+        if isinstance(pkg.get('deck'), str) and len(pkg['deck']) > 80:
+            pkg['deck'] = pkg['deck'][:80]
+        if isinstance(pkg.get('issue'), str) and len(pkg['issue']) > 80:
+            pkg['issue'] = pkg['issue'][:80]
+        if isinstance(pkg.get('cues'), list):
+            clean_cues = []
+            for cue in pkg['cues']:
+                if isinstance(cue, dict):
+                    c = {k: v for k, v in cue.items() if k in cue_fields}
+                    if isinstance(c.get('text'), str) and len(c['text']) > 600:
+                        c['text'] = c['text'][:600]
+                    if isinstance(c.get('original'), str) and len(c['original']) > 900:
+                        c['original'] = c['original'][:900]
+                    if isinstance(c.get('source_text'), str) and len(c['source_text']) > 900:
+                        c['source_text'] = c['source_text'][:900]
+                    if isinstance(c.get('emphasis'), str) and len(c['emphasis']) > 30:
+                        c['emphasis'] = c['emphasis'][:30]
+                    if isinstance(c.get('speaker'), str) and len(c['speaker']) > 40:
+                        c['speaker'] = c['speaker'][:40]
+                    clean_cues.append(c)
+                else:
+                    clean_cues.append(cue)
+            pkg['cues'] = clean_cues
+        cleaned['packaging'] = pkg
+    return cleaned
+
 class CreateDraft(BaseModel):
     reuse_existing: bool = False
     clip_ids: list[str] = Field(min_length=1, max_length=30)
@@ -562,6 +643,7 @@ class ImportOptions(BaseModel):
     portrait_layout: Literal['auto', 'crop', 'blur'] = 'auto'
     max_clips: int | None = Field(default=None, ge=1, le=20)
     html_template: str | None = None
+    landscape_template: str | None = None
     recommended_template: str | None = None
     workflow_mode: Literal['clip', 'auto_edit'] = 'clip'
     motion_skin: Literal['kinetic_frameless', 'warm_paper_collage', 'swiss_editorial'] = 'kinetic_frameless'
@@ -590,7 +672,7 @@ class ImportOptions(BaseModel):
             return [_coerce_language(item, allow_source=True) for item in value]
         return value
 
-    @field_validator('html_template')
+    @field_validator('html_template', 'landscape_template')
     @classmethod
     def valid_import_template(cls, value: str | None) -> str | None:
         from backend.services.studio.templates import catalog

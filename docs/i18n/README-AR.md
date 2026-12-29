@@ -345,6 +345,12 @@ docker compose up -d --build
 ## الراعي ❤️
 
 <p>
+  <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart-banner-en.jpg" alt="APIMart" width="100%"></a>
+</p>
+
+<p>شكرًا لشركة <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a> على رعاية هذا المشروع! <strong>APIMart</strong> هي منصة API منخفضة التكلفة لتوليد الصور والفيديو بالذكاء الاصطناعي. يبدأ GPT-Image-2 من <strong>$0.0085 لكل صورة</strong> (أي <strong>115+</strong> صورة لكل دولار)، ويبدأ Nano Banana 2 من <strong>$0.012 لكل صورة</strong> (أي <strong>80+</strong> صورة لكل دولار)، مع سرعة في التوليد واستقرار طويل الأمد. واجهة API غير متزامنة واحدة تغطي الصور والفيديو معًا: أرسل المهمة واحصل على معرّف (ID) واستلم النتائج عبر callback. نفّذ دفعات من عشرات الآلاف من الصور دون انتهاء المهلة، وبدّل النماذج دون تعديل الكود. الدفع حسب الاستخدام وبدون رسوم شهرية — سجّل عبر <a href="https://go.apimart.ai/tw-autoclip"><strong>رابط التسجيل هذا</strong></a> للبدء فورًا.</p>
+
+<p>
   <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
 </p>
 
@@ -353,15 +359,6 @@ docker compose up -d --build
 <p>🎁 سجّل عبر <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>رابط AutoClip الحصري</strong></a> للحصول على <strong>خصم 40% على DeepSeek V4.1 Flash</strong> ومكافأة تصل إلى <strong>25 دولاراً</strong> عند أول شحن · <a href="../MODELGO_SETUP.en.md">دليل الإعداد</a></p>
 
 <table>
-  <tr>
-    <td align="center" width="140">
-      <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart.png" alt="APIMart" width="88"></a><br>
-      <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
-    </td>
-    <td>
-      شكرًا لـ <strong>APIMart</strong> على رعاية AutoClip! تُعد <strong>APIMart</strong> منصة API منخفضة التكلفة لتوليد الصور والفيديو بالذكاء الاصطناعي — GPT-Image-2 بدءًا من <strong>$0.006/صورة</strong> (<strong>160+</strong> صورة لكل دولار). واجهة API غير متزامنة واحدة تغطي الصور والفيديو معًا: أرسل مهمة، واحصل على معرّف، واسحب النتائج عبر الاستطلاع أو callback. نفّذ دفعات من عشرات الآلاف من الصور دون انقطاع المهلة وبدّل النماذج دون تغيير الشيفرة. الدفع حسب الاستخدام دون رسوم شهرية — <a href="https://go.apimart.ai/tw-autoclip">سجّل من هنا</a>.
-    </td>
-  </tr>
   <tr>
     <td align="center" width="140">
       <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>

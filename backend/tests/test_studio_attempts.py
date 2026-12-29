@@ -212,17 +212,13 @@ def test_a_live_run_is_still_refused_and_its_attempt_stays_open():
 
 
 @pytest.mark.usefixtures('env')
-def test_editing_a_live_plan_is_still_refused(monkeypatch):
-    from fastapi import HTTPException
+def test_editing_a_live_plan_supersedes_running_run_without_409(monkeypatch):
     from backend.api.v1 import studio as studio_api
     pid = flow.new_project(); flow.auto_import(pid)
-    project = type('Project', (), {'project_metadata': {}, 'processing_config': {}})()
+    project = type('Project', (), {'project_metadata': {'source_url': 'https://example.com/v'}, 'processing_config': {}})()
     monkeypatch.setattr(studio_api, 'project_or_404', lambda *_a, **_k: project)
-    with pytest.raises(HTTPException) as raised:
-        studio_api.correct_plan(pid, flow.AUTO, type('DB', (), {'commit': lambda self: None})())
-    assert raised.value.status_code == 409
-    [receipt] = flow.receipts(pid)
-    assert receipt['state'] == 'open'
+    res = studio_api.correct_plan(pid, flow.AUTO, type('DB', (), {'commit': lambda self: None})())
+    assert res['ok'] is True and res.get('analysis_run_id')
 
 
 @pytest.mark.usefixtures('env')
@@ -600,7 +596,11 @@ def test_counts_templates_framing_and_fallbacks_without_content():
         'variant_count': 3, 'completed_variant_count': 1, 'failed_variant_count': 1, 'on_demand_variant_count': 1, 'skipped_variant_count': 1,
         'platform_count': 2, 'interview_count': 1, 'podcast_count': 1, 'landscape_count': 0, 'editorial_count': 0, 'street_count': 0,
         'news_count': 0, 'cinema_count': 0,
-        'classic_count': 2, 'html_downgrade_count': 0, 'speaker_framed_count': 1, 'full_frame_count': 1, 'framing_pending_count': 0,
+        'classic_count': 2, 'html_downgrade_count': 0,
+        'html_downgrade_missing_runtime_count': 0, 'html_downgrade_timeout_count': 0,
+        'html_downgrade_matte_failed_count': 0, 'html_downgrade_capture_count': 0,
+        'html_downgrade_encode_count': 0, 'html_downgrade_other_count': 0,
+        'speaker_framed_count': 1, 'full_frame_count': 1, 'framing_pending_count': 0,
         'framing_captions_count': 0, 'outro_applied_count': 0, 'outro_fallback_count': 0, 'outro_unknown_count': 1,
         'packaging_fallback_count': 1, 'trimmed_count': 1, 'burned_captions': False, 'duration_ms': 240000}
     assert 'Private' not in str(generation_summary(SNAPSHOT))

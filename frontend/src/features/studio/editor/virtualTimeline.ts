@@ -419,6 +419,19 @@ export function findHighlightLeadIn(scenes: Scene[]): Scene | undefined {
   return scenes.find(sc => sc.role === 'hook')
 }
 
+const CJK_CHAR_END = /[\u3000-\u303f\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]$/
+const CJK_CHAR_START = /^[\u3000-\u303f\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]/
+
+/** Join stored `packaging.title_lines` into a single-line input string without losing word spaces. */
+export function formatOpeningHeadlineInput(lines: readonly string[] | null | undefined): string {
+  const nonEmpty = (lines || []).map(l => l.trim()).filter(Boolean)
+  if (!nonEmpty.length) return ''
+  return nonEmpty.reduce((acc, line) => {
+    if (!acc) return line
+    return CJK_CHAR_END.test(acc) && CJK_CHAR_START.test(line) ? `${acc}${line}` : `${acc} ${line}`
+  }, '')
+}
+
 /** Split an opening headline cleanly into 1–2 balanced lines for `packaging.title_lines` (<= 40 chars/line). */
 export function splitOpeningHeadline(text: string): string[] {
   const clean = text.replace(/\r/g, '').trim()

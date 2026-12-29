@@ -43,7 +43,7 @@ def test_local_scan_preserves_budget_for_next_model_request(clock, monkeypatch, 
         clock[0] += 1000
         value, mode = jobs._apply_framing('fixture', _draft(), 'douyin', 'fixture.mp4', False, {})
         assert mode == 'full_frame'
-        assert value['layout'] == 'window'
+        assert value['layout'] == 'blur'
         assert job_budget.clip_job_read_timeout(600) == pytest.approx(200)
         clock[0] += 201  # The next provider call still has a real cap.
         with pytest.raises(job_budget.JobDurationExceeded):

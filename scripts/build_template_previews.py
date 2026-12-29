@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STILLS = ROOT / 'scripts' / 'fixtures' / 'editing-style'
 OUT = ROOT / 'frontend' / 'src' / 'assets' / 'editing-style'
 STYLES = ('editorial', 'street', 'news', 'cinema', 'classic')
+LANDSCAPE_STYLES = ('editorial_landscape',)
 POSTER_MAX = 30 * 1024
 VIDEO_MAX = 120 * 1024
 FILE_MAX = 300 * 1024
@@ -209,8 +210,9 @@ def poster(ff: str, frame: Path, dest: Path) -> None:
 
 def outputs() -> list[Path]:
     names = []
-    for style in STYLES:
+    for style in (*STYLES, *LANDSCAPE_STYLES):
         names.extend([OUT / f'{style}.poster.webp', OUT / f'{style}.preview.webm', OUT / f'{style}.preview.mp4'])
+    names.append(OUT / 'classic_landscape.poster.webp')
     return names
 
 

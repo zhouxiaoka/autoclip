@@ -1,5 +1,6 @@
 """Local faster-whisper engine (in-process + isolated worker subprocess)."""
 import contextvars
+import inspect
 import json
 import logging
 import os
@@ -327,6 +328,38 @@ def run_whisper_local(
                         audio_input = sr._decode_audio_via_ffmpeg(video_path, clock, exc)
                         clock.check()
                         seg_iter, info = model.transcribe(audio_input, **transcribe_kwargs)
+                    # When language='auto' detects Chinese on the opening audio probe (before
+                    # iterating the lazy generator), re-open with Simplified Chinese punctuation
+                    # prompt so local Chinese videos avoid mixed Traditional/unpunctuated SRTs.
+                    # Non-Chinese videos (en/ja/es/etc.) NEVER receive the Chinese initial_prompt.
+                    detected_lang = str(getattr(info, "language", "") or "").strip().lower()
+                    detected_prob = getattr(info, "language_probability", None)
+                    prob_ok = detected_prob is not None and float(detected_prob) >= 0.65
+                    if (
+                        language is None
+                        and "initial_prompt" not in transcribe_kwargs
+                        and (detected_lang == "zh" or detected_lang.startswith("zh-"))
+                        and prob_ok
+                    ):
+                        accepts_prompt = True
+                        try:
+                            sig = inspect.signature(model.transcribe)
+                            params = sig.parameters
+                            accepts_prompt = (
+                                "initial_prompt" in params
+                                or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+                            )
+                        except (TypeError, ValueError):
+                            accepts_prompt = True
+                        if accepts_prompt:
+                            _close_segments(seg_iter)
+                            clock.check()
+                            zh_kwargs = {
+                                **transcribe_kwargs,
+                                "language": "zh",
+                                "initial_prompt": SIMPLIFIED_ZH_INITIAL_PROMPT,
+                            }
+                            seg_iter, info = model.transcribe(audio_input, **zh_kwargs)
                     heard = _positive_duration(getattr(info, "duration", None))
                     if heard is not None:
                         budget_state["total"] = heard

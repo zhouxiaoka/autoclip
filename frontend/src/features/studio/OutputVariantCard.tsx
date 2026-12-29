@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import { acToast, Btn, Icon, fmtDuration } from '../../ui'
+import { useFlag } from '../../analytics/flags'
 import {
   trackAutoMotionRequested,
   trackAutoMotionVersionSwitched,
+  trackOutputPlayEnded,
   trackOutputPlayed,
   type VariantProperties,
 } from '../../analytics/studio'
@@ -20,6 +22,7 @@ import { packagingLabel, packagingFallbackHint } from './packagingLabel'
 import './quick-output.css'
 import { effectiveSubtitles } from './subtitleState'
 import { readableFailure, failureStep, BILLING_GUIDANCE } from './failureAction'
+import { isAutoMotionTemplateEligible } from './automotionEligibility'
 
 const framingHints: Record<NonNullable<OutputVariant['framing']>, string> = {
   speaker: '已按说话人重新取景',
@@ -43,17 +46,22 @@ function variantAspectLabel(variant: OutputVariant, draft?: Draft, job?: RenderJ
   return t('原画幅')
 }
 
-export default function OutputVariantCard({ projectId, variant, draft, job, onRetry, onProduce, onViewed, onRefresh, recommendation, billable }: { projectId: string; variant: OutputVariant; draft?: Draft; job?: RenderJob; onRetry: () => void; onProduce: () => void; onViewed?: () => void; onRefresh?: () => void; recommendation?: { recommended_template?: VariantProperties['recommended_template']; accepted_recommendation?: boolean }; billable?: boolean }) {
+export default function OutputVariantCard({ projectId, variant, draft, job, onRetry, onProduce, onViewed, onRefresh, recommendation, billable, autoMotionQueued = false }: { projectId: string; variant: OutputVariant; draft?: Draft; job?: RenderJob; onRetry: () => void; onProduce: () => void; onViewed?: () => void; onRefresh?: () => void; recommendation?: { recommended_template?: VariantProperties['recommended_template']; accepted_recommendation?: boolean }; billable?: boolean; autoMotionQueued?: boolean }) {
   const navigate = useNavigate()
   const post = variant.post
   const [feedbackMode, setFeedbackMode] = useState<'post_download' | 'card_dislike' | 'star_prompt' | null>(null)
   const [feedbackSent, setFeedbackSent] = useState(false)
   const [localAutoMotion, setLocalAutoMotion] = useState<AutoMotionBetaState | null>(variant.automotion_beta ?? null)
   const [autoMotionBusy, setAutoMotionBusy] = useState(false)
+  const [runtimeInstall, setRuntimeInstall] = useState<{ kind: 'framing' | 'packaging'; percent: number | null; error?: string } | null>(null)
+  const runtimePollRef = useRef<number | null>(null)
   const [switchingVersion, setSwitchingVersion] = useState(false)
   const [revealPhase, setRevealPhase] = useState<'idle' | 'celebrating' | 'exhaling'>('idle')
   const [stagePulsing, setStagePulsing] = useState(false)
   const playedRef = useRef(false)
+  const playStartRef = useRef<number | null>(null)
+  const watchMsRef = useRef(0)
+  const playEndedSentRef = useRef(false)
   const prevRunningRef = useRef(false)
   const prevStageRef = useRef<string | undefined>(variant.automotion_beta?.stage)
   const lastStageLabelRef = useRef<string>('')
@@ -69,17 +77,47 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
   }, [serverAutoMotionKey, variant.automotion_beta])
 
   const packaging = draft?.packaging
-  const analytics = outputAnalytics(variant, draft, job, recommendation)
   const completed = variant.status === 'completed' && job?.status === 'completed'
   const hasOutro = completed && job.result?.outro_applied === true
   const failed = variant.status === 'failed'
   const onDemand = variant.status === 'on_demand'
   const autoMotion = localAutoMotion ?? variant.automotion_beta ?? null
+  const analytics = outputAnalytics(variant, draft, job, recommendation, autoMotion)
   const autoMotionRunning = autoMotionBusy || autoMotion?.status === 'running'
   const hasEnhancedVideo = Boolean(completed && autoMotion?.status === 'enhanced' && autoMotion.enhanced_job_id)
   const showingEnhanced = Boolean(hasEnhancedVideo && autoMotion?.active_version === 'enhanced')
   const activeJobId = showingEnhanced ? (autoMotion?.enhanced_job_id || variant.render_job_id) : variant.render_job_id
   const duration = job?.result?.duration ?? (draft ? draft.scenes.reduce((sum, scene) => sum + scene.end - scene.start, 0) : 0)
+  const latestPlaybackRef = useRef({ projectId, activeJobId, analytics, duration })
+  latestPlaybackRef.current = { projectId, activeJobId, analytics, duration }
+  const flushWatchSummary = (ended: boolean) => {
+    if (!playedRef.current || playEndedSentRef.current) return
+    if (playStartRef.current !== null) {
+      watchMsRef.current += Math.max(0, Date.now() - playStartRef.current)
+      playStartRef.current = null
+    }
+    const { projectId: pid, activeJobId: jid, analytics: props, duration: durSec } = latestPlaybackRef.current
+    const clipDurationMs = durSec > 0 ? Math.round(durSec * 1000) : undefined
+    const watchDurationMs = Math.max(0, Math.round(watchMsRef.current))
+    const watchRatio = clipDurationMs ? Math.min(1, Math.round((watchDurationMs / clipDurationMs) * 100) / 100) : undefined
+    playEndedSentRef.current = true
+    trackOutputPlayEnded(pid, {
+      ...props,
+      ...(clipDurationMs !== undefined ? { clip_duration_ms: clipDurationMs } : {}),
+      watch_duration_ms: watchDurationMs,
+      ...(watchRatio !== undefined ? { watch_ratio: watchRatio } : {}),
+      completed_playback: ended || (watchRatio !== undefined && watchRatio >= 0.9),
+    }, jid)
+  }
+  useEffect(() => {
+    playedRef.current = false
+    playStartRef.current = null
+    watchMsRef.current = 0
+    playEndedSentRef.current = false
+    return () => {
+      flushWatchSummary(false)
+    }
+  }, [activeJobId])
   const title = post?.title || draft?.title || t('正在准备成片')
   const aspect = variantAspectLabel(variant, draft, job)
   const language = draft?.language
@@ -104,8 +142,9 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
   const toggleDislike = () => {
     setFeedbackMode(prev => (prev === 'card_dislike' ? null : 'card_dislike'))
   }
+  const autoMotionFlagOn = useFlag('studio_automotion_beta_v1') !== false
   const handleTriggerAutoMotion = async () => {
-    if (!completed || !variant.render_job_id || autoMotionRunning) return
+    if (!autoMotionFlagOn || !completed || !variant.render_job_id || autoMotionRunning) return
     setAutoMotionBusy(true)
     setLocalAutoMotion(prev => ({
       ...(prev || { active_version: 'original' }),
@@ -138,6 +177,65 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
       setAutoMotionBusy(false)
     }
   }
+  useEffect(() => () => {
+    if (runtimePollRef.current !== null) {
+      window.clearInterval(runtimePollRef.current)
+      runtimePollRef.current = null
+    }
+  }, [])
+  const handleInlineRuntimeInstall = async (kind: 'framing' | 'packaging') => {
+    if (!autoMotionFlagOn || (runtimeInstall && !runtimeInstall.error)) return
+    if (runtimePollRef.current !== null) {
+      window.clearInterval(runtimePollRef.current)
+      runtimePollRef.current = null
+    }
+    setRuntimeInstall({ kind, percent: 0 })
+    const startInstall = kind === 'framing' ? studioApi.framingInstall : studioApi.packagingInstall
+    const readStatus = kind === 'framing' ? studioApi.framingStatus : studioApi.packagingStatus
+    if (typeof startInstall !== 'function' || typeof readStatus !== 'function') {
+      setRuntimeInstall({ kind, percent: null, error: t('automotion.beta.install_failed') })
+      return
+    }
+    const finishInstalled = () => {
+      if (runtimePollRef.current !== null) {
+        window.clearInterval(runtimePollRef.current)
+        runtimePollRef.current = null
+      }
+      setRuntimeInstall(null)
+      void handleTriggerAutoMotion()
+    }
+    try {
+      const initial = await startInstall()
+      if (initial?.status === 'installed') {
+        finishInstalled()
+        return
+      }
+      if (initial?.status === 'error') {
+        setRuntimeInstall({ kind, percent: null, error: t('automotion.beta.install_failed') })
+        return
+      }
+      setRuntimeInstall({ kind, percent: typeof initial?.progress === 'number' ? Math.round(initial.progress) : 0 })
+      runtimePollRef.current = window.setInterval(() => {
+        void readStatus()
+          .then(next => {
+            if (next?.status === 'installed') {
+              finishInstalled()
+            } else if (next?.status === 'error') {
+              if (runtimePollRef.current !== null) {
+                window.clearInterval(runtimePollRef.current)
+                runtimePollRef.current = null
+              }
+              setRuntimeInstall({ kind, percent: null, error: t('automotion.beta.install_failed') })
+            } else if (typeof next?.progress === 'number') {
+              setRuntimeInstall({ kind, percent: Math.round(next.progress) })
+            }
+          })
+          .catch(() => { /* keep polling transient errors */ })
+      }, 1500)
+    } catch {
+      setRuntimeInstall({ kind, percent: null, error: t('automotion.beta.install_failed') })
+    }
+  }
   const handleSwitchVersion = async (nextVersion: 'original' | 'enhanced') => {
     if (!hasEnhancedVideo || switchingVersion || autoMotion?.active_version === nextVersion) return
     const previous = autoMotion
@@ -162,7 +260,8 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
   const timedOutKeptLive = autoMotion?.status === 'kept_live' && autoMotion?.reason === 'llm_timeout'
   const autoTriggerSilent = autoMotion?.trigger === 'auto'
     && (autoMotion.status === 'kept_live' || autoMotion.status === 'fallback' || autoMotion.status === 'failed')
-  const showAutoMotionTrigger = completed && !!variant.render_job_id && !hasEnhancedVideo && !autoMotionRunning && (autoMotion?.status !== 'kept_live' || timedOutKeptLive)
+  const autoMotionEligible = isAutoMotionTemplateEligible(variant, draft, job, autoMotion)
+  const showAutoMotionTrigger = autoMotionFlagOn && completed && autoMotionEligible && !!variant.render_job_id && !hasEnhancedVideo && !autoMotionRunning && !autoMotionQueued && (autoMotion?.status !== 'kept_live' || timedOutKeptLive)
   const showAutoMotionNote = completed && !autoMotionRunning && !autoTriggerSilent && (autoMotion?.status === 'kept_live' || autoMotion?.status === 'fallback' || autoMotion?.status === 'failed')
   const runningStageLabel = autoMotion?.stage === 'analyzing'
     ? t('automotion.beta.stage_analyzing')
@@ -228,7 +327,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
       </div>
     )}
     <div className={`studio-variant-thumb${completed && isCelebrating ? ' is-automotion-revealing' : ''}`} title={productionDetails}>
-      {completed && activeJobId ? <video className="studio-variant-video" key={activeJobId} aria-label={t('播放成片')} onPlay={() => { if (!playedRef.current) { playedRef.current = true; trackOutputPlayed(projectId, analytics) } onViewed?.() }} controls preload="metadata" poster={variant.cover ? studioApi.variantCover(projectId, variant.id) : exportPoster(projectId, job)} src={studioApi.video(projectId, activeJobId)}/> : <div className="ac-variant-skel-wrap" aria-hidden="true" />}
+      {completed && activeJobId ? <video className="studio-variant-video" key={activeJobId} aria-label={t('播放成片')} onPlay={() => { playStartRef.current = Date.now(); if (!playedRef.current) { playedRef.current = true; trackOutputPlayed(projectId, analytics, activeJobId) } onViewed?.() }} onPause={() => { if (playStartRef.current !== null) { watchMsRef.current += Math.max(0, Date.now() - playStartRef.current); playStartRef.current = null } }} onEnded={() => flushWatchSummary(true)} controls preload="metadata" poster={variant.cover ? studioApi.variantCover(projectId, variant.id) : exportPoster(projectId, job)} src={studioApi.video(projectId, activeJobId)}/> : <div className="ac-variant-skel-wrap" aria-hidden="true" />}
       {completed && isCelebrating && (
         <div className="studio-automotion-sweep" aria-hidden="true" data-testid="automotion-sweep" />
       )}
@@ -325,16 +424,38 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
                     {t('automotion.beta.missing_llm')}{' · '}
                     <Link className="ac-link" to="/settings?section=ai">{t('automotion.beta.configure_llm')}</Link>
                   </>
-                : autoMotion?.reason === 'missing_packaging_runtime'
-                  ? <>
-                      {t('automotion.beta.missing_runtime')}{' · '}
-                      <Link className="ac-link" to="/settings?section=app">{t('automotion.beta.install_runtime')}</Link>
-                    </>
-                  : autoMotion?.reason === 'missing_framing_runtime'
-                    ? <>
-                        {t('automotion.beta.missing_framing')}{' · '}
+                : autoMotion?.reason === 'missing_packaging_runtime' || autoMotion?.reason === 'missing_framing_runtime'
+                  ? (() => {
+                      const kind = autoMotion.reason === 'missing_packaging_runtime' ? 'packaging' : 'framing'
+                      const installing = runtimeInstall?.kind === kind && !runtimeInstall.error
+                      const failedMsg = runtimeInstall?.kind === kind ? runtimeInstall.error : ''
+                      return <>
+                        {t(kind === 'packaging' ? 'automotion.beta.missing_runtime' : 'automotion.beta.missing_framing')}
+                        {autoMotionFlagOn && (
+                          <>
+                            {' · '}
+                            <button
+                              type="button"
+                              className="ac-link"
+                              style={{ background: 'none', border: 'none', padding: 0, cursor: installing ? 'wait' : 'pointer', font: 'inherit' }}
+                              disabled={installing}
+                              data-testid="automotion-inline-install-btn"
+                              data-runtime-kind={kind}
+                              onClick={() => void handleInlineRuntimeInstall(kind)}
+                            >
+                              {installing
+                                ? t('automotion.beta.installing_runtime', { percent: runtimeInstall?.percent ?? 0 })
+                                : failedMsg
+                                  ? t('automotion.beta.install_retry')
+                                  : t('automotion.beta.install_and_run')}
+                            </button>
+                          </>
+                        )}
+                        {' · '}
                         <Link className="ac-link" to="/settings?section=app">{t('automotion.beta.install_runtime')}</Link>
+                        {failedMsg && <> ({failedMsg})</>}
                       </>
+                    })()
                     : t('automotion.beta.fallback')}
         </p>
       )}

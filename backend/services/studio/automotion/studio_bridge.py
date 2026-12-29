@@ -610,9 +610,10 @@ class LayeredCutawayResult:
     applied_intervals: tuple[dict[str, Any], ...]
     clock: dict[str, int]
     reason: str
+    detail_reason: str = ""
 
     def to_receipt_meta(self) -> dict[str, Any]:
-        return {
+        out = {
             "automotion_stage": self.stage,
             "automotion_caption_owner": self.caption_owner,
             "automotion_outcome": self.outcome,
@@ -622,18 +623,69 @@ class LayeredCutawayResult:
             "automotion_applied_intervals": list(self.applied_intervals),
             "automotion_clock": dict(self.clock),
         }
+        if self.detail_reason:
+            out["automotion_detail_reason"] = self.detail_reason
+        return out
+
+
+def _resolve_ffmpeg_bin(ffmpeg_bin: str | None) -> str | None:
+    prefer_exe = os.name == "nt" or bool(ffmpeg_bin and ffmpeg_bin.lower().endswith(".exe"))
+    candidate_names = ("ffmpeg.exe", "ffmpeg") if prefer_exe else ("ffmpeg", "ffmpeg.exe")
+    if ffmpeg_bin:
+        if Path(ffmpeg_bin).is_file():
+            return os.path.abspath(ffmpeg_bin)
+        which_explicit = shutil.which(ffmpeg_bin)
+        if which_explicit:
+            return which_explicit
+    try:
+        from backend.utils.ffmpeg_utils import get_ffmpeg_path
+
+        resolved = get_ffmpeg_path()
+        if resolved:
+            if Path(resolved).is_file():
+                return os.path.abspath(resolved)
+            which_resolved = shutil.which(resolved)
+            if which_resolved:
+                return which_resolved
+    except Exception:
+        pass
+    for name in candidate_names:
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
 
 
 def _resolve_ffprobe_bin(ffmpeg_bin: str | None) -> str | None:
+    prefer_exe = os.name == "nt" or bool(ffmpeg_bin and ffmpeg_bin.lower().endswith(".exe"))
+    candidate_names = ("ffprobe.exe", "ffprobe") if prefer_exe else ("ffprobe", "ffprobe.exe")
     if ffmpeg_bin:
-        cand = Path(ffmpeg_bin).with_name("ffprobe")
-        if cand.is_file():
-            return str(cand)
-    return shutil.which("ffprobe")
+        ffmpeg_path = Path(ffmpeg_bin)
+        for name in candidate_names:
+            cand = ffmpeg_path.with_name(name)
+            if cand.is_file():
+                return os.path.abspath(str(cand))
+    try:
+        from backend.utils.ffmpeg_utils import get_ffprobe_path
+
+        resolved = get_ffprobe_path()
+        if resolved:
+            if Path(resolved).is_file():
+                return os.path.abspath(resolved)
+            which_resolved = shutil.which(resolved)
+            if which_resolved:
+                return which_resolved
+    except Exception:
+        pass
+    for name in candidate_names:
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
 
 
 def _probe_media_stats(path: Path, *, ffprobe_bin: str | None) -> dict[str, Any] | None:
-    """Count exact video frames (`nb_read_frames`), video duration, and audio presence via ffprobe."""
+    """Count video packets (`-count_packets`, fast without full decode), duration, and audio presence."""
     if not ffprobe_bin or not path.is_file():
         return None
     try:
@@ -642,15 +694,16 @@ def _probe_media_stats(path: Path, *, ffprobe_bin: str | None) -> dict[str, Any]
                 ffprobe_bin,
                 "-v",
                 "error",
-                "-count_frames",
+                "-count_packets",
                 "-select_streams",
                 "v:0",
                 "-show_entries",
-                "stream=nb_read_frames,duration,r_frame_rate",
+                "stream=nb_read_packets,nb_frames,duration,r_frame_rate:format=duration",
                 "-of",
                 "json",
                 str(path),
             ],
+            stdin=subprocess.DEVNULL,
             text=True,
             encoding="utf-8",
             errors="replace",
@@ -661,8 +714,16 @@ def _probe_media_stats(path: Path, *, ffprobe_bin: str | None) -> dict[str, Any]
         if not v_streams:
             return None
         v0 = v_streams[0]
-        nb_frames = int(v0.get("nb_read_frames") or 0)
-        v_dur = float(v0.get("duration") or 0.0)
+        raw_count = v0.get("nb_read_packets") or v0.get("nb_frames") or v0.get("nb_read_frames") or 0
+        try:
+            nb_frames = int(raw_count)
+        except (TypeError, ValueError):
+            nb_frames = 0
+        raw_dur = v0.get("duration") or (v_data.get("format") or {}).get("duration") or 0.0
+        try:
+            v_dur = float(raw_dur)
+        except (TypeError, ValueError):
+            v_dur = 0.0
         a_raw = subprocess.check_output(
             [
                 ffprobe_bin,
@@ -676,6 +737,7 @@ def _probe_media_stats(path: Path, *, ffprobe_bin: str | None) -> dict[str, Any]
                 "json",
                 str(path),
             ],
+            stdin=subprocess.DEVNULL,
             text=True,
             encoding="utf-8",
             errors="replace",
@@ -696,11 +758,18 @@ def _probe_media_stats(path: Path, *, ffprobe_bin: str | None) -> dict[str, Any]
 
 
 def _available_frames_at_target_fps(stats: dict[str, Any], clock: LayeredFrameClock) -> int:
-    """Conservative count of usable frames at `clock.fps` after fps conversion."""
+    """Conservative count of usable frames at `clock.fps` after fps conversion.
+
+    Tolerates sub-frame MP4 container duration rounding (e.g. 120 CFR frames at 30fps
+    reported as 3.999s -> 119.97 frames) while remaining conservative for genuinely
+    short or lower-fps assets.
+    """
     nb = int(stats.get("nb_read_frames") or 0)
     dur = float(stats.get("video_duration") or 0.0)
     if dur > 0.0:
-        from_dur = int(dur * clock.fps + 1e-6)
+        exact = dur * clock.fps
+        nearest = round(exact)
+        from_dur = int(nearest) if abs(exact - nearest) <= 0.15 else int(exact + 1e-6)
         return min(nb, from_dur) if nb > 0 else from_dur
     return nb
 
@@ -888,7 +957,7 @@ def apply_layered_cutaway_before_captions(
             reason="output_must_not_overwrite_original_plate",
         )
 
-    ffmpeg = ffmpeg_bin or shutil.which("ffmpeg")
+    ffmpeg = _resolve_ffmpeg_bin(ffmpeg_bin)
     ffprobe = _resolve_ffprobe_bin(ffmpeg)
     if not ffmpeg:
         return LayeredCutawayResult(
@@ -963,6 +1032,7 @@ def apply_layered_cutaway_before_captions(
         ]
         proc = subprocess.run(
             cmd,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -986,18 +1056,30 @@ def apply_layered_cutaway_before_captions(
                 clock=clock_dict,
                 reason="ffmpeg_splice_failed",
             )
-        # Verify exact video frame count, audio presence, and duration before atomic commit.
+        # Verify video frame count (+/-1 frame tolerance for long-clip PTS rounding),
+        # audio presence, and duration before atomic commit.
         if ffprobe:
             out_stats = _probe_media_stats(tmp_out, ffprobe_bin=ffprobe)
             expected_dur = clock.frames / clock.fps
             audio_ok = (not plate_stats or not plate_stats["has_audio"]) or bool(
                 out_stats and out_stats["has_audio"]
             )
-            frames_ok = bool(out_stats and out_stats["nb_read_frames"] == clock.frames)
+            frames_ok = bool(
+                out_stats and abs(int(out_stats["nb_read_frames"]) - clock.frames) <= 1
+            )
             dur_ok = bool(out_stats and abs(out_stats["video_duration"] - expected_dur) <= 0.15)
             if not (frames_ok and audio_ok and dur_ok):
+                if out_stats is None:
+                    verify_detail = "probe_failed"
+                elif not audio_ok:
+                    verify_detail = "audio_missing"
+                elif not frames_ok:
+                    verify_detail = "frame_mismatch"
+                else:
+                    verify_detail = "duration_mismatch"
                 logger.warning(
-                    "Layered cutaway post-check failed (frames=%s expected=%s audio_ok=%s dur_ok=%s); falling back",
+                    "Layered cutaway post-check failed (detail=%s frames=%s expected=%s audio_ok=%s dur_ok=%s); falling back",
+                    verify_detail,
                     out_stats.get("nb_read_frames") if out_stats else None,
                     clock.frames,
                     audio_ok,
@@ -1013,6 +1095,7 @@ def apply_layered_cutaway_before_captions(
                     applied_intervals=(),
                     clock=clock_dict,
                     reason="output_verification_failed",
+                    detail_reason=verify_detail,
                 )
         os.replace(tmp_out, target)
         return LayeredCutawayResult(

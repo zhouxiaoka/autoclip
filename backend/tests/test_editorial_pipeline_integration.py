@@ -118,6 +118,38 @@ def test_end_to_end_find_editorial_clips_to_studio_drafts_skips_redundant_refine
         assert scene["end"] == pytest.approx(to_seconds(clip["end_time"]), abs=0.01)
 
 
+@pytest.mark.parametrize(("continuation", "last_row"), [("half.", 4), (">> half.", 3)])
+def test_cross_row_payoff_keeps_last_word_only_in_same_turn(
+    continuation: str, last_row: int,
+) -> None:
+    entries = _synthetic_interview_srt()
+    entries[3]["text"] = "Automated tests cut our failure rate by"
+    entries[4].update(start_time=to_srt_time(22), end_time=to_srt_time(24), text=continuation)
+
+    def mock_llm(_prompt: str, _payload: dict[str, Any]) -> dict[str, Any]:
+        return {"clips": [{
+            "start": 0,
+            "end": 3,
+            "start_quote": "Why do most engineering teams fail",
+            "end_quote": "Automated tests cut our failure rate by",
+            "payoff_quote": "Automated tests cut our failure rate by half",
+            "arc_type": "qa_exchange",
+            "standalone_score": 0.92,
+            "thesis": "Testing improves reliability",
+            "title": "Reducing failures",
+            "reason": "Measurable result",
+            "has_substantive_answer": True,
+        }]}
+
+    (clip,) = find_editorial_clips(entries, mock_llm)
+    expected_end = entries[last_row]["end_time"]
+    assert clip["refine"]["original"]["end_time"] == expected_end
+    # The final cut may include a little of the following pause.
+    next_start = entries[last_row + 1]["start_time"]
+    assert to_seconds(expected_end) <= to_seconds(clip["end_time"]) <= to_seconds(next_start)
+    assert clip["editorial_v2"]["verified"]
+
+
 def test_mixed_batch_drafts_only_refines_non_v2_indices(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

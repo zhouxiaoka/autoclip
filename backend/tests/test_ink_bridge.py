@@ -16,7 +16,7 @@ from backend.services.studio.composition_protocol import ProtectedRegion
 from backend.services.studio.framing_parts.shot_solver import ShotFramingState
 from backend.services.studio.models import PackagingCue, Scene
 
-SPEECH = ShotFramingState("solo", "medium", "speaking", "high", 0, 7)
+SPEECH = ShotFramingState("solo", "medium", "speaking", "high", 0, 10)
 DECISION = {
     "scenes": [
         {
@@ -40,8 +40,9 @@ def clip():
         (Path(__file__).parent / "fixtures/automotion/cutaway.json").read_text()
     )["context"]
     base.pop("shots")
+    base["frames"] = 300
     base["cues"] = [
-        {"id": "q1", "start": 20, "end": 160, "text": "部分城市最高增长30%"}
+        {"id": "q1", "start": 110, "end": 250, "text": "部分城市最高增长30%"}
     ]
     return {
         "template_id": "editorial_landscape",
@@ -58,7 +59,7 @@ def test_providers(clip, fmt):
     before = copy.deepcopy(clip)
 
     def call(prompt, data, *, timeout_s):
-        assert single_attempt_cap_active() and 0 < timeout_s <= 25
+        assert single_attempt_cap_active() and 0 < timeout_s <= 40
         assert "template_digest" not in data and "clip_title" not in data
         calls.append(data["windows"])
         text = json.dumps(DECISION, ensure_ascii=False)
@@ -92,7 +93,7 @@ def test_providers(clip, fmt):
         }
 
     output = prepare_ink_cutaways(clip, None, call, 500)
-    assert output.receipt.status == "enhanced" and output.windows == ((20, 170),)
+    assert output.receipt.status == "enhanced" and output.windows == ((110, 260),)
     assert len(calls) == 1 and clip == before
     assert output.receipt.phase == "prepare" and output.receipt.elapsed_ms >= 0
 
@@ -126,7 +127,7 @@ def test_responses_single_completed_answer(clip, variant):
     plan = prepare_ink_cutaways(clip, None, call)
     call.assert_called_once()
     if variant == "complete":
-        assert plan.receipt.status == "enhanced" and plan.windows == ((20, 170),)
+        assert plan.receipt.status == "enhanced" and plan.windows == ((110, 260),)
     else:
         assert not plan.windows and plan.receipt.reason == "schema_invalid"
 
@@ -201,19 +202,19 @@ def test_live_only(clip, change):
 
 def test_noninteger_protected_cut_and_detector_gap(clip):
     clip["base"].update(
-        frames=350,
+        frames=425,
         fps_num=25,
         cues=[
-            {"id": "q1", "start": 20, "end": 121, "text": "最高增长30%"},
-            {"id": "q2", "start": 126, "end": 151, "text": "演示"},
-            {"id": "q3", "start": 170, "end": 180, "text": "缺失"},
-            {"id": "q4", "start": 200, "end": 310, "text": "回到实拍"},
+            {"id": "q1", "start": 95, "end": 196, "text": "最高增长30%"},
+            {"id": "q2", "start": 201, "end": 226, "text": "演示"},
+            {"id": "q3", "start": 245, "end": 255, "text": "缺失"},
+            {"id": "q4", "start": 275, "end": 385, "text": "回到实拍"},
         ],
     )
     clip["shot_states"] = [
-        replace(SPEECH, shot_end=5.01),
-        replace(SPEECH, shot_start=5.01, shot_end=6.3, narrative_role="demo_slide"),
-        replace(SPEECH, shot_start=7.99, shot_end=14),
+        replace(SPEECH, shot_end=8.01),
+        replace(SPEECH, shot_start=8.01, shot_end=9.3, narrative_role="demo_slide"),
+        replace(SPEECH, shot_start=10.99, shot_end=17),
     ]
     seen = []
 
@@ -222,7 +223,7 @@ def test_noninteger_protected_cut_and_detector_gap(clip):
         return DECISION
 
     out = prepare_ink_cutaways(clip, None, call)
-    assert out.windows == ((20, 125),)
+    assert out.windows == ((95, 200),)
     assert [w["cues"] for w in seen] == [("q1",), ("q4",)]
 
 
@@ -233,7 +234,7 @@ def test_policy_budget_and_explicit_drop(clip):
         "min_live_tail_frames": 60,
         "max_cutaway_frames": 105,
     }
-    assert prepare_ink_cutaways(clip, None, call).windows == ((20, 125),)
+    assert prepare_ink_cutaways(clip, None, call).windows == ((110, 215),)
     call.reset_mock()
     clip["budget"]["min_cutaway_frames"] = 106
     assert prepare_ink_cutaways(clip, None, call).receipt.reason == "no_window"
@@ -274,6 +275,7 @@ def test_timeout_does_not_wait_for_worker(clip, tmp_path):
         out = prepare_ink_cutaways(clip, None, slow)
         assert time.monotonic() - start < 0.7 and started.is_set()
         assert out.receipt.status == "kept_live" and out.receipt.reason == "llm_timeout"
+        assert out.receipt.candidate_windows == 1
         assert not out.render(folder=tmp_path, measure=None).intervals
     finally:
         release.set()
@@ -356,8 +358,8 @@ def test_render_requires_real_measurement(clip, tmp_path, monkeypatch):
     )
     render.assert_not_called()
     row = {
-        "start": 20,
-        "end": 170,
+        "start": 110,
+        "end": 260,
         "occupied": {
             "status": "reported",
             "has_rendered_layers": True,
@@ -397,15 +399,17 @@ def test_v02_context(clip):
     )
     clip.pop("shot_states")
     clip["base"]["shots"] = raw["context"]["shots"]
-    clip["base"]["shots"][0]["speaker_confidence"] = "high"
+    clip["base"]["shots"][0].update(
+        speaker_confidence="high", end=300, source_end_us=20200000
+    )
     result = prepare_ink_cutaways(clip, None, lambda *_: DECISION)
-    assert result.windows == ((20, 170),)
+    assert result.windows == ((110, 260),)
     clip["base"]["shots"][0]["protection_known"] = False
     assert not prepare_ink_cutaways(clip, None, lambda *_: DECISION).windows
 
 
 def test_no_spoiler_before_cited_cue(clip):
-    clip["base"]["cues"][0].update(start=150, end=195)
+    clip["base"]["cues"][0].update(start=240, end=285)
     call = Mock()
     assert prepare_ink_cutaways(clip, None, call).receipt.reason == "no_window"
     call.assert_not_called()
@@ -466,8 +470,8 @@ def test_native_caption_band_does_not_authorize_a_hook(
 
     def measure(_):
         yield {
-            "start": 20,
-            "end": 170,
+            "start": 110,
+            "end": 260,
             "occupied": {
                 "status": "reported",
                 "has_rendered_layers": True,
@@ -486,8 +490,8 @@ def test_native_caption_band_does_not_authorize_a_hook(
 @pytest.mark.parametrize("suffix", ["percent", "years", "million"])
 def test_metric_unit_just_outside_window(clip, suffix):
     clip["base"]["cues"] = [
-        {"id": "q1", "start": 20, "end": 170, "text": "ten"},
-        {"id": "q2", "start": 170, "end": 195, "text": suffix},
+        {"id": "q1", "start": 110, "end": 260, "text": "ten"},
+        {"id": "q2", "start": 260, "end": 285, "text": suffix},
     ]
     decision = copy.deepcopy(DECISION)
     beat = decision["scenes"][0]["beats"][0]
@@ -495,18 +499,18 @@ def test_metric_unit_just_outside_window(clip, suffix):
         beat["label"] = label
         assert not prepare_ink_cutaways(clip, None, Mock(return_value=decision)).windows
 
-    clip["base"]["cues"][0]["end"] = 169
-    clip["base"]["cues"][1]["start"] = 169
+    clip["base"]["cues"][0]["end"] = 259
+    clip["base"]["cues"][1]["start"] = 259
     assert prepare_ink_cutaways(clip, None, Mock(return_value=decision)).windows
 
 
 @pytest.mark.parametrize("inside", [True, False])
 def test_negation_shorter_than_one_frame(clip, inside):
     clip["base"]["cues"] = []
-    start = 1 if inside else 7
+    start = 4 if inside else 10
     clip["source_cues"] = [
         {"start": start, "end": start + 0.02, "text": "not"},
-        {"start": 1.02, "end": 5.5, "text": "grew 50%"},
+        {"start": 4.02, "end": 8.5, "text": "grew 50%"},
     ]
     decision = copy.deepcopy(DECISION)
     decision["scenes"][0]["beats"] = [{"cue": "q0", "label": "grew 50%"}]
@@ -524,7 +528,7 @@ def test_subframe_fragment_spares_unrelated_speech(clip):
     clip["source_cues"] = [
         {"start": 0, "end": 0.02, "text": "not"},
         {"start": 0.02, "end": 1, "text": "a forecast"},
-        {"start": 2, "end": 5, "text": "部分城市最高增长30%"},
+        {"start": 5, "end": 8, "text": "部分城市最高增长30%"},
     ]
 
     def call(prompt, data):
@@ -534,4 +538,53 @@ def test_subframe_fragment_spares_unrelated_speech(clip):
         return DECISION
 
     plan = prepare_ink_cutaways(clip, None, call)
-    assert plan.windows == ((60, 180),)
+    assert plan.windows == ((150, 270),)
+
+
+def test_solo_reveal_after_duo_intro(clip):
+    # Camera cuts to the guest at 2.8 s. Don't immediately cover the new face.
+    clip["shot_states"] = [
+        replace(SPEECH, person_count="duo", shot_end=2.8),
+        replace(SPEECH, shot_start=2.8),
+    ]
+    clip["base"]["cues"] = [
+        {"id": "q0", "start": 90, "end": 114, "text": "欢迎大家"},
+        {"id": "q1", "start": 114, "end": 220, "text": "部分城市最高增长30%"},
+    ]
+    call = Mock(return_value=DECISION)
+    plan = prepare_ink_cutaways(clip, None, call)
+    assert plan.windows == ((114, 264),)
+    data = call.call_args.args[1]
+    assert data["opening_windows"] == ["w0"]
+    assert data["windows"]["w0"]["people_count"] == "solo"
+    assert data["windows"]["w0"]["cues"] == ("q1",)
+
+
+def test_empty_director_output_is_not_a_window_failure(clip):
+    call = Mock(return_value='{"opening":null,"scenes":[]}')
+    receipt = prepare_ink_cutaways(clip, None, call).receipt.to_dict()
+    assert receipt["status"] == "kept_live"
+    assert receipt["reason"] == "no_cutaway_needed"
+    assert receipt["detail_reason"] == "model_kept_live"
+    assert receipt["candidate_windows"] == 1
+    clip["base"]["cues"][0].update(start=240, end=280)
+    no_window = prepare_ink_cutaways(clip, None, call).receipt
+    assert no_window.reason == "no_window" and no_window.candidate_windows == 0
+    call.assert_called_once()
+
+
+def test_director_gets_identical_evidence_across_canvases(clip):
+    requests = []
+
+    def call(prompt, data):
+        requests.append((prompt, data))
+        return {"scenes": []}
+
+    prepare_ink_cutaways(clip, None, call)
+    clip["base"].update(width=1080, height=1920, aspect="portrait")
+    clip["template_id"] = "editorial"
+    prepare_ink_cutaways(clip, None, call)
+    assert len(requests) == 2 and requests[0] == requests[1]
+    prompt, data = requests[0]
+    assert 'Return only JSON {"opening":null,"scenes":[]}' not in prompt
+    assert data["windows"]["w0"]["label_cues"] == ("q1",)

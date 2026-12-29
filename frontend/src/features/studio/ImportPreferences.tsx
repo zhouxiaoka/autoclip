@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Select, Switch } from 'antd'
 import i18n, { t } from '../../i18n'
 import { acToast, Row, Segmented } from '../../ui'
+import { useFlag } from '../../analytics/flags'
 import { settingsApi } from '../../services/api'
 import { AutoMotionMode, ImportOptions, goalLabels } from './types'
 import { useOutputLanguages } from './outputLanguages'
@@ -15,6 +16,7 @@ function normalizeAutoMotionMode(raw: unknown): AutoMotionMode {
 export default function ImportPreferences({value, onChange, hideGoal=false, bilingualSrtDetected=false}: {value: ImportOptions; onChange: (value: ImportOptions) => void; hideGoal?:boolean; bilingualSrtDetected?: boolean}) {
   useTranslation()
   const outputLanguages = useOutputLanguages(i18n.language)
+  const autoMotionFlagOn = useFlag('studio_automotion_beta_v1') !== false
   const [autoMotionMode, setAutoMotionMode] = useState<AutoMotionMode>(() => normalizeAutoMotionMode(value.auto_motion_mode))
   const [savingAutoMotion, setSavingAutoMotion] = useState(false)
   const patch = (changes: Partial<ImportOptions>) => onChange({...value, ui_locale: value.ui_locale || i18n.language, ...changes})
@@ -109,24 +111,26 @@ export default function ImportPreferences({value, onChange, hideGoal=false, bili
     <Row label={t("画幅")}>
       <Select aria-label={t("画幅")} size="small" style={{width:180}} value={value.aspect ?? ''} options={[{value:'',label:t("AI 根据内容匹配")},{value:'original',label:t("保持原画幅")},{value:'portrait',label:t("9:16 竖屏")},{value:'landscape',label:t("16:9 横屏")}]} onChange={aspect=>patch({aspect:(aspect || null) as ImportOptions['aspect']})} />
     </Row>
-    <Row
-      label={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{t('automotion.mode.title')}<span className="studio-automotion-pill">{t('automotion.beta.badge')}</span></span>}
-      hint={autoMotionHint}
-    >
-      <div data-testid="automotion-mode-segmented">
-        <Segmented
-          size="sm"
-          ariaLabel={t('automotion.mode.title')}
-          value={autoMotionMode}
-          disabled={savingAutoMotion}
-          onChange={next => void handleAutoMotionChange(next)}
-          options={[
-            { value: 'top1', label: t('automotion.mode.top1') },
-            { value: 'all', label: t('automotion.mode.all') },
-            { value: 'off', label: t('automotion.mode.off') },
-          ]}
-        />
-      </div>
-    </Row>
+    {autoMotionFlagOn && (
+      <Row
+        label={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{t('automotion.mode.title')}<span className="studio-automotion-pill">{t('automotion.beta.badge')}</span></span>}
+        hint={autoMotionHint}
+      >
+        <div data-testid="automotion-mode-segmented">
+          <Segmented
+            size="sm"
+            ariaLabel={t('automotion.mode.title')}
+            value={autoMotionMode}
+            disabled={savingAutoMotion}
+            onChange={next => void handleAutoMotionChange(next)}
+            options={[
+              { value: 'top1', label: t('automotion.mode.top1') },
+              { value: 'all', label: t('automotion.mode.all') },
+              { value: 'off', label: t('automotion.mode.off') },
+            ]}
+          />
+        </div>
+      </Row>
+    )}
   </div>
 }

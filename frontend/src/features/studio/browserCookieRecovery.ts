@@ -50,6 +50,22 @@ export function cookieAssistFromLocation(search: string, hash = ''): boolean {
   return qIndex >= 0 ? hasCookieFocusQuery(hash.slice(qIndex)) : false
 }
 
+function hasFileSourceParam(raw: string): boolean {
+  const query = (raw.startsWith('?') ? raw.slice(1) : raw).split('#')[0]
+  if (!query) return false
+  try {
+    return new URLSearchParams(query).get('source') === 'file'
+  } catch {
+    return false
+  }
+}
+
+export function fileSourceFromLocation(search: string, hash = ''): boolean {
+  if (hasFileSourceParam(search || '')) return true
+  const qIndex = (hash || '').indexOf('?')
+  return qIndex >= 0 ? hasFileSourceParam(hash.slice(qIndex)) : false
+}
+
 export function stagedRecoveryUrl(): string {
   try {
     if (typeof sessionStorage === 'undefined') return ''

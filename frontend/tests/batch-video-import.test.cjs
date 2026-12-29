@@ -76,7 +76,7 @@ async function fixture(options = {}) {
     '../../analytics/flags': { useFlag: () => false, flagEnabled: key => key === 'import_drop_zone', flagValue: () => 'autostart', flagAssigned: () => false, featureSnapshot: () => ({}) },
     './platformMemory': { hasSuccessHistory: () => !options.first, readRememberedPlatforms: () => null, resolvePlatforms: () => ({ platforms: options.platforms || ['douyin'], source: 'user' }), takeReuseImport: () => null, samePlatforms: () => true, writeRememberedPlatforms() {} },
     './PlatformPicker': { default: ({ value, disabled }) => h('div', { 'data-disabled': disabled }, value.join(',')) },
-    './TemplatePicker': { default: () => null, templateImportFields: () => ({}) },
+    './TemplatePicker': { default: () => null, chosenTemplate: v => v || "editorial", templateImportFields: () => ({}) },
     './ImportPreferences': { default: () => null }, './importPreferencesStore': { readImportPreferences: () => null },
     './LiveReplayPicker': { default: () => null }, './ImportSetupCard': { default: () => null }, './StyleProbeLine': { default: () => null },
     './TranscriptionGatePrompt': { default: () => null }, '../settings/OutputCaptionsSetting': { OutputCaptionsSwitch: () => null }, '../settings/OutputBrandingSetting': { OutputBrandingSwitch: () => null },

@@ -82,6 +82,7 @@ def _spawn_whisper_worker(
     from backend.services import child_guard
 
     kwargs: dict[str, Any] = {
+        "stdin": subprocess.DEVNULL,
         "stdout": subprocess.PIPE,
         "stderr": stderr_file if stderr_file is not None else subprocess.DEVNULL,
         "text": True,
@@ -117,6 +118,7 @@ def _stop_whisper_worker(proc: subprocess.Popen, *, kill_tree: bool = True) -> N
                 try:
                     subprocess.run(
                         ["taskkill", "/F", "/T", "/PID", str(pid)],
+                        stdin=subprocess.DEVNULL,
                         capture_output=True,
                         timeout=5,
                         check=False,

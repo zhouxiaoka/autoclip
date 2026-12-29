@@ -292,6 +292,12 @@ Docker 内の `localhost` はコンテナ自身です。ホストのモデルに
 ## スポンサーへの感謝 ❤️
 
 <p>
+  <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart-banner-en.jpg" alt="APIMart" width="100%"></a>
+</p>
+
+<p><a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a> による本プロジェクトへのスポンサー支援に感謝いたします！<strong>APIMart</strong> は AI 画像・動画生成に特化した低価格 API プラットフォームです。GPT-Image-2 は <strong>1 枚 $0.0085〜</strong>（1 ドルで <strong>115+</strong> 枚生成）、Nano Banana 2 は <strong>1 枚 $0.012〜</strong>（1 ドルで <strong>80+</strong> 枚生成）で、高速かつ長期的な安定性を備えています。画像も動画も 1 つの非同期 API で完結し、タスク送信で ID を取得してコールバックで結果を受け取れます。数万枚のバッチ処理でもタイムアウトせず、コード変更なしでモデルを切り替え可能。従量課金・月額費用なし — <a href="https://go.apimart.ai/tw-autoclip"><strong>こちらの登録リンク</strong></a>から登録してすぐにお試しいただけます。</p>
+
+<p>
   <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
 </p>
 
@@ -300,15 +306,6 @@ Docker 内の `localhost` はコンテナ自身です。ホストのモデルに
 <p>🎁 <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>AutoClip 専用リンク</strong></a>からの登録で <strong>DeepSeek V4.1 Flash 40% OFF</strong>、初回チャージで最大 <strong>$25 ボーナス</strong> · <a href="../MODELGO_SETUP.en.md">導入ガイド</a></p>
 
 <table>
-  <tr>
-    <td align="center" width="140">
-      <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart.png" alt="APIMart" width="88"></a><br>
-      <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
-    </td>
-    <td>
-      本プロジェクトをスポンサーしてくださった <strong>APIMart</strong> に感謝します！<strong>APIMart</strong> は AI 画像・動画生成向けの低価格 API プラットフォームです。GPT-Image-2 は <strong>$0.006/image</strong> から、1 ドルで <strong>160</strong> 枚以上の画像を生成できます。画像と動画を一つの非同期 API で扱えます。タスクを送信して ID を受け取り、ポーリングまたはコールバックで結果を取得します。タイムアウトなしで数万枚を一括処理でき、コードを変えずにモデルを切り替えられます。月額料金のない従量課金です。<a href="https://go.apimart.ai/tw-autoclip">こちらから登録</a>して始められます。
-    </td>
-  </tr>
   <tr>
     <td align="center" width="140">
       <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>

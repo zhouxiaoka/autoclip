@@ -280,17 +280,34 @@ export function buildDualRows(
   }
 }
 
+function wallItemSupportsAspect(item: TemplateCatalogItem, aspect: 'portrait' | 'landscape'): boolean {
+  if (Array.isArray(item.aspects) && item.aspects.length > 0) {
+    return item.aspects.includes(aspect)
+  }
+  if (item.id === 'classic') return true
+  const isLandscapeSlug = /_16x9$|_landscape$|^landscape_/.test(item.id)
+  return aspect === 'landscape' ? isLandscapeSlug : !isLandscapeSlug
+}
+
 export default function HomeStyleCurtainWall({
+  aspectMode = 'portrait',
   selectedId,
+  selectedLandscapeId,
   onSelect,
+  onSelectLandscape,
   onOpenClone,
   onOpenAllStyles,
+  onOpenStylesForAspect,
   clonerEnabled = true,
 }: {
+  aspectMode?: 'portrait' | 'landscape' | 'dual'
   selectedId: string | undefined
+  selectedLandscapeId?: string | undefined
   onSelect: (id: HtmlTemplateChoice) => void
+  onSelectLandscape?: (id: HtmlTemplateChoice) => void
   onOpenClone: () => void
   onOpenAllStyles?: () => void
+  onOpenStylesForAspect?: (aspect: 'featured' | 'landscape' | 'portrait') => void
   clonerEnabled?: boolean
 }) {
   useTranslation()
@@ -674,15 +691,176 @@ export default function HomeStyleCurtainWall({
     )
   }
 
+  const landscapeItems = useMemo(() => items.filter(it => wallItemSupportsAspect(it, 'landscape')), [items])
+  const portraitItems = useMemo(() => {
+    const list = items.filter(it => wallItemSupportsAspect(it, 'portrait'))
+    return list.length ? list : items
+  }, [items])
+  const activeLandscapeId = selectedLandscapeId
+    || landscapeItems.find(it => it.id === 'editorial_landscape')?.id
+    || landscapeItems.find(it => it.installed)?.id
+    || 'classic'
+
+  const handleSelectLandscapeInstalled = (item: TemplateCatalogItem) => {
+    if (!item.installed) return
+    onSelectLandscape?.(item.id)
+  }
+
+  const handleDownloadLandscape = async (item: TemplateCatalogItem) => {
+    if (installingId || item.installed) return
+    setInstallingId(item.id)
+    try {
+      await installRemoteTemplate(item.id)
+      onSelectLandscape?.(item.id)
+      acToast.success(t('styles_lib.installed_toast', { name: resolveTemplateDisplayName(item, locale, item.id) }))
+    } catch {
+      acToast.error(t('editing_style.install_failed'))
+    } finally {
+      setInstallingId(null)
+    }
+  }
+
+  const landscapeMarqueeEntries = useMemo(() => {
+    if (!landscapeItems.length) return []
+    const minTiles = 8
+    const out: { item: TemplateCatalogItem; stableKey: string; isPrimaryOccurrence: boolean }[] = []
+    const seen = new Map<string, number>()
+    const count = Math.max(landscapeItems.length, minTiles)
+    for (let i = 0; i < count; i += 1) {
+      const item = landscapeItems[i % landscapeItems.length]
+      const occ = seen.get(item.id) ?? 0
+      seen.set(item.id, occ + 1)
+      out.push({ item, stableKey: `ls-${item.id}::occ-${occ}`, isPrimaryOccurrence: occ === 0 })
+    }
+    return out
+  }, [landscapeItems])
+
+  const renderLandscapeTile = (
+    entry: { item: TemplateCatalogItem; stableKey: string; isPrimaryOccurrence: boolean },
+    isDuplicate: boolean,
+  ) => {
+    const { item, stableKey, isPrimaryOccurrence } = entry
+    const key = isDuplicate ? `${stableKey}-dup` : stableKey
+    const name = resolveTemplateDisplayName(item, locale, item.id)
+    const isSelected = !isDuplicate && isPrimaryOccurrence && item.installed && item.id === activeLandscapeId
+    const isInstalling = installingId === item.id
+    const poster = posterForTemplate(item.id, item, 'landscape')
+    if (!item.installed) {
+      return (
+        <div
+          key={key}
+          role="option"
+          aria-selected="false"
+          aria-hidden={isDuplicate || undefined}
+          tabIndex={isDuplicate ? -1 : 0}
+          data-testid={!isDuplicate && isPrimaryOccurrence ? 'home-wall-landscape-card' : undefined}
+          data-style-id={item.id}
+          data-selected="false"
+          data-installed="false"
+          className={`ac-glass-tile ac-glass-tile--landscape ac-glass-tile--remote${isInstalling ? ' is-installing' : ''}`}
+        >
+          <img
+            className="ac-glass-tile__poster"
+            src={poster}
+            alt={name}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            onError={event => applyPosterFallback?.(event.currentTarget, item.id, item)}
+          />
+          <div className={`ac-glass-top-action${isInstalling ? ' is-always' : ''}`}>
+            {isInstalling ? (
+              <span className="ac-glass-chip ac-glass-chip--busy" data-testid="style-wall-installing-badge">
+                <span className="ac-glass-spinner" aria-hidden="true" />
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="ac-glass-chip"
+                data-testid="style-wall-download-btn"
+                data-style-id={item.id}
+                tabIndex={isDuplicate ? -1 : 0}
+                disabled={Boolean(installingId)}
+                onClick={event => {
+                  event.stopPropagation()
+                  void handleDownloadLandscape(item)
+                }}
+              >
+                ↓ {t('styles_lib.action_get')}
+              </button>
+            )}
+          </div>
+          <div className={`ac-glass-scrim${isInstalling ? ' ac-glass-scrim--always' : ''}`}>
+            <span className="ac-glass-scrim__name" title={name}>{name}</span>
+          </div>
+        </div>
+      )
+    }
+    return (
+      <button
+        key={key}
+        type="button"
+        role="option"
+        aria-selected={isSelected}
+        aria-hidden={isDuplicate || undefined}
+        tabIndex={isDuplicate ? -1 : 0}
+        data-testid={!isDuplicate && isPrimaryOccurrence ? 'home-wall-landscape-card' : undefined}
+        data-style-id={item.id}
+        data-selected={isSelected ? 'true' : 'false'}
+        data-installed="true"
+        className={`ac-glass-tile ac-glass-tile--landscape${isSelected ? ' is-selected' : ''}`}
+        onClick={() => handleSelectLandscapeInstalled(item)}
+      >
+        <img
+          className="ac-glass-tile__poster"
+          src={poster}
+          alt={name}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={event => applyPosterFallback?.(event.currentTarget, item.id, item)}
+        />
+        {!isSelected && (
+          <span className="ac-glass-top-action">
+            <span className="ac-glass-chip">{t('styles_lib.action_use_landscape')}</span>
+          </span>
+        )}
+        <span className={`ac-glass-scrim${isSelected ? ' ac-glass-scrim--always' : ''}`} data-testid={isSelected ? 'style-wall-active-badge' : undefined}>
+          <span className="ac-glass-scrim__name" title={name}>{name}</span>
+          {isSelected && (
+            <span className="ac-glass-chip ac-glass-chip--active">
+              <span className="ac-glass-pill__dot" aria-hidden="true" />
+              {t('home_wall.active_badge')}
+            </span>
+          )}
+        </span>
+      </button>
+    )
+  }
+
+  const wallTotalCount = aspectMode === 'landscape'
+    ? landscapeItems.length
+    : aspectMode === 'portrait'
+      ? portraitItems.length
+      : items.length
+  const targetLibraryAspect: 'featured' | 'landscape' | 'portrait' = aspectMode === 'dual' ? 'featured' : aspectMode
+
   return (
     <section
       className="ac-glass-stream"
       aria-label={t('styles_lib.title')}
       data-testid="home-style-curtain-wall"
+      data-aspect-mode={aspectMode}
     >
       <div className="ac-glass-stream__bar">
         <div className="ac-glass-stream__label">
           <strong>{t('styles_lib.title')}</strong>
+          {aspectMode === 'landscape' && (
+            <span className="ac-glass-stream__aspect-tag">{t('styles_lib.aspect_landscape_kicker')}</span>
+          )}
+          {aspectMode === 'dual' && (
+            <span className="ac-glass-stream__aspect-tag">{t('styles_lib.dual_aspect_kicker')}</span>
+          )}
         </div>
         <div className="ac-glass-stream__links">
           {clonerEnabled && (
@@ -695,33 +873,71 @@ export default function HomeStyleCurtainWall({
               + {t('home_wall.clone_short')}
             </button>
           )}
-          {onOpenAllStyles && (
+          {(onOpenStylesForAspect || onOpenAllStyles) && (
             <button
               type="button"
               className="ac-glass-stream__link ac-glass-stream__link--strong"
-              onClick={onOpenAllStyles}
+              onClick={() => (onOpenStylesForAspect ? onOpenStylesForAspect(targetLibraryAspect) : onOpenAllStyles?.())}
               data-testid="home-wall-all-btn"
             >
-              {t('home_wall.view_all_stream', { count: items.length })}
+              {t('home_wall.view_all_stream', { count: wallTotalCount })}
             </button>
           )}
         </div>
       </div>
 
-      <div className="ac-glass-stream__stage" role="listbox" aria-label={t('styles_lib.title')}>
-        <div className="ac-glass-stream__lane">
-          <div className="ac-glass-stream__row ac-glass-stream__row--r1">
-            {row1.map(entry => renderTile(entry, false))}
-            {row1.map(entry => renderTile(entry, true))}
+      {aspectMode === 'landscape' ? (
+        <div className="ac-glass-stream__stage" role="listbox" aria-label={t('styles_lib.aspect_landscape_kicker')}>
+          <div className="ac-glass-stream__lane" data-testid="home-wall-landscape-grid">
+            <div className="ac-glass-stream__row ac-glass-stream__row--r1 ac-glass-stream__row--landscape">
+              {landscapeMarqueeEntries.map(entry => renderLandscapeTile(entry, false))}
+              {landscapeMarqueeEntries.map(entry => renderLandscapeTile(entry, true))}
+            </div>
           </div>
         </div>
-        <div className="ac-glass-stream__lane">
-          <div className="ac-glass-stream__row ac-glass-stream__row--r2">
-            {row2.map(entry => renderTile(entry, false))}
-            {row2.map(entry => renderTile(entry, true))}
+      ) : aspectMode === 'dual' ? (
+        <div className="ac-glass-dual-wrap" data-testid="home-wall-dual-wrap">
+          {landscapeMarqueeEntries.length > 0 && (
+            <div className="ac-glass-dual-block">
+              <div className="ac-glass-dual-subhead">{t('styles_lib.section_featured_landscape')}</div>
+              <div className="ac-glass-stream__stage" role="listbox" aria-label={t('styles_lib.aspect_landscape_kicker')}>
+                <div className="ac-glass-stream__lane" data-testid="home-wall-landscape-grid">
+                  <div className="ac-glass-stream__row ac-glass-stream__row--r1 ac-glass-stream__row--landscape">
+                    {landscapeMarqueeEntries.map(entry => renderLandscapeTile(entry, false))}
+                    {landscapeMarqueeEntries.map(entry => renderLandscapeTile(entry, true))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+          <div className="ac-glass-dual-block">
+            <div className="ac-glass-dual-subhead">{t('styles_lib.section_featured_portrait')}</div>
+            <div className="ac-glass-stream__stage" role="listbox" aria-label={t('styles_lib.aspect_portrait_kicker')}>
+              <div className="ac-glass-stream__lane">
+                <div className="ac-glass-stream__row ac-glass-stream__row--r2">
+                  {row1.map(entry => renderTile(entry, false))}
+                  {row1.map(entry => renderTile(entry, true))}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="ac-glass-stream__stage" role="listbox" aria-label={t('styles_lib.title')}>
+          <div className="ac-glass-stream__lane">
+            <div className="ac-glass-stream__row ac-glass-stream__row--r1">
+              {row1.map(entry => renderTile(entry, false))}
+              {row1.map(entry => renderTile(entry, true))}
+            </div>
+          </div>
+          <div className="ac-glass-stream__lane">
+            <div className="ac-glass-stream__row ac-glass-stream__row--r2">
+              {row2.map(entry => renderTile(entry, false))}
+              {row2.map(entry => renderTile(entry, true))}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   )
 }

@@ -12,9 +12,9 @@
   position: sticky;
   top: 0;
   z-index: 1000;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  background: color-mix(in srgb, var(--ac-bg) 78%, transparent) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--ac-bg) 94%, transparent) !important;
   border-bottom: 1px solid var(--ac-line-2);
 }
 

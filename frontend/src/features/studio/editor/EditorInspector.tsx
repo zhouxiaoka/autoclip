@@ -30,10 +30,10 @@ import {
   useTemplateCatalog,
 } from '../templateCatalogClient'
 import TemplateCloneModal from '../TemplateCloneModal'
-import type { FramingState } from '../DraftSettingsPanel'
+import type { FramingState, SilenceTrimState } from '../DraftSettingsPanel'
 import { copyText } from '../outputShare'
 import FullTranscriptEditor from './FullTranscriptEditor'
-import { buildOpeningHeadlinePatch, captionKey, cuesInPlaybackOrder, cuesInScenes, formatTranscriptText, replaceTranscriptText, upsertEditableCueText, withoutEndingPunctuation, type SubtitlePreviewPosition } from './virtualTimeline'
+import { buildOpeningHeadlinePatch, captionKey, cuesInPlaybackOrder, cuesInScenes, formatOpeningHeadlineInput, formatTranscriptText, replaceTranscriptText, upsertEditableCueText, withoutEndingPunctuation, type SubtitlePreviewPosition } from './virtualTimeline'
 
 export type InspectorTab = 'frame' | 'captions' | 'cover'
 
@@ -74,7 +74,11 @@ export default function EditorInspector({
   onShot,
   framing,
   onAutoFrame,
+  onCancelAutoFrame,
   onInstallFraming,
+  silenceTrim,
+  onTrimSilences,
+  onUndoSilenceTrim,
   coverControl,
   onExportForCover,
   exportBusy,
@@ -106,7 +110,11 @@ export default function EditorInspector({
   onShot: (sceneId: string, changes: Partial<CropPoint>, coalesceKey?: string) => void
   framing: FramingState
   onAutoFrame: () => void
+  onCancelAutoFrame?: () => void
   onInstallFraming: () => void
+  silenceTrim?: SilenceTrimState
+  onTrimSilences?: () => void
+  onUndoSilenceTrim?: () => void
   coverControl?: React.ReactNode
   onExportForCover?: () => void
   exportBusy?: boolean
@@ -156,11 +164,27 @@ export default function EditorInspector({
   }, [canRemix, tab, transcriptMode, onRemixModeChange])
 
   const clonerEnabled = useFlag('studio_template_cloner_v1') === true
-  const { items: catalogItems, installed } = useTemplateCatalog()
+  const { items: rawCatalogItems, installed: rawInstalled } = useTemplateCatalog()
   const locale = getLocale()
+
+  const draftTemplateAspect: 'landscape' | 'portrait' = draft.aspect === 'landscape' ? 'landscape' : 'portrait'
+  const matchesDraftAspect = (item: (typeof rawCatalogItems)[number]) => {
+    if (Array.isArray(item.aspects) && item.aspects.length > 0) {
+      return item.aspects.includes(draftTemplateAspect)
+    }
+    if (item.id === 'classic') return true
+    const isLandscapeSlug = /_16x9$|_landscape$|^landscape_/.test(item.id)
+    return draftTemplateAspect === 'landscape' ? isLandscapeSlug : !isLandscapeSlug
+  }
+  const catalogItems = useMemo(() => rawCatalogItems.filter(matchesDraftAspect), [rawCatalogItems, draftTemplateAspect])
+  const installed = useMemo(() => rawInstalled.filter(matchesDraftAspect), [rawInstalled, draftTemplateAspect])
 
   const showTemplate = Boolean(templateEditable)
   const selectTemplate = (templateId: string) => {
+    if (draft.aspect === 'landscape') {
+      patch({ html_template: templateId })
+      return
+    }
     if (draft.aspect !== 'portrait') {
       patch({
         html_template: templateId,
@@ -178,7 +202,16 @@ export default function EditorInspector({
   const runtime = framing.status?.status
 
   const pkg = draft.packaging
-  const headlineValue = pkg?.title_lines?.length ? pkg.title_lines.join('\n') : (draft.hook || '')
+  const storedHeadline = pkg?.title_enabled === false
+    ? ''
+    : pkg?.title_lines?.length
+      ? formatOpeningHeadlineInput(pkg.title_lines)
+      : (draft.hook || '')
+  const [headlineTyping, setHeadlineTyping] = useState<string | null>(null)
+  useEffect(() => {
+    setHeadlineTyping(null)
+  }, [draft.id])
+  const headlineValue = headlineTyping ?? storedHeadline
   const subtitlesOn = pkg ? pkg.captions_enabled !== false : draft.subtitles
   const displayCues = useMemo(() => cuesInScenes(cues, draft.scenes), [cues, draft.scenes])
   const fullTranscript = transcriptMode === 'full'
@@ -347,9 +380,14 @@ export default function EditorInspector({
         {tab === 'frame' ? (
           <div className="studio-wb-stack">
             {showTemplate && installed.length > 0 && (
-              <div className="studio-wb-section">
+              <div className="studio-wb-section" data-testid="editor-template-section" data-template-aspect={draftTemplateAspect}>
                 <div className="studio-wb-sec-head">
-                  <span className="studio-wb-sec-label">{t('模板')}</span>
+                  <span className="studio-wb-sec-label">
+                    {t('模板')}
+                    <span className="studio-wb-aspect-lock" data-testid="editor-aspect-lock-badge">
+                      {draftTemplateAspect === 'landscape' ? t('editor.aspect_lock_16_9') : t('editor.aspect_lock_9_16')}
+                    </span>
+                  </span>
                   <div className="studio-wb-sec-actions">
                     {clonerEnabled && (
                       <button type="button" className="studio-wb-pill-btn" onClick={() => setCloneOpen(true)}>
@@ -362,9 +400,34 @@ export default function EditorInspector({
                         {t('editing_style.view_all', { count: catalogItems.length })} ›
                       </button>
                     )}
+                    <button
+                      type="button"
+                      className="studio-wb-pill-btn"
+                      data-testid="editor-more-templates-link"
+                      onClick={() => {
+                        const target = `/styles?aspect=${draftTemplateAspect}`
+                        if (typeof window === 'undefined') return
+                        if (window.location?.hash?.startsWith('#/')) {
+                          window.location.hash = `#${target}`
+                        } else if (typeof window.history?.pushState === 'function') {
+                          window.history.pushState(null, '', target)
+                          window.dispatchEvent(new PopStateEvent('popstate'))
+                        } else {
+                          window.location.assign(target)
+                        }
+                      }}
+                    >
+                      {draftTemplateAspect === 'landscape' ? t('editor.more_landscape_templates') : t('editor.more_portrait_templates')}
+                    </button>
                   </div>
                 </div>
-                <div className="studio-wb-tpl-grid-916" role="radiogroup" aria-label={t('模板')}>
+                <div
+                  className={draftTemplateAspect === 'landscape' ? 'studio-wb-tpl-grid-169' : 'studio-wb-tpl-grid-916'}
+                  data-testid="editor-template-grid"
+                  data-aspect={draftTemplateAspect}
+                  role="radiogroup"
+                  aria-label={t('模板')}
+                >
                   {featuredTemplates.map(item => {
                     const checked = selectedTemplateId === item.id
                     return (
@@ -373,11 +436,12 @@ export default function EditorInspector({
                         key={item.id}
                         role="radio"
                         aria-checked={checked}
-                        className="studio-wb-tpl-card"
+                        data-style-id={item.id}
+                        className={`studio-wb-tpl-card${draftTemplateAspect === 'landscape' ? ' is-landscape' : ''}`}
                         onClick={() => selectTemplate(item.id)}
                       >
-                        <div className="studio-wb-tpl-thumb-916">
-                          <img src={posterForTemplate(item.id, item)} alt="" loading="lazy" />
+                        <div className={draftTemplateAspect === 'landscape' ? 'studio-wb-tpl-thumb-169' : 'studio-wb-tpl-thumb-916'}>
+                          <img src={draftTemplateAspect === 'landscape' ? posterForTemplate(item.id, item, 'landscape') : posterForTemplate(item.id, item)} alt="" loading="lazy" />
                         </div>
                         <span className="studio-wb-tpl-name">{templateName(item)}</span>
                       </button>
@@ -430,9 +494,16 @@ export default function EditorInspector({
                   <Row label={t('人物居中')}>
                     <div className="studio-actions">
                       {runtime === 'installed' && (
-                        <Btn size="sm" loading={framing.busy} disabled={framing.busy} onClick={onAutoFrame}>
-                          {t(framing.busy ? '分析中…' : '自动取景')}
-                        </Btn>
+                        <>
+                          <Btn size="sm" loading={framing.busy} disabled={framing.busy || silenceTrim?.busy} onClick={onAutoFrame}>
+                            {t(framing.busy ? '分析中…' : '自动取景')}
+                          </Btn>
+                          {framing.busy && onCancelAutoFrame && (
+                            <Btn size="sm" variant="text" data-testid="inspector-cancel-autoframe-btn" onClick={onCancelAutoFrame}>
+                              {t('取消')}
+                            </Btn>
+                          )}
+                        </>
                       )}
                       {runtime === 'not_installed' && (
                         <Btn size="sm" onClick={onInstallFraming}>{t('安装自动取景')}</Btn>
@@ -473,15 +544,90 @@ export default function EditorInspector({
             </div>
 
             <div className="studio-wb-section">
-              <span className="studio-wb-sec-label">{t('画面标题')}</span>
+              {pkg ? (
+                <Row label={t('画面标题')}>
+                  <Switch
+                    size="small"
+                    data-testid="inspector-title-enabled-switch"
+                    aria-label={t('显示画面标题')}
+                    checked={pkg.title_enabled !== false}
+                    onChange={checked => patch({ packaging: { ...pkg, title_enabled: checked } })}
+                  />
+                </Row>
+              ) : (
+                <span className="studio-wb-sec-label">{t('画面标题')}</span>
+              )}
               <input
                 className="ac-input"
                 aria-label={t('画面标题')}
                 maxLength={120}
                 value={headlineValue}
                 placeholder={t('输入画面标题（留空则不显示）')}
-                onChange={e => patch(buildOpeningHeadlinePatch(draft, e.target.value), 'hook')}
+                onChange={e => {
+                  setHeadlineTyping(e.target.value)
+                  patch(buildOpeningHeadlinePatch(draft, e.target.value), 'hook')
+                }}
+                onBlur={() => setHeadlineTyping(null)}
               />
+            </div>
+
+            <div className="studio-wb-section">
+              <Row label={t('原声')} hint={t('关闭后成片静音。')}>
+                <Switch
+                  size="small"
+                  data-testid="inspector-original-audio-switch"
+                  aria-label={t('原声')}
+                  checked={draft.original_audio}
+                  onChange={checked => patch({ original_audio: checked })}
+                />
+              </Row>
+              {draft.original_audio && onTrimSilences && (
+                <Row
+                  stack
+                  label={t('去停顿')}
+                  hint={
+                    <span
+                      role={silenceTrim?.error ? 'alert' : 'status'}
+                      aria-live="polite"
+                      data-testid="inspector-silence-trim-status"
+                    >
+                      {silenceTrim?.busy ? t('正在检测画面中的长停顿…')
+                        : silenceTrim?.error ? silenceTrim.error
+                          : silenceTrim?.result
+                            ? (silenceTrim.result.removed_count > 0
+                              ? t('已剪掉 {{count}} 处长停顿，共省去 {{sec}} 秒。', {
+                                count: silenceTrim.result.removed_count,
+                                sec: silenceTrim.result.removed_sec.toFixed(1),
+                              })
+                              : t('当前片段已经很紧凑，没有明显长停顿。'))
+                            : t('自动剪掉口播中的长停顿与气口，保留自然换气，不影响字幕同步。')}
+                    </span>
+                  }
+                >
+                  <div className="studio-actions">
+                    <Btn
+                      size="sm"
+                      data-testid="inspector-trim-silences-btn"
+                      loading={silenceTrim?.busy}
+                      disabled={silenceTrim?.busy || framing.busy}
+                      onClick={onTrimSilences}
+                    >
+                      {t('一键去停顿')}
+                    </Btn>
+                    {silenceTrim?.canUndo && onUndoSilenceTrim && (
+                      <Btn
+                        size="sm"
+                        variant="text"
+                        data-testid="inspector-undo-silence-trim-btn"
+                        disabled={silenceTrim?.busy || framing.busy}
+                        onClick={onUndoSilenceTrim}
+                      >
+                        {t('还原停顿')}
+                      </Btn>
+                    )}
+                  </div>
+                </Row>
+              )}
             </div>
           </div>
         ) : tab === 'captions' ? (
@@ -847,11 +993,13 @@ export default function EditorInspector({
                   if (item.installed) {
                     selectTemplate(item.id)
                     setGalleryOpen(false)
+                  } else {
+                    void handleInstallAndSelect(item.id)
                   }
                 }}
               >
-                <div className="studio-style-thumb studio-style-thumb--916">
-                  <img src={posterForTemplate(item.id, item)} alt="" loading="lazy" />
+                <div className={`studio-style-thumb ${draftTemplateAspect === 'landscape' ? 'studio-style-thumb--169' : 'studio-style-thumb--916'}`}>
+                  <img src={draftTemplateAspect === 'landscape' ? posterForTemplate(item.id, item, 'landscape') : posterForTemplate(item.id, item)} alt="" loading="lazy" />
                   {!item.installed && (
                     <button
                       type="button"
@@ -862,7 +1010,7 @@ export default function EditorInspector({
                         void handleInstallAndSelect(item.id)
                       }}
                     >
-                      {busy ? t('editing_style.installing') : t('editing_style.install')}
+                      {busy ? t('editing_style.installing') : `↓ ${t('styles_lib.action_get')}`}
                     </button>
                   )}
                 </div>

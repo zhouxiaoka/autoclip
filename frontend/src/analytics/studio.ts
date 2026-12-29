@@ -6,7 +6,7 @@ import { ERROR_CODE, errorCode, safeStudioProperties, telemetryId, type Properti
 /** Only allowlisted values and randomly generated telemetry correlation tokens leave the app.
  * Internal project/job IDs, URLs, filenames, content and model output stay local. */
 export async function observeStudioOperation<T>(
-  name: 'studio_import' | 'studio_confirm' | 'studio_export' | 'studio_rescreen' | 'studio_plan_update' | 'studio_draft_create' | 'studio_draft_save' | 'studio_draft_duplicate' | 'studio_rewrite' | 'studio_analysis_preferences' | 'vision_provider_test' | 'vision_provider_save' | 'social_publish' | 'studio_auto_frame' | 'studio_framing_install' | 'studio_platform_append' | 'studio_variant_retry' | 'studio_variant_produce' | 'studio_post_save' | 'studio_cover_redesign',
+  name: 'studio_import' | 'studio_confirm' | 'studio_export' | 'studio_rescreen' | 'studio_retry' | 'studio_plan_update' | 'studio_draft_create' | 'studio_draft_save' | 'studio_draft_duplicate' | 'studio_rewrite' | 'studio_analysis_preferences' | 'vision_provider_test' | 'vision_provider_save' | 'social_publish' | 'studio_auto_frame' | 'studio_framing_install' | 'studio_platform_append' | 'studio_variant_retry' | 'studio_variant_produce' | 'studio_post_save' | 'studio_cover_redesign',
   action: () => Promise<T>, accepted: (result: T, props: Properties) => void = () => {}, properties: Record<string, unknown> = {},
 ): Promise<T> {
   const props = safeStudioProperties({ ...properties, operation_id: telemetryId() })
@@ -123,8 +123,10 @@ export function trackLegacyEntry(properties: Record<string, unknown>, assigned: 
   trackAssigned('studio_legacy_entry_used', properties, assigned)
 }
 
+export type RenderVariant = 'automotion_enhanced' | 'packaging_only' | 'raw'
+
 /** Enum/boolean summary of one output variant for delivery events; never titles, captions or names. */
-export type VariantProperties = { strategy_id?: string; template?: string; packaging_style?: string; framing?: string; artifact_type?: 'video' | 'publish_kit' | 'combined' | 'cover_3x4'; outro_applied?: boolean; recommended_template?: string; accepted_recommendation?: boolean; matcher_version?: 'v1' | 'v2'; candidate_rank?: number; collection?: string; archetype?: string; exploration_slot?: boolean }
+export type VariantProperties = { strategy_id?: string; template?: string; packaging_style?: string; framing?: string; artifact_type?: 'video' | 'publish_kit' | 'combined' | 'cover_3x4'; outro_applied?: boolean; recommended_template?: string; accepted_recommendation?: boolean; matcher_version?: 'v1' | 'v2'; candidate_rank?: number; collection?: string; archetype?: string; exploration_slot?: boolean; render_variant?: RenderVariant; automotion_available?: boolean }
 
 /** Share intent only: which enum target, never the caption, title or link text. */
 export function trackOutputShare(projectId: string, properties: { share_target: 'copy_caption' | 'use_case_discussion' | 'copy_and_save' | 'github_star' | 'creator_launcher' } & VariantProperties) {
@@ -159,8 +161,22 @@ export function trackHookApplied(
 }
 
 /** First play of a rendered output video on a result card; enum properties only. */
-export function trackOutputPlayed(projectId: string, properties: VariantProperties = {}) {
-  captureBusinessEvent('studio_output_played', safeStudioProperties({ ...workflow.context(projectId), ...properties }))
+export function trackOutputPlayed(projectId: string, properties: VariantProperties = {}, jobId?: string) {
+  captureBusinessEvent('studio_output_played', safeStudioProperties({ ...workflow.context(projectId, jobId), ...properties }))
+}
+
+/** Session-level playback summary emitted at most once per played output (on end or unmount). */
+export function trackOutputPlayEnded(
+  projectId: string,
+  properties: VariantProperties & {
+    clip_duration_ms?: number
+    watch_duration_ms: number
+    watch_ratio?: number
+    completed_playback: boolean
+  },
+  jobId?: string,
+) {
+  captureBusinessEvent('studio_output_play_ended', safeStudioProperties({ ...workflow.context(projectId, jobId), ...properties }))
 }
 
 /** User clicked the opt-in AutoMotion Beta button on a completed output variant card. */

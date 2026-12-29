@@ -136,6 +136,22 @@ def _scan_speakers_subprocess(video: Path, scenes) -> list[dict[str, Any]]:
                 code="timeout",
             ) from None
         if completed.returncode != 0 or not out_path.is_file():
+            err_tail = ""
+            raw_err = getattr(completed, "stderr", None)
+            if isinstance(raw_err, (bytes, bytearray)):
+                raw_err = raw_err.decode("utf-8", errors="replace")
+            if isinstance(raw_err, str):
+                lines = [ln.strip() for ln in raw_err.splitlines() if ln.strip()]
+                if lines:
+                    err_tail = lines[-1][:160]
+            if err_tail:
+                import logging
+
+                logging.getLogger(__name__).warning(
+                    "framing_worker exited with code=%s (tail=%s)",
+                    completed.returncode,
+                    err_tail,
+                )
             raise RuntimeError(f"人物取景子进程异常退出（exit={completed.returncode}）")
         raw_scans = json.loads(out_path.read_text(encoding="utf-8"))
     restored: list[dict[str, Any]] = []

@@ -162,6 +162,7 @@ export type AutoMotionMode = 'top1' | 'all' | 'off'
 export interface AutoMotionBetaState {
   status: 'idle' | 'running' | 'enhanced' | 'kept_live' | 'fallback' | 'failed'
   active_version: 'original' | 'enhanced'
+  eligible?: boolean
   stage?: 'analyzing' | 'designing' | 'rendering' | ''
   trigger?: 'auto' | 'manual'
   enhanced_job_id?: string | null
@@ -185,6 +186,7 @@ export interface OutputVariant {
   cover?: 'design' | 'ai' | null
   cover_job?: { job_id: string; status: 'queued' | 'running' | 'completed' | 'failed'; error?: string } | null
   qa?: QaReport | null
+  automotion_eligible?: boolean
   automotion_beta?: AutoMotionBetaState | null
 }
 export interface PostCopy { title: string; description: string; tags: string[]; language?: AudienceLanguage | null }
@@ -202,6 +204,8 @@ export interface GenerationState {
   html_template?: string
   recommended_template?: 'editorial' | 'street' | 'classic'
   accepted_recommendation?: boolean
+  automotion_auto_pending?: boolean
+  automotion_auto_pending_ids?: string[]
 }
 export interface PlatformStrategySummary {
   id: string; label: string; aspect: 'portrait' | 'landscape' | 'original'; duration_policy: 'short' | 'long' | 'adaptive'
@@ -267,6 +271,7 @@ export interface ImportOptions {
   duration: number | null; instruction: string
   portrait_style?: 'auto' | 'interview' | 'podcast'
   html_template?: string
+  landscape_template?: string
   workflow_mode?: 'clip' | 'auto_edit'
   motion_skin?: 'kinetic_frameless' | 'warm_paper_collage' | 'swiss_editorial'
   source_window?: SourceWindow | null

@@ -426,3 +426,37 @@
   background: color-mix(in srgb, var(--ac-error) 10%, var(--ac-card));
   transform: scale(1.06);
 }
+
+
+/* === v1.8.4 Editor Inspector Landscape 16:9 Template Grid & Aspect Lock === */
+.studio-wb-aspect-lock {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ac-text-secondary);
+  background: var(--ac-surface-subtle, rgba(128, 128, 128, 0.12));
+}
+.studio-wb-tpl-grid-169 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.studio-wb-tpl-thumb-169 {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--ac-surface-subtle);
+}
+.studio-wb-tpl-thumb-169 img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.studio-style-thumb--169 {
+  aspect-ratio: 16 / 9;
+}

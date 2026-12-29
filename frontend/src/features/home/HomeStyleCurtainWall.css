@@ -482,3 +482,47 @@
   border-radius: 50%;
   background: #22c55e;
 }
+
+
+/* === v1.8.4 Round 2: Landscape 16:9 & Dual-Aspect Home Curtain Marquee === */
+.ac-glass-stream__aspect-tag {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ac-text-secondary);
+  background: var(--ac-surface-subtle, rgba(128, 128, 128, 0.1));
+}
+.ac-glass-stream__row--landscape {
+  gap: 14px;
+}
+.ac-glass-tile--landscape {
+  width: 264px !important;
+  height: 148px !important;
+  aspect-ratio: 16 / 9;
+  flex: 0 0 auto;
+}
+.ac-glass-tile--landscape.is-selected {
+  box-shadow: 0 0 0 2px var(--ac-accent, #111), 0 10px 24px rgba(0, 0, 0, 0.16);
+}
+.ac-glass-dual-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ac-glass-dual-subhead {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ac-text-secondary);
+  margin-bottom: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-glass-stream__lane {
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .ac-glass-stream__row--landscape {
+    animation: none !important;
+  }
+}

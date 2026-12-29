@@ -3,7 +3,43 @@ export type BuiltinTemplateChoice = (typeof HTML_TEMPLATE_CHOICES)[number]
 export type HtmlTemplateChoice = string
 export type EditingStyle = HtmlTemplateChoice
 export const DEFAULT_HTML_TEMPLATE: BuiltinTemplateChoice = 'editorial'
+export const DEFAULT_ZH_HTML_TEMPLATE: BuiltinTemplateChoice = 'classic'
 export const TEMPLATE_SLUG_RE = /^[a-z][a-z0-9_-]{1,63}$/
+
+export function isChineseLocale(locale?: string | null): boolean {
+  const raw = (locale ?? '').trim().toLowerCase()
+  return raw === 'zh' || raw.startsWith('zh-') || raw.startsWith('zh_')
+}
+
+function runtimeUiLocale(): string {
+  try {
+    if (typeof document !== 'undefined' && document.documentElement?.lang) {
+      return document.documentElement.lang
+    }
+  } catch { /* ignore */ }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem('autoclip.language')
+      if (saved && saved !== 'system') return saved
+    }
+  } catch { /* ignore */ }
+  try {
+    if (typeof navigator !== 'undefined' && navigator.language) {
+      return navigator.language
+    }
+  } catch { /* ignore */ }
+  return ''
+}
+
+/**
+ * Locale-aware default editing style.
+ * Chinese UI defaults to built-in `classic` (maps to the classic ASS `interview_zh` packaging family,
+ * always bundled offline with zero Chromium overhead). Non-Chinese UI keeps `editorial`.
+ */
+export function defaultEditingStyle(locale?: string | null): BuiltinTemplateChoice {
+  const effective = locale !== undefined ? locale : runtimeUiLocale()
+  return isChineseLocale(effective) ? DEFAULT_ZH_HTML_TEMPLATE : DEFAULT_HTML_TEMPLATE
+}
 
 export function isBuiltinTemplate(value: string | undefined): value is BuiltinTemplateChoice {
   return Boolean(value && (HTML_TEMPLATE_CHOICES as readonly string[]).includes(value))
@@ -35,14 +71,14 @@ const EMPTY_SIGNALS: StyleSignals = {
   scene: 'unknown', people: 'unknown', pace: 'unknown', captions: 'unknown', duration_bucket: 'unknown',
 }
 
-export function chosenTemplate(value: string | undefined): HtmlTemplateChoice {
-  return value && isValidTemplateChoice(value) ? value : DEFAULT_HTML_TEMPLATE
+export function chosenTemplate(value: string | undefined, locale?: string | null): HtmlTemplateChoice {
+  return value && isValidTemplateChoice(value) ? value : defaultEditingStyle(locale)
 }
 
 /** Import fields for the HTML template. The flag-off path sends nothing. */
-export function templateImportFields(enabled: boolean, value: string | undefined, recommended?: string | null): { html_template?: HtmlTemplateChoice; recommended_template?: HtmlTemplateChoice } {
+export function templateImportFields(enabled: boolean, value: string | undefined, recommended?: string | null, locale?: string | null): { html_template?: HtmlTemplateChoice; recommended_template?: HtmlTemplateChoice } {
   if (!enabled) return {}
-  const html_template = chosenTemplate(value)
+  const html_template = chosenTemplate(value, locale)
   const recommended_template = recommended && isValidTemplateChoice(recommended) ? recommended : undefined
   return recommended_template ? { html_template, recommended_template } : { html_template }
 }
@@ -51,13 +87,13 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback
   return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? value as T : fallback
 }
 
-/** Drop anything that is not an enum. A bad payload becomes the editorial default. */
-export function normalizeRecommendation(raw: unknown): StyleRecommendation | null {
+/** Drop anything that is not an enum. A bad payload falls back to the locale-aware default. */
+export function normalizeRecommendation(raw: unknown, locale?: string | null): StyleRecommendation | null {
   if (!raw || typeof raw !== 'object') return null
   const body = raw as Record<string, unknown>
   const signals = body.signals && typeof body.signals === 'object' ? body.signals as Record<string, unknown> : {}
   return {
-    template: typeof body.template === 'string' && isValidTemplateChoice(body.template) ? body.template : 'editorial',
+    template: typeof body.template === 'string' && isValidTemplateChoice(body.template) ? body.template : defaultEditingStyle(locale),
     reason_code: oneOf(body.reason_code, REASON_CODES, 'default'),
     ...(body.matcher_version === 'v1' || body.matcher_version === 'v2' ? { matcher_version: body.matcher_version } : {}),
     signals: {
@@ -70,12 +106,12 @@ export function normalizeRecommendation(raw: unknown): StyleRecommendation | nul
   }
 }
 
-export function recommendationTimedOut(): StyleRecommendation {
-  return { template: 'editorial', reason_code: 'timeout', signals: { ...EMPTY_SIGNALS } }
+export function recommendationTimedOut(locale?: string | null): StyleRecommendation {
+  return { template: defaultEditingStyle(locale), reason_code: 'timeout', signals: { ...EMPTY_SIGNALS } }
 }
 
-export function recommendationFailed(): StyleRecommendation {
-  return { template: 'editorial', reason_code: 'default', signals: { ...EMPTY_SIGNALS } }
+export function recommendationFailed(locale?: string | null): StyleRecommendation {
+  return { template: defaultEditingStyle(locale), reason_code: 'default', signals: { ...EMPTY_SIGNALS } }
 }
 
 /** A manual choice wins. Otherwise the recommendation replaces the preselected style. */

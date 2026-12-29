@@ -134,7 +134,13 @@ def download_plan() -> List[tuple]:
         if plan:
             plan.append(("huggingface", OFFICIAL_ENDPOINT))
             return plan
-    return [("huggingface", OFFICIAL_ENDPOINT), ("hf-mirror", MIRROR_ENDPOINT)]
+    # Even when huggingface.co answers the HEAD probe (e.g. half-working proxy or HTTP error),
+    # keep ModelScope as a fallback in the auto chain whenever reachable so mainland China users
+    # never stall permanently on hf-mirror 302 redirects.
+    fallback: List[tuple] = [("huggingface", OFFICIAL_ENDPOINT), ("hf-mirror", MIRROR_ENDPOINT)]
+    if _reachable(MODELSCOPE_ENDPOINT):
+        fallback.append(("modelscope", MODELSCOPE_ENDPOINT))
+    return fallback
 
 
 def _download_from_modelscope(
@@ -747,15 +753,27 @@ class WhisperModelManager:
             _disable_xet()
             os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", str(int(_HF_STALL_TIMEOUT_SEC)))
             os.environ.setdefault("HF_HUB_ETAG_TIMEOUT", "15")
-            from huggingface_hub import snapshot_download
-            _disable_xet()
-            try:
-                from huggingface_hub import constants as _hf_constants
-                _hf_constants.HF_HUB_DOWNLOAD_TIMEOUT = int(_HF_STALL_TIMEOUT_SEC)
-                _hf_constants.HF_HUB_ETAG_TIMEOUT = 15
-            except Exception:  # noqa: BLE001
-                pass
             _silence_download_progress()
+            snapshot_download = None
+
+            def _ensure_snapshot_download():
+                nonlocal snapshot_download
+                if snapshot_download is not None:
+                    return snapshot_download
+                _disable_xet()
+                from huggingface_hub import snapshot_download as _sd
+
+                _disable_xet()
+                try:
+                    from huggingface_hub import constants as _hf_constants
+
+                    _hf_constants.HF_HUB_DOWNLOAD_TIMEOUT = int(_HF_STALL_TIMEOUT_SEC)
+                    _hf_constants.HF_HUB_ETAG_TIMEOUT = 15
+                except Exception:  # noqa: BLE001
+                    pass
+                snapshot_download = _sd
+                return snapshot_download
+
             plan = download_plan()
             failures = []
             for index, (source, endpoint) in enumerate(plan):
@@ -776,8 +794,10 @@ class WhisperModelManager:
                                     if cur and cur.get("status") == "downloading":
                                         cur["progress"] = max(int(cur.get("progress") or 0), pct)
                             _download_from_modelscope(repo_id, self._model_cache_dir(model_name), progress_cb=_on_progress)
+                            if self.get_local_model_path(model_name) is None:
+                                raise ModelDownloadFailed("incomplete")
                         else:
-                            _fetch_snapshot(snapshot_download, args, repo_id, endpoint)
+                            _fetch_snapshot(_ensure_snapshot_download(), args, repo_id, endpoint)
                         last_source_err = None
                         break
                     except Exception as e:  # noqa: BLE001
