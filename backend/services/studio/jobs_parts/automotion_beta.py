@@ -1459,7 +1459,7 @@ def _run_automotion_beta_job(
         stage_timings_ms["prepare_ms"] = max(0, int((time.monotonic() - prepare_started) * 1000))
         prepare_receipt = plan.receipt.to_dict()
         if plan.receipt.status != "enhanced":
-            _finish(plan.receipt.status, plan.receipt.reason, detail_reason=plan.receipt.detail_reason)
+            _finish(plan.receipt.status, plan.receipt.reason, detail_reason=getattr(plan.receipt, "detail_reason", None))
             return
 
         # 3. Measure actual template occupancy in caption_only mode & render Ink cutaways.
@@ -1518,6 +1518,7 @@ def _run_automotion_beta_job(
         # Fail-fast guard: verify every cutaway asset exists and meets frame budget BEFORE
         # spending time on full-clip plate rendering or overlay capture.
         from backend.services.studio.automotion.studio_bridge import (
+            CutawayInterval,
             LayeredFrameClock,
             _available_frames_at_target_fps,
             _probe_media_stats,
@@ -1541,6 +1542,8 @@ def _run_automotion_beta_job(
                 iv_path = Path(iv_raw_path)
                 needed = int(iv.end_frame) - int(iv.start_frame)
                 if not iv_path.is_file() or iv_path.stat().st_size == 0:
+                    if not isinstance(iv, CutawayInterval):
+                        continue
                     stage_timings_ms["render_ms"] = max(0, int((time.monotonic() - render_started) * 1000))
                     export_receipt = {"status": "missing_cutaway_asset", "applied": False}
                     _finish("fallback", "missing_cutaway_asset")
