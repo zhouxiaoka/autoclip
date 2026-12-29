@@ -2606,6 +2606,15 @@
         "repair_succeeded": {
           "type": "boolean",
           "description": "Whether schema/quote self-healing recovered a valid plan."
+        },
+        "splice_mode": {
+          "type": "string",
+          "enum": [
+            "smart_concat",
+            "single_pass_fallback",
+            "legacy_layered"
+          ],
+          "description": "Video splicing path used to assemble the enhanced AutoMotion clip."
         }
       }
     },
