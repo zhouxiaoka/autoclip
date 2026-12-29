@@ -159,3 +159,132 @@ def test_audit_catalog_v3_triages_featured_vs_longtail(tmp_path: Path):
     rep_fail = VerifyRenderReport('x', '/x', False, [AssertionViolation('A4', 's1', 'overlap')])
     assert classify_triage(rep_fail, featured=True) == 'migrate_v3'
     assert classify_triage(rep_fail, featured=False) == 'retire'
+
+
+def test_audit_catalog_v3_reports_missing_featured_and_non_retiring_errors(tmp_path: Path):
+    """Missing featured templates and load errors must be reported as error/migrate_v3, never retired or dropped."""
+    _write_minimal_template(
+        tmp_path / 'flagship_ok',
+        slug='flagship_ok',
+        js_body='window.setData = () => {}; window.renderFrame = () => "ok"; window.occupiedRects = () => [];\n',
+    )
+    # Folder exists but lacks template.yaml
+    (tmp_path / 'flagship_no_yaml').mkdir()
+    # Non-featured folder with malformed template.yaml -> raises during load_folder
+    bad_yaml_dir = tmp_path / 'longtail_broken_yaml'
+    bad_yaml_dir.mkdir()
+    (bad_yaml_dir / 'template.yaml').write_text('id: [unclosed\n', encoding='utf-8')
+
+    report = audit_template_directory(
+        tmp_path,
+        featured_ids={'flagship_ok', 'flagship_missing', 'flagship_no_yaml'},
+        static_only=True,
+    )
+    by_id = {row['template_id']: row for row in report['templates']}
+    assert report['total'] == 4
+    assert by_id['flagship_ok']['triage'] == 'keep'
+    assert by_id['flagship_missing']['triage'] == 'migrate_v3'
+    assert by_id['flagship_missing']['featured'] is True
+    assert by_id['flagship_no_yaml']['triage'] == 'migrate_v3'
+    assert by_id['longtail_broken_yaml']['triage'] == 'migrate_v3'
+    assert report['summary'] == {'keep': 1, 'migrate_v3': 0, 'retire': 0, 'error': 3}
+
+
+def test_a6_scans_inline_html_scripts_and_spoofed_sdk_files(tmp_path: Path):
+    """A6 must catch inline <script> splitters and spoofed local SDK files while allowing canonical SDK copies."""
+    # 1. Inline <script> in index.html
+    inline_dir = _write_minimal_template(
+        tmp_path / 'inline_splitter',
+        slug='inline_splitter',
+        js_body='window.setData = () => {};\n',
+    )
+    (inline_dir / 'index.html').write_text(
+        '<!doctype html><html><body><script>function pairedPages(cues) { return cues; }</script></body></html>',
+        encoding='utf-8',
+    )
+    inline_v = check_a6_code_purity(inline_dir)
+    assert any(v.code == 'A6' and 'index.html#script1' in v.message for v in inline_v)
+
+    # 2. Spoofed local ac-template-sdk.js
+    spoof_dir = _write_minimal_template(
+        tmp_path / 'spoof_sdk',
+        slug='spoof_sdk',
+        js_body='window.setData = () => {};\n',
+    )
+    (spoof_dir / 'ac-template-sdk.js').write_text(
+        'function pairedPages(cues) { return cues; }\n',
+        encoding='utf-8',
+    )
+    spoof_v = check_a6_code_purity(spoof_dir)
+    assert any(v.code == 'A6' and 'ac-template-sdk.js' in v.message for v in spoof_v)
+
+    # 3. Verified canonical SDK copy from backend/assets/templates/_shared/ac-template-sdk.js
+    canonical_sdk = Path(__file__).resolve().parents[2] / 'backend' / 'assets' / 'templates' / '_shared' / 'ac-template-sdk.js'
+    if canonical_sdk.is_file():
+        canon_dir = _write_minimal_template(
+            tmp_path / 'canonical_sdk',
+            slug='canonical_sdk',
+            js_body='window.setData = () => {};\n',
+        )
+        (canon_dir / 'ac-template-sdk.js').write_bytes(canonical_sdk.read_bytes())
+        assert check_a6_code_purity(canon_dir) == []
+
+
+def test_verify_template_render_rejects_empty_fill_and_runs_render_assertions(tmp_path: Path, monkeypatch):
+    """verify_template_render must reject empty fill outputs and execute DOM assertions when static_only=False."""
+    tpl = _write_minimal_template(
+        tmp_path / 'render_gate_tpl',
+        slug='render_gate_tpl',
+        js_body='window.setData = () => {}; window.renderFrame = () => "ok"; window.occupiedRects = () => [];\n',
+    )
+
+    # 1. static_only=False with failing DOM snapshot -> catches A1, A4, A5
+    def _bad_provider(_folder, _spec, _sc, _fill):
+        return [{
+            'primary_text': 'When you ship an agent, reliability wins.',
+            'secondary_text': '',
+            'rendered_lines': 2,
+            'font_px': 44.0,
+            'element_boxes_px': [{'x': 5, 'y': 320, 'w': 500, 'h': 120}],
+        }]
+
+    rep_bad = verify_template_render(tpl, static_only=False, snapshot_provider=_bad_provider)
+    assert rep_bad.passed is False
+    bad_codes = {v.code for v in rep_bad.violations}
+    assert {'A1', 'A4', 'A5'} <= bad_codes
+
+    # 2. static_only=False with empty snapshots (stub template) -> fails A1
+    rep_empty = verify_template_render(tpl, static_only=False, snapshot_provider=lambda *_: [])
+    assert rep_empty.passed is False
+    assert any(v.code == 'A1' for v in rep_empty.violations)
+
+    # 3. static_only=False when renderer fails -> fails RENDER (incomplete verification)
+    def _boom_provider(*_args):
+        raise RuntimeError('chromium unavailable')
+
+    rep_err = verify_template_render(tpl, static_only=False, snapshot_provider=_boom_provider)
+    assert rep_err.passed is False
+    assert any(v.code == 'RENDER' for v in rep_err.violations)
+
+    # 4. static_only=False with clean non-overlapping snapshot -> passes
+    def _good_provider(_folder, _spec, sc, _fill):
+        return [{
+            'primary_text': 'When you ship an agent, reliability wins.',
+            'secondary_text': '当你交付智能体时，稳定性最重要。' if sc.bilingual else '',
+            'rendered_lines': 2,
+            'font_px': 48.0,
+            'element_boxes_px': [{'x': 80, 'y': 1150, 'w': 900, 'h': 120}],
+        }]
+
+    rep_ok = verify_template_render(tpl, static_only=False, snapshot_provider=_good_provider)
+    assert rep_ok.passed is True
+    assert rep_ok.triage == 'keep'
+
+    # 5. Missing fill inputs (neither screens nor moments) -> fails A1 even in static_only=True
+    from backend.services.studio import overlay_fill
+
+    monkeypatch.setattr(overlay_fill, 'build_fill', lambda *a, **kw: {})
+    rep_no_fill = verify_template_render(tpl, static_only=True)
+    assert rep_no_fill.passed is False
+    assert any(v.code == 'A1' for v in rep_no_fill.violations)
+

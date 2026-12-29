@@ -48,6 +48,18 @@ def audit_template_directory(
 
     results: list[dict[str, Any]] = []
     counts = {'keep': 0, 'migrate_v3': 0, 'retire': 0, 'error': 0}
+    found_ids = {folder.name for folder in folders}
+    for missing_id in sorted(featured_set - found_ids):
+        counts['error'] += 1
+        results.append({
+            'template_id': missing_id,
+            'folder': str(Path(templates_dir) / missing_id),
+            'featured': True,
+            'passed': False,
+            'triage': 'migrate_v3',
+            'error': 'Missing local template folder or template.yaml',
+            'violations': [],
+        })
     for folder in folders:
         is_featured = folder.name in featured_set
         try:
@@ -62,12 +74,12 @@ def audit_template_directory(
                 'folder': str(folder),
                 'featured': is_featured,
                 'passed': False,
-                'triage': 'retire' if not is_featured else 'migrate_v3',
+                'triage': 'migrate_v3',
                 'error': f'{type(exc).__name__}: {exc}',
                 'violations': [],
             })
     return {
-        'total': len(folders),
+        'total': len(results),
         'summary': counts,
         'templates': results,
     }
