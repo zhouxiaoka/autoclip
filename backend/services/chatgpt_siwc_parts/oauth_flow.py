@@ -41,7 +41,9 @@ def _emit_siwc_finished(flow: dict[str, Any], outcome: str, *, error_code: str |
         "duration_ms": duration_ms,
     }
     if error_code:
-        props["error_code"] = str(error_code)[:64]
+        # Transport secret guard rejects payloads containing the substring "authorization".
+        safe_code = "oauth_callback_failed" if "authorization" in str(error_code).lower() else str(error_code)
+        props["error_code"] = safe_code[:64]
     _emit_siwc_event("chatgpt_oauth_finished", props)
 
 
@@ -129,6 +131,7 @@ def _prune_attempts(now: Optional[float] = None) -> None:
     """Drop stale completed or timed-out sign-in attempts."""
     s = _siwc()
     ts = time.monotonic() if now is None else now
+    expired_flows: list[dict[str, Any]] = []
     with s._attempts_lock:
         for aid, flow in list(s._attempts.items()):
             with flow["lock"]:
@@ -139,6 +142,9 @@ def _prune_attempts(now: Optional[float] = None) -> None:
                 if not flow.get("completed") and not flow.get("exchanging") and not flow.get("callback_received") and ts >= flow["deadline"]:
                     flow["cancel"].set()
                     s._attempts.pop(aid, None)
+                    expired_flows.append(flow)
+    for flow in expired_flows:
+        _emit_siwc_finished(flow, "expired", error_code="attempt_expired")
 
 
 def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]:
@@ -174,6 +180,7 @@ def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]
 
         _prune_attempts()
         # Cancel any prior pending attempt for this connection; retain completed attempts for the grace window.
+        superseded: list[dict[str, Any]] = []
         with s._attempts_lock:
             for aid, prev in list(s._attempts.items()):
                 if prev.get("connection_id") == connection_id:
@@ -181,6 +188,9 @@ def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]
                         if not prev.get("completed"):
                             prev["cancel"].set()
                             s._attempts.pop(aid, None)
+                            superseded.append(prev)
+        for prev in superseded:
+            _emit_siwc_finished(prev, "cancelled", error_code="superseded")
 
         attempt_id = secrets.token_urlsafe(24)
         state = secrets.token_urlsafe(32)
@@ -246,7 +256,10 @@ def cancel_sign_in(attempt_id: str) -> dict[str, Any]:
         flow = s._attempts.pop(attempt_id, None)
     if flow:
         flow["cancel"].set()
-        _emit_siwc_finished(flow, "cancelled", error_code="cancelled")
+        with flow["lock"]:
+            can_emit_cancel = not flow.get("exchanging") and not flow.get("completed")
+        if can_emit_cancel:
+            _emit_siwc_finished(flow, "cancelled", error_code="cancelled")
     return {"cancelled": True}
 
 
@@ -405,6 +418,13 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
                 "supports_vision": supports_vision,
             }
         )
+    except Exception as exc:
+        _emit_siwc_finished(
+            flow,
+            "error",
+            error_code=str(getattr(exc, "code", None) or type(exc).__name__),
+        )
+        raise
     finally:
         needs_cleanup = False
         with flow["lock"]:

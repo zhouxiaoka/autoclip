@@ -136,6 +136,8 @@ def test_chatgpt_oauth_loopback_binds_127_and_cancel_emits_finished_once(monkeyp
 
 
 def test_conftest_blocks_non_loopback_sockets_and_allows_loopback():
+    if os.getenv('AUTOCLIP_LIVE_NETWORK_TESTS', '').strip() == '1':
+        pytest.skip('AUTOCLIP_LIVE_NETWORK_TESTS=1 explicitly opts out of network guard')
     # Ambient proxy env vars are stripped by default
     for var in ('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy'):
         assert var not in os.environ
