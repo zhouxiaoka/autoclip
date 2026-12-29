@@ -141,14 +141,34 @@ def checks(
     return [check for name, items in groups.items() if group in ('all', name) for check in items]
 
 
-def pytest_skips(path: Path):
+_MACOS_HARD_KILL_CLEANUP = frozenset({
+    'test_pip_dies_when_backend_gets_sigterm',
+    'test_shutdown_kills_every_live_pip',
+    'test_cancel_kills_pip_and_reports_cancel',
+})
+
+
+def macos_cleanup_passed(path: Path) -> list[str]:
+    """Return sorted names of macOS pip-child cleanup tests that passed in ``path``."""
+    cases = list(ET.parse(path).iter('testcase'))
+    return sorted({
+        case.get('name')
+        for case in cases
+        if case.get('classname', '').split('.')[-1] == 'test_pip_child_guard'
+        and case.get('name') in _MACOS_HARD_KILL_CLEANUP
+        and not any(case.find(tag) is not None for tag in ('skipped', 'failure', 'error'))
+    })
+
+
+def pytest_skips(path: Path, *, sharded: bool = False):
     """Only an external opt-in probe, a foreign-platform test, and the optional hub comparison may skip."""
     rows = []
     cases = list(ET.parse(path).iter('testcase'))
     # The hard-kill guarantee is provided by Windows Job Objects / Linux
-    # PDEATHSIG. macOS must still execute all supported cleanup paths in this run.
-    cleanup = {'test_pip_dies_when_backend_gets_sigterm', 'test_shutdown_kills_every_live_pip',
-               'test_cancel_kills_pip_and_reports_cancel'}
+    # PDEATHSIG. macOS must still execute all supported cleanup paths in this run
+    # (or across the merged shard set when running sharded backend checks).
+    cleanup = _MACOS_HARD_KILL_CLEANUP
+    modules_in_xml = {case.get('classname', '').split('.')[-1] for case in cases}
     covered = {case.get('name') for case in cases
                if case.get('classname', '').split('.')[-1] == 'test_pip_child_guard'
                and not any(case.find(tag) is not None for tag in ('skipped', 'failure', 'error'))}
@@ -157,6 +177,17 @@ def pytest_skips(path: Path):
             continue
         name = case.get('name', '').split('[', 1)[0]
         module = case.get('classname', '')
+        is_macos_hard_kill = (
+            sys.platform == 'darwin'
+            and module.split('.')[-1] in {'test_pip_child_guard', 'test_framing_concurrency'}
+            and name == 'test_pip_dies_when_backend_is_killed_hard'
+            and case.find('skipped').get('message') == 'macOS has no Job Object / PDEATHSIG for kill -9'
+        )
+        deferred = bool(
+            is_macos_hard_kill
+            and sharded
+            and 'test_pip_child_guard' not in modules_in_xml
+        )
         allowed = (module.endswith('test_upload_post_publisher') and name == 'test_live_upload_post_rejects_unknown_key') or (
             module.endswith('test_windows_asyncio') and name == 'test_windows_real_reset_and_subprocess' and os.name != 'nt') or (
             module.endswith('test_whisper_snapshot_repair') and name == 'test_real_hub_copy_layout_does_not_replace_an_existing_file') or (
@@ -164,12 +195,11 @@ def pytest_skips(path: Path):
             and name == 'test_parent_guard_checks_identity_instead_of_pid_one'
             and not sys.platform.startswith('linux')
             and case.find('skipped').get('message') == 'Linux parent-death protection') or (
-            sys.platform == 'darwin'
-            and module.split('.')[-1] in {'test_pip_child_guard', 'test_framing_concurrency'}
-            and name == 'test_pip_dies_when_backend_is_killed_hard'
-            and case.find('skipped').get('message') == 'macOS has no Job Object / PDEATHSIG for kill -9'
-            and cleanup <= covered)
-        rows.append({'test': name, 'allowed': allowed})
+            is_macos_hard_kill and (cleanup <= covered or deferred))
+        row: dict = {'test': name, 'allowed': allowed}
+        if deferred:
+            row['deferred_cleanup_check'] = True
+        rows.append(row)
     return rows
 
 
@@ -241,6 +271,7 @@ def run(
             print(f'Running {name}', flush=True)
             started = time.monotonic()
             skipped = []
+            passed_cleanup: list[str] = []
             coverage = None
             is_pytest = name in ('backend_tests', 'llm_hot_reload_tests', 'redline_backend')
             if is_pytest:
@@ -254,7 +285,9 @@ def run(
                 code = 1
             if is_pytest:
                 try:
-                    skipped = pytest_skips(junit_path)
+                    is_sharded_backend = name == 'backend_tests' and shard is not None
+                    skipped = pytest_skips(junit_path, sharded=is_sharded_backend)
+                    passed_cleanup = macos_cleanup_passed(junit_path) if name == 'backend_tests' else []
                     if name == 'redline_backend':
                         expected = {p.stem for p in (ROOT / 'backend/tests/redline').glob('test_*.py')}
                         cases = list(ET.parse(junit_path).iter('testcase'))
@@ -284,6 +317,8 @@ def run(
             if is_pytest:
                 entry['skipped_tests'] = skipped
                 entry['coverage'] = coverage
+                if name == 'backend_tests' and passed_cleanup:
+                    entry['macos_cleanup_passed'] = passed_cleanup
             report['checks'].append(entry)
             failed = failed or code != 0
             report['status'] = 'failed' if failed else 'running'
@@ -317,6 +352,7 @@ def merge_backend_reports(
     executed_modules: set[str] = set()
     total_tests = 0
     all_skipped: list[dict] = []
+    merged_cleanup_passed: set[str] = set()
     merged_checks: list[dict] = []
     reload_seen = False
 
@@ -343,10 +379,11 @@ def merge_backend_reports(
                 cov = chk.get('coverage') or {}
                 executed_modules.update(cov.get('executed_modules') or [])
                 total_tests += int(cov.get('test_count') or 0)
+                merged_cleanup_passed.update(chk.get('macos_cleanup_passed') or [])
                 if cov.get('missing_modules') or cov.get('missing_reload_cases'):
                     failed = True
                 for srow in chk.get('skipped_tests') or []:
-                    all_skipped.append(srow)
+                    all_skipped.append(dict(srow))
                     if not srow.get('allowed'):
                         failed = True
             else:
@@ -373,6 +410,15 @@ def merge_backend_reports(
                     all_skipped.append(srow)
                     if not srow.get('allowed'):
                         failed = True
+
+    for srow in all_skipped:
+        if srow.get('deferred_cleanup_check'):
+            if _MACOS_HARD_KILL_CLEANUP <= merged_cleanup_passed:
+                srow['allowed'] = True
+            else:
+                srow['allowed'] = False
+                print('BLOCKED: deferred macOS hard-kill skip missing cleanup coverage across shards', file=sys.stderr)
+                failed = True
 
     if expected_total is None or seen_indices != set(range(1, expected_total + 1)):
         print(f'BLOCKED: incomplete shard set {sorted(seen_indices)} / {expected_total}', file=sys.stderr)

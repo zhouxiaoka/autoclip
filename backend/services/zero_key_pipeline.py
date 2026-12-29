@@ -156,7 +156,7 @@ def _run_local_transcription(video_path: Path, output_srt: Path) -> Optional[str
                 output_srt.write_text(srt_text, encoding="utf-8")
                 return "sensevoice_local"
     except Exception as exc:  # noqa: BLE001
-        logger.debug("SenseVoice local transcription skipped: %s", type(exc).__name__)
+        logger.warning("SenseVoice local transcription failed: %s", type(exc).__name__)
 
     try:
         from backend.utils.speech_recognizer import generate_subtitle_for_video
@@ -167,7 +167,7 @@ def _run_local_transcription(video_path: Path, output_srt: Path) -> Optional[str
                 shutil.copy2(generated, output_srt)
             return "whisper_local"
     except Exception as exc:  # noqa: BLE001
-        logger.debug("Whisper local transcription skipped: %s", type(exc).__name__)
+        logger.warning("Whisper local transcription failed: %s", type(exc).__name__)
     return None
 
 
@@ -229,7 +229,7 @@ def _extract_keyframes(video_path: Path, out_dir: Path, duration: float, count: 
             ffmpeg, "-y", "-ss", str(at), "-i", str(video_path),
             "-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "5", str(dst),
         ]
-        res = subprocess.run(cmd, capture_output=True, timeout=20)
+        res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
         if res.returncode == 0 and dst.is_file():
             saved.append(str(dst))
     return saved
@@ -334,7 +334,7 @@ def _grab_frame_jpeg(video_path: Path, at_sec: float) -> Optional[bytes]:
         get_ffmpeg_path(), "-ss", str(max(0.0, at_sec)), "-i", str(video_path),
         "-frames:v", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "3", "-",
     ]
-    res = subprocess.run(cmd, capture_output=True, timeout=20)
+    res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
     if res.returncode == 0 and res.stdout:
         return res.stdout
     return None

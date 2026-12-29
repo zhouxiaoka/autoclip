@@ -35,10 +35,12 @@ def _emit_siwc_finished(flow: dict[str, Any], outcome: str, *, reason: str | Non
             return
         flow["telemetry_finished"] = True
         started_at = flow.get("started_at")
+        callback_received = bool(flow.get("callback_received"))
     duration_ms = max(0, int(round((time.monotonic() - started_at) * 1000))) if isinstance(started_at, (int, float)) else 0
     props: dict[str, Any] = {
         "outcome": outcome,
         "duration_ms": duration_ms,
+        "callback_received": callback_received,
     }
     if reason:
         # Transport secret guard rejects payloads containing the substring "authorization".
@@ -167,6 +169,7 @@ def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]
                 "outcome": "error",
                 "error_code": exc.code,
                 "duration_ms": max(0, int(round((time.monotonic() - started_at) * 1000))),
+                "callback_received": False,
             },
         )
         raise

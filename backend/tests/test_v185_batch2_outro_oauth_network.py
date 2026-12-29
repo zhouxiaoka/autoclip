@@ -72,7 +72,7 @@ def test_event_catalog_copies_byte_identical_and_include_chatgpt_oauth():
     assert not event_catalog.validate_event('chatgpt_oauth_started', {'surface': 'settings'})
     assert not event_catalog.validate_event(
         'chatgpt_oauth_finished',
-        {'outcome': 'error', 'error_code': 'keychain_unavailable', 'duration_ms': 42},
+        {'outcome': 'error', 'error_code': 'keychain_unavailable', 'duration_ms': 42, 'callback_received': False},
     )
 
 

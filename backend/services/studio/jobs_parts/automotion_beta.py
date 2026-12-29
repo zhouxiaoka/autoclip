@@ -327,18 +327,35 @@ def _find_variant_and_draft(data: dict[str, Any], variant_id: str) -> tuple[dict
     return variant, orig_job, draft_dict
 
 
+def _automotion_flag_enabled(data: dict[str, Any] | None, *, features_override: dict[str, Any] | None = None) -> bool:
+    """Enforce ``studio_automotion_beta_v1`` across saved project snapshot, caller snapshot, and live env."""
+    from backend.services.studio.features import automotion_beta_enabled
+
+    if isinstance(features_override, dict) and not automotion_beta_enabled(features_override):
+        return False
+    gen = data.get("generation") if isinstance(data, dict) and isinstance(data.get("generation"), dict) else None
+    saved_features = gen.get("features") if isinstance(gen, dict) and isinstance(gen.get("features"), dict) else None
+    return automotion_beta_enabled(saved_features)
+
+
 def request_automotion_beta(
     project_id: str,
     variant_id: str,
     *,
     trigger: str = "manual",
     auto_motion_mode: str | None = None,
+    features: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Opt-in trigger for AutoMotion Beta on a completed output variant.
 
     Idempotent when already running. Never mutates `variant['render_job_id']`.
     """
     _j = jobs_facade()
+    if not _automotion_flag_enabled(None, features_override=features):
+        raise UserFacingError(
+            "AI 动态图解功能当前已关闭，暂不可用",
+            code="validation",
+        )
     norm_trigger = trigger if trigger in AUTOMOTION_BETA_TRIGGERS else "manual"
     # Validate source video exists before claiming the run.
     source_video = _j.source(project_id)
@@ -351,6 +368,11 @@ def request_automotion_beta(
 
     def claim(data):
         nonlocal started_new, resolved_template
+        if not _automotion_flag_enabled(data, features_override=features):
+            raise UserFacingError(
+                "AI 动态图解功能当前已关闭，暂不可用",
+                code="validation",
+            )
         variant, orig_job, draft_dict = _find_variant_and_draft(data, variant_id)
         aspect = str(draft_dict.get("aspect") or variant.get("aspect") or "portrait")
         if aspect not in ("portrait", "landscape"):
@@ -1531,6 +1553,9 @@ def _project_auto_motion_mode(
     mode_override: Any = None,
 ) -> str:
     """Resolve effective `auto_motion_mode` (`top1` | `all` | `off`) for a project."""
+    if not _automotion_flag_enabled(data):
+        return "off"
+
     from backend.services import automotion_settings
 
     if mode_override is not None and str(mode_override).strip() != "":
@@ -1610,7 +1635,7 @@ def _select_progressive_candidates(
     - ``top1`` -> [best_speaking_variant] ranked by (non_demo_speaking, score, display_order)
     - ``all`` -> all eligible variants in display order
     """
-    if mode == "off":
+    if mode == "off" or not _automotion_flag_enabled(data):
         return []
 
     _j = jobs_facade()
@@ -1738,6 +1763,9 @@ def schedule_progressive_automotion(
         if isinstance(gen_now, dict) and gen_now.get("automotion_auto_pending"):
             _clear_automotion_auto_pending(project_id)
         return False
+
+    if not _automotion_flag_enabled(data):
+        return _bail()
 
     # Fast zero-DB, zero-subprocess check: must have source video and at least one real MP4 on disk.
     try:
