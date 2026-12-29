@@ -29,7 +29,7 @@ def _emit_siwc_event(event: str, properties: dict[str, Any]) -> None:
         pass
 
 
-def _emit_siwc_finished(flow: dict[str, Any], outcome: str, *, error_code: str | None = None) -> None:
+def _emit_siwc_finished(flow: dict[str, Any], outcome: str, *, reason: str | None = None) -> None:
     with flow["lock"]:
         if flow.get("telemetry_finished"):
             return
@@ -40,9 +40,9 @@ def _emit_siwc_finished(flow: dict[str, Any], outcome: str, *, error_code: str |
         "outcome": outcome,
         "duration_ms": duration_ms,
     }
-    if error_code:
+    if reason:
         # Transport secret guard rejects payloads containing the substring "authorization".
-        safe_code = "oauth_callback_failed" if "authorization" in str(error_code).lower() else str(error_code)
+        safe_code = "oauth_callback_failed" if "authorization" in str(reason).lower() else str(reason)
         props["error_code"] = safe_code[:64]
     _emit_siwc_event("chatgpt_oauth_finished", props)
 
@@ -144,7 +144,7 @@ def _prune_attempts(now: Optional[float] = None) -> None:
                     s._attempts.pop(aid, None)
                     expired_flows.append(flow)
     for flow in expired_flows:
-        _emit_siwc_finished(flow, "expired", error_code="attempt_expired")
+        _emit_siwc_finished(flow, "expired", reason="attempt_expired")
 
 
 def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]:
@@ -190,7 +190,7 @@ def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]
                             s._attempts.pop(aid, None)
                             superseded.append(prev)
         for prev in superseded:
-            _emit_siwc_finished(prev, "cancelled", error_code="superseded")
+            _emit_siwc_finished(prev, "cancelled", reason="superseded")
 
         attempt_id = secrets.token_urlsafe(24)
         state = secrets.token_urlsafe(32)
@@ -219,7 +219,7 @@ def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]
         try:
             redirect_uri = s._start_loopback_callback(flow, cfg.callback_port)
         except s.SIWCError as exc:
-            _emit_siwc_finished(flow, "error", error_code=exc.code)
+            _emit_siwc_finished(flow, "error", reason=exc.code)
             raise
         flow["redirect_uri"] = redirect_uri
 
@@ -259,7 +259,7 @@ def cancel_sign_in(attempt_id: str) -> dict[str, Any]:
         with flow["lock"]:
             can_emit_cancel = not flow.get("exchanging") and not flow.get("completed")
         if can_emit_cancel:
-            _emit_siwc_finished(flow, "cancelled", error_code="cancelled")
+            _emit_siwc_finished(flow, "cancelled", reason="cancelled")
     return {"cancelled": True}
 
 
@@ -303,7 +303,7 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
         _emit_siwc_finished(
             flow,
             early_status if early_status in ("cancelled", "expired") else "error",
-            error_code=str(early_result.get("reason") or early_status),
+            reason=str(early_result.get("reason") or early_status),
         )
         return early_result
 
@@ -317,9 +317,9 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
         if st == "connected":
             _emit_siwc_finished(flow, "success")
         elif st == "cancelled":
-            _emit_siwc_finished(flow, "cancelled", error_code="cancelled")
+            _emit_siwc_finished(flow, "cancelled", reason="cancelled")
         else:
-            _emit_siwc_finished(flow, "error", error_code=str(result.get("reason") or "unknown"))
+            _emit_siwc_finished(flow, "error", reason=str(result.get("reason") or "unknown"))
         return dict(result)
 
     connection_id = flow["connection_id"]
@@ -422,7 +422,7 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
         _emit_siwc_finished(
             flow,
             "error",
-            error_code=str(getattr(exc, "code", None) or type(exc).__name__),
+            reason=str(getattr(exc, "code", None) or type(exc).__name__),
         )
         raise
     finally:
