@@ -16,7 +16,7 @@ from .infographic import WindowBudget
 
 class ModelPolicy(Record):
     allow_cloud_llm: bool
-    max_calls: int = Field(ge=0, le=1)
+    max_calls: int = Field(ge=0, le=2)
     timeout_s: float = Field(default=40, gt=0)
 
 

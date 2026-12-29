@@ -27,7 +27,13 @@ def _json(value):
         require(sep, "unfinished_reasoning")
         text = text.strip()
     fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", text, re.IGNORECASE | re.DOTALL)
-    return json.loads(fence[1] if fence else text, object_pairs_hook=_object)
+    if fence:
+        return json.loads(fence[1], object_pairs_hook=_object)
+    # Some models prepend a brief lead-in sentence before a single fenced JSON block.
+    fences = re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.IGNORECASE | re.DOTALL)
+    if len(fences) == 1:
+        return json.loads(fences[0], object_pairs_hook=_object)
+    return json.loads(text, object_pairs_hook=_object)
 
 
 def decision(response):
