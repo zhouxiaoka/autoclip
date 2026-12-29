@@ -435,4 +435,11 @@ def template_preview_asset(template_id: str, filename: str):
         "preview.mp4": "video/mp4",
         "preview.webm": "video/webm",
     }.get(filename, "application/octet-stream")
-    return FileResponse(asset, media_type=media_type)
+    return FileResponse(
+        asset,
+        media_type=media_type,
+        headers={
+            "Cache-Control": "public, max-age=86400",
+            "Accept-Ranges": "bytes",
+        },
+    )

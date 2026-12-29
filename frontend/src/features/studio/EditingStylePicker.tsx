@@ -174,6 +174,10 @@ export default function EditingStylePicker({
       void loadStylePreview(id, itemById.get(id)).then(urls => {
         if (cancel || !want.has(id)) return
         const src = previewUrl(node, urls)
+        if (!src) {
+          node.dataset.show = '0'
+          return
+        }
         assignPreview(node, src, fallbackPreviewUrl(src, urls))
         if (!started.current.has(id)) {
           started.current.add(id)
