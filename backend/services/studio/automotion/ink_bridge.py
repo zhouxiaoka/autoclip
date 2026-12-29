@@ -265,6 +265,7 @@ def _prepare(c, tokens, llm_call, start, deadline, progress):
         enabled=True,
         budget=c.budget,
         context_only=blocked,
+        repair=True,
     )
 
     # Tier 2: budget-gated single self-healing retry ONLY on repairable schema_invalid
@@ -301,6 +302,7 @@ def _prepare(c, tokens, llm_call, start, deadline, progress):
             enabled=True,
             budget=c.budget,
             context_only=blocked,
+            repair=True,
         )
         if not error and result.status == "planned":
             repair_succeeded = True

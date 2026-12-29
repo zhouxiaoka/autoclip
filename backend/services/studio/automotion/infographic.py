@@ -676,7 +676,17 @@ def _split_prefix(previous, current, shot, context_only):
     return match[0] if match else ""
 
 
-def _compile(scene, windows, cues, previous, following, context_only, shots):
+def _compile(
+    scene,
+    windows,
+    cues,
+    previous,
+    following,
+    context_only,
+    shots,
+    *,
+    repair: bool = False,
+):
     w = windows[scene.window]
     count = len(scene.beats)
     legal = {
@@ -719,7 +729,7 @@ def _compile(scene, windows, cues, previous, following, context_only, shots):
         prev = previous.get(b.cue)
         before = prev.text if prev else ""
         # Tier 1 deterministic quote/cue grounding repair (100% verbatim from cue, zero hallucination).
-        if _find_quote(label, text, start) is None:
+        if repair and _find_quote(label, text, start) is None:
             snapped = _snap_verbatim_quote(b.label, original, cue_length, start=start)
             if snapped:
                 b = Beat(cue=b.cue, label=snapped)
@@ -750,7 +760,7 @@ def _compile(scene, windows, cues, previous, following, context_only, shots):
                         before = prev.text if prev else ""
                         break
         # Tier 1 verbatim expansion for adjacent numeric qualifiers/units inside the same span.
-        if _has_number(label):
+        if repair and _has_number(label):
             expanded = _try_expand_numeric_qualifiers(label, original, text, q.text, start)
             if expanded:
                 b = Beat(cue=b.cue, label=expanded)
@@ -877,6 +887,7 @@ def direct(
     enabled=False,
     budget: WindowBudget | None = None,
     context_only: frozenset[str] = frozenset(),
+    repair: bool = False,
 ) -> Result:
     """One optional request. Preflight all host inputs before sharing any cues."""
     if enabled is not True:
@@ -955,7 +966,7 @@ def direct(
     except Exception:  # noqa: BLE001 - optional provider boundary
         return Result("director_unavailable")
     try:
-        sanitized_raw, tier1_repaired = _sanitize_decision_payload(raw)
+        sanitized_raw, tier1_repaired = _sanitize_decision_payload(raw) if repair else (raw, False)
         decisions = Decision.model_validate(sanitized_raw)
         cues = {q.id: q for q in c.cues}
         previous = {q.id: prev for prev, q in zip(c.cues, c.cues[1:])}
@@ -967,16 +978,20 @@ def direct(
             try:
                 cuts.append(
                     _compile(
-                        scene, windows, cues, previous, following, context_only, shots
+                        scene, windows, cues, previous, following, context_only, shots, repair=repair
                     )
                 )
             except (ValueError, KeyError) as exc:
                 # Never salvage part of a comparison, sequence or linked pair within one scene;
-                # for a 2-scene response without an opening, keep the surviving valid scene.
-                if decisions.opening or len(decisions.scenes) != 2:
+                # when repair=True on a 2-scene response without an opening, keep the surviving valid scene.
+                if decisions.opening or len(decisions.scenes) != 2 or (
+                    not repair
+                    and str(exc) not in {"incomplete_label", "missing_negation", "missing_metric"}
+                ):
                     raise
                 dropped = str(exc) or type(exc).__name__
-                tier1_repaired = True
+                if repair:
+                    tier1_repaired = True
         if not cuts:
             require(not decisions.opening, "orphan_opening")
             if dropped:
