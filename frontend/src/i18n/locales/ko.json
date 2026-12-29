@@ -3432,5 +3432,6 @@
   "studio.launcher.output_language_hint": "자막, 제목 및 게시물 문구의 언어를 결정합니다. 특정 언어를 선택하면 플랫폼 기본값보다 우선합니다.",
   "studio.launcher.output_language_source": "원본 따라가기",
   "studio.launcher.output_language_platform_zh": "중국어(플랫폼 기본)",
-  "studio.launcher.output_language_mixed": "원본 / 중국어"
+  "studio.launcher.output_language_mixed": "원본 / 중국어",
+  "studio.workbench.silence_trim_stale": "무음 제거 중 장면이 수정되어 최신 편집 내용을 유지했습니다. 필요하면 다시 실행해 주세요."
 }

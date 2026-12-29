@@ -3432,5 +3432,6 @@
   "studio.launcher.output_language_hint": "Визначає мову субтитрів, заголовків і тексту допису. Явний вибір має пріоритет над платформою.",
   "studio.launcher.output_language_source": "Як в оригіналі",
   "studio.launcher.output_language_platform_zh": "Китайська (платформа)",
-  "studio.launcher.output_language_mixed": "Оригінал / Китайська"
+  "studio.launcher.output_language_mixed": "Оригінал / Китайська",
+  "studio.workbench.silence_trim_stale": "Сцени змінилися під час видалення пауз — ваші останні правки збережено. За потреби запустіть ще раз."
 }

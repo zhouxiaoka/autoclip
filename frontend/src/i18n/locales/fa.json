@@ -3432,5 +3432,6 @@
   "studio.launcher.output_language_hint": "زبان زیرنویس، عنوان و متن انتشار را تعیین می‌کند. انتخاب زبان مشخص بر پیش‌فرض پلتفرم اولویت دارد.",
   "studio.launcher.output_language_source": "مطابق ویدیوی اصلی",
   "studio.launcher.output_language_platform_zh": "چینی (پلتفرم)",
-  "studio.launcher.output_language_mixed": "اصلی / چینی"
+  "studio.launcher.output_language_mixed": "اصلی / چینی",
+  "studio.workbench.silence_trim_stale": "صحنه‌ها هنگام حذف سکوت تغییر کردند — آخرین ویرایش‌های شما حفظ شد. در صورت نیاز دوباره اجرا کنید."
 }

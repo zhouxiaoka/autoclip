@@ -3432,5 +3432,6 @@
   "studio.launcher.output_language_hint": "字幕・タイトル・投稿文の言語を指定します。特定の言語を選ぶとプラットフォーム既定より優先されます。",
   "studio.launcher.output_language_source": "元動画に合わせる",
   "studio.launcher.output_language_platform_zh": "中国語（プラットフォーム既定）",
-  "studio.launcher.output_language_mixed": "元動画 / 中国語"
+  "studio.launcher.output_language_mixed": "元動画 / 中国語",
+  "studio.workbench.silence_trim_stale": "無音カット処理中にクリップが編集されたため、最新の編集を保持しました。必要であれば再度実行してください。"
 }

@@ -3432,5 +3432,6 @@
   "studio.launcher.output_language_hint": "Altyazı, başlık ve gönderi metni dilini belirler. Belirli bir dil seçmek platform varsayılanını geçersiz kılar.",
   "studio.launcher.output_language_source": "Kaynağı izle",
   "studio.launcher.output_language_platform_zh": "Çince (platform)",
-  "studio.launcher.output_language_mixed": "Kaynak / Çince"
+  "studio.launcher.output_language_mixed": "Kaynak / Çince",
+  "studio.workbench.silence_trim_stale": "Sessizlik kırpılırken sahneler değişti — son düzenlemeleriniz korundu. Gerekirse yeniden çalıştırın."
 }

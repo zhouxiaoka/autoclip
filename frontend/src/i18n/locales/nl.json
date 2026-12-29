@@ -3432,5 +3432,6 @@
   "studio.launcher.output_language_hint": "Bepaalt de taal van ondertitels, titels en postteksten. Een specifieke taal overschrijft platformstandaarden.",
   "studio.launcher.output_language_source": "Bron volgen",
   "studio.launcher.output_language_platform_zh": "Chinees (platform)",
-  "studio.launcher.output_language_mixed": "Bron / Chinees"
+  "studio.launcher.output_language_mixed": "Bron / Chinees",
+  "studio.workbench.silence_trim_stale": "Scènes zijn gewijzigd tijdens het verwijderen van stiltes — je laatste bewerkingen zijn behouden. Voer indien nodig opnieuw uit."
 }
