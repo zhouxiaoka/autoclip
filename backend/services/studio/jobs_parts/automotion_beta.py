@@ -848,6 +848,11 @@ def _settle_automotion_beta(
                 val = stage_timings_ms.get(key)
                 if isinstance(val, int) and val >= 0:
                     fin_props[key] = val
+        if isinstance(final_prepare_receipt, dict):
+            if isinstance(final_prepare_receipt.get("repair_attempted"), bool):
+                fin_props["repair_attempted"] = final_prepare_receipt["repair_attempted"]
+            if isinstance(final_prepare_receipt.get("repair_succeeded"), bool):
+                fin_props["repair_succeeded"] = final_prepare_receipt["repair_succeeded"]
         settled_event = fin_props
 
     _j.store.change(project_id, mutate)
@@ -1458,7 +1463,7 @@ def _run_automotion_beta_job(
             "language": draft.language or "zh",
             "clip_title": draft.title or "",
             "llm_policy": {
-                "max_calls": 1,
+                "max_calls": 2,
                 "timeout_s": AUTOMOTION_BETA_BUDGET_SEC,
                 "allow_cloud_llm": True,
             },

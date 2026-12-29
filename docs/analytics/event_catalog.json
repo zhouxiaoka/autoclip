@@ -2598,6 +2598,14 @@
           "type": "integer",
           "minimum": 0,
           "description": "Elapsed time in milliseconds for video splicing and caption compositing."
+        },
+        "repair_attempted": {
+          "type": "boolean",
+          "description": "Whether Tier 1 deterministic schema/quote repair or Tier 2 self-healing retry was triggered."
+        },
+        "repair_succeeded": {
+          "type": "boolean",
+          "description": "Whether schema/quote self-healing recovered a valid plan."
         }
       }
     },
