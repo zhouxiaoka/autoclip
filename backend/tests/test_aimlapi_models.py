@@ -70,3 +70,50 @@ def test_dual_routes_do_not_depend_on_order():
         assert select_routes(items, chat_only=True) == []
         assert [row['type'] for row in select_routes(items)] == ['openai/image-generations']
     assert select_routes(['legacy', {'id': 'old'}]) == ['legacy', {'id': 'old'}]
+
+
+def test_legacy_catalog_keeps_live_images_separate_from_chat(monkeypatch):
+    image = 'openai/gpt-image-2.6-flare'
+    rows = ROWS + [{'id': image, 'type': 'openai/image-generations'}]
+    monkeypatch.setattr(model_catalog, '_cache', {})
+    fetch = AsyncMock(return_value={'data': rows})
+    monkeypatch.setattr(model_catalog, '_http_get_json', fetch)
+    for refresh in (True, False):
+        result = asyncio.run(model_catalog.list_available_models('openai', 'test', BASE, refresh))
+        assert image in result.image_models
+        assert 'reader' in result.models
+        assert not {image, 'painter', 'gemini-movie', 'editor'} & set(result.models)
+    fetch.assert_awaited_once()
+
+
+def test_account_access_includes_non_chat_routes(monkeypatch):
+    from backend.core import provider_model_fetch
+    from backend.services import provider_validation
+
+    image = 'openai/gpt-image-2'
+    rows = ROWS + [{'id': image, 'type': 'openai/image-generations'},
+                   {'id': 'speech', 'type': 'openai/audio-transcriptions'}]
+    monkeypatch.setattr(provider_model_fetch, '_default_http_get',
+                        lambda *args, **kwargs: httpx.Response(200, json={'data': rows}))
+    conn = Connection(id='demo', name='demo', provider='compatible', base_url=BASE, api_key='test')
+    assert provider_validation.validate_connection(conn, image, purpose='cover').ok
+    assert provider_validation.validate_connection(conn, 'speech', purpose='transcription').ok
+    assert not provider_validation.validate_connection(conn, 'missing', purpose='cover').ok
+
+
+def test_image_only_page_keeps_cursor_and_does_not_pollute_chat():
+    image = 'openai/gpt-image-2'
+
+    def get(url, **kwargs):
+        params = parse_qs(urlsplit(url).query)
+        if 'after' not in params:
+            return httpx.Response(200, json={'data': [{'id': image, 'type': 'openai/image-generations'}],
+                                             'has_more': True})
+        assert params['after'] == [image]
+        return httpx.Response(200, json={'data': ROWS})
+
+    result = fetch_provider_models(base_url=BASE, api_key='test', http=get)
+    assert result.ok and result.pages == 2
+    assert image in result.account_ids
+    assert result.models == ['reader', 'writer']
+    assert 'account_ids' not in result.as_api()
