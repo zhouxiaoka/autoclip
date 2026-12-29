@@ -1,6 +1,7 @@
 """build_fill and paint_fill payload assembly for overlay_fill."""
 from __future__ import annotations
 
+import math
 import re
 
 from backend.services.studio.caption_layout import LIST_PREFIX, display_text, strip_speaker_prefix, width
@@ -270,9 +271,20 @@ def build_fill(
             # kept scene spans so pauses are preserved and cut pages are dropped. Otherwise use
             # scene-aware `_once_per_clip` with `line_limit=1e-6` and forward cursor matching.
             lines_here = of.cue_lines(cue_start, cue_end, rows, scenes) if rows else None
+            def _has_usable_time(val) -> bool:
+                if val is None or isinstance(val, bool) or not isinstance(val, (int, float)):
+                    return False
+                try:
+                    return math.isfinite(float(val))
+                except OverflowError:
+                    return False
+
             has_explicit_pair_times = bool(
                 isinstance(cue_paired, list)
-                and any(isinstance(item, dict) and ('t0' in item or 't1' in item) for item in cue_paired)
+                and any(
+                    isinstance(item, dict) and (_has_usable_time(item.get('t0')) or _has_usable_time(item.get('t1')))
+                    for item in cue_paired
+                )
             )
             placed_rows: list[tuple[BilingualScreen, float, float, int, int]] = []
             if v3_pages and has_explicit_pair_times and scenes:
