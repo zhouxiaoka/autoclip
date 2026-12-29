@@ -298,3 +298,127 @@ def test_event_catalog_splice_mode_and_sync():
 
     for mode in ("smart_concat", "single_pass_fallback", "legacy_layered"):
         assert validate_event("automotion_beta_finished", {"outcome": "enhanced", "splice_mode": mode}) == []
+
+
+def test_cfr_classification_rejects_dropped_frame_rates(tmp_path: Path, monkeypatch):
+    """r_frame_rate=30/1 vs avg_frame_rate=299/10 (~0.33% drop) must NOT be classified as CFR."""
+    import json
+    from types import SimpleNamespace
+
+    fake_mp4 = tmp_path / "dropped.mp4"
+    fake_mp4.write_bytes(b"fake-video-bytes")
+    payload = {
+        "format": {"duration": "10.0"},
+        "streams": [
+            {
+                "codec_type": "video",
+                "codec_name": "h264",
+                "profile": "High",
+                "level": 40,
+                "pix_fmt": "yuv420p",
+                "width": 1080,
+                "height": 1920,
+                "r_frame_rate": "30/1",
+                "avg_frame_rate": "299/10",
+                "time_base": "1/15360",
+                "sample_aspect_ratio": "1:1",
+            }
+        ],
+    }
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *a, **k: SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr=""),
+    )
+    info = probe_source_stream(fake_mp4, ffprobe_bin="ffprobe")
+    assert info is not None
+    assert info.is_cfr is False
+
+
+def test_plan_gop_splice_segments_preserves_sub_50ms_tail(tmp_path: Path):
+    """A final single-frame tail (e.g. 1/30s = 33.3ms) must not be dropped."""
+    duration = 12.0 + 1.0 / 30.0
+    cut = SpliceCutaway(start_sec=9.0, end_sec=11.0, video_path=tmp_path / "cut.mp4")
+    segs = plan_gop_splice_segments(
+        keyframes=[0.0, 4.0, 8.0, 12.0],
+        duration=duration,
+        cutaways=[cut],
+    )
+    assert segs[-1].kind == "copy"
+    assert segs[-1].start_sec == pytest.approx(12.0)
+    assert segs[-1].end_sec == pytest.approx(duration)
+
+
+def test_prepare_caption_window_overlays_enforces_capture_timeout(tmp_path: Path, monkeypatch):
+    """A stalled browser capture must be bounded by `timeout` and raise OverlayEncodeError('timeout')."""
+    import asyncio
+
+    from backend.services.studio import packaging_html
+
+    async def _slow_capture(*args, **kwargs):
+        await asyncio.sleep(0.5)
+        return {}
+
+    monkeypatch.setattr(packaging_html, "_playwright_capture_caption_windows", _slow_capture)
+    with pytest.raises(packaging_html.OverlayEncodeError, match="timeout"):
+        packaging_html.prepare_caption_window_overlays(
+            "editorial",
+            {},
+            [(0, 90)],
+            folder=tmp_path / "cap",
+            timeout=0.05,
+        )
+
+
+def test_smart_splice_propagates_job_cancellation_without_fallback(tmp_path: Path, monkeypatch):
+    """JobStopped during smart_concat must propagate immediately, never trigger single_pass_fallback."""
+    from backend.core import project_cancellation
+    from backend.services.studio.automotion import smart_splice
+
+    orig_mp4 = tmp_path / "orig.mp4"
+    orig_mp4.write_bytes(b"orig")
+    cut_mp4 = tmp_path / "cut.mp4"
+    cut_mp4.write_bytes(b"cut")
+
+    fake_stream = smart_splice.SourceStreamInfo(
+        codec_name="h264",
+        profile="high",
+        level="4.0",
+        pix_fmt="yuv420p",
+        width=1080,
+        height=1920,
+        fps_num=30,
+        fps_den=1,
+        r_frame_rate=smart_splice.Fraction(30, 1),
+        avg_frame_rate=smart_splice.Fraction(30, 1),
+        timescale=15360,
+        sar="1:1",
+        color_range="",
+        color_space="",
+        color_transfer="",
+        color_primaries="",
+        duration=20.0,
+        has_audio=True,
+        is_cfr=True,
+    )
+    fallback_called = []
+    monkeypatch.setattr(smart_splice, "probe_keyframes", lambda *a, **k: [0.0, 4.0, 8.0, 12.0, 16.0])
+    monkeypatch.setattr(
+        smart_splice,
+        "_extract_copy_segment",
+        lambda *a, **k: (_ for _ in ()).throw(project_cancellation.JobStopped("stopped")),
+    )
+    monkeypatch.setattr(
+        smart_splice,
+        "_run_single_pass_fallback",
+        lambda *a, **k: fallback_called.append(True),
+    )
+
+    with pytest.raises(project_cancellation.JobStopped):
+        smart_splice.smart_splice_cutaways(
+            orig_mp4,
+            [SpliceCutaway(start_sec=5.0, end_sec=8.0, video_path=cut_mp4)],
+            tmp_path / "out.mp4",
+            stream_info=fake_stream,
+        )
+    assert fallback_called == []

@@ -25,9 +25,44 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any, Sequence
 
+from backend.core import project_cancellation
+
 from .studio_bridge import _probe_media_stats, _resolve_ffprobe_bin
 
 logger = logging.getLogger("backend.services.studio.automotion.smart_splice")
+
+_CANCEL_ERRORS = (
+    project_cancellation.JobStopped,
+    project_cancellation.ProjectDeleted,
+    project_cancellation.ServiceRestarted,
+)
+
+
+def _run_media_cmd(
+    cmd: list[str],
+    *,
+    timeout: float,
+    check: bool = True,
+) -> subprocess.CompletedProcess[str]:
+    """Run an FFmpeg/ffprobe subprocess through `project_cancellation` when bound."""
+    kwargs: dict[str, Any] = {
+        "stdin": subprocess.DEVNULL,
+        "capture_output": True,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+        "timeout": timeout,
+        "check": check,
+    }
+    if project_cancellation.current():
+        return project_cancellation.run(cmd, **kwargs)
+    return subprocess.run(cmd, **kwargs)
+
+
+def _checkpoint_if_bound() -> None:
+    pid = project_cancellation.current()
+    if pid:
+        project_cancellation.checkpoint(pid)
 
 _PROFILE_MAP = {
     "high": "high",
@@ -279,7 +314,10 @@ def probe_source_stream(
     if r_rate > 0 and avg_rate > 0:
         r_f = float(r_rate)
         avg_f = float(avg_rate)
-        if 1.0 <= r_f <= 120.0 and abs(r_f - avg_f) / r_f <= 0.02:
+        # Tight 0.1% tolerance: genuine CFR (including 24000/1001, 30000/1001) matches
+        # within container rounding (<0.05%), while dropped-frame VFR (e.g. 29.9 vs 30.0 = 0.33%)
+        # is excluded from smart_concat and routed to single_pass_fallback.
+        if 1.0 <= r_f <= 120.0 and abs(r_f - avg_f) / r_f <= 0.001:
             is_cfr = True
 
     fps_num, fps_den = _canonical_cfr_fraction(r_rate) if is_cfr else (30, 1)
@@ -382,8 +420,10 @@ def plan_gop_splice_segments(
     """Partition `[0, duration]` into untouched `copy` segments and GOP-aligned `bridge` spans.
 
     Untouched segments strictly start and end on existing keyframe boundaries.
-    Any trailing brand outro (`[duration - outro_seconds, duration]`) is excluded
-    from cutaway placement so it remains untouched.
+    Any cutaway is clamped to `[0, duration - outro_seconds]`; when `orig_mp4`
+    carries a keyframe at `body_end` (standard `append_outro` layout), the
+    trailing brand outro is stream-copied bit-identically (otherwise the final
+    bridge extends to the next keyframe while preserving outro content).
     """
     if duration <= 0 or not cutaways:
         return []
@@ -452,7 +492,7 @@ def plan_gop_splice_segments(
             )
         )
         cursor = min(b_end, duration)
-    if duration - cursor > 0.05:
+    if duration - cursor > 1e-3:
         segments.append(SpliceSegment(kind="copy", start_sec=cursor, end_sec=duration))
     return segments
 
@@ -545,16 +585,7 @@ def composite_window_caption(
         "yuv420p",
         str(dest_mp4),
     ]
-    subprocess.run(
-        cmd,
-        stdin=subprocess.DEVNULL,
-        check=True,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=timeout,
-    )
+    _run_media_cmd(cmd, timeout=timeout, check=True)
     return dest_mp4
 
 
@@ -590,16 +621,7 @@ def _extract_copy_segment(
             str(dest_mp4),
         ]
     )
-    subprocess.run(
-        cmd,
-        stdin=subprocess.DEVNULL,
-        check=True,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=timeout,
-    )
+    _run_media_cmd(cmd, timeout=timeout, check=True)
 
 
 def _encode_bridge_segment(
@@ -685,16 +707,7 @@ def _encode_bridge_segment(
             str(dest_mp4),
         ]
     )
-    subprocess.run(
-        cmd,
-        stdin=subprocess.DEVNULL,
-        check=True,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=timeout,
-    )
+    _run_media_cmd(cmd, timeout=timeout, check=True)
 
 
 def _run_single_pass_fallback(
@@ -784,16 +797,8 @@ def _run_single_pass_fallback(
     )
 
     try:
-        subprocess.run(
-            cmd,
-            stdin=subprocess.DEVNULL,
-            check=True,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-        )
+        _checkpoint_if_bound()
+        _run_media_cmd(cmd, timeout=timeout, check=True)
         verified = _verify_spliced_output(
             partial,
             expected_stream=stream,
@@ -944,6 +949,7 @@ def smart_splice_cutaways(
             work = Path(tmp_dir)
             seg_files: list[Path] = []
             for idx, seg in enumerate(segments):
+                _checkpoint_if_bound()
                 seg_path = work / f"seg_{idx:03d}_{seg.kind}.mp4"
                 if seg.kind == "copy":
                     _extract_copy_segment(
@@ -992,16 +998,8 @@ def smart_splice_cutaways(
             else:
                 mux_cmd.append("-an")
             mux_cmd.extend(["-movflags", "+faststart", str(partial)])
-            subprocess.run(
-                mux_cmd,
-                stdin=subprocess.DEVNULL,
-                check=True,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=120,
-            )
+            _checkpoint_if_bound()
+            _run_media_cmd(mux_cmd, timeout=120.0, check=True)
 
         ok, detail, meta = _verify_spliced_output(
             partial,
@@ -1024,12 +1022,15 @@ def smart_splice_cutaways(
                 has_audio=bool(meta["has_audio"]),
             )
         logger.warning("Smart concat verification failed (%s); falling back to single_pass_fallback", detail)
+    except _CANCEL_ERRORS:
+        raise
     except Exception as exc:  # noqa: BLE001 - fall back seamlessly to single_pass_fallback
         logger.warning("Smart concat failed (%s); falling back to single_pass_fallback", type(exc).__name__)
     finally:
         with suppress(OSError):
             partial.unlink(missing_ok=True)
 
+    _checkpoint_if_bound()
     return _run_single_pass_fallback(
         orig_mp4,
         cutaways,

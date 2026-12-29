@@ -1362,18 +1362,25 @@ def prepare_caption_window_overlays(
     folder.mkdir(parents=True, exist_ok=True)
     png_root = folder / 'pngs'
     started = time.monotonic()
-    captured = _run_capture_coro(
-        _playwright_capture_caption_windows(
-            template,
-            fill,
-            valid_windows,
-            fps_num=fps_num,
-            fps_den=fps_den,
-            caption_safe_rect=caption_safe_rect,
-            out_dir=png_root,
-            entry=entry,
+    capture_budget = max(0.01, float(timeout))
+    try:
+        captured = _run_capture_coro(
+            asyncio.wait_for(
+                _playwright_capture_caption_windows(
+                    template,
+                    fill,
+                    valid_windows,
+                    fps_num=fps_num,
+                    fps_den=fps_den,
+                    caption_safe_rect=caption_safe_rect,
+                    out_dir=png_root,
+                    entry=entry,
+                ),
+                timeout=capture_budget,
+            )
         )
-    )
+    except (asyncio.TimeoutError, TimeoutError):
+        raise OverlayEncodeError('timeout') from None
     fps_frac = Fraction(max(1, int(fps_num)), max(1, int(fps_den)))
     overlays: dict[tuple[int, int], Path] = {}
     for win, frames in captured.items():
