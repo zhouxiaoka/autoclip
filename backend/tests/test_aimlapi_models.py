@@ -117,3 +117,85 @@ def test_image_only_page_keeps_cursor_and_does_not_pollute_chat():
     assert image in result.account_ids
     assert result.models == ['reader', 'writer']
     assert 'account_ids' not in result.as_api()
+
+
+def test_flux_is_only_offered_for_images_even_on_cache_hit(monkeypatch):
+    image = 'black-forest-labs/flux-pro'
+    rows = [{'id': image, 'type': 'openai/image-generations'}, *ROWS]
+    monkeypatch.setattr(model_catalog, '_cache', {})
+    fetch = AsyncMock(return_value={'data': rows})
+    monkeypatch.setattr(model_catalog, '_http_get_json', fetch)
+    for refresh in (True, False):
+        result = asyncio.run(model_catalog.list_available_models('openai', 'test', BASE, refresh))
+        assert image in result.image_models
+        assert image not in result.models
+        assert 'reader' in result.models
+    fetch.assert_awaited_once()
+
+
+def test_cover_membership_beyond_chat_limit(monkeypatch):
+    from backend.core import provider_model_fetch
+    from backend.services import provider_validation
+
+    image = 'openai/gpt-image-2'
+    rows = [{'id': f'chat-{i}', 'type': 'openai/chat-completions'}
+            for i in range(provider_model_fetch.MAX_MODELS + 1)]
+    rows.append({'id': image, 'type': 'openai/image-generations'})
+    monkeypatch.setattr(provider_model_fetch, '_default_http_get',
+                        lambda *args, **kwargs: httpx.Response(200, json={'data': rows}))
+    conn = Connection(id='demo', name='demo', provider='compatible', base_url=BASE, api_key='test')
+    assert provider_validation.validate_connection(conn, image, purpose='cover').ok
+    result = fetch_provider_models(base_url=BASE, api_key='test')
+    assert result.truncated and len(result.models) == provider_model_fetch.MAX_MODELS
+    assert image in result.account_ids and image not in result.models
+
+
+def test_image_only_page_survives_later_transport_failure(monkeypatch):
+    from backend.core import provider_model_fetch
+    from backend.services import provider_validation
+
+    image = 'openai/gpt-image-2'
+
+    def get(url, **kwargs):
+        if 'after' in parse_qs(urlsplit(url).query):
+            raise httpx.ReadTimeout('second page')
+        return httpx.Response(200, json={'data': [{'id': image, 'type': 'openai/image-generations'}],
+                                         'has_more': True})
+
+    monkeypatch.setattr(provider_model_fetch, '_default_http_get', get)
+    result = fetch_provider_models(base_url=BASE, api_key='test')
+    assert result.ok and result.truncated and result.pages == 2
+    assert result.account_ids == {image} and not result.models
+    conn = Connection(id='demo', name='demo', provider='compatible', base_url=BASE, api_key='test')
+    assert provider_validation.validate_connection(conn, image, purpose='cover').ok
+
+
+def test_image_only_page_survives_expired_deadline(monkeypatch):
+    from types import SimpleNamespace
+    from backend.core import provider_model_fetch
+
+    ticks = iter([0, 0, 2])
+    monkeypatch.setattr(provider_model_fetch, 'time', SimpleNamespace(monotonic=ticks.__next__))
+    image = 'openai/gpt-image-2'
+    page = {'data': [{'id': image, 'type': 'openai/image-generations'}], 'has_more': True}
+    result = fetch_provider_models(base_url=BASE, api_key='test', timeout=1,
+                                   http=lambda *a, **kw: httpx.Response(200, json=page))
+    assert result.ok and result.truncated and result.pages == 1
+    assert result.account_ids == {image} and not result.models
+
+
+def test_chat_limit_does_not_stop_account_pagination(monkeypatch):
+    from backend.core import provider_model_fetch
+
+    monkeypatch.setattr(provider_model_fetch, 'MAX_MODELS', 1)
+    image = 'black-forest-labs/flux-pro'
+
+    def get(url, **kwargs):
+        if 'after' not in parse_qs(urlsplit(url).query):
+            return httpx.Response(200, json={'data': ROWS, 'has_more': True})
+        return httpx.Response(200, json={'data': [{'id': image, 'type': 'openai/image-generations'}]})
+
+    result = fetch_provider_models(base_url=BASE, api_key='test', http=get)
+    assert result.ok and result.truncated and result.pages == 2
+    assert result.models == ['reader']
+    assert {image, 'reader', 'writer'} <= result.account_ids
