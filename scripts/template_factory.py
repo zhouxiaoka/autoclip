@@ -496,6 +496,20 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_verify_render(args: argparse.Namespace) -> int:
+    from scripts.template_verify_render import verify_template_render
+
+    report = verify_template_render(Path(args.folder), static_only=bool(args.static_only))
+    if args.json:
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        status = 'PASS' if report.passed else 'FAIL'
+        print(f'VERIFY-RENDER {status} {report.template_id} (triage={report.triage}, violations={len(report.violations)})')
+        for v in report.violations:
+            print(f'  [{v.code}] {v.scenario_id}: {v.message}')
+    return 0 if report.passed else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description='AutoClip automated template factory')
     sub = parser.add_subparsers(dest='command', required=True)
@@ -513,6 +527,12 @@ def main(argv: list[str] | None = None) -> int:
     v = sub.add_parser('verify', help='Validate schema, security contract, and preview budgets')
     v.add_argument('folder', help='Template directory path')
     v.set_defaults(func=cmd_verify)
+
+    vr = sub.add_parser('verify-render', help='Run V3 golden-stress render verification gate (A1-A6)')
+    vr.add_argument('folder', help='Template directory path')
+    vr.add_argument('--static-only', action='store_true', help='Run fast static A6 + fill A1/A3 checks only')
+    vr.add_argument('--json', action='store_true', help='Emit machine-readable JSON report')
+    vr.set_defaults(func=cmd_verify_render)
 
     p = sub.add_parser('pack', help='Verify and package one template into a versioned zip + entry JSON')
     p.add_argument('folder', help='Template directory path')
