@@ -51,6 +51,8 @@ def _macos_performance_core_count() -> int | None:
         out = subprocess.check_output(
             ["sysctl", "-n", "hw.perflevel0.physicalcpu"],
             text=True,
+            encoding="utf-8",
+            stdin=subprocess.DEVNULL,
             timeout=2,
             stderr=subprocess.DEVNULL,
         ).strip()
