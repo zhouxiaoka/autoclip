@@ -246,7 +246,9 @@ def _validate_resolved(
         from backend.core.asr_model_catalog import DASHSCOPE_SYNC
 
         adapted = purpose == 'transcription' and resolved.provider == 'dashscope' and selected in DASHSCOPE_SYNC
-        if selected not in models and not adapted:
+        account_ids = getattr(fetched, 'account_ids', None)
+        available = account_ids if account_ids is not None else models
+        if selected not in available and not adapted:
             if not list_known:
                 return _ok(base, hint, models, **extras)
             return _failed(UpstreamErrorType.MODEL_NOT_FOUND, base, hint, models, **extras)
