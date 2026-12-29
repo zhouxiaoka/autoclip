@@ -235,7 +235,7 @@ def test_whisper_probe_and_worker_pass_stdin_devnull(tmp_path: Path, monkeypatch
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize('fake_ip6', ['fc00::1', 'fc00:1234::abcd', '2001:db8::1'])
+@pytest.mark.parametrize('fake_ip6', ['2001:2::1', 'fc00::1', 'fc00:1234::abcd', '2001:db8::1'])
 def test_validate_public_reference_url_allows_proxy_ipv6_fake_ip_dns(
     fake_ip6: str, monkeypatch: pytest.MonkeyPatch
 ):
@@ -270,6 +270,7 @@ def test_validate_public_reference_url_still_blocks_real_private_ipv6(
         validate_public_reference_url('https://rebind.attacker.example/v.mp4')
 
 
-def test_validate_public_reference_url_blocks_literal_fake_ip6_url():
+@pytest.mark.parametrize('literal_url', ['https://[fc00::1]/v.mp4', 'https://[2001:2::1]/v.mp4'])
+def test_validate_public_reference_url_blocks_literal_fake_ip6_url(literal_url: str):
     with pytest.raises(UserFacingError):
-        validate_public_reference_url('https://[fc00::1]/v.mp4')
+        validate_public_reference_url(literal_url)
