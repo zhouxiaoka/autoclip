@@ -144,6 +144,7 @@ from backend.services.studio.jobs_parts.automotion_beta import (  # noqa: F401
     request_automotion_beta,
     schedule_progressive_automotion,
     switch_automotion_beta_version,
+    wait_for_project_automotion,
 )
 from backend.services.studio.jobs_parts.variants import (  # noqa: F401
     AUTO_RENDER_LIMIT,

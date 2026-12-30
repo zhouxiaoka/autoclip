@@ -243,7 +243,15 @@ def _apply_strategy(draft, strategy_id, *, burned_subtitles=False, layout=None, 
             if pkg_obj is not None:
                 current = pkg_obj.model_dump() if hasattr(pkg_obj, 'model_dump') else dict(pkg_obj)
                 if (is_visual_origin and not is_user_edited) or current.get('captions_enabled') is None:
-                    value['packaging'] = {**current, 'captions_enabled': True}
+                    pkg_updates = {'captions_enabled': True}
+                    # Classic `interview_zh` packaging burns mid-frame blue/purple italic
+                    # `tags` via `packaging_render.py` when `tags_enabled=True`. For untouched
+                    # speech-backed `visual-promo` drafts (e.g. clean_head.mp4), disable those
+                    # floating emphasis tags so they do not overlap the speaker or duplicate
+                    # the newly enabled speech captions.
+                    if value.get('origin') == 'visual-promo' and not is_user_edited:
+                        pkg_updates['tags_enabled'] = False
+                    value['packaging'] = {**current, **pkg_updates}
     if burned_subtitles:
         value['subtitles'] = False
     if not output_captions:
