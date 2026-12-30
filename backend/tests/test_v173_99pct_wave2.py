@@ -169,6 +169,75 @@ def test_render_export_reuses_completed_valid_mp4_and_rerenders_missing_file(tmp
     assert len(submitted) == 1
 
 
+def test_render_export_reuses_completed_job_without_stored_output_path(tmp_path: Path, monkeypatch) -> None:
+    draft = models.Draft(
+        id="d-canonical",
+        title="Canonical Output Clip",
+        revision=1,
+        aspect="portrait",
+        scenes=[models.Scene(id="s-1", label="part", start=0.0, end=12.0)],
+    )
+    job_id = "a" * 32
+    project_dir = tmp_path / "projects" / "proj-real"
+    output = project_dir / "output" / "studio" / f"{job_id}.mp4"
+    output.parent.mkdir(parents=True)
+    output.write_bytes(b"M" * 4096)
+
+    # Real jobs written by export()/render never carry output_path or file_path.
+    completed_job = {
+        "job_id": job_id,
+        "status": "completed",
+        "percent": 100,
+        "draft_id": draft.id,
+        "title": draft.title,
+        "revision": draft.revision,
+        "brand_outro": False,
+        "template": "classic",
+        "requested_template": "classic",
+        "snapshot": draft.model_dump(),
+    }
+    state = {"jobs": [completed_job]}
+    submitted: list[tuple] = []
+
+    class _FakeStore:
+        INSTANCE = "test-inst"
+        lock = __import__("threading").RLock()
+
+        @staticmethod
+        def now():
+            return "2026-12-10T00:00:00Z"
+
+        @staticmethod
+        def directory(_pid):
+            return project_dir
+
+        @staticmethod
+        def change(_pid, fn):
+            return fn(state)
+
+    class _FakeExecutor:
+        def submit(self, *args, **kwargs):
+            submitted.append((args, kwargs))
+
+    monkeypatch.setattr(jobs, "store", _FakeStore())
+    monkeypatch.setattr(jobs, "render_executor", _FakeExecutor())
+    monkeypatch.setattr(
+        "backend.services.output_branding.load_settings",
+        lambda: SimpleNamespace(enabled=False),
+    )
+
+    res = render_export.export("proj-real", draft, brand_outro=False)
+    assert res["job_id"] == job_id
+    assert res["status"] == "completed"
+    assert len(submitted) == 0
+
+    output.unlink()
+    res2 = render_export.export("proj-real", draft, brand_outro=False)
+    assert res2["job_id"] != job_id
+    assert res2["status"] == "queued"
+    assert len(submitted) == 1
+
+
 def test_content_drafts_rescues_empty_drafts_with_local_quick_cut_when_srt_exists(tmp_path: Path, monkeypatch) -> None:
     video = tmp_path / "talk.mp4"
     video.write_bytes(b"fake-video")

@@ -37,11 +37,20 @@ def export(project_id, draft, *, brand_outro=False, _variant_identity=None, html
         if candidate.get('status') != 'completed':
             return False
         raw_out = candidate.get('output_path') or candidate.get('file_path') or ''
-        if not raw_out:
-            return False
-        try:
+        if raw_out:
             from pathlib import Path as _Path
             out_path = _Path(raw_out)
+        else:
+            # Jobs written by export()/render never store a path; the renderer always writes
+            # output/studio/<job_id>.mp4. Resolve that canonical file for reuse checks.
+            job_id = str(candidate.get('job_id') or '')
+            if not re.fullmatch(r'[a-f0-9]{32}', job_id):
+                return False
+            try:
+                out_path = _j.store.directory(project_id) / 'output' / 'studio' / f'{job_id}.mp4'
+            except (OSError, ValueError):
+                return False
+        try:
             return out_path.is_file() and out_path.stat().st_size >= 1024
         except OSError:
             return False
