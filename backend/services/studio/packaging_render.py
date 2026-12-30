@@ -86,6 +86,7 @@ def _limit(font_size: int, usable_width: int = 920) -> float:
 
 _ASS_PROTECTED_RE = re.compile(r'(\{[^}]*\}|\\[Nnh])')
 _WORD_CHAR_RE = re.compile(r'\w')
+_ASCII_ALNUM_RE = re.compile(r'[A-Za-z0-9]')
 
 
 def _emphasize(
@@ -95,6 +96,7 @@ def _emphasize(
     *,
     ignore_case: bool = False,
     word_boundary: bool = False,
+    ascii_edges: bool = False,
 ) -> str:
     """Colour phrases in ``accent`` inside an ASS-escaped caption without touching override tags or escapes."""
     escaped: list[str] = []
@@ -113,23 +115,28 @@ def _emphasize(
         return text
     escaped.sort(key=lambda item: (-len(item), item))
     if word_boundary:
-        branches: list[str] = []
-        for item in escaped:
-            prefix = r'(?<!\w)' if _WORD_CHAR_RE.match(item[0]) else ''
-            suffix = r'(?!\w)' if _WORD_CHAR_RE.match(item[-1]) else ''
-            branches.append(f'{prefix}{re.escape(item)}{suffix}')
-        pattern = '|'.join(branches)
+        edge_re, edge_class = _WORD_CHAR_RE, r'\w'
+    elif ascii_edges:
+        edge_re, edge_class = _ASCII_ALNUM_RE, '[A-Za-z0-9]'
     else:
-        pattern = '|'.join(re.escape(item) for item in escaped)
-    matcher = re.compile(pattern, re.IGNORECASE if ignore_case else 0)
-    matched: set[str] = set()
+        edge_re, edge_class = None, ''
+    branches: list[str] = []
+    for item in escaped:
+        if edge_re is not None:
+            prefix = f'(?<!{edge_class})' if edge_re.match(item[0]) else ''
+            suffix = f'(?!{edge_class})' if edge_re.match(item[-1]) else ''
+            branches.append(f'{prefix}({re.escape(item)}){suffix}')
+        else:
+            branches.append(f'({re.escape(item)})')
+    matcher = re.compile('|'.join(branches), re.IGNORECASE if ignore_case else 0)
+    matched: set[int] = set()
 
     def _replace(match: re.Match[str]) -> str:
         token = match.group(0)
-        key = token.lower() if ignore_case else token
-        if key in matched:
+        branch = match.lastindex
+        if branch is None or branch in matched:
             return token
-        matched.add(key)
+        matched.add(branch)
         return f'{{\\c{accent}}}{token}{{\\c{WHITE}}}'
 
     parts = _ASS_PROTECTED_RE.split(text)
@@ -498,7 +505,7 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
                 body = _esc_lines(without_ending_punctuation(text) if strip_caption_punctuation else text)
                 if highlights:
                     if packaging.audience_language in non_karaoke_langs:
-                        body = _emphasize(body, list(highlights), accent, ignore_case=True)
+                        body = _emphasize(body, list(highlights), accent, ignore_case=True, ascii_edges=True)
                     else:
                         body = _emphasize(body, list(highlights), accent, ignore_case=True, word_boundary=True)
                 add_caption(2, s, e, caption_style, f'{{\\an2\\pos({cx},{y})\\fad(90,90)}}{body}')

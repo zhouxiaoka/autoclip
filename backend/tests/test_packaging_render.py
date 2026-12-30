@@ -467,3 +467,54 @@ def test_interview_spotlight_emphasizes_tag_without_corrupting_ass():
     assert len(bodies) == 1
     _assert_valid_ass_text(bodies[0])
     assert f'{{\\c{pr.ACCENT}}}手把手{{\\c{pr.WHITE}}}' in bodies[0]
+
+
+@pytest.mark.parametrize('cue_text,first_token', [
+    ('İzmir izmir', 'İzmir'),
+    ('Izmir izmir', 'Izmir'),
+])
+def test_boxed_turkish_highlight_colours_only_first_occurrence_despite_unicode_lower(cue_text, first_token):
+    scene = Scene(id='s1', label='s1', start=0.0, end=4.0)
+    pkg = _packaging(
+        template='podcast_en',
+        audience_language='tr',
+        source_language='tr',
+        style='boxed',
+        cues=[{'start': 0.2, 'end': 3.8, 'text': cue_text, 'original': ''}],
+        speakers=[],
+        tags=[],
+        highlights=[{'at': 0.5, 'text': 'izmir'}],
+    )
+    bodies = _caption_bodies(pr.scene_ass(pkg, [scene], 0))
+    assert len(bodies) == 1
+    _assert_valid_ass_text(bodies[0])
+    assert bodies[0].count(f'{{\\c{pr.ACCENT}}}') == 1
+    assert f'{{\\c{pr.ACCENT}}}{first_token}{{\\c{pr.WHITE}}} izmir' in bodies[0]
+
+
+def test_non_karaoke_highlights_guard_ascii_edges_without_blocking_cjk_adjacency():
+    scene = Scene(id='s1', label='s1', start=0.0, end=5.0)
+    pkg = _packaging(
+        template='podcast_en',
+        audience_language='zh',
+        source_language='zh',
+        style='pop',
+        cues=[
+            {'start': 0.2, 'end': 2.0, 'text': 'EMAIL 和 AI', 'original': ''},
+            {'start': 2.2, 'end': 4.5, 'text': '我们用AI写', 'original': ''},
+        ],
+        speakers=[],
+        tags=[],
+        highlights=[
+            {'at': 0.5, 'text': 'AI'},
+            {'at': 2.5, 'text': 'AI'},
+        ],
+    )
+    bodies = _caption_bodies(pr.scene_ass(pkg, [scene], 0))
+    assert len(bodies) == 2
+    for body in bodies:
+        _assert_valid_ass_text(body)
+        assert body.count(f'{{\\c{pr.ACCENT}}}') == 1
+
+    assert f'EMAIL 和 {{\\c{pr.ACCENT}}}AI{{\\c{pr.WHITE}}}' in bodies[0]
+    assert f'我们用{{\\c{pr.ACCENT}}}AI{{\\c{pr.WHITE}}}写' in bodies[1]
