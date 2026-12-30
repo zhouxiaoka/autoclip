@@ -84,13 +84,59 @@ def _limit(font_size: int, usable_width: int = 920) -> float:
     return usable_width / font_size
 
 
-def _emphasize(text: str, phrases: list[str], accent: str = ACCENT) -> str:
-    """Colour phrases (already escaped) in the accent blue inside an escaped caption."""
-    for phrase in sorted({p for p in phrases if p}, key=len, reverse=True):
+_ASS_PROTECTED_RE = re.compile(r'(\{[^}]*\}|\\[Nnh])')
+_WORD_CHAR_RE = re.compile(r'\w')
+
+
+def _emphasize(
+    text: str,
+    phrases: list[str],
+    accent: str = ACCENT,
+    *,
+    ignore_case: bool = False,
+    word_boundary: bool = False,
+) -> str:
+    """Colour phrases in ``accent`` inside an ASS-escaped caption without touching override tags or escapes."""
+    escaped: list[str] = []
+    seen: set[str] = set()
+    for phrase in phrases:
+        if not phrase:
+            continue
         safe = _esc(phrase)
-        if safe in text:
-            text = text.replace(safe, f'{{\\c{accent}}}{safe}{{\\c{WHITE}}}', 1)
-    return text
+        if not safe:
+            continue
+        key = safe.lower() if ignore_case else safe
+        if key not in seen:
+            seen.add(key)
+            escaped.append(safe)
+    if not escaped:
+        return text
+    escaped.sort(key=lambda item: (-len(item), item))
+    if word_boundary:
+        branches: list[str] = []
+        for item in escaped:
+            prefix = r'(?<!\w)' if _WORD_CHAR_RE.match(item[0]) else ''
+            suffix = r'(?!\w)' if _WORD_CHAR_RE.match(item[-1]) else ''
+            branches.append(f'{prefix}{re.escape(item)}{suffix}')
+        pattern = '|'.join(branches)
+    else:
+        pattern = '|'.join(re.escape(item) for item in escaped)
+    matcher = re.compile(pattern, re.IGNORECASE if ignore_case else 0)
+    matched: set[str] = set()
+
+    def _replace(match: re.Match[str]) -> str:
+        token = match.group(0)
+        key = token.lower() if ignore_case else token
+        if key in matched:
+            return token
+        matched.add(key)
+        return f'{{\\c{accent}}}{token}{{\\c{WHITE}}}'
+
+    parts = _ASS_PROTECTED_RE.split(text)
+    for idx in range(0, len(parts), 2):
+        if parts[idx]:
+            parts[idx] = matcher.sub(_replace, parts[idx])
+    return ''.join(parts)
 
 
 def _header(
@@ -450,10 +496,11 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
             bilingual_sec = orig_fmt if bilingual_active else ''
             for s, e, text, original in timed_screens(spoken_fmt, start, end, _limit(size, usable_w) / 0.95, bilingual_sec, _limit(orig_size, usable_w)):
                 body = _esc_lines(without_ending_punctuation(text) if strip_caption_punctuation else text)
-                if packaging.audience_language in non_karaoke_langs:
-                    body = _emphasize(body, list(highlights), accent)
-                for word in highlights:
-                    body = re.sub(rf'(?i)\b({re.escape(_esc(word))})\b', lambda m: f'{{\\c{accent}}}{m.group(1)}{{\\c{WHITE}}}', body, count=1)
+                if highlights:
+                    if packaging.audience_language in non_karaoke_langs:
+                        body = _emphasize(body, list(highlights), accent, ignore_case=True)
+                    else:
+                        body = _emphasize(body, list(highlights), accent, ignore_case=True, word_boundary=True)
                 add_caption(2, s, e, caption_style, f'{{\\an2\\pos({cx},{y})\\fad(90,90)}}{body}')
                 if original:
                     if strip_caption_punctuation:
