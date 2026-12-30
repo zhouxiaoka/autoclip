@@ -135,9 +135,11 @@ def _emphasize(
             if not segment:
                 continue
             occupied = spans_by_part.get(idx, ())
-            for match in pattern.finditer(segment):
+            pos = 0
+            while (match := pattern.search(segment, pos)) is not None:
                 start, end = match.span()
                 if any(start < occ_end and occ_start < end for occ_start, occ_end in occupied):
+                    pos = start + 1
                     continue
                 spans_by_part.setdefault(idx, []).append((start, end))
                 break

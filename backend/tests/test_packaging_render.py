@@ -576,3 +576,47 @@ def test_overlapping_phrases_at_different_start_positions_prefer_longer_phrase()
         f'{{\\c{pr.ACCENT}}}中国人{{\\c{pr.WHITE}}}去中国{{\\c{pr.ACCENT}}}人民银行{{\\c{pr.WHITE}}}'
         in highlight_bodies[1]
     )
+
+
+def test_rejected_overlapping_match_resumes_at_next_char_for_repeated_tokens():
+    scene = Scene(id='s1', label='s1', start=0.0, end=4.0)
+    spotlight_pkg = _packaging(
+        template='interview_zh',
+        audience_language='zh',
+        source_language='en',
+        style='spotlight',
+        cues=[{'start': 0.2, 'end': 3.8, 'text': '哈哈哈哈哈', 'original': ''}],
+        speakers=[],
+        tags=[
+            {'at': 0.5, 'text': '哈哈哈'},
+            {'at': 0.5, 'text': '哈哈'},
+        ],
+    )
+    spotlight_bodies = _caption_bodies(pr.scene_ass(spotlight_pkg, [scene], 0))
+    assert len(spotlight_bodies) == 1
+    _assert_valid_ass_text(spotlight_bodies[0])
+    assert (
+        f'{{\\c{pr.ACCENT}}}哈哈哈{{\\c{pr.WHITE}}}{{\\c{pr.ACCENT}}}哈哈{{\\c{pr.WHITE}}}'
+        in spotlight_bodies[0]
+    )
+
+    highlight_pkg = _packaging(
+        template='podcast_en',
+        audience_language='zh',
+        source_language='zh',
+        style='pop',
+        cues=[{'start': 0.2, 'end': 3.8, 'text': '哈哈哈哈哈', 'original': ''}],
+        speakers=[],
+        tags=[],
+        highlights=[
+            {'at': 0.5, 'text': '哈哈哈'},
+            {'at': 0.5, 'text': '哈哈'},
+        ],
+    )
+    highlight_bodies = _caption_bodies(pr.scene_ass(highlight_pkg, [scene], 0))
+    assert len(highlight_bodies) == 1
+    _assert_valid_ass_text(highlight_bodies[0])
+    assert (
+        f'{{\\c{pr.ACCENT}}}哈哈哈{{\\c{pr.WHITE}}}{{\\c{pr.ACCENT}}}哈哈{{\\c{pr.WHITE}}}'
+        in highlight_bodies[0]
+    )
