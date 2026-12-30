@@ -218,12 +218,12 @@ def _apply_strategy(draft, strategy_id, *, burned_subtitles=False, layout=None, 
         )
     if framing is not None:
         value['preserve_full_frame'] = framing in ('full_frame', 'full_frame_pending', 'full_frame_captions')
-    # v1.8.5 (T+24h high-ROI): full_frame / full_frame_pending clips with valid speech subtitles
-    # should default to captions ON unless the source already has burned-in subtitles
-    # (`full_frame_captions`) or the user explicitly disabled captions (`output_captions=False`
-    # or an explicit non-visual draft toggle). Visual-promo / visual-highlight drafts no longer
-    # swallow available SRT cues.
-    if framing in ('full_frame', 'full_frame_pending') and not burned_subtitles and output_captions:
+    # v1.8.5 (Round 14 P1-1): default subtitles ON for all non-burned framings
+    # (`full_frame`, `full_frame_pending`, `speaker`, or `None`) when valid speech subtitles
+    # exist and the user has not explicitly disabled captions (`output_captions=False` or
+    # `revision > 1`). Preserves `full_frame_captions` / `burned_subtitles=True` (zero double
+    # subtitles) and pure silent clips.
+    if framing != 'full_frame_captions' and not burned_subtitles and output_captions:
         pkg_obj = value.get('packaging')
         pkg_cues = pkg_obj.get('cues') if isinstance(pkg_obj, dict) else getattr(pkg_obj, 'cues', None)
         speech_ready = (

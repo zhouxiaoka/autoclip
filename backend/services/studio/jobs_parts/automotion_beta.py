@@ -929,7 +929,7 @@ def _extract_source_cues(project_id: str, draft: Draft) -> list[dict[str, Any]]:
             text = str(getattr(cue, "text", "") or "").strip()
             start = float(getattr(cue, "start", 0.0))
             end = float(getattr(cue, "end", 0.0))
-            if text and end > start:
+            if text and end > start and any(start < scene.end and end > scene.start for scene in draft.scenes):
                 cues.append({"start": start, "end": end, "text": text})
     if cues:
         cues.sort(key=lambda r: (r["start"], r["end"]))
@@ -937,16 +937,34 @@ def _extract_source_cues(project_id: str, draft: Draft) -> list[dict[str, Any]]:
 
     from backend.pipeline.quality import to_seconds
     from backend.services.publish_export import _load_srt_entries
+    from backend.services.studio.speech_unit import trim_cue_to_window
 
     entries = _load_srt_entries(project_id)
     for entry in entries or []:
-        start = float(to_seconds(entry["start_time"]))
-        end = float(to_seconds(entry["end_time"]))
+        try:
+            start = float(to_seconds(entry["start_time"]))
+            end = float(to_seconds(entry["end_time"]))
+        except (ValueError, TypeError, KeyError):
+            continue
         text = str(entry.get("text") or "").strip()
         if not text or end <= start:
             continue
-        if any(start < scene.end and end > scene.start for scene in draft.scenes):
-            cues.append({"start": start, "end": end, "text": text})
+        words = entry.get("words") if isinstance(entry.get("words"), (list, tuple)) else None
+        for scene in draft.scenes:
+            if start >= scene.end or end <= scene.start:
+                continue
+            clipped_start = max(start, scene.start)
+            clipped_end = min(end, scene.end)
+            if clipped_end <= clipped_start:
+                continue
+            cue_text = text
+            if start < scene.start or end > scene.end:
+                cue_text = trim_cue_to_window(
+                    text, start, end, scene.start, scene.end, words=words
+                )
+                if not cue_text:
+                    continue
+            cues.append({"start": clipped_start, "end": clipped_end, "text": cue_text})
     cues.sort(key=lambda r: (r["start"], r["end"]))
     return cues
 
