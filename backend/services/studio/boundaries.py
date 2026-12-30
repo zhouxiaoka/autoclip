@@ -70,7 +70,12 @@ def rows_from_entries(entries) -> list[Row]:
 
 
 def punctuated(rows: list[Row]) -> bool:
-    return bool(rows) and sum(bool(PUNCT.search(r[2])) for r in rows) >= len(rows) * 0.3
+    """Enough rows have punctuation, and some of it ends a sentence: commas alone don't show where one ends."""
+    return (
+        bool(rows)
+        and sum(bool(PUNCT.search(r[2])) for r in rows) >= len(rows) * 0.3
+        and any(INNER_END.search(r[2]) for r in rows)
+    )
 
 
 def ends_sentence(rows: list[Row], index: int, has_punct: bool | None = None) -> bool:

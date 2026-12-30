@@ -77,6 +77,12 @@ def test_urdu_marks_count_as_punctuation():
     assert b.punctuated([(0.0, 2.0, 'اسی لیے،'), (2.0, 4.0, 'میں نے نوکری چھوڑ دی۔')])
 
 
+@pytest.mark.parametrize('comma', ['،', ',', '，'])
+def test_commas_alone_do_not_turn_off_the_pause_fallback(comma):
+    rows = [(0.0, 5.0, f'لهذا السبب{comma} تركت عملي'), (7.0, 12.0, 'كان ذلك صعبا'), (14.0, 19.0, 'بعد ذلك بدأت')]
+    assert b.sentence_bounds(rows, 7.0, 12.0) == (7.0, 12.4)
+
+
 @pytest.mark.parametrize('text, gaps', [
     ('متى اتخذت هذا القرار؟', [(8.0, 10.0)]),                            # the next breath is after the question
     ('متى اتخذت هذا القرار؟ قبل عامين', [(6.8, 7.4)]),                   # the same, inside a row

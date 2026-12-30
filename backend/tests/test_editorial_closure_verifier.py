@@ -145,6 +145,9 @@ def _make_aligned(
     ("متى اتخذت هذا القرار؟", "قبل عامين."),
     ("اسی لیے میں نے نوکری چھوڑ دی۔", "یہ مشکل تھا۔"),
     ("इसी वजह से मैंने नौकरी छोड़ी।", "यह मुश्किल था।"),
+    ("متى اتخذت هذا القرار؟؟", "قبل عامين."),
+    ("لهذا السبب تركت عملي.", "متى حدث؟!"),
+    ("真的吗？！", "是的。"),
 ])
 def test_sentence_spans_split_at_arabic_urdu_and_hindi_marks(first: str, second: str) -> None:
     assert [span[2] for span in _split_sentence_spans(f"{first} {second}")] == [first, second]
