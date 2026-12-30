@@ -267,15 +267,17 @@ def split_bilingual_srt_cues(raw_texts: Sequence[str]) -> list[tuple[str, str | 
         for slot in (0, 1):
             votes = sum(
                 len(lines) == 2 and dominant_script(lines[slot]) == 'cjk'
-                and dominant_script(lines[1 - slot]) == 'latin' and not CJK_RE.search(lines[1 - slot])
+                and dominant_script(lines[1 - slot]) == 'latin'
+                and not CJK_RE.search(_TAG_RE.sub('', lines[1 - slot]))
                 for i, lines in cue_lines.items() if i in bilingual_cues
             )
             if votes < 2 or votes * 2 <= len(cue_lines):
                 continue
             for i in latin_cues:
                 lines = cue_lines[i]
-                if (len(lines) == 2 and len(CJK_RE.findall(lines[slot])) >= 2
-                        and not CJK_RE.search(lines[1 - slot])):
+                if (len(lines) == 2
+                        and len(CJK_RE.findall(_TAG_RE.sub('', lines[slot]))) >= 2
+                        and not CJK_RE.search(_TAG_RE.sub('', lines[1 - slot]))):
                     splits[i] = (lines[0].strip(), lines[1].strip())
                     bilingual_cues.add(i)
             break

@@ -499,3 +499,17 @@ def test_latin_brand_in_bilingual_cue_respects_file_order():
         assert split_bilingual_srt_cues(cues[-1:]) == [(cues[-1], None)]
         wrapped = 'This is a single sentence\nwith two long lines.'
         assert split_bilingual_srt_cues(cues + [wrapped])[-1] == (wrapped, None)
+
+
+def test_cjk_only_inside_font_tag_does_not_split_wrapped_english_cue():
+    from backend.services.studio.bilingual_srt import split_bilingual_srt_cues
+
+    cues = [
+        '今天我们介绍新软件\nToday we review the new application.',
+        '这是最新版本\nThis is the latest version.',
+        '<font face="微软雅黑">This is the first half</font>\nand this is the second half.',
+    ]
+    result = split_bilingual_srt_cues(cues)
+    assert result[0] == ('今天我们介绍新软件', 'Today we review the new application.')
+    assert result[1] == ('这是最新版本', 'This is the latest version.')
+    assert result[2] == (cues[2], None)
