@@ -242,6 +242,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job: init
   }, [projectId, variant.id])
   useEffect(() => {
     if (!hasOutro) return
+    let cancelled = false
     const listener = (enabled: boolean) => {
       if (mountedRef.current) setOutroEnabled(enabled)
     }
@@ -253,12 +254,13 @@ export default function OutputVariantCard({ projectId, variant, draft, job: init
       const readVersion = sharedOutroVersion
       void studioApi.getOutputBranding()
         .then(enabled => {
-          if (readVersion !== sharedOutroVersion) return
+          if (cancelled || readVersion !== sharedOutroVersion) return
           broadcastOutroEnabled(enabled, false)
         })
         .catch(() => { /* keep default optimistic state when settings read fails */ })
     }
     return () => {
+      cancelled = true
       outroListeners.delete(listener)
     }
   }, [hasOutro])
@@ -397,7 +399,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job: init
     && (autoMotion.status === 'kept_live' || autoMotion.status === 'fallback' || autoMotion.status === 'failed')
   const showAutoMotionTrigger = autoMotionFlagOn && completed && autoMotionEligible && !!baseJobId && !hasEnhancedVideo && !autoMotionRunning && !autoMotionQueued && (autoMotion?.status !== 'kept_live' || timedOutKeptLive)
   const showAutoMotionNote = completed && !autoMotionRunning && !autoTriggerSilent && (autoMotion?.status === 'kept_live' || autoMotion?.status === 'fallback' || autoMotion?.status === 'failed')
-  const hasAutoMotionMissingPackagingBanner = Boolean(showAutoMotionNote && autoMotion?.reason === 'missing_packaging_runtime')
+  const hasAutoMotionMissingPackagingBanner = Boolean(autoMotionFlagOn && showAutoMotionNote && autoMotion?.reason === 'missing_packaging_runtime')
   const showPackagingRuntimeRepair = Boolean(
     completed
     && job?.result?.template_render?.downgraded

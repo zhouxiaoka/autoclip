@@ -222,9 +222,27 @@ test('OutputVariantCard renders missing_runtime install & re-export CTA, dedupli
     assert.equal(container.querySelector('video')?.getAttribute('src'), '/video/job-2.mp4', 'card must play the repaired export job')
     assert.equal(container.querySelector('[data-testid="packaging-runtime-repair"]'), null, 'repaired completed job must not re-show repair CTA')
 
-    // Deduplication: fresh card where AutoMotion already shows missing_packaging_runtime banner must not duplicate repair CTA
+    // When AutoMotion flag is OFF, repair CTA stays available even if automotion_beta has missing_packaging_runtime
     await act(async () => {
       root.render(React.createElement(Card, {
+        key: 'flag-off-card',
+        projectId: 'p1',
+        variant: {
+          ...baseVariant,
+          automotion_beta: { status: 'fallback', active_version: 'original', reason: 'missing_packaging_runtime' },
+        },
+        draft: baseDraft,
+        job: downgradedJob,
+        onRetry: () => {},
+        onProduce: () => {},
+      }))
+    })
+    assert.ok(container.querySelector('[data-testid="packaging-runtime-repair"]'), 'repair CTA must remain visible when AutoMotion flag is OFF')
+
+    // Deduplication: when AutoMotion flag is ON and AutoMotion shows its missing_packaging_runtime banner, do NOT duplicate repair CTA
+    const CardWithAutoMotionOn = loadCard({ '../../analytics/flags': { useFlag: () => true } })
+    await act(async () => {
+      root.render(React.createElement(CardWithAutoMotionOn, {
         key: 'dedup-card',
         projectId: 'p1',
         variant: {
@@ -237,7 +255,7 @@ test('OutputVariantCard renders missing_runtime install & re-export CTA, dedupli
         onProduce: () => {},
       }))
     })
-    assert.equal(container.querySelector('[data-testid="packaging-runtime-repair"]'), null, 'must not duplicate AutoMotion missing_packaging_runtime banner')
+    assert.equal(container.querySelector('[data-testid="packaging-runtime-repair"]'), null, 'must not duplicate AutoMotion missing_packaging_runtime banner when flag is ON')
 
     await act(async () => { root.unmount() })
   })
