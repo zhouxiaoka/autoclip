@@ -83,18 +83,48 @@ def title_font(text, fallback):
     return found
 
 
-def _estimated_card_height_frac(draft, default_frac: float = 0.18) -> float:
+PLAIN_DEFAULT_HOOK_Y = 0.05
+
+
+def _interval_overlap(a0: float, a1: float, b0: float, b1: float) -> float:
+    return max(0.0, min(a1, b1) - max(a0, b0))
+
+
+def _estimated_plain_height_frac(hook: str, width: int = 1080, height: int = 1920) -> float:
+    """Estimate vertical height fraction of a plain FFmpeg drawtext/Devanagari opening hook."""
+    from backend.services.studio.render_parts.hook_safety import format_plain_hook, plain_hook_fontsize
+
+    wrapped = format_plain_hook(hook, width, height)
+    lines = wrapped.splitlines() or [hook]
+    font_size = plain_hook_fontsize(width, height)
+    box_pad = 12  # publish_export._build_filter uses boxborderw=12 / padding=12
+    # Single-line plain hooks render at ~1.5x fontsize + box padding (~63-97px on 1080x1920).
+    # Multi-line drawtext with bundled CJK font metrics uses a taller line advance (~2.4x fontsize per extra line).
+    height_px = round(font_size * (1.5 + 2.4 * (len(lines) - 1))) + box_pad * 2
+    return max(0.03, min(0.22, height_px / max(1.0, float(height))))
+
+
+def _estimated_card_height_frac(
+    draft,
+    default_frac: float = 0.18,
+    *,
+    width: int = 1080,
+    height: int = 1920,
+    hook: str | None = None,
+) -> float:
     """Estimate vertical height fraction of a portrait opening hook card/title."""
-    hook = str(getattr(draft, 'hook', '') or '').strip()
+    text = str(hook if hook is not None else (getattr(draft, 'hook', '') or '')).strip()
     style = str(getattr(draft, 'title_style', 'card') or 'card')
-    if not hook:
+    if not text:
         return default_frac
     try:
-        lines, size = fit_title_layout(hook, style if style in ('card', 'impact') else 'card', 1080, 1920)
+        if style == 'plain':
+            return _estimated_plain_height_frac(text, width, height)
+        lines, size = fit_title_layout(text, style if style in ('card', 'impact') else 'card', width, height)
         gap = round(size * 1.17)
-        pad = round(1080 * 0.04) if style == 'card' else 0
+        pad = round(width * 0.04) if style == 'card' else 0
         height_px = gap * len(lines) + pad * 2
-        return max(0.10, min(0.26, height_px / 1920.0))
+        return max(0.10, min(0.26, height_px / max(1.0, float(height))))
     except Exception:  # noqa: BLE001
         return default_frac
 
@@ -106,12 +136,18 @@ def safe_portrait_hook_y(
     default_y: float = 0.12,
     card_height_frac: float | None = None,
     subtitle_safe_top: float = 0.75,
+    width: int = 1080,
+    height: int = 1920,
+    hook: str | None = None,
 ) -> float:
     """Compute a portrait opening-hook Y ratio that avoids both the speaker's face/forehead
     and the bottom subtitle band.
 
     Applies uniformly to ``title_art.STYLES``, ``template_filters`` (``card``/``impact``),
     and ``plain`` drawtext when ``draft.title_y`` is still at its untouched default (``0.12``).
+    For ``plain`` hooks, evaluates clearance from their actual built-in Y (``0.05``) and plain
+    text bounds, keeping ``raw_y`` (``0.12``) whenever ``0.05`` is already clear or no safer
+    below-face placement exists.
     Accounts for forehead/hair above YuNet's brow-to-chin ``face_band`` via ``head_top = max(0, f_top - 0.10)``.
     """
     raw_y = float(getattr(draft, 'title_y', default_y) if getattr(draft, 'title_y', None) is not None else default_y)
@@ -131,18 +167,33 @@ def safe_portrait_hook_y(
                 clear_bottoms.append(float(clear[1]))
     if not opening_bands:
         return raw_y
-    card_h = float(card_height_frac) if card_height_frac is not None else _estimated_card_height_frac(draft)
+    style = str(getattr(draft, 'title_style', 'card') or 'card')
+    start_y = PLAIN_DEFAULT_HOOK_Y if style == 'plain' else default_y
+    card_h = (
+        float(card_height_frac)
+        if card_height_frac is not None
+        else _estimated_card_height_frac(draft, width=width, height=height, hook=hook)
+    )
     sub_top = min([subtitle_safe_top, *(cb - 0.015 for cb in clear_bottoms)]) if clear_bottoms else subtitle_safe_top
     f_top = min(b[0] for b in opening_bands)
     f_bot = max(b[1] for b in opening_bands)
     head_top = max(0.0, f_top - 0.10)
-    if default_y < f_bot and (default_y + card_h) > head_top:
+    if start_y < f_bot and (start_y + card_h) > head_top:
         if head_top >= card_h + 0.06:
             return max(0.04, round(head_top - card_h - 0.02, 4))
-        # Place below the face while strictly staying above the bottom subtitle safe top.
+        # Place below the face while strictly staying above the bottom subtitle safe top,
+        # but only if the below-face placement reduces overlap with the face/head.
         max_below_y = max(0.48, round(sub_top - card_h - 0.015, 4))
         desired_below_y = round(f_bot + 0.03, 4)
-        return min(max_below_y, max(0.52, desired_below_y))
+        below_y = min(max_below_y, max(0.52, desired_below_y))
+        start_face_ov = _interval_overlap(start_y, start_y + card_h, f_top, f_bot)
+        below_face_ov = _interval_overlap(below_y, below_y + card_h, f_top, f_bot)
+        start_head_ov = _interval_overlap(start_y, start_y + card_h, head_top, f_bot)
+        below_head_ov = _interval_overlap(below_y, below_y + card_h, head_top, f_bot)
+        if below_face_ov < start_face_ov - 1e-6 or (
+            abs(below_face_ov - start_face_ov) <= 1e-6 and below_head_ov < start_head_ov - 1e-6
+        ):
+            return below_y
     return raw_y
 
 

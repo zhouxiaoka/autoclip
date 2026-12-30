@@ -595,7 +595,7 @@ def _encode_draft(
                         hook_y = 0.12
                         if effective_hook and i == 0 and not scene_overlay:
                             from backend.services.studio.titles import safe_portrait_hook_y
-                            hook_y = safe_portrait_hook_y(draft, scene)
+                            hook_y = safe_portrait_hook_y(draft, scene, width=w, height=h, hook=effective_hook)
                         if scene_overlay:
                             pass
                         elif effective_hook and i == 0 and draft.title_style in r.title_art.STYLES:

@@ -273,6 +273,62 @@ def test_plain_default_non_colliding_hook_keeps_005_y_offset(tmp_path, monkeypat
     assert ":y=h*0.05:" in graph, graph
 
 
+def test_plain_portrait_short_hook_keeps_005_above_tall_face(tmp_path, monkeypatch):
+    # Tall face: face_band=(0.22, 0.80) -> head_top=0.12.
+    # Plain 52px single-line "Demo" at y=0.05 already clears head_top=0.12 and must NOT
+    # be moved down onto the face (e.g. y=0.635 inside [0.22, 0.80]).
+    scene = Scene(
+        id="s1",
+        start=0.0,
+        end=10.0,
+        crop_x=0.5,
+        crop_track=[CropPoint(start=0.0, crop_x=0.5, mode="crop", face_band=(0.22, 0.80))],
+    )
+    draft = Draft(
+        id="d-plain-tall-face",
+        title="Plain tall face",
+        hook="Demo",
+        scenes=[scene],
+        aspect="portrait",
+        layout="crop",
+        title_style="plain",
+        subtitles=False,
+    )
+    assert titles.safe_portrait_hook_y(draft, scene) == 0.12
+
+    graph = _capture_plain_hook_filter_graph(tmp_path, monkeypatch, draft)
+    assert ":y=h*0.05:" in graph, graph
+    assert ":y=h*0.6350:" not in graph, graph
+
+    # Even a two-line plain hook must not move from y=0.05 (above brows f_top=0.22)
+    # onto the face band [0.22, 0.80] when no safer below-face slot exists.
+    two_line_draft = draft.model_copy(
+        update={
+            "id": "d-plain-tall-face-2line",
+            "hook": "400,000 viewers and a 99% Polymarket call",
+        }
+    )
+    assert titles.safe_portrait_hook_y(two_line_draft, scene) == 0.12
+    two_line_graph = _capture_plain_hook_filter_graph(tmp_path, monkeypatch, two_line_draft)
+    assert ":y=h*0.05:" in two_line_graph, two_line_graph
+
+    # Contrast: when the forehead truly collides with y=0.05 and space exists below the face,
+    # the short plain hook still moves cleanly below the face.
+    high_face_scene = Scene(
+        id="s2",
+        start=0.0,
+        end=10.0,
+        crop_x=0.5,
+        crop_track=[CropPoint(start=0.0, crop_x=0.5, mode="crop", face_band=(0.12, 0.63))],
+    )
+    high_face_draft = draft.model_copy(update={"id": "d-plain-high-face", "scenes": [high_face_scene]})
+    moved_y = titles.safe_portrait_hook_y(high_face_draft, high_face_scene)
+    assert moved_y > 0.63 and moved_y + titles._estimated_card_height_frac(high_face_draft) <= 0.75
+    high_face_graph = _capture_plain_hook_filter_graph(tmp_path, monkeypatch, high_face_draft)
+    assert f":y=h*{moved_y:.4f}:" in high_face_graph, high_face_graph
+    assert ":y=h*0.05:" not in high_face_graph, high_face_graph
+
+
 # ---------------------------------------------------------------------------
 # 2. Adaptive dense-animation quantization in packaging_html.capture_changed
 # ---------------------------------------------------------------------------
