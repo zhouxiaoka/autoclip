@@ -3,6 +3,7 @@ import errno
 import hashlib
 import json
 import logging
+import math
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -352,6 +353,102 @@ def change(project_id, mutate):
         return result
 
 
+def _shot_states_match_scene(shot_states, duration: float) -> bool:
+    """Return True iff `shot_states` is monotonic, non-empty, and matches `duration`."""
+    if not isinstance(shot_states, list) or not shot_states or duration <= 0:
+        return False
+    last = 0.0
+    for row in shot_states:
+        if not isinstance(row, dict):
+            return False
+        try:
+            lo = float(row['shot_start'])
+            hi = float(row['shot_end'])
+        except (KeyError, TypeError, ValueError):
+            return False
+        if not (math.isfinite(lo) and math.isfinite(hi)):
+            return False
+        if lo < last - 1e-6 or hi <= lo or hi > duration + 1e-3:
+            return False
+        last = hi
+    return True
+
+
+def _clear_stale_scene_framing_metadata(value: dict, existing: dict | None) -> None:
+    """Clear stale `shot_states` / `crop_track` when a scene's time range changes."""
+    scenes = value.get('scenes')
+    if not isinstance(scenes, list):
+        return
+    prev_by_id = {
+        sc.get('id'): sc
+        for sc in ((existing or {}).get('scenes') or [])
+        if isinstance(sc, dict) and sc.get('id') is not None
+    }
+    for sc in scenes:
+        if not isinstance(sc, dict):
+            continue
+        try:
+            start = float(sc['start'])
+            end = float(sc['end'])
+        except (KeyError, TypeError, ValueError):
+            continue
+        duration = max(0.0, end - start)
+        prev = prev_by_id.get(sc.get('id'))
+        start_changed = False
+        end_changed = False
+        if prev is not None:
+            try:
+                start_changed = abs(start - float(prev['start'])) > 1e-3
+                end_changed = abs(end - float(prev['end'])) > 1e-3
+            except (KeyError, TypeError, ValueError):
+                start_changed = True
+                end_changed = True
+        bounds_changed = start_changed or end_changed
+        if sc.get('shot_states'):
+            if (
+                (bounds_changed and prev is not None and sc.get('shot_states') == prev.get('shot_states'))
+                or not _shot_states_match_scene(sc.get('shot_states'), duration)
+            ):
+                sc['shot_states'] = None
+        if sc.get('crop_track'):
+            # Source-start changes shift scene-relative coordinates, invalidating an unchanged
+            # multi-point or non-zero-origin crop_track, and disjoint source replacements always
+            # invalidate an unchanged track. However, a single-point start=0 track (e.g. a
+            # constant `fit` full-frame track) rebases to itself on a head trim within the same
+            # source window, and tail-only edits keep existing points valid while within [0, duration].
+            crop_stale = False
+            if start_changed and prev is not None and sc.get('crop_track') == prev.get('crop_track'):
+                try:
+                    prev_start = float(prev['start'])
+                    prev_end = float(prev['end'])
+                    overlaps_prev = start < prev_end and end > prev_start
+                except (KeyError, TypeError, ValueError):
+                    overlaps_prev = False
+                track = sc['crop_track']
+                is_single_origin_point = (
+                    isinstance(track, list)
+                    and len(track) == 1
+                    and isinstance(track[0], dict)
+                    and abs(float(track[0].get('start', -1.0))) <= 1e-3
+                )
+                if not (overlaps_prev and is_single_origin_point):
+                    crop_stale = True
+            if not crop_stale and isinstance(sc.get('crop_track'), list):
+                for pt in sc['crop_track']:
+                    if not isinstance(pt, dict):
+                        continue
+                    try:
+                        pt_start = float(pt['start'])
+                    except (KeyError, TypeError, ValueError):
+                        crop_stale = True
+                        break
+                    if not math.isfinite(pt_start) or pt_start < -0.05 or pt_start > duration + 0.05:
+                        crop_stale = True
+                        break
+            if crop_stale:
+                sc['crop_track'] = None
+
+
 def save_draft(project_id, draft, *, create=False):
     s = _store()
 
@@ -364,6 +461,7 @@ def save_draft(project_id, draft, *, create=False):
         if existing and existing['revision'] != draft.revision:
             raise ConflictError('草稿已在另一窗口修改，请重新加载后再保存')
         value = draft.model_dump()
+        _clear_stale_scene_framing_metadata(value, existing)
         if 'html_template' not in draft.model_fields_set:
             from backend.services.studio.template_choice import manual_draft_template
             value['html_template'] = existing.get('html_template') if existing else manual_draft_template(data, aspect=draft.aspect)
