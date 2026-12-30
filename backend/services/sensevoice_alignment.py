@@ -7,6 +7,9 @@ import math
 import re
 
 
+_SENTENCE_END = re.compile(r'[。！？；!?.;]+$')
+
+
 def clean(text):
     return re.sub(r"<\|[^|]*\|>", "", text).replace("▁", " ").strip()
 
@@ -58,15 +61,18 @@ def aligned_cues(result, duration_ms, max_chars=42, max_duration_ms=8000):
             raise ValueError('SenseVoice 原文与词级时间戳无法完整对齐')
         aligned[-1]['text'] += source[cursor:]
         for word in aligned:
-            if current and (len(''.join(w['text'] for w in current) + word['text']) > max_chars
-                            or (word['end'] - current[0]['start']) * 1000 > max_duration_ms
-                            or word['start'] - current[-1]['end'] > 1.2):
-                flush()
+            if current:
+                hard_limit = (len(''.join(w['text'] for w in current) + word['text']) > max_chars
+                              or (word['end'] - current[0]['start']) * 1000 > max_duration_ms)
+                # CTC can emit a sentence mark well after the last spoken word.
+                # Split before the next word so even separate ? and ! tokens stay together.
+                boundary = (word['start'] - current[-1]['end'] > 1.2
+                            or _SENTENCE_END.search(current[-1]['text'].rstrip()))
+                if hard_limit or (boundary and not _SENTENCE_END.fullmatch(word['text'].strip())):
+                    flush()
             if len(word['text'].strip()) > max_chars or (word['end'] - word['start']) * 1000 > max_duration_ms:
                 raise ValueError('SenseVoice 单词时间戳异常，无法生成可读字幕')
             current.append(word)
-            if re.search(r'[。！？；!?.;]$', word['text'].strip()):
-                flush()
         flush()
     if not cues:
         raise ValueError('SenseVoice 未识别出可用人声')
