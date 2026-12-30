@@ -232,11 +232,12 @@ def _apply_strategy(draft, strategy_id, *, burned_subtitles=False, layout=None, 
             else bool(pkg_cues)
         )
         is_visual_origin = value.get('origin') in ('visual-promo', 'visual-highlight')
-        if speech_ready and (is_visual_origin or value.get('subtitles') is None):
+        is_user_edited = int(value.get('revision') or 1) > 1
+        if speech_ready and ((is_visual_origin and not is_user_edited) or value.get('subtitles') is None):
             value['subtitles'] = True
             if pkg_obj is not None:
                 current = pkg_obj.model_dump() if hasattr(pkg_obj, 'model_dump') else dict(pkg_obj)
-                if is_visual_origin or current.get('captions_enabled') is None:
+                if (is_visual_origin and not is_user_edited) or current.get('captions_enabled') is None:
                     value['packaging'] = {**current, 'captions_enabled': True}
     if burned_subtitles:
         value['subtitles'] = False

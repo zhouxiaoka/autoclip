@@ -423,12 +423,13 @@ def browser_plan() -> dict[str, Any]:
             "executable": found["executable"],
             "needs_download": False,
         }
-    if _shell_payload_present(browsers_dir()):
+    own_bin = _find_shell_binary_in(browsers_dir())
+    if own_bin is not None:
         return {
             "ready": True,
             "mode": BROWSER_PACKAGE,
             "channel": None,
-            "executable": None,
+            "executable": str(own_bin),
             "needs_download": False,
         }
     if headless_shell_installed():

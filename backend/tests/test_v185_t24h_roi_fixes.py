@@ -121,6 +121,18 @@ def test_full_frame_silent_clip_and_explicit_opt_out_stay_off():
     )
     assert out_user_off.subtitles is False
 
+    # User-edited visual draft (revision > 1) with saved subtitles=False must preserve opt-out
+    edited_visual_off = {**_base_visual_draft(origin='visual-promo', subtitles=False), 'revision': 2}
+    out_edited_visual = _apply_strategy(
+        edited_visual_off,
+        'douyin',
+        burned_subtitles=False,
+        output_captions=True,
+        framing='full_frame',
+        has_speech_subtitles=True,
+    )
+    assert out_edited_visual.subtitles is False
+
 
 def test_draft_has_speech_subtitles_detects_srt_entries_and_silent_clips():
     draft = {'scenes': [{'start': 10.0, 'end': 20.0}]}
@@ -213,6 +225,7 @@ def test_maybe_warmup_background_respects_test_offline_and_single_attempt(monkey
 
     # Outside pytest/CI and online: fires once, second call is single-flight no-op
     monkeypatch.delenv('AUTOCLIP_OFFLINE', raising=False)
+    monkeypatch.delenv('AUTOCLIP_NO_AUTO_WARMUP', raising=False)
     assert runtime.maybe_warmup_background() is True
     assert runtime.maybe_warmup_background() is False
     assert len(started_calls) == 1
