@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "Chino (plataforma)",
   "studio.launcher.output_language_mixed": "Original / Chino",
   "studio.workbench.silence_trim_stale": "Las escenas cambiaron durante el recorte de silencios; se conservaron tus últimos cambios. Vuelve a ejecutarlo si lo necesitas.",
-  "studio.workbench.auto_frame_stale": "Las escenas cambiaron durante el encuadre automático; se conservaron tus últimos cambios. Vuelve a ejecutarlo si lo necesitas."
+  "studio.workbench.auto_frame_stale": "Las escenas cambiaron durante el encuadre automático; se conservaron tus últimos cambios. Vuelve a ejecutarlo si lo necesitas.",
+  "studio.packaging_runtime.downgraded_hint": "Falta el entorno de renderizado dinámico; exportado con subtítulos estándar",
+  "studio.packaging_runtime.install_and_rerender": "Instalar entorno de renderizado y reexportar",
+  "studio.packaging_runtime.rerender_failed": "Entorno instalado, pero no se pudo iniciar la reexportación.",
+  "studio.outro.disabled_for_future": "Outro desactivado (se aplica a nuevas exportaciones)",
+  "studio.outro.disable_inline": "Desactivar outro",
+  "studio.outro.enable_inline": "Volver a activar",
+  "studio.outro.toggle_failed": "No se pudo actualizar la configuración del outro."
 }

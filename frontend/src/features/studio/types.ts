@@ -154,7 +154,19 @@ export interface RenderJob {
   clean_source?: boolean
   requested_template?: HtmlTemplateChoice
   html_template?: HtmlTemplateChoice
-  result?: { width: number; height: number; duration: number; warnings: string[]; outro_applied?: boolean; template_render?: { template?: string } }
+  result?: {
+    width: number
+    height: number
+    duration: number
+    warnings: string[]
+    outro_applied?: boolean
+    template_render?: {
+      template?: string
+      requested_template?: string
+      downgraded?: boolean
+      downgrade_reason?: string
+    }
+  }
   preview_timeline?: ExportPreviewSpan[]
   qa?: QaReport | null
 }

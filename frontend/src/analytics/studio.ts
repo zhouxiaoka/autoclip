@@ -179,15 +179,19 @@ export function trackOutputPlayEnded(
   captureBusinessEvent('studio_output_play_ended', safeStudioProperties({ ...workflow.context(projectId, jobId), ...properties }))
 }
 
+import { normalizeAutoMotionAspect } from '../features/studio/automotionEligibility'
+export { normalizeAutoMotionAspect }
+
 /** User clicked the opt-in AutoMotion Beta button on a completed output variant card. */
 export function trackAutoMotionRequested(
   projectId: string,
-  properties: { aspect?: string; template_id?: string; source_surface?: 'output_variant_card' } = {},
+  properties: { aspect?: string | null; template_id?: string; source_surface?: 'output_variant_card' } = {},
 ) {
   captureBusinessEvent('automotion_beta_requested', safeStudioProperties({
     ...workflow.context(projectId),
     source_surface: 'output_variant_card',
     ...properties,
+    aspect: normalizeAutoMotionAspect(properties.aspect),
   }))
 }
 

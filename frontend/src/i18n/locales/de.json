@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "Chinesisch (Plattform)",
   "studio.launcher.output_language_mixed": "Quelle / Chinesisch",
   "studio.workbench.silence_trim_stale": "Szenen wurden während der Pausenentfernung geändert — deine letzten Änderungen wurden behalten. Bei Bedarf erneut ausführen.",
-  "studio.workbench.auto_frame_stale": "Szenen wurden während des Auto-Framings geändert — deine letzten Änderungen wurden behalten. Bei Bedarf erneut ausführen."
+  "studio.workbench.auto_frame_stale": "Szenen wurden während des Auto-Framings geändert — deine letzten Änderungen wurden behalten. Bei Bedarf erneut ausführen.",
+  "studio.packaging_runtime.downgraded_hint": "Dynamische Rendering-Laufzeit fehlt; mit Standard-Untertiteln exportiert",
+  "studio.packaging_runtime.install_and_rerender": "Rendering-Laufzeit installieren & neu exportieren",
+  "studio.packaging_runtime.rerender_failed": "Laufzeit installiert, aber Neuexport konnte nicht gestartet werden.",
+  "studio.outro.disabled_for_future": "Outro deaktiviert (gilt für neue Exporte & Neurenderings)",
+  "studio.outro.disable_inline": "Outro ausschalten",
+  "studio.outro.enable_inline": "Wieder einschalten",
+  "studio.outro.toggle_failed": "Outro-Einstellung konnte nicht aktualisiert werden."
 }

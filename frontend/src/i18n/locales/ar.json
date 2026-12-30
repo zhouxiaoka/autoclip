@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "الصينية (المنصة)",
   "studio.launcher.output_language_mixed": "الأصل / الصينية",
   "studio.workbench.silence_trim_stale": "تم تعديل المشاهد أثناء إزالة الصمت — تم الاحتفاظ بأحدث تعديلاتك. أعد التشغيل عند الحاجة.",
-  "studio.workbench.auto_frame_stale": "تم تعديل المشاهد أثناء التأطير التلقائي — تم الاحتفاظ بأحدث تعديلاتك. أعد التشغيل عند الحاجة."
+  "studio.workbench.auto_frame_stale": "تم تعديل المشاهد أثناء التأطير التلقائي — تم الاحتفاظ بأحدث تعديلاتك. أعد التشغيل عند الحاجة.",
+  "studio.packaging_runtime.downgraded_hint": "بيئة التصيير الديناميكي غير متوفرة؛ تم التصدير بترجمة قياسية",
+  "studio.packaging_runtime.install_and_rerender": "تثبيت بيئة التصيير وإعادة التصدير",
+  "studio.packaging_runtime.rerender_failed": "تم تثبيت البيئة، لكن تعذر بدء إعادة التصدير.",
+  "studio.outro.disabled_for_future": "تم إيقاف الخاتمة (يسري على التصديرات الجديدة)",
+  "studio.outro.disable_inline": "إيقاف الخاتمة",
+  "studio.outro.enable_inline": "إعادة التفعيل",
+  "studio.outro.toggle_failed": "تعذر تحديث إعداد الخاتمة."
 }

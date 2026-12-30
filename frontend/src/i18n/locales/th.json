@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "จีน (แพลตฟอร์ม)",
   "studio.launcher.output_language_mixed": "ต้นฉบับ / จีน",
   "studio.workbench.silence_trim_stale": "มีการแก้ไขฉากระหว่างตัดช่วงเงียบ ระบบเก็บการแก้ไขล่าสุดของคุณไว้แล้ว หากต้องการกรุณากดอีกครั้ง",
-  "studio.workbench.auto_frame_stale": "มีการแก้ไขฉากระหว่างจัดเฟรมอัตโนมัติ ระบบเก็บการแก้ไขล่าสุดของคุณไว้แล้ว หากต้องการกรุณากดอีกครั้ง"
+  "studio.workbench.auto_frame_stale": "มีการแก้ไขฉากระหว่างจัดเฟรมอัตโนมัติ ระบบเก็บการแก้ไขล่าสุดของคุณไว้แล้ว หากต้องการกรุณากดอีกครั้ง",
+  "studio.packaging_runtime.downgraded_hint": "ไม่พบสภาพแวดล้อมเรนเดอร์แบบไดนามิก จึงส่งออกด้วยคำบรรยายมาตรฐาน",
+  "studio.packaging_runtime.install_and_rerender": "ติดตั้งสภาพแวดล้อมเรนเดอร์และส่งออกใหม่",
+  "studio.packaging_runtime.rerender_failed": "ติดตั้งสภาพแวดล้อมแล้ว แต่ไม่สามารถเริ่มส่งออกใหม่ได้",
+  "studio.outro.disabled_for_future": "ปิดท้ายคลิปแล้ว (มีผลกับการส่งออกครั้งถัดไป)",
+  "studio.outro.disable_inline": "ปิดท้ายคลิป",
+  "studio.outro.enable_inline": "เปิดอีกครั้ง",
+  "studio.outro.toggle_failed": "ไม่สามารถอัปเดตการตั้งค่าท้ายคลิปได้"
 }

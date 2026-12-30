@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "Tiếng Trung (nền tảng)",
   "studio.launcher.output_language_mixed": "Gốc / Tiếng Trung",
   "studio.workbench.silence_trim_stale": "Cảnh đã thay đổi trong lúc cắt khoảng lặng — chỉnh sửa mới nhất của bạn đã được giữ lại. Hãy chạy lại nếu cần.",
-  "studio.workbench.auto_frame_stale": "Cảnh đã thay đổi trong lúc căn khung tự động — chỉnh sửa mới nhất của bạn đã được giữ lại. Hãy chạy lại nếu cần."
+  "studio.workbench.auto_frame_stale": "Cảnh đã thay đổi trong lúc căn khung tự động — chỉnh sửa mới nhất của bạn đã được giữ lại. Hãy chạy lại nếu cần.",
+  "studio.packaging_runtime.downgraded_hint": "Thiếu môi trường kết xuất động; đã xuất với phụ đề tiêu chuẩn",
+  "studio.packaging_runtime.install_and_rerender": "Cài môi trường kết xuất & xuất lại",
+  "studio.packaging_runtime.rerender_failed": "Đã cài xong môi trường nhưng không thể khởi chạy xuất lại.",
+  "studio.outro.disabled_for_future": "Đã tắt đoạn kết (áp dụng cho lần xuất mới)",
+  "studio.outro.disable_inline": "Tắt đoạn kết",
+  "studio.outro.enable_inline": "Bật lại",
+  "studio.outro.toggle_failed": "Không thể cập nhật cài đặt đoạn kết."
 }

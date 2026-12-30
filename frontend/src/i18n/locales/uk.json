@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "Китайська (платформа)",
   "studio.launcher.output_language_mixed": "Оригінал / Китайська",
   "studio.workbench.silence_trim_stale": "Сцени змінилися під час видалення пауз — ваші останні правки збережено. За потреби запустіть ще раз.",
-  "studio.workbench.auto_frame_stale": "Сцени змінилися під час автокадрування — ваші останні правки збережено. За потреби запустіть ще раз."
+  "studio.workbench.auto_frame_stale": "Сцени змінилися під час автокадрування — ваші останні правки збережено. За потреби запустіть ще раз.",
+  "studio.packaging_runtime.downgraded_hint": "Відсутнє середовище динамічного рендерингу; експортовано зі стандартними субтитрами",
+  "studio.packaging_runtime.install_and_rerender": "Встановити середовище рендерингу й переекспортувати",
+  "studio.packaging_runtime.rerender_failed": "Середовище встановлено, але повторний експорт не запустився.",
+  "studio.outro.disabled_for_future": "Кінцівку вимкнено (застосується до нових експортів)",
+  "studio.outro.disable_inline": "Вимкнути кінцівку",
+  "studio.outro.enable_inline": "Увімкнути знову",
+  "studio.outro.toggle_failed": "Не вдалося оновити налаштування кінцівки."
 }

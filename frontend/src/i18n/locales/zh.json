@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "中文（按平台）",
   "studio.launcher.output_language_mixed": "跟随原片 / 中文",
   "studio.workbench.silence_trim_stale": "去停顿期间片段已修改，已保留你的最新编辑；如需去停顿请重新点击。",
-  "studio.workbench.auto_frame_stale": "自动取景期间片段已修改，已保留你的最新编辑；如需自动取景请重新点击。"
+  "studio.workbench.auto_frame_stale": "自动取景期间片段已修改，已保留你的最新编辑；如需自动取景请重新点击。",
+  "studio.packaging_runtime.downgraded_hint": "缺少动态渲染环境，本条已降级为标准字幕",
+  "studio.packaging_runtime.install_and_rerender": "一键安装动态渲染环境并重出",
+  "studio.packaging_runtime.rerender_failed": "渲染环境已就绪，但触发重出失败，请稍后重试",
+  "studio.outro.disabled_for_future": "已关闭片尾（新导出或重渲染生效）",
+  "studio.outro.disable_inline": "关闭片尾",
+  "studio.outro.enable_inline": "重新开启",
+  "studio.outro.toggle_failed": "更新片尾设置失败，请稍后重试"
 }

@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "Cinese (piattaforma)",
   "studio.launcher.output_language_mixed": "Originale / Cinese",
   "studio.workbench.silence_trim_stale": "Le scene sono cambiate durante il taglio dei silenzi — le tue ultime modifiche sono state mantenute. Riesegui se necessario.",
-  "studio.workbench.auto_frame_stale": "Le scene sono cambiate durante l’inquadratura automatica — le tue ultime modifiche sono state mantenute. Riesegui se necessario."
+  "studio.workbench.auto_frame_stale": "Le scene sono cambiate durante l’inquadratura automatica — le tue ultime modifiche sono state mantenute. Riesegui se necessario.",
+  "studio.packaging_runtime.downgraded_hint": "Runtime di rendering dinamico mancante; esportato con sottotitoli standard",
+  "studio.packaging_runtime.install_and_rerender": "Installa runtime di rendering e riesporta",
+  "studio.packaging_runtime.rerender_failed": "Runtime installato, ma la riesportazione non è partita.",
+  "studio.outro.disabled_for_future": "Outro disattivato (si applica alle nuove esportazioni)",
+  "studio.outro.disable_inline": "Disattiva outro",
+  "studio.outro.enable_inline": "Riattiva",
+  "studio.outro.toggle_failed": "Impossibile aggiornare l’impostazione outro."
 }

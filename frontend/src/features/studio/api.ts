@@ -1,9 +1,10 @@
 import type { CoverDesign, CoverView } from '../../publish/coverApi'
 import { captureBusinessEvent } from '../../analytics/posthog'
+import { beginExperience } from '../../analytics/experience'
 import { safeStudioProperties, telemetryId, type AttemptReceipt, type Properties } from '../../analytics/workflow'
 import { observeStudioOperation, studioImportProperties, studioGoals, observeStudioWorkspace } from '../../analytics/studio'
 import { workflow } from '../../analytics/observer'
-import api from '../../services/api'
+import api, { settingsApi } from '../../services/api'
 import type { ImportReadiness } from './importReadiness'
 import { probeConfig } from './transcriptionRecovery'
 import { AutoMotionBetaState, Draft, Workspace, RenderJob, Language, CandidateList, ImportOptions, Goal, AnalysisMode, AnalysisPreferences, SubtitleCue, FramingStatus, AutoFrameResult, PlatformStrategySummary, OutputVariant, PostCopy, HookPackage } from './types'
@@ -176,6 +177,19 @@ signal); every HTTP answer (even a 500) is seen. */
     api.post(`/studio/${pid}/output-variants/${variantId}/automotion`),
   switchAutoMotionVersion: (pid: string, variantId: string, version: 'original' | 'enhanced'): Promise<{ variant_id: string; automotion_beta: AutoMotionBetaState }> =>
     api.put(`/studio/${pid}/output-variants/${variantId}/automotion/version`, { version }),
+  setOutputBranding: (enabled: boolean): Promise<boolean> => {
+    const finish = beginExperience('output_branding_save', { section: 'app', brand_outro_enabled: enabled })
+    return settingsApi.setOutputBranding(enabled).then(
+      settings => {
+        finish('completed', { brand_outro_enabled: settings.enabled })
+        return settings.enabled
+      },
+      error => {
+        finish('failed', {}, error)
+        throw error
+      },
+    )
+  },
   get: async (pid: string, signal?: AbortSignal): Promise<Workspace> => {
     const snapshot = await observeStudioWorkspace(pid, () => api.get(`/studio/${pid}`, { signal }) as Promise<Workspace>)
     noteWorkspaceCompletion(pid, snapshot)

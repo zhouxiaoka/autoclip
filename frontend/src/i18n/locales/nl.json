@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "Chinees (platform)",
   "studio.launcher.output_language_mixed": "Bron / Chinees",
   "studio.workbench.silence_trim_stale": "Scènes zijn gewijzigd tijdens het verwijderen van stiltes — je laatste bewerkingen zijn behouden. Voer indien nodig opnieuw uit.",
-  "studio.workbench.auto_frame_stale": "Scènes zijn gewijzigd tijdens automatisch kadreren — je laatste bewerkingen zijn behouden. Voer indien nodig opnieuw uit."
+  "studio.workbench.auto_frame_stale": "Scènes zijn gewijzigd tijdens automatisch kadreren — je laatste bewerkingen zijn behouden. Voer indien nodig opnieuw uit.",
+  "studio.packaging_runtime.downgraded_hint": "Dynamische render-runtime ontbreekt; geëxporteerd met standaardondertitels",
+  "studio.packaging_runtime.install_and_rerender": "Render-runtime installeren en opnieuw exporteren",
+  "studio.packaging_runtime.rerender_failed": "Runtime geïnstalleerd, maar opnieuw exporteren kon niet starten.",
+  "studio.outro.disabled_for_future": "Outro uitgeschakeld (geldt voor nieuwe exports)",
+  "studio.outro.disable_inline": "Outro uitschakelen",
+  "studio.outro.enable_inline": "Weer inschakelen",
+  "studio.outro.toggle_failed": "Kon outro-instelling niet bijwerken."
 }

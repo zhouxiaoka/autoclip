@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "چینی (پلتفرم)",
   "studio.launcher.output_language_mixed": "اصلی / چینی",
   "studio.workbench.silence_trim_stale": "صحنه‌ها هنگام حذف سکوت تغییر کردند — آخرین ویرایش‌های شما حفظ شد. در صورت نیاز دوباره اجرا کنید.",
-  "studio.workbench.auto_frame_stale": "صحنه‌ها هنگام کادربندی خودکار تغییر کردند — آخرین ویرایش‌های شما حفظ شد. در صورت نیاز دوباره اجرا کنید."
+  "studio.workbench.auto_frame_stale": "صحنه‌ها هنگام کادربندی خودکار تغییر کردند — آخرین ویرایش‌های شما حفظ شد. در صورت نیاز دوباره اجرا کنید.",
+  "studio.packaging_runtime.downgraded_hint": "محیط رندر پویا نصب نیست؛ با زیرنویس استاندارد خروجی گرفته شد",
+  "studio.packaging_runtime.install_and_rerender": "نصب محیط رندر و خروجی مجدد",
+  "studio.packaging_runtime.rerender_failed": "محیط نصب شد اما شروع خروجی مجدد ناموفق بود.",
+  "studio.outro.disabled_for_future": "پایان‌بندی غیرفعال شد (برای خروجی‌های جدید اعمال می‌شود)",
+  "studio.outro.disable_inline": "غیرفعال کردن پایان‌بندی",
+  "studio.outro.enable_inline": "فعال‌سازی مجدد",
+  "studio.outro.toggle_failed": "به‌روزرسانی تنظیمات پایان‌بندی ناموفق بود."
 }

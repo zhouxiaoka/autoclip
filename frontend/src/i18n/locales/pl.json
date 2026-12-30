@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "Chiński (platforma)",
   "studio.launcher.output_language_mixed": "Oryginał / Chiński",
   "studio.workbench.silence_trim_stale": "Sceny zostały zmienione podczas usuwania ciszy — zachowano Twoje najnowsze zmiany. Uruchom ponownie w razie potrzeby.",
-  "studio.workbench.auto_frame_stale": "Sceny zostały zmienione podczas automatycznego kadrowania — zachowano Twoje najnowsze zmiany. Uruchom ponownie w razie potrzeby."
+  "studio.workbench.auto_frame_stale": "Sceny zostały zmienione podczas automatycznego kadrowania — zachowano Twoje najnowsze zmiany. Uruchom ponownie w razie potrzeby.",
+  "studio.packaging_runtime.downgraded_hint": "Brak środowiska renderowania dynamicznego; wyeksportowano standardowe napisy",
+  "studio.packaging_runtime.install_and_rerender": "Zainstaluj środowisko renderowania i wyeksportuj ponownie",
+  "studio.packaging_runtime.rerender_failed": "Środowisko zainstalowane, ale nie udało się uruchomić ponownego eksportu.",
+  "studio.outro.disabled_for_future": "Plansza końcowa wyłączona (dotyczy nowych eksportów)",
+  "studio.outro.disable_inline": "Wyłącz outro",
+  "studio.outro.enable_inline": "Włącz ponownie",
+  "studio.outro.toggle_failed": "Nie udało się zaktualizować ustawienia outro."
 }
