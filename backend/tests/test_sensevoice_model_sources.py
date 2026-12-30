@@ -25,6 +25,23 @@ def prepare(tmp_path, monkeypatch):
     return result, hf, ms
 
 
+@pytest.mark.parametrize('configured, expected', [(None, '1'), ('0', '0')])
+def test_prepare_selects_transport_before_funasr_import(prepare, monkeypatch, configured, expected):
+    result, _, _ = prepare
+    if configured is not None:
+        monkeypatch.setenv('HF_HUB_DISABLE_XET', configured)
+    # FunASR can import Hub while loading. Emulate its import-time setting.
+    runtime = result.parent / 'runtime'
+    runtime.mkdir()
+    (runtime / 'funasr.py').write_text(
+        "import os\nxet_disabled = os.getenv('HF_HUB_DISABLE_XET')\ndef AutoModel(**kwargs): pass\n",
+        encoding='utf-8',
+    )
+    monkeypatch.delitem(sys.modules, 'funasr')
+    worker.main()
+    assert sys.modules['funasr'].xet_disabled == expected
+
+
 def test_primary_snapshots_never_need_modelscope(prepare):
     result, hf, ms = prepare
     worker.main()
@@ -55,6 +72,7 @@ def test_retry_only_the_unreachable_snapshot(prepare, failed, repo):
 
 @pytest.mark.parametrize('error, env', [
     (PermissionError('disk'), {}),
+    (RuntimeError('model failure'), {}),
     (HTTPError('denied'), {}),
     (SSLError('TLS'), {}),
     (ProxyError('proxy'), {}),

@@ -65,6 +65,9 @@ def main():
                       HF_HOME=str(args.root / 'models'), HF_HUB_DISABLE_PROGRESS_BARS='1')
     os.environ.setdefault('HF_HUB_DOWNLOAD_TIMEOUT', '120')
     os.environ.setdefault('HF_HUB_ETAG_TIMEOUT', '30')
+    if args.action == 'prepare':
+        # Hub reads this on import. Use HTTP so connection errors reach the per-model fallback.
+        os.environ.setdefault('HF_HUB_DISABLE_XET', '1')
     if args.action == 'transcribe':
         os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', MODELSCOPE_OFFLINE='1')
     if args.deny_network:
