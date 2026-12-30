@@ -140,6 +140,10 @@ def extract_exact_frames(fill: dict | None, frame_count: int, fps: int) -> froze
             if isinstance(seg, dict):
                 _add_sec(seg.get('t0'))
                 _add_sec(seg.get('t1'))
+    for screen in fill.get('screens') or []:
+        if isinstance(screen, dict):
+            _add_sec(screen.get('t0'))
+            _add_sec(screen.get('t1'))
     for word in fill.get('words') or []:
         if isinstance(word, dict):
             _add_frame(word.get('start_frame'))
@@ -1144,12 +1148,12 @@ async def _playwright_measure_occupancy(
             for win_start, win_end in sorted((int(a), int(b)) for a, b in windows if int(b) > int(a)):
                 # Build contiguous half-open sub-spans splitting at cue boundaries inside [win_start, win_end).
                 cuts = {win_start, win_end}
-                for moment in effective_fill.get('moments') or []:
-                    if not isinstance(moment, dict):
+                for item in [*(effective_fill.get('moments') or []), *(effective_fill.get('screens') or [])]:
+                    if not isinstance(item, dict):
                         continue
                     for key in ('t0', 't1'):
                         try:
-                            f_idx = int(round(float(moment[key]) * fps))
+                            f_idx = int(round(float(item[key]) * fps))
                         except (KeyError, TypeError, ValueError):
                             continue
                         if win_start < f_idx < win_end:

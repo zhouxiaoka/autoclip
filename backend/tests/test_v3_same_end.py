@@ -50,3 +50,21 @@ def test_do_not_advance_late_start_or_generate_zero_length_page():
     short = [{'t0': 0, 't1': 0.0333}, {'t0': 0, 't1': 0.0333}]
     _share_clipped_end(short, 30)
     assert short == [{'t0': 0, 't1': 0.0333}] * 2
+
+
+def test_extract_exact_frames_pins_shared_end_screen_cuts():
+    from backend.services.studio.overlay_fill_parts.builder import _share_clipped_end
+    from backend.services.studio.packaging_html import extract_exact_frames
+
+    screens = [
+        {'t0': 0.0, 't1': 4.0},
+        {'t0': 3.9333, 't1': 4.0},
+        {'t0': 3.9333, 't1': 4.0},
+    ]
+    _share_clipped_end(screens, 30)
+    fill = {
+        'moments': [{'t0': 0.0, 't1': 4.0}, {'t0': 3.9333, 't1': 4.0}],
+        'screens': screens,
+    }
+    exact = extract_exact_frames(fill, frame_count=180, fps=30)
+    assert 118 in exact and 119 in exact and 120 in exact
