@@ -125,7 +125,7 @@ test('OutputVariantCard renders missing_runtime install & re-export CTA, dedupli
       './api': {
         exportPoster: () => '',
         studioApi: {
-          video: () => '/video.mp4',
+          video: (_pid, jid) => `/video/${jid}.mp4`,
           variantCover: () => '/cover.jpg',
           packagingInstall: async () => {
             installCalls.push('packaging')
@@ -136,8 +136,9 @@ test('OutputVariantCard renders missing_runtime install & re-export CTA, dedupli
           framingStatus: async () => ({ status: 'installed' }),
           export: async (...args) => {
             exportCalls.push(args)
-            return { job_id: 'job-2' }
+            return { job_id: 'job-2', draft_id: 'd1', status: 'running' }
           },
+          getOutputBranding: async () => true,
           setOutputBranding: async v => v,
         },
       },
@@ -191,10 +192,40 @@ test('OutputVariantCard renders missing_runtime install & re-export CTA, dedupli
     assert.equal(exportCalls[0][2], 3)
     assert.equal(exportCalls[0][4], 'v1')
     assert.equal(refreshCount, 1)
+    assert.equal(container.querySelector('[data-testid="packaging-runtime-repair"]'), null, 'repaired running job hides repair CTA immediately')
 
-    // Deduplication: when AutoMotion already shows its missing_packaging_runtime banner, do NOT duplicate repair CTA
+    // Once workspace.jobs updates with completed job-2, card binds player to repaired job-2
+    const repairedCompletedJob = {
+      job_id: 'job-2',
+      draft_id: 'd1',
+      status: 'completed',
+      result: {
+        width: 1080,
+        height: 1920,
+        duration: 10,
+        warnings: [],
+        template_render: { template: 'clean_editorial', downgraded: false },
+      },
+    }
     await act(async () => {
       root.render(React.createElement(Card, {
+        projectId: 'p1',
+        variant: baseVariant,
+        draft: baseDraft,
+        job: downgradedJob,
+        jobs: [downgradedJob, repairedCompletedJob],
+        onRetry: () => {},
+        onProduce: () => {},
+        onRefresh: () => { refreshCount += 1 },
+      }))
+    })
+    assert.equal(container.querySelector('video')?.getAttribute('src'), '/video/job-2.mp4', 'card must play the repaired export job')
+    assert.equal(container.querySelector('[data-testid="packaging-runtime-repair"]'), null, 'repaired completed job must not re-show repair CTA')
+
+    // Deduplication: fresh card where AutoMotion already shows missing_packaging_runtime banner must not duplicate repair CTA
+    await act(async () => {
+      root.render(React.createElement(Card, {
+        key: 'dedup-card',
         projectId: 'p1',
         variant: {
           ...baseVariant,
