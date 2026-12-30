@@ -1004,10 +1004,11 @@ def _run_capture_coro(coro):
         return _run_capture_coro_fresh_loop(coro)
 
     outcome: dict[str, object] = {}
+    ctx = contextvars.copy_context()
 
     def _worker() -> None:
         try:
-            outcome['result'] = _run_capture_coro_fresh_loop(coro)
+            outcome['result'] = ctx.run(_run_capture_coro_fresh_loop, coro)
         except BaseException as exc:  # noqa: BLE001 - propagate exact failure to caller
             outcome['error'] = exc
 

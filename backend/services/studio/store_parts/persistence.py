@@ -371,8 +371,6 @@ def _shot_states_match_scene(shot_states, duration: float) -> bool:
         if lo < last - 1e-6 or hi <= lo or hi > duration + 1e-3:
             return False
         last = hi
-    if last < duration - max(0.5, duration * 0.15):
-        return False
     return True
 
 
@@ -396,15 +394,16 @@ def _clear_stale_scene_framing_metadata(value: dict, existing: dict | None) -> N
             continue
         duration = max(0.0, end - start)
         prev = prev_by_id.get(sc.get('id'))
-        bounds_changed = False
+        start_changed = False
+        end_changed = False
         if prev is not None:
             try:
-                bounds_changed = (
-                    abs(start - float(prev['start'])) > 1e-3
-                    or abs(end - float(prev['end'])) > 1e-3
-                )
+                start_changed = abs(start - float(prev['start'])) > 1e-3
+                end_changed = abs(end - float(prev['end'])) > 1e-3
             except (KeyError, TypeError, ValueError):
-                bounds_changed = True
+                start_changed = True
+                end_changed = True
+        bounds_changed = start_changed or end_changed
         if sc.get('shot_states'):
             if (
                 (bounds_changed and prev is not None and sc.get('shot_states') == prev.get('shot_states'))
@@ -412,17 +411,20 @@ def _clear_stale_scene_framing_metadata(value: dict, existing: dict | None) -> N
             ):
                 sc['shot_states'] = None
         if sc.get('crop_track'):
-            crop_stale = bounds_changed and prev is not None and sc.get('crop_track') == prev.get('crop_track')
+            # Source-start changes shift scene-relative coordinates, invalidating an unchanged crop_track.
+            # Tail-only edits keep existing scene-relative CropPoint.start values valid as long as they
+            # stay within [0, duration].
+            crop_stale = start_changed and prev is not None and sc.get('crop_track') == prev.get('crop_track')
             if not crop_stale and isinstance(sc.get('crop_track'), list):
                 for pt in sc['crop_track']:
                     if not isinstance(pt, dict):
                         continue
                     try:
-                        t_val = float(pt.get('t', 0.0))
-                    except (TypeError, ValueError):
+                        pt_start = float(pt['start'])
+                    except (KeyError, TypeError, ValueError):
                         crop_stale = True
                         break
-                    if t_val < -0.05 or t_val > duration + 0.05:
+                    if not math.isfinite(pt_start) or pt_start < -0.05 or pt_start > duration + 0.05:
                         crop_stale = True
                         break
             if crop_stale:

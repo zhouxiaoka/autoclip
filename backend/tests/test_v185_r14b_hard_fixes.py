@@ -50,15 +50,19 @@ from backend.services.studio.store_parts.persistence import _clear_stale_scene_f
 
 # ── 1. Running event loop isolation for prepare_caption_window_overlays ──────
 
-def test_r14b_1_run_capture_coro_works_inside_running_event_loop():
+def test_r14b_1_run_capture_coro_works_inside_running_event_loop(tmp_path: Path):
     async def sample():
         await asyncio.sleep(0.01)
-        return 'ok-from-isolated-loop'
+        return packaging_html._capture_out_dir.get()
 
     async def outer():
-        return packaging_html._run_capture_coro(sample())
+        token = packaging_html._capture_out_dir.set(tmp_path)
+        try:
+            return packaging_html._run_capture_coro(sample())
+        finally:
+            packaging_html._capture_out_dir.reset(token)
 
-    assert asyncio.run(outer()) == 'ok-from-isolated-loop'
+    assert asyncio.run(outer()) == tmp_path
 
 
 def test_r14b_1_run_capture_coro_propagates_exception_inside_running_event_loop():
@@ -136,7 +140,7 @@ def test_r14b_2_real_bframe_h264_hits_smart_concat_with_zero_frame_diff(
 
 def test_r14b_3_save_draft_clears_stale_shot_states_and_crop_track_on_bounds_change():
     old_states = [asdict(ShotFramingState('solo', 'medium', 'speaking', 'high', 0.0, 25.576))]
-    old_crop = [{'t': 0.0, 'crop_x': 0.5}, {'t': 24.0, 'crop_x': 0.4}]
+    old_crop = [{'start': 0.0, 'crop_x': 0.5}, {'start': 24.0, 'crop_x': 0.4}]
     existing = {
         'id': 'd1',
         'scenes': [{'id': 's1', 'start': 21.2, 'end': 46.776, 'shot_states': old_states, 'crop_track': old_crop}],
@@ -149,6 +153,19 @@ def test_r14b_3_save_draft_clears_stale_shot_states_and_crop_track_on_bounds_cha
     _clear_stale_scene_framing_metadata(updated, existing)
     assert updated['scenes'][0]['shot_states'] is None
     assert updated['scenes'][0]['crop_track'] is None
+
+    # Tail-only trim [21.2, 45.5] (24.3s) preserves valid crop_track (points at 0.0 and 24.0)
+    tail_trimmed = {
+        'id': 'd1',
+        'scenes': [{'id': 's1', 'start': 21.2, 'end': 45.5, 'shot_states': list(old_states), 'crop_track': list(old_crop)}],
+    }
+    _clear_stale_scene_framing_metadata(tail_trimmed, existing)
+    assert tail_trimmed['scenes'][0]['shot_states'] is None
+    assert tail_trimmed['scenes'][0]['crop_track'] == old_crop
+
+    # Partial shot_states with trailing gap (0..7s on 10s scene) remain valid
+    partial_states = [asdict(ShotFramingState('solo', 'medium', 'speaking', 'high', 0.0, 7.0))]
+    assert _shot_states_match_scene(partial_states, 10.0) is True
 
     # Unchanged scene bounds with matching shot_states are preserved
     unchanged = {

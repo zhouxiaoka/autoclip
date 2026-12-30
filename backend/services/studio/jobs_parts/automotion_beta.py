@@ -886,8 +886,6 @@ def _shot_states_match_scene(shot_states: Any, duration: float) -> bool:
         if lo < last - 1e-6 or hi <= lo or hi > duration + 1e-3:
             return False
         last = hi
-    if last < duration - max(0.5, duration * 0.15):
-        return False
     return True
 
 

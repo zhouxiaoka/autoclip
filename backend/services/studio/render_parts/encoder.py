@@ -408,6 +408,7 @@ def _encode_draft(
                 and bool(draft.subtitles)
                 and bool(entries)
                 and int(getattr(draft, 'revision', 1) or 1) <= 1
+                and not getattr(draft, 'parent_draft_id', None)
             )
             effective_hook = (
                 ''
@@ -975,6 +976,7 @@ def _encode_draft(
                 and bool(draft.subtitles)
                 and bool(entries)
                 and int(getattr(draft, 'revision', 1) or 1) <= 1
+                and not getattr(draft, 'parent_draft_id', None)
             )
             effective_hook = (
                 ''
