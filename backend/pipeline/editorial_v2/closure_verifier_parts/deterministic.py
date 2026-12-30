@@ -310,7 +310,7 @@ def rollback_trailing_leak(
             continue
 
         # 4. Multi-row unpunctuated question continuation (e.g. "那个是哪一年" + "开始写这个剧")
-        q_anchor = cv._find_trailing_multirow_question_start(doc, start_row, curr_end)
+        q_anchor = cv._find_trailing_multirow_question_start(doc, start_row, curr_end, active_text)
         if q_anchor is not None and q_anchor > start_row:
             curr_end = q_anchor - 1
             curr_offset = None
@@ -358,8 +358,11 @@ def _find_trailing_multirow_question_start(
     doc: DiscourseDocument,
     start_row: int,
     end_row: int,
+    end_text: str,
 ) -> int | None:
     """Detect a trailing 2-3 row unpunctuated question whose first row has the question cue.
+
+    ``end_text`` is the part of ``end_row`` that the clip keeps.
 
     Example (Whisper ZH with zero punctuation):
       row k-1: ``"那个是哪一年"``  (``is_question_clause == True``)
@@ -377,7 +380,7 @@ def _find_trailing_multirow_question_start(
         if cand_row.turn_id != end_row_obj.turn_id:
             end_role = cv._turn_role_for_row(doc, end_row_obj)
             if end_role == "substantive_speech_turn" and (
-                end_row_obj.duration >= 4.0 or is_answered_question(cand_row.text, end_row_obj.text)
+                end_row_obj.duration >= 4.0 or is_answered_question(cand_row.text, end_text)
             ):
                 continue
         if is_question_clause(cand_row.text) or is_topic_pivot_opener(cand_row.text):

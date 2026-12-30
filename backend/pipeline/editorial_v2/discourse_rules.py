@@ -72,8 +72,8 @@ _RHETORICAL_TAG_JA_RE = re.compile(
     r"(?:ですよね|じゃないですか|ね)\s*[？?」』]*\s*$"
 )
 
-_PUNCTUATED_QUESTION_RE = re.compile(r"[?？؟][\"'”」』]*\s*$")
-_FINISHED_STATEMENT_RE = re.compile(r"[.!。！۔।॥][\"'”」』]*\s*$")
+_PUNCTUATED_QUESTION_RE = re.compile(r"[?？؟][\"'”」』»]*\s*$")
+_FINISHED_STATEMENT_RE = re.compile(r"[.!。！۔।॥][\"'”」』»]*\s*$")
 
 _JA_QUESTION_END_RE = re.compile(
     r"(?:ですか|ますか|でしょうか|ませんか|でしたか|ましたか|のか|かな)[」』\"']?\s*$"

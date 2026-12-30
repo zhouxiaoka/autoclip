@@ -148,6 +148,7 @@ def _make_aligned(
     ("متى اتخذت هذا القرار؟؟", "قبل عامين."),
     ("لهذا السبب تركت عملي.", "متى حدث؟!"),
     ("真的吗？！", "是的。"),
+    ("قال: «متى حدث؟»", "قبل عامين."),
 ])
 def test_sentence_spans_split_at_arabic_urdu_and_hindi_marks(first: str, second: str) -> None:
     assert [span[2] for span in _split_sentence_spans(f"{first} {second}")] == [first, second]
@@ -293,6 +294,7 @@ def test_rollback_unpunctuated_zh_multirow_question() -> None:
     ("When did you decide that?", "Two years ago.", True),
     ("متى اتخذت هذا القرار؟", "قبل عامين كنت", False),  # the answer goes on after the clip
     ("When did you decide that?", "Two years ago I was", False),
+    ("«متى اتخذت هذا القرار؟»", "«قبل عامين.»", True),
 ])
 def test_rollback_keeps_a_question_with_its_short_finished_answer(question: str, answer: str, kept: bool) -> None:
     doc = _make_doc(
@@ -309,6 +311,31 @@ def test_rollback_keeps_a_question_with_its_short_finished_answer(question: str,
     )
     end_row, _, ops = rollback_trailing_leak(doc, 0, 2)
     assert (end_row, "rollback_multirow_question" in ops) == ((2, False) if kept else (0, True))
+
+
+@pytest.mark.parametrize("question, answer, included, kept", [
+    ("When did you decide that?", "Two years ago I was tired of it.", "Two years ago", False),
+    ("When did you decide that?", "Two years ago. I was tired of it.", "Two years ago.", True),
+    ("متى اتخذت هذا القرار؟", "قبل عامين كنت متعبا.", "قبل عامين", False),
+    ("متى اتخذت هذا القرار؟", "قبل عامين. كنت متعبا.", "قبل عامين.", True),
+])
+def test_rollback_checks_only_the_part_of_the_answer_in_the_clip(
+    question: str, answer: str, included: str, kept: bool
+) -> None:
+    doc = _make_doc(
+        [
+            (0.0, 30.0, "I worked there for many years.", 0, "S1", "ANS"),
+            (30.0, 32.0, question, 1, "S2", "Q"),
+            (32.0, 35.0, answer, 2, "S1", "ANS"),
+        ],
+        [
+            (0, 0, 0, "S1", "substantive_speech_turn", None),
+            (1, 1, 1, "S2", "question_turn", 1),
+            (2, 2, 2, "S1", "substantive_speech_turn", None),
+        ],
+    )
+    end_row, end_offset, _ = rollback_trailing_leak(doc, 0, 2, end_char_offset=len(included))
+    assert (end_row, end_offset) == ((2, len(included)) if kept else (0, None))
 
 
 def test_rollback_inner_row_topic_pivot_with_valley_snap(monkeypatch: pytest.MonkeyPatch) -> None:

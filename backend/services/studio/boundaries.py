@@ -26,10 +26,10 @@ from backend.pipeline.editorial_v2.discourse_rules import (
 
 logger = logging.getLogger(__name__)
 
-TERMINAL = re.compile(r'[.?!。？！…؟۔।॥」』"”]\s*$')
-INNER_END = re.compile(r'[.?!。？！…؟۔।॥]+["”」』]?(?=\s|$)|[。？！؟۔।॥]')
+TERMINAL = re.compile(r'(?:[.?!。？！…؟۔।॥]»?|[」』"”])\s*$')
+INNER_END = re.compile(r'[.?!。？！…؟۔।॥]+["”」』»]?(?=\s|$)|[。？！؟۔।॥]')
 PUNCT = re.compile(r'[.,?!。，？！、،؟۔।॥]')
-QUESTION = re.compile(r'(\?|？|؟|ですか|ますか|でしょうか|吗|呢)["”」』]?\s*$')
+QUESTION = re.compile(r'(\?|？|؟|ですか|ますか|でしょうか|吗|呢)["”」』»]?\s*$')
 # Japanese ASR has no punctuation: polite sentence-final forms still mark a finished sentence.
 JA_END = re.compile(r'(です|ます|ました|でした|ございます|ません|でしょう|ですね|ますね|ですよ|ますよ)\s*$')
 COLD_OPEN_CONNECTOR = re.compile(
@@ -444,7 +444,7 @@ def _later_ends(rows: list[Row], row: int, offset: int, limit: float):
         if ends_sentence(rows, i, None) and (i > row or offset < len(text)):
             offsets.append(len(text))
         for o in offsets:
-            if re.search(r'[?？؟]["”」』]?\s*$', text[:o]) or (o == len(text) and QUESTION.search(text)):
+            if re.search(r'[?？؟]["”」』»]?\s*$', text[:o]) or (o == len(text) and QUESTION.search(text)):
                 return
             yield i, o, _time_at(rows[i], o)
 

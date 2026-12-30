@@ -106,6 +106,23 @@ def test_an_end_inside_a_row_is_not_extended_over_the_question_that_follows_it(f
     assert end == 7.0
 
 
+@pytest.mark.parametrize('before, start', [
+    ('قال لي هذا كلام طويل؟»', 5.0),
+    ('قال لي هذا كلام طويل.»', 5.0),
+    ('یہ لمبی بات ہے۔»', 5.0),
+    ('ذهبنا إلى «القاهرة»', 7.5),  # a quoted name does not end the sentence
+])
+def test_a_start_after_a_closing_guillemet_keeps_its_first_sentence(before, start):
+    rows = [(0.0, 5.0, before), (5.0, 10.0, 'الجملة الأولى هنا. الجملة الثانية هنا.')]
+    assert b.sentence_bounds(rows, 5.0, 10.0)[0] == start
+
+
+def test_an_end_is_not_extended_over_a_question_in_guillemets():
+    rows = [(0.0, 5.0, 'لهذا السبب تركت عملي.'), (5.0, 8.0, 'كان ذلك صعبا. «متى حدث؟»'), (12.0, 16.0, 'بعد ذلك.')]
+    _, end = b.sentence_bounds(rows, 0.0, 5.0, lambda lo, hi: [(6.7, 7.3), (8.0, 10.0)])
+    assert end == 7.0
+
+
 def test_an_end_inside_a_row_still_reaches_the_end_of_the_passage():
     rows = [(0.0, 5.0, 'That is why I left.'), (5.0, 8.0, 'It was hard. I was tired.'), (12.0, 16.0, 'Later.')]
     _, end = b.sentence_bounds(rows, 0.0, 5.0, lambda lo, hi: [(6.7, 7.3), (8.0, 10.0)])
