@@ -518,3 +518,61 @@ def test_non_karaoke_highlights_guard_ascii_edges_without_blocking_cjk_adjacency
 
     assert f'EMAIL 和 {{\\c{pr.ACCENT}}}AI{{\\c{pr.WHITE}}}' in bodies[0]
     assert f'我们用{{\\c{pr.ACCENT}}}AI{{\\c{pr.WHITE}}}写' in bodies[1]
+
+
+def test_overlapping_phrases_at_different_start_positions_prefer_longer_phrase():
+    scene = Scene(id='s1', label='s1', start=0.0, end=6.0)
+    spotlight_pkg = _packaging(
+        template='interview_zh',
+        audience_language='zh',
+        source_language='en',
+        style='spotlight',
+        cues=[
+            {'start': 0.2, 'end': 2.8, 'text': '中国人民银行', 'original': ''},
+            {'start': 3.0, 'end': 5.8, 'text': '中国人去中国人民银行', 'original': ''},
+        ],
+        speakers=[],
+        tags=[
+            {'at': 0.5, 'text': '中国人'},
+            {'at': 0.5, 'text': '人民银行'},
+        ],
+    )
+    spotlight_bodies = _caption_bodies(pr.scene_ass(spotlight_pkg, [scene], 0))
+    assert len(spotlight_bodies) == 2
+    for body in spotlight_bodies:
+        _assert_valid_ass_text(body)
+    assert f'中国{{\\c{pr.ACCENT}}}人民银行{{\\c{pr.WHITE}}}' in spotlight_bodies[0]
+    assert spotlight_bodies[0].count(f'{{\\c{pr.ACCENT}}}') == 1
+    assert (
+        f'{{\\c{pr.ACCENT}}}中国人{{\\c{pr.WHITE}}}去中国{{\\c{pr.ACCENT}}}人民银行{{\\c{pr.WHITE}}}'
+        in spotlight_bodies[1]
+    )
+
+    highlight_pkg = _packaging(
+        template='podcast_en',
+        audience_language='zh',
+        source_language='zh',
+        style='pop',
+        cues=[
+            {'start': 0.2, 'end': 2.8, 'text': '中国人民银行', 'original': ''},
+            {'start': 3.0, 'end': 5.8, 'text': '中国人去中国人民银行', 'original': ''},
+        ],
+        speakers=[],
+        tags=[],
+        highlights=[
+            {'at': 0.5, 'text': '中国人'},
+            {'at': 0.5, 'text': '人民银行'},
+            {'at': 3.5, 'text': '中国人'},
+            {'at': 3.5, 'text': '人民银行'},
+        ],
+    )
+    highlight_bodies = _caption_bodies(pr.scene_ass(highlight_pkg, [scene], 0))
+    assert len(highlight_bodies) == 2
+    for body in highlight_bodies:
+        _assert_valid_ass_text(body)
+    assert f'中国{{\\c{pr.ACCENT}}}人民银行{{\\c{pr.WHITE}}}' in highlight_bodies[0]
+    assert highlight_bodies[0].count(f'{{\\c{pr.ACCENT}}}') == 1
+    assert (
+        f'{{\\c{pr.ACCENT}}}中国人{{\\c{pr.WHITE}}}去中国{{\\c{pr.ACCENT}}}人民银行{{\\c{pr.WHITE}}}'
+        in highlight_bodies[1]
+    )

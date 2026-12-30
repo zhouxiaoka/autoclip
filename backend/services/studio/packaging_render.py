@@ -120,29 +120,43 @@ def _emphasize(
         edge_re, edge_class = _ASCII_ALNUM_RE, '[A-Za-z0-9]'
     else:
         edge_re, edge_class = None, ''
-    branches: list[str] = []
+    flags = re.IGNORECASE if ignore_case else 0
+    parts = _ASS_PROTECTED_RE.split(text)
+    spans_by_part: dict[int, list[tuple[int, int]]] = {}
     for item in escaped:
         if edge_re is not None:
             prefix = f'(?<!{edge_class})' if edge_re.match(item[0]) else ''
             suffix = f'(?!{edge_class})' if edge_re.match(item[-1]) else ''
-            branches.append(f'{prefix}({re.escape(item)}){suffix}')
+            pattern = re.compile(f'{prefix}{re.escape(item)}{suffix}', flags)
         else:
-            branches.append(f'({re.escape(item)})')
-    matcher = re.compile('|'.join(branches), re.IGNORECASE if ignore_case else 0)
-    matched: set[int] = set()
-
-    def _replace(match: re.Match[str]) -> str:
-        token = match.group(0)
-        branch = match.lastindex
-        if branch is None or branch in matched:
-            return token
-        matched.add(branch)
-        return f'{{\\c{accent}}}{token}{{\\c{WHITE}}}'
-
-    parts = _ASS_PROTECTED_RE.split(text)
-    for idx in range(0, len(parts), 2):
-        if parts[idx]:
-            parts[idx] = matcher.sub(_replace, parts[idx])
+            pattern = re.compile(re.escape(item), flags)
+        for idx in range(0, len(parts), 2):
+            segment = parts[idx]
+            if not segment:
+                continue
+            occupied = spans_by_part.get(idx, ())
+            for match in pattern.finditer(segment):
+                start, end = match.span()
+                if any(start < occ_end and occ_start < end for occ_start, occ_end in occupied):
+                    continue
+                spans_by_part.setdefault(idx, []).append((start, end))
+                break
+            else:
+                continue
+            break
+    for idx, spans in spans_by_part.items():
+        segment = parts[idx]
+        spans.sort()
+        out: list[str] = []
+        cursor = 0
+        for start, end in spans:
+            if start > cursor:
+                out.append(segment[cursor:start])
+            out.append(f'{{\\c{accent}}}{segment[start:end]}{{\\c{WHITE}}}')
+            cursor = end
+        if cursor < len(segment):
+            out.append(segment[cursor:])
+        parts[idx] = ''.join(out)
     return ''.join(parts)
 
 
