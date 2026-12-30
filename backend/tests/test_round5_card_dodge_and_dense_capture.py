@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
+from types import SimpleNamespace
 
 from backend.services.studio import packaging_html, titles
 from backend.services.studio.models import CropPoint, Draft, Scene
@@ -112,6 +114,163 @@ def test_safe_portrait_hook_y_respects_user_custom_y_and_landscape():
         title_style="card",
     )
     assert titles.safe_portrait_hook_y(landscape, scene) == 0.12
+
+
+def _capture_plain_hook_filter_graph(tmp_path: Path, monkeypatch, draft: Draft, *, w: int = 1080, h: int = 1920) -> str:
+    from backend.services import video_encoder
+    from backend.services.studio import audio, render
+    from backend.services.studio.packaging_render import FONT_DIR
+
+    proj = tmp_path / draft.id
+    (proj / "output" / "studio").mkdir(parents=True, exist_ok=True)
+    src = proj / "src.mp4"
+    src.write_bytes(b"src")
+
+    monkeypatch.setattr(render, "directory", lambda _pid: proj)
+    monkeypatch.setattr(render, "_check_render_disk_space", lambda *_a, **_kw: None)
+    monkeypatch.setattr(render.project_cancellation, "checkpoint", lambda _pid: None)
+    monkeypatch.setattr(
+        render.project_cancellation,
+        "run",
+        lambda cmd, **_kw: (Path(cmd[-1]).write_bytes(b"mp4"), SimpleNamespace(returncode=0, stdout="", stderr=""))[1],
+    )
+    monkeypatch.setattr(render, "_probe", lambda _p: {"width": w, "height": h, "duration": 10.0, "fps": 30.0})
+    monkeypatch.setattr(render, "_decoded_video_seconds", lambda _p, _fps, _exp: 10.0)
+    monkeypatch.setattr(render, "_replace_output", lambda s, dst: dst.write_bytes(s.read_bytes()))
+    monkeypatch.setattr(
+        "backend.services.output_branding.append_outro",
+        lambda s, dst, **_k: (dst.write_bytes(s.read_bytes()), False)[1],
+    )
+    monkeypatch.setattr(audio, "scene_duration", lambda sc: sc.end - sc.start)
+
+    seen_cmds: list[list[str]] = []
+
+    def fake_run_with_fallback(build_fn, _run_fn):
+        full = build_fn("libx264")
+        seen_cmds.append(full)
+        Path(full[-1]).write_bytes(b"mkv")
+        return SimpleNamespace(returncode=0, stderr="")
+
+    monkeypatch.setattr(video_encoder, "run_with_fallback", fake_run_with_fallback)
+
+    render._encode_draft(
+        draft.id,
+        src,
+        draft,
+        "job-plain",
+        lambda _p: None,
+        {"width": w, "height": h, "duration": 10.0, "fps": 30.0},
+        w,
+        h,
+        [],
+        False,
+        [],
+        draft.hook,
+        FONT_DIR / "NotoSansSC-Medium.ttf",
+        brand_outro=False,
+        html_template=None,
+        html_fallback=None,
+        features=None,
+        safe_area="none",
+        requested_template=None,
+    )
+    assert len(seen_cmds) == 1
+    cmd = seen_cmds[0]
+    return cmd[cmd.index("-filter_complex") + 1]
+
+
+def test_plain_portrait_hook_applies_face_dodge_y_offset_in_filter_graph(tmp_path, monkeypatch):
+    scene = Scene(
+        id="s1",
+        start=0.0,
+        end=10.0,
+        crop_x=0.55,
+        crop_track=[CropPoint(start=0.0, crop_x=0.55, mode="crop", face_band=(0.12, 0.63))],
+    )
+    draft = Draft(
+        id="d-plain-dodge",
+        title="Plain face dodge",
+        hook="400,000 viewers and a 99% Polymarket call",
+        scenes=[scene],
+        aspect="portrait",
+        layout="crop",
+        title_style="plain",
+        subtitles=False,
+    )
+    expected_y = titles.safe_portrait_hook_y(draft, scene)
+    assert expected_y >= 0.50
+
+    graph = _capture_plain_hook_filter_graph(tmp_path, monkeypatch, draft)
+    assert f":y=h*{expected_y:.4f}:" in graph, graph
+    assert ":y=h*0.05:" not in graph, graph
+
+
+def test_plain_hook_applies_custom_title_y_in_filter_graph(tmp_path, monkeypatch):
+    scene = Scene(id="s1", start=0.0, end=10.0)
+    draft = Draft(
+        id="d-plain-custom-y",
+        title="Plain custom y",
+        hook="Custom positioned plain title",
+        scenes=[scene],
+        aspect="portrait",
+        layout="fit",
+        title_style="plain",
+        title_y=0.25,
+        subtitles=False,
+    )
+    graph = _capture_plain_hook_filter_graph(tmp_path, monkeypatch, draft)
+    assert ":y=h*0.2500:" in graph, graph
+    assert ":y=h*0.05:" not in graph, graph
+
+
+def test_plain_devanagari_hook_applies_y_offset_to_overlay_expression(tmp_path, monkeypatch):
+    scene = Scene(
+        id="s1",
+        start=0.0,
+        end=10.0,
+        crop_x=0.5,
+        crop_track=[CropPoint(start=0.0, crop_x=0.5, mode="crop", face_band=(0.12, 0.63))],
+    )
+    draft = Draft(
+        id="d-plain-hindi",
+        title="Hindi plain dodge",
+        hook="भक्ति की शक्ति",
+        scenes=[scene],
+        aspect="portrait",
+        layout="crop",
+        title_style="plain",
+        subtitles=False,
+    )
+    expected_y = titles.safe_portrait_hook_y(draft, scene)
+    assert expected_y >= 0.50
+
+    graph = _capture_plain_hook_filter_graph(tmp_path, monkeypatch, draft)
+    assert f":y=H*{expected_y:.4f}:" in graph, graph
+    assert ":y=H*0.05:" not in graph, graph
+
+
+def test_plain_default_non_colliding_hook_keeps_005_y_offset(tmp_path, monkeypatch):
+    scene = Scene(
+        id="s1",
+        start=0.0,
+        end=10.0,
+        crop_x=0.5,
+        crop_track=[CropPoint(start=0.0, crop_x=0.5, mode="crop", face_band=(0.42, 0.72))],
+    )
+    draft = Draft(
+        id="d-plain-default",
+        title="Plain default",
+        hook="Clear top margin",
+        scenes=[scene],
+        aspect="portrait",
+        layout="crop",
+        title_style="plain",
+        subtitles=False,
+    )
+    assert titles.safe_portrait_hook_y(draft, scene) == 0.12
+
+    graph = _capture_plain_hook_filter_graph(tmp_path, monkeypatch, draft)
+    assert ":y=h*0.05:" in graph, graph
 
 
 # ---------------------------------------------------------------------------

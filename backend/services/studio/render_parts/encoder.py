@@ -674,7 +674,10 @@ def _encode_draft(
                                 )
                                 graph += ';' + ';'.join(titles)
                             elif effective_hook and i == 0 and not scene_overlay and draft.title_style == 'plain' and abs(hook_y - 0.12) >= 1e-4:
-                                graph = graph.replace(':y=h*0.12:', f':y=h*{hook_y:.4f}:')
+                                graph = (
+                                    graph.replace(':y=h*0.05:', f':y=h*{hook_y:.4f}:')
+                                    .replace(':y=H*0.05:', f':y=H*{hook_y:.4f}:')
+                                )
                             cmd += ['-map', f'[{last}]']
                         else:
                             cmd += ['-map', '0:v:0']
