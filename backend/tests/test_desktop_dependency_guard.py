@@ -30,7 +30,22 @@ def test_missing_mandatory_dependency_still_blocks_bundle(tmp_path):
 
 
 def test_isolated_sensevoice_worker_dependencies_are_not_bundled(tmp_path):
-    result = run_guard(tmp_path, "def worker():\n    import torch\n    import funasr\n    import huggingface_hub\n")
+    result = run_guard(
+        tmp_path,
+        "def worker():\n    import torch\n    import funasr\n    import huggingface_hub\n    import modelscope\n",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_real_sensevoice_worker_imports_pass_portable_guard(tmp_path):
+    worker_src = (
+        Path(__file__).resolve().parents[1] / "services" / "sensevoice_worker.py"
+    ).read_text(encoding="utf-8")
+    # Strip requests (bundled in portable runtime, absent under python -S) to verify isolated runtime imports.
+    filtered = "\n".join(
+        line for line in worker_src.splitlines() if "requests" not in line
+    )
+    result = run_guard(tmp_path, filtered)
     assert result.returncode == 0, result.stdout + result.stderr
 
 

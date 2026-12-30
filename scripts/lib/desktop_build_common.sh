@@ -290,7 +290,7 @@ stdlib = set(sys.stdlib_module_names)
 # numpy: imported only after loading Whisper, for the PyAV decoding fallback;
 # faster-whisper's runtime installation provides it through its dependencies.
 # playwright is bundled since 1.5.7 (packaging/requirements/requirements-desktop.txt) and checked by verify_playwright_bundled.
-runtime_optional = {"faster_whisper", "ctranslate2", "huggingface_hub", "cv2", "numpy", "funasr", "torch"}
+runtime_optional = {"faster_whisper", "ctranslate2", "huggingface_hub", "cv2", "numpy", "funasr", "torch", "modelscope"}
 mods = set()
 for root, _, files in os.walk(backend_dir):
     if '__pycache__' in root:
