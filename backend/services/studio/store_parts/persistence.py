@@ -411,10 +411,28 @@ def _clear_stale_scene_framing_metadata(value: dict, existing: dict | None) -> N
             ):
                 sc['shot_states'] = None
         if sc.get('crop_track'):
-            # Source-start changes shift scene-relative coordinates, invalidating an unchanged crop_track.
-            # Tail-only edits keep existing scene-relative CropPoint.start values valid as long as they
-            # stay within [0, duration].
-            crop_stale = start_changed and prev is not None and sc.get('crop_track') == prev.get('crop_track')
+            # Source-start changes shift scene-relative coordinates, invalidating an unchanged
+            # multi-point or non-zero-origin crop_track, and disjoint source replacements always
+            # invalidate an unchanged track. However, a single-point start=0 track (e.g. a
+            # constant `fit` full-frame track) rebases to itself on a head trim within the same
+            # source window, and tail-only edits keep existing points valid while within [0, duration].
+            crop_stale = False
+            if start_changed and prev is not None and sc.get('crop_track') == prev.get('crop_track'):
+                try:
+                    prev_start = float(prev['start'])
+                    prev_end = float(prev['end'])
+                    overlaps_prev = start < prev_end and end > prev_start
+                except (KeyError, TypeError, ValueError):
+                    overlaps_prev = False
+                track = sc['crop_track']
+                is_single_origin_point = (
+                    isinstance(track, list)
+                    and len(track) == 1
+                    and isinstance(track[0], dict)
+                    and abs(float(track[0].get('start', -1.0))) <= 1e-3
+                )
+                if not (overlaps_prev and is_single_origin_point):
+                    crop_stale = True
             if not crop_stale and isinstance(sc.get('crop_track'), list):
                 for pt in sc['crop_track']:
                     if not isinstance(pt, dict):

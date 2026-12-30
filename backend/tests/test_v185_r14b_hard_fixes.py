@@ -163,6 +163,27 @@ def test_r14b_3_save_draft_clears_stale_shot_states_and_crop_track_on_bounds_cha
     assert tail_trimmed['scenes'][0]['shot_states'] is None
     assert tail_trimmed['scenes'][0]['crop_track'] == old_crop
 
+    # Head trim within the same source window preserves a single-point start=0 fit track
+    fit_track = [{'start': 0.0, 'crop_x': 0.5, 'mode': 'fit', 'ease': 0.0}]
+    existing_fit = {
+        'id': 'd-fit',
+        'scenes': [{'id': 's1', 'start': 10.0, 'end': 20.0, 'crop_track': list(fit_track)}],
+    }
+    head_trimmed_fit = {
+        'id': 'd-fit',
+        'scenes': [{'id': 's1', 'start': 11.0, 'end': 20.0, 'crop_track': list(fit_track)}],
+    }
+    _clear_stale_scene_framing_metadata(head_trimmed_fit, existing_fit)
+    assert head_trimmed_fit['scenes'][0]['crop_track'] == fit_track
+
+    # Disjoint source replacement clears even a single-point start=0 track
+    disjoint_fit = {
+        'id': 'd-fit',
+        'scenes': [{'id': 's1', 'start': 50.0, 'end': 60.0, 'crop_track': list(fit_track)}],
+    }
+    _clear_stale_scene_framing_metadata(disjoint_fit, existing_fit)
+    assert disjoint_fit['scenes'][0]['crop_track'] is None
+
     # Partial shot_states with trailing gap (0..7s on 10s scene) remain valid
     partial_states = [asdict(ShotFramingState('solo', 'medium', 'speaking', 'high', 0.0, 7.0))]
     assert _shot_states_match_scene(partial_states, 10.0) is True
