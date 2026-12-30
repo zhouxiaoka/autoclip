@@ -2531,7 +2531,7 @@ def _project_has_active_automotion(data: dict[str, Any], instance_id: str) -> bo
             or bool(gen.get("automotion_auto_pending_ids"))
         ):
             return True
-    for variant in data.get("outputs") or []:
+    for variant in data.get("output_variants") or []:
         if not isinstance(variant, dict):
             continue
         am = variant.get("automotion_beta")
@@ -2556,7 +2556,7 @@ def wait_for_project_automotion(
     the project. Used by one-shot CLI entrypoints (e.g. `cmd_produce`) so the
     Python interpreter does not begin shutting down while background
     `automotion_auto_executor` Playwright/asyncio tasks are still in flight.
-    Returns True if all tasks settled, False if `timeout_sec` elapsed first.
+    Returns True if all tasks settled (or project is absent), False on timeout.
     """
     _j = jobs_facade()
     deadline = time.monotonic() + max(0.0, float(timeout_sec))
@@ -2564,8 +2564,14 @@ def wait_for_project_automotion(
     while True:
         try:
             data = _j.store.read(project_id)
-        except Exception:  # noqa: BLE001 - project missing/deleted -> nothing to wait for
+        except FileNotFoundError:
             return True
+        except Exception:  # noqa: BLE001 - retry transient read errors until deadline
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                return False
+            time.sleep(min(interval, remaining))
+            continue
         if not isinstance(data, dict) or not _project_has_active_automotion(data, _j.store.INSTANCE):
             return True
         remaining = deadline - time.monotonic()

@@ -195,10 +195,52 @@ def test_r14d_1_preserves_normal_interview_user_edited_silent_and_r8c():
 # ── Fix 2: wait_for_project_automotion + real subprocess cmd_produce drain ───
 
 def test_r14d_2_wait_for_project_automotion_returns_immediately_when_idle(monkeypatch):
-    monkeypatch.setattr(_studio_jobs.store, 'read', lambda _pid: {'generation': {}, 'outputs': []})
+    monkeypatch.setattr(_studio_jobs.store, 'read', lambda _pid: {'generation': {}, 'output_variants': []})
     t0 = time.monotonic()
     assert wait_for_project_automotion('proj-idle', timeout_sec=5.0, poll_interval=0.05) is True
     assert time.monotonic() - t0 < 0.2
+
+
+def test_r14d_2_wait_for_project_automotion_waits_for_running_only_without_pending_flags(monkeypatch):
+    token = 'tok-r14d-running-only'
+    _register_active_run(token)
+    state = {
+        'generation': {},
+        'output_variants': [
+            {
+                'id': 'v1',
+                'automotion_beta': {
+                    'status': 'running',
+                    'instance': _studio_jobs.store.INSTANCE,
+                    '_run_token': token,
+                },
+            }
+        ],
+    }
+    calls = {'n': 0}
+
+    def flaky_read(_pid):
+        calls['n'] += 1
+        if calls['n'] == 2:
+            raise PermissionError('transient lock')
+        return state
+
+    monkeypatch.setattr(_studio_jobs.store, 'read', flaky_read)
+
+    def settle():
+        time.sleep(0.15)
+        state['output_variants'][0]['automotion_beta']['status'] = 'enhanced'
+        _unregister_active_run(token)
+
+    t = threading.Thread(target=settle, daemon=True)
+    t.start()
+    try:
+        t0 = time.monotonic()
+        assert wait_for_project_automotion('proj-running-only', timeout_sec=5.0, poll_interval=0.03) is True
+        assert time.monotonic() - t0 >= 0.12
+    finally:
+        _unregister_active_run(token)
+        t.join(timeout=2.0)
 
 
 def test_r14d_2_wait_for_project_automotion_waits_for_pending_and_running(monkeypatch):
@@ -210,7 +252,7 @@ def test_r14d_2_wait_for_project_automotion_waits_for_pending_and_running(monkey
             'automotion_auto_pending_ids': ['v1'],
             'automotion_auto_instance': _studio_jobs.store.INSTANCE,
         },
-        'outputs': [
+        'output_variants': [
             {
                 'id': 'v1',
                 'automotion_beta': {
@@ -227,7 +269,7 @@ def test_r14d_2_wait_for_project_automotion_waits_for_pending_and_running(monkey
         time.sleep(0.15)
         state['generation']['automotion_auto_pending'] = False
         state['generation']['automotion_auto_pending_ids'] = []
-        state['outputs'][0]['automotion_beta']['status'] = 'enhanced'
+        state['output_variants'][0]['automotion_beta']['status'] = 'enhanced'
         _unregister_active_run(token)
 
     t = threading.Thread(target=settle, daemon=True)
@@ -261,7 +303,7 @@ state = {{
         "automotion_auto_pending_ids": ["v1"],
         "automotion_auto_instance": studio_jobs.store.INSTANCE,
     }},
-    "outputs": [{{
+    "output_variants": [{{
         "id": "v1",
         "automotion_beta": {{
             "status": "running",
@@ -289,7 +331,7 @@ def _bg_automotion():
         res = asyncio.run(_inner())
         state["generation"]["automotion_auto_pending"] = False
         state["generation"]["automotion_auto_pending_ids"] = []
-        state["outputs"][0]["automotion_beta"]["status"] = res
+        state["output_variants"][0]["automotion_beta"]["status"] = res
         marker.write_text(json.dumps({{"status": res}}), encoding="utf-8")
     finally:
         _unregister_active_run(token)
