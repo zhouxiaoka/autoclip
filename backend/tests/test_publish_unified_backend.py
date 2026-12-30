@@ -187,6 +187,68 @@ def test_unified_records_global_list_sync_retry_cancel_and_batch_schedule(tmp_pa
     assert resp.json()["total"] == 2
 
 
+def test_sync_records_keeps_polling_in_progress_remote_states(tmp_path: Path, monkeypatch):
+    projects_root = tmp_path / "projects"
+    pub = projects_root / "proj-a" / "output" / "publish"
+    pub.mkdir(parents=True)
+    (pub / "rec-up.json").write_text(json.dumps({
+        "request_id": "rec-up",
+        "project_id": "proj-a",
+        "clip_id": "clip-1",
+        "provider": "upload_post",
+        "platforms": ["youtube"],
+        "title": "Processing upload",
+        "status": "submitted",
+        "submitted_at": "2026-12-13T10:00:00+00:00",
+    }), encoding="utf-8")
+    (pub / "rec-z.json").write_text(json.dumps({
+        "record_id": "rec-z",
+        "project_id": "proj-a",
+        "clip_id": "clip-2",
+        "channel": "zernio",
+        "post_id": "z-post-1",
+        "platforms": ["youtube"],
+        "title": "Processing post",
+        "status": "submitted",
+        "submitted_at": "2026-12-13T10:00:00+00:00",
+    }), encoding="utf-8")
+
+    monkeypatch.setattr(rec_svc, "get_projects_directory", lambda: projects_root)
+    monkeypatch.setattr(rec_svc, "get_project_directory", lambda pid: projects_root / pid)
+
+    up_remote = iter([
+        {"status": "processing", "results": []},
+        {"status": "completed", "results": [{"platform": "youtube", "success": True, "url": "https://youtu.be/up"}]},
+    ])
+    zernio_remote = iter([
+        {"status": "processing", "results": []},
+        {"status": "completed", "results": [{"platform": "youtube", "success": True, "url": "https://youtu.be/z"}]},
+    ])
+    monkeypatch.setattr(
+        "backend.services.upload_post_publisher.get_status",
+        lambda rid, project_id=None: next(up_remote),
+    )
+    monkeypatch.setattr(
+        "backend.services.zernio_publisher.get_post_status",
+        lambda post_id: next(zernio_remote),
+    )
+
+    first = rec_svc.sync_records()
+    assert first["synced_count"] == 2
+    assert {r["record_id"]: r["status"] for r in first["records"]} == {
+        "rec-up": "processing",
+        "rec-z": "processing",
+    }
+
+    second = rec_svc.sync_records()
+    assert second["synced_count"] == 2
+    by_id = {r["record_id"]: r for r in second["records"]}
+    assert by_id["rec-up"]["status"] == "completed"
+    assert by_id["rec-z"]["status"] == "completed"
+    assert by_id["rec-up"]["results"][0]["url"] == "https://youtu.be/up"
+    assert by_id["rec-z"]["results"][0]["url"] == "https://youtu.be/z"
+
+
 def test_dead_models_bilibili_removed():
     repo_root = Path(__file__).resolve().parents[2]
     assert not (repo_root / "backend" / "models" / "bilibili.py").exists()
