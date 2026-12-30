@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "Chinês (plataforma)",
   "studio.launcher.output_language_mixed": "Original / Chinês",
   "studio.workbench.silence_trim_stale": "As cenas foram alteradas durante o corte de silêncios — suas edições mais recentes foram mantidas. Execute novamente se necessário.",
-  "studio.workbench.auto_frame_stale": "As cenas foram alteradas durante o enquadramento automático — suas edições mais recentes foram mantidas. Execute novamente se necessário."
+  "studio.workbench.auto_frame_stale": "As cenas foram alteradas durante o enquadramento automático — suas edições mais recentes foram mantidas. Execute novamente se necessário.",
+  "studio.packaging_runtime.downgraded_hint": "Ambiente de renderização dinâmica ausente; exportado com legendas padrão",
+  "studio.packaging_runtime.install_and_rerender": "Instalar ambiente de renderização e reexportar",
+  "studio.packaging_runtime.rerender_failed": "Ambiente instalado, mas a reexportação falhou ao iniciar.",
+  "studio.outro.disabled_for_future": "Encerramento desativado (vale para novas exportações)",
+  "studio.outro.disable_inline": "Desativar encerramento",
+  "studio.outro.enable_inline": "Ativar novamente",
+  "studio.outro.toggle_failed": "Não foi possível atualizar a configuração de encerramento."
 }

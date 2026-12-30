@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "चीनी (प्लेटफ़ॉर्म)",
   "studio.launcher.output_language_mixed": "मूल / चीनी",
   "studio.workbench.silence_trim_stale": "साइलेंस हटाते समय दृश्य बदल गए — आपके नवीनतम बदलाव सुरक्षित रखे गए हैं। ज़रूरत होने पर फिर चलाएं।",
-  "studio.workbench.auto_frame_stale": "ऑटो-फ़्रेमिंग के दौरान दृश्य बदल गए — आपके नवीनतम बदलाव सुरक्षित रखे गए हैं। ज़रूरत होने पर फिर चलाएं।"
+  "studio.workbench.auto_frame_stale": "ऑटो-फ़्रेमिंग के दौरान दृश्य बदल गए — आपके नवीनतम बदलाव सुरक्षित रखे गए हैं। ज़रूरत होने पर फिर चलाएं।",
+  "studio.packaging_runtime.downgraded_hint": "डायनामिक रेंडरिंग रनटाइम अनुपलब्ध है; मानक कैप्शन के साथ एक्सपोर्ट किया गया",
+  "studio.packaging_runtime.install_and_rerender": "रेंडरिंग रनटाइम इंस्टॉल करें और फिर से एक्सपोर्ट करें",
+  "studio.packaging_runtime.rerender_failed": "रनटाइम इंस्टॉल हो गया, लेकिन पुनः एक्सपोर्ट शुरू नहीं हो सका।",
+  "studio.outro.disabled_for_future": "आउट्रो बंद किया गया (नए एक्सपोर्ट पर लागू होगा)",
+  "studio.outro.disable_inline": "आउट्रो बंद करें",
+  "studio.outro.enable_inline": "फिर से चालू करें",
+  "studio.outro.toggle_failed": "आउट्रो सेटिंग अपडेट नहीं हो सकी।"
 }

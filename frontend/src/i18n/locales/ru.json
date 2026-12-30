@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "Китайский (платформа)",
   "studio.launcher.output_language_mixed": "Оригинал / Китайский",
   "studio.workbench.silence_trim_stale": "Сцены изменились во время удаления пауз — ваши последние правки сохранены. При необходимости запустите снова.",
-  "studio.workbench.auto_frame_stale": "Сцены изменились во время автокадрирования — ваши последние правки сохранены. При необходимости запустите снова."
+  "studio.workbench.auto_frame_stale": "Сцены изменились во время автокадрирования — ваши последние правки сохранены. При необходимости запустите снова.",
+  "studio.packaging_runtime.downgraded_hint": "Нет среды динамического рендеринга; экспорт выполнен со стандартными субтитрами",
+  "studio.packaging_runtime.install_and_rerender": "Установить среду рендеринга и переэкспортировать",
+  "studio.packaging_runtime.rerender_failed": "Среда установлена, но повторный экспорт не запустился.",
+  "studio.outro.disabled_for_future": "Концовка отключена (применится к новым экспортам)",
+  "studio.outro.disable_inline": "Отключить концовку",
+  "studio.outro.enable_inline": "Включить снова",
+  "studio.outro.toggle_failed": "Не удалось обновить настройку концовки."
 }

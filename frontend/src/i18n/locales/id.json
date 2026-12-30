@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "Mandarin (platform)",
   "studio.launcher.output_language_mixed": "Sumber / Mandarin",
   "studio.workbench.silence_trim_stale": "Adegan berubah saat memangkas jeda — editan terbaru Anda tetap disimpan. Jalankan lagi jika diperlukan.",
-  "studio.workbench.auto_frame_stale": "Adegan berubah saat pembingkaian otomatis — editan terbaru Anda tetap disimpan. Jalankan lagi jika diperlukan."
+  "studio.workbench.auto_frame_stale": "Adegan berubah saat pembingkaian otomatis — editan terbaru Anda tetap disimpan. Jalankan lagi jika diperlukan.",
+  "studio.packaging_runtime.downgraded_hint": "Runtime render dinamis tidak tersedia; diekspor dengan takarir standar",
+  "studio.packaging_runtime.install_and_rerender": "Pasang runtime render & ekspor ulang",
+  "studio.packaging_runtime.rerender_failed": "Runtime terpasang, tetapi ekspor ulang gagal dimulai.",
+  "studio.outro.disabled_for_future": "Outro dimatikan (berlaku untuk ekspor baru)",
+  "studio.outro.disable_inline": "Matikan outro",
+  "studio.outro.enable_inline": "Aktifkan lagi",
+  "studio.outro.toggle_failed": "Gagal memperbarui pengaturan outro."
 }

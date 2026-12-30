@@ -39,7 +39,7 @@ async function main() {
     get: async (url) => { assert.equal(url, '/studio/' + input.project_id); return JSON.parse(JSON.stringify(snapshots.shift())) },
   }
   const api = load('features/studio/api.ts', {
-    '../../analytics/posthog': posthog, '../../analytics/workflow': wf, '../../analytics/studio': studio,
+    '../../analytics/posthog': posthog, '../../analytics/experience': { beginExperience: () => () => {} }, '../../analytics/workflow': wf, '../../analytics/studio': studio,
     '../../analytics/observer': { workflow }, '../../services/api': { default: http },
     './types': {}, './noticeRuntime': { noteWorkspaceCompletion() {} }, './subtitleState': { effectiveSubtitles: () => true },
   }).studioApi

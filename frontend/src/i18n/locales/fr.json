@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "Chinois (plateforme)",
   "studio.launcher.output_language_mixed": "Source / Chinois",
   "studio.workbench.silence_trim_stale": "Les scènes ont été modifiées pendant la suppression des silences — vos dernières modifications ont été conservées. Relancez si besoin.",
-  "studio.workbench.auto_frame_stale": "Les scènes ont été modifiées pendant le cadrage automatique — vos dernières modifications ont été conservées. Relancez si besoin."
+  "studio.workbench.auto_frame_stale": "Les scènes ont été modifiées pendant le cadrage automatique — vos dernières modifications ont été conservées. Relancez si besoin.",
+  "studio.packaging_runtime.downgraded_hint": "Moteur de rendu dynamique manquant ; exporté avec sous-titres standard",
+  "studio.packaging_runtime.install_and_rerender": "Installer le moteur de rendu et réexporter",
+  "studio.packaging_runtime.rerender_failed": "Moteur installé, mais le réexport n’a pas pu démarrer.",
+  "studio.outro.disabled_for_future": "Outro désactivé (appliqué aux prochains exports)",
+  "studio.outro.disable_inline": "Désactiver l’outro",
+  "studio.outro.enable_inline": "Réactiver",
+  "studio.outro.toggle_failed": "Impossible de mettre à jour le réglage d’outro."
 }

@@ -46,6 +46,23 @@ export function resolveVariantTemplateId(
  * Respects explicit backend capability flags (`variant.automotion_eligible` or
  * `automotion_beta.eligible`) first, falling back to the frontend conflict-template guard.
  */
+/** Normalize any aspect token or output dimensions to canonical 'portrait' | 'landscape'. */
+export function normalizeAutoMotionAspect(
+  aspect?: string | null,
+  dimensions?: { width?: number | null; height?: number | null } | null,
+  strategyFallback?: 'portrait' | 'landscape',
+): 'portrait' | 'landscape' {
+  const token = String(aspect || '').trim().toLowerCase()
+  if (token === 'portrait' || token === '9:16' || token === 'vertical') return 'portrait'
+  if (token === 'landscape' || token === '16:9' || token === 'horizontal') return 'landscape'
+  const w = Number(dimensions?.width || 0)
+  const h = Number(dimensions?.height || 0)
+  if (w > 0 && h > 0) {
+    return h > w ? 'portrait' : 'landscape'
+  }
+  return strategyFallback || 'portrait'
+}
+
 export function isAutoMotionTemplateEligible(
   variant: Pick<OutputVariant, 'html_template' | 'automotion_eligible'>,
   draft?: Pick<Draft, 'html_template'>,

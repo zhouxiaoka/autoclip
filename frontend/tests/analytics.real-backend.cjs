@@ -643,7 +643,7 @@ test('actual Studio API enrolls accepted work and sends aggregate-only telemetry
   const file=path.join(__dirname,'../src/features/studio/api.ts')
   const js=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText
   const module={exports:{}}
-  runInSandbox(js,{module,exports:module.exports,require:id=>({'../../analytics/workflow':core,'../../analytics/posthog':{captureBusinessEvent:s.capture},'../../services/api':transport,'../../analytics/studio':aggregate,'../../analytics/observer':{workflow:s.tracker}}[id])})
+  runInSandbox(js,{module,exports:module.exports,require:id=>({'../../analytics/workflow':core,'../../analytics/posthog':{captureBusinessEvent:s.capture},'../../analytics/experience':{beginExperience:()=>()=>{}},'../../services/api':transport,'../../analytics/studio':aggregate,'../../analytics/observer':{workflow:s.tracker}}[id])})
   const api=module.exports.studioApi
   await api.import({filename:'private.mp4',url:'https://private.test/?key=secret'})
   await api.confirmPlan('private-project','private-plan',['highlight'],{language:'source'})
@@ -1099,7 +1099,7 @@ test('retrying the same plan retains both execution attempts until independently
 
 test('actual auto-frame API distinguishes automatic zero detection from retained edits',async()=>{
  const s=setup();const aggregate=load('studio',{'./flags':{flagAssigned:()=>false},'./posthog':{captureBusinessEvent:s.capture},'./observer':{workflow:s.tracker},'./workflow':core})
- const api=load('../features/studio/api',{'../../analytics/workflow':core,'../../analytics/posthog':{captureBusinessEvent:s.capture},'../../services/api':{post:async()=>({scenes:[{crop_x:null,fit_shots:2}]})},'../../analytics/studio':aggregate,'../../analytics/observer':{workflow:s.tracker},'./noticeRuntime':{noteWorkspaceCompletion(){}},'./subtitleState':load('../features/studio/subtitleState'),'./transcriptionRecovery':load('../features/studio/transcriptionRecovery',{'./recoveryClock':load('../features/studio/recoveryClock')})})
+ const api=load('../features/studio/api',{'../../analytics/workflow':core,'../../analytics/posthog':{captureBusinessEvent:s.capture},'../../analytics/experience':{beginExperience:()=>()=>{}},'../../services/api':{post:async()=>({scenes:[{crop_x:null,fit_shots:2}]})},'../../analytics/studio':aggregate,'../../analytics/observer':{workflow:s.tracker},'./noticeRuntime':{noteWorkspaceCompletion(){}},'./subtitleState':load('../features/studio/subtitleState'),'./transcriptionRecovery':load('../features/studio/transcriptionRecovery',{'./recoveryClock':load('../features/studio/recoveryClock')})})
  s.tracker.rememberProject('private-project',{material_origin:'user'})
  await api.studioApi.autoFrame('private-project',{layout:'crop',scenes:[]},'auto')
  const event=s.events.find(e=>e.event==='studio_auto_frame_finished')
@@ -1129,7 +1129,7 @@ test('1.5 API observes cover and retry terminal results across restart without c
  const s=setup()
  const aggregate=load('studio',{'./flags':{flagAssigned:()=>false},'./posthog':{captureBusinessEvent:s.capture},'./observer':{workflow:s.tracker},'./workflow':core})
  const transport={post:async url=>url.endsWith('/cover/regenerate')?{job_id:'private-cover',status:'queued'}:{attempt:null,variant:{id:'private-variant',render_job_id:'private-new-render',status:'queued'}} /* #419: the retry command returns {attempt, variant} */,get:async()=>({job_id:'private-cover',status:'completed'}),put:async()=>({title:'private-title',description:'private-description',tags:['private-tag']})}
- const api=load('../features/studio/api',{'../../analytics/workflow':core,'../../analytics/posthog':{captureBusinessEvent:s.capture},'../../services/api':transport,'../../analytics/studio':aggregate,'../../analytics/observer':{workflow:s.tracker},'./noticeRuntime':{noteWorkspaceCompletion(){}},'./subtitleState':load('../features/studio/subtitleState'),'./transcriptionRecovery':load('../features/studio/transcriptionRecovery',{'./recoveryClock':load('../features/studio/recoveryClock')})}).studioApi
+ const api=load('../features/studio/api',{'../../analytics/workflow':core,'../../analytics/posthog':{captureBusinessEvent:s.capture},'../../analytics/experience':{beginExperience:()=>()=>{}},'../../services/api':transport,'../../analytics/studio':aggregate,'../../analytics/observer':{workflow:s.tracker},'./noticeRuntime':{noteWorkspaceCompletion(){}},'./subtitleState':load('../features/studio/subtitleState'),'./transcriptionRecovery':load('../features/studio/transcriptionRecovery',{'./recoveryClock':load('../features/studio/recoveryClock')})}).studioApi
  s.tracker.rememberProject('private-project',{material_origin:'user'})
  await api.redesignVariantCover('private-project','private-variant')
  await api.variantCoverJob('private-project','private-variant') // terminal before the global poll

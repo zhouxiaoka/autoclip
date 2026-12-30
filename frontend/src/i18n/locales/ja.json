@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "中国語（プラットフォーム既定）",
   "studio.launcher.output_language_mixed": "元動画 / 中国語",
   "studio.workbench.silence_trim_stale": "無音カット処理中にクリップが編集されたため、最新の編集を保持しました。必要であれば再度実行してください。",
-  "studio.workbench.auto_frame_stale": "自動フレーミング中にクリップが編集されたため、最新の編集を保持しました。必要であれば再度実行してください。"
+  "studio.workbench.auto_frame_stale": "自動フレーミング中にクリップが編集されたため、最新の編集を保持しました。必要であれば再度実行してください。",
+  "studio.packaging_runtime.downgraded_hint": "動的レンダリング環境が未導入のため標準字幕で書き出しました",
+  "studio.packaging_runtime.install_and_rerender": "レンダリング環境を導入して再書き出し",
+  "studio.packaging_runtime.rerender_failed": "環境は導入されましたが再書き出しの開始に失敗しました",
+  "studio.outro.disabled_for_future": "アウトロをオフにしました（今後の書き出しに適用）",
+  "studio.outro.disable_inline": "アウトロをオフ",
+  "studio.outro.enable_inline": "再びオン",
+  "studio.outro.toggle_failed": "アウトロ設定の更新に失敗しました"
 }

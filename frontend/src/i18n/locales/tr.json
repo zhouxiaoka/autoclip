@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "Çince (platform)",
   "studio.launcher.output_language_mixed": "Kaynak / Çince",
   "studio.workbench.silence_trim_stale": "Sessizlik kırpılırken sahneler değişti — son düzenlemeleriniz korundu. Gerekirse yeniden çalıştırın.",
-  "studio.workbench.auto_frame_stale": "Otomatik kadrajlama sırasında sahneler değişti — son düzenlemeleriniz korundu. Gerekirse yeniden çalıştırın."
+  "studio.workbench.auto_frame_stale": "Otomatik kadrajlama sırasında sahneler değişti — son düzenlemeleriniz korundu. Gerekirse yeniden çalıştırın.",
+  "studio.packaging_runtime.downgraded_hint": "Dinamik oluşturma çalışma zamanı eksik; standart altyazı ile dışa aktarıldı",
+  "studio.packaging_runtime.install_and_rerender": "Oluşturma ortamını kur ve yeniden dışa aktar",
+  "studio.packaging_runtime.rerender_failed": "Ortam kuruldu ancak yeniden dışa aktarma başlatılamadı.",
+  "studio.outro.disabled_for_future": "Kapanış kapatıldı (yeni dışa aktarmalarda geçerli)",
+  "studio.outro.disable_inline": "Kapanışı kapat",
+  "studio.outro.enable_inline": "Yeniden aç",
+  "studio.outro.toggle_failed": "Kapanış ayarı güncellenemedi."
 }

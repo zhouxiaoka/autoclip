@@ -3434,5 +3434,12 @@
   "studio.launcher.output_language_platform_zh": "중국어(플랫폼 기본)",
   "studio.launcher.output_language_mixed": "원본 / 중국어",
   "studio.workbench.silence_trim_stale": "무음 제거 중 장면이 수정되어 최신 편집 내용을 유지했습니다. 필요하면 다시 실행해 주세요.",
-  "studio.workbench.auto_frame_stale": "자동 프레이밍 중 장면이 수정되어 최신 편집 내용을 유지했습니다. 필요하면 다시 실행해 주세요."
+  "studio.workbench.auto_frame_stale": "자동 프레이밍 중 장면이 수정되어 최신 편집 내용을 유지했습니다. 필요하면 다시 실행해 주세요.",
+  "studio.packaging_runtime.downgraded_hint": "동적 렌더링 런타임이 없어 기본 자막으로 내보냈습니다",
+  "studio.packaging_runtime.install_and_rerender": "렌더링 런타임 설치 후 다시 내보내기",
+  "studio.packaging_runtime.rerender_failed": "런타임은 설치되었지만 다시 내보내기를 시작하지 못했습니다",
+  "studio.outro.disabled_for_future": "아웃트로 꺼짐 (새 내보내기 및 재렌더링부터 적용)",
+  "studio.outro.disable_inline": "아웃트로 끄기",
+  "studio.outro.enable_inline": "다시 켜기",
+  "studio.outro.toggle_failed": "아웃트로 설정을 업데이트하지 못했습니다"
 }
