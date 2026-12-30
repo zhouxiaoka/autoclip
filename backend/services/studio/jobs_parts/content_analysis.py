@@ -235,6 +235,11 @@ def _apply_strategy(draft, strategy_id, *, burned_subtitles=False, layout=None, 
         is_user_edited = int(value.get('revision') or 1) > 1
         if speech_ready and ((is_visual_origin and not is_user_edited) or value.get('subtitles') is None):
             value['subtitles'] = True
+            # Silent-demo `visual-promo` carries a mid-frame blue italic `comic` hook.
+            # When speech subtitles are enabled on an untouched draft, clear that visual
+            # hook so it neither overlaps the speaker's face/hand nor duplicates captions.
+            if value.get('origin') == 'visual-promo' and not is_user_edited:
+                value['hook'] = ''
             if pkg_obj is not None:
                 current = pkg_obj.model_dump() if hasattr(pkg_obj, 'model_dump') else dict(pkg_obj)
                 if (is_visual_origin and not is_user_edited) or current.get('captions_enabled') is None:

@@ -594,33 +594,29 @@ def _extract_copy_segment(
     seg: SpliceSegment,
     dest_mp4: Path,
     *,
+    stream: SourceStreamInfo,
     total_duration: float,
     ffmpeg_bin: str,
     timeout: float = 60.0,
 ) -> None:
-    """Extract an untouched GOP-aligned video-only segment via `-c:v copy`."""
+    """Extract an untouched GOP-aligned video-only segment via `-c:v copy`.
+
+    Uses exact frame count (`-frames:v`) rather than `-t` on non-tail segments:
+    on H.264 streams with B-frame reordering (`bf=2/3`), `-t` with `-c:v copy`
+    cuts in decode-timestamp (DTS) order and copies 2-3 frames past the next
+    keyframe boundary, causing `smart_concat` `frame_count_mismatch`.
+    """
     cmd = [ffmpeg_bin, "-y", "-v", "error"]
     if seg.start_sec > 0.002:
         # AVSEEK_FLAG_BACKWARD seeks to the latest keyframe <= ss; +0.001s
         # avoids float-truncation jumping back to the prior keyframe while
         # staying well below 1 frame duration even at 60fps (16.7ms).
         cmd.extend(["-ss", f"{seg.start_sec + 0.001:.6f}"])
-    cmd.extend(["-i", str(orig_mp4)])
+    cmd.extend(["-i", str(orig_mp4), "-map", "0:v:0", "-c:v", "copy", "-an"])
     if seg.end_sec < total_duration - 0.05:
-        seg_dur = max(0.05, seg.end_sec - seg.start_sec - 0.002)
-        cmd.extend(["-t", f"{seg_dur:.6f}"])
-    cmd.extend(
-        [
-            "-map",
-            "0:v:0",
-            "-c:v",
-            "copy",
-            "-an",
-            "-avoid_negative_ts",
-            "make_zero",
-            str(dest_mp4),
-        ]
-    )
+        seg_frames = max(1, int(round((seg.end_sec - seg.start_sec) * stream.fps)))
+        cmd.extend(["-frames:v", str(seg_frames)])
+    cmd.extend(["-avoid_negative_ts", "make_zero", str(dest_mp4)])
     _run_media_cmd(cmd, timeout=timeout, check=True)
 
 
@@ -963,6 +959,7 @@ def smart_splice_cutaways(
                         orig_mp4,
                         seg,
                         seg_path,
+                        stream=stream,
                         total_duration=stream.duration,
                         ffmpeg_bin=ffmpeg_bin,
                     )

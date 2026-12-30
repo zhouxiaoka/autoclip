@@ -402,14 +402,24 @@ def _encode_draft(
                     template_motion_policy=getattr(overlay_spec, 'motion_policy', None) if overlay_spec else None,
                 )
 
+            is_speech_visual_promo_comic = (
+                draft.origin == 'visual-promo'
+                and draft.title_style == 'comic'
+                and bool(draft.subtitles)
+                and bool(entries)
+                and int(getattr(draft, 'revision', 1) or 1) <= 1
+            )
             effective_hook = (
                 ''
                 if (
-                    hook
-                    and draft.subtitles
-                    and entries
-                    and draft.scenes
-                    and r.should_skip_duplicate_hook(hook, entries, draft.scenes[0].start)
+                    is_speech_visual_promo_comic
+                    or (
+                        hook
+                        and draft.subtitles
+                        and entries
+                        and draft.scenes
+                        and r.should_skip_duplicate_hook(hook, entries, draft.scenes[0].start)
+                    )
                 )
                 else hook
             )
@@ -959,14 +969,24 @@ def _encode_draft(
                 body_seconds = r._decoded_video_seconds(partial, body_fps, sum(durations))
                 if body_seconds < sum(durations) - r._tolerance(body_fps):
                     raise UserFacingError('渲染输出无效，请重新导出', code='frame_extract_failed')
+            is_speech_visual_promo_comic = (
+                draft.origin == 'visual-promo'
+                and draft.title_style == 'comic'
+                and bool(draft.subtitles)
+                and bool(entries)
+                and int(getattr(draft, 'revision', 1) or 1) <= 1
+            )
             effective_hook = (
                 ''
                 if (
-                    hook
-                    and draft.subtitles
-                    and entries
-                    and draft.scenes
-                    and r.should_skip_duplicate_hook(hook, entries, draft.scenes[0].start)
+                    is_speech_visual_promo_comic
+                    or (
+                        hook
+                        and draft.subtitles
+                        and entries
+                        and draft.scenes
+                        and r.should_skip_duplicate_hook(hook, entries, draft.scenes[0].start)
+                    )
                 )
                 else hook
             )

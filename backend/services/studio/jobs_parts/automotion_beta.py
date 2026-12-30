@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import math
 import re
 import shutil
 import tempfile
@@ -867,28 +868,70 @@ def _settle_automotion_beta(
         _emit_beta_event("automotion_beta_finished", settled_event)
 
 
+def _shot_states_match_scene(shot_states: Any, duration: float) -> bool:
+    """Return True iff `shot_states` is non-empty, monotonic, and matches `duration`."""
+    if not isinstance(shot_states, list) or not shot_states or duration <= 0:
+        return False
+    last = 0.0
+    for row in shot_states:
+        if not isinstance(row, dict):
+            return False
+        try:
+            lo = float(row["shot_start"])
+            hi = float(row["shot_end"])
+        except (KeyError, TypeError, ValueError):
+            return False
+        if not (math.isfinite(lo) and math.isfinite(hi)):
+            return False
+        if lo < last - 1e-6 or hi <= lo or hi > duration + 1e-3:
+            return False
+        last = hi
+    if last < duration - max(0.5, duration * 0.15):
+        return False
+    return True
+
+
 def _ensure_scene_shot_states(video: Path, draft: Draft, *, width: int, height: int, cues: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
-    """Ensure every scene carries real `ShotFramingState` + `ProtectedRegion` (including landscape)."""
+    """Ensure every scene carries valid `ShotFramingState` + `ProtectedRegion` matching its duration."""
     scene_dicts = [s.model_dump() for s in draft.scenes]
-    if all(bool(s.get("shot_states")) for s in scene_dicts):
+    valid_flags = [
+        _shot_states_match_scene(s.get("shot_states"), max(0.0, float(s["end"]) - float(s["start"])))
+        for s in scene_dicts
+    ]
+    if all(valid_flags):
         return scene_dicts
+
+    # Discard any stale/mismatched shot_states so ink_context never crashes on state_clock
+    # and framing.auto_frame recomputes fresh states for the edited scene bounds.
+    clean_scene_dicts: list[dict[str, Any]] = []
+    clean_scenes = []
+    for idx, (s_dict, s_model) in enumerate(zip(scene_dicts, draft.scenes)):
+        if valid_flags[idx]:
+            clean_scene_dicts.append(s_dict)
+            clean_scenes.append(s_model)
+        else:
+            d_copy = dict(s_dict)
+            d_copy["shot_states"] = None
+            clean_scene_dicts.append(d_copy)
+            clean_scenes.append(s_model.model_copy(update={"shot_states": None}))
 
     from backend.services.publish_export import _probe
     from backend.services.studio import framing
 
     if not framing.is_installed():
-        return scene_dicts
+        return clean_scene_dicts
     info = _probe(video)
     source_w = int(info.get("width") or 0)
     source_h = int(info.get("height") or 0)
     if source_w <= 0 or source_h <= 0:
-        return scene_dicts
+        return clean_scene_dicts
 
+    draft_for_framing = draft.model_copy(update={"scenes": clean_scenes})
     try:
-        scans = framing.scan_speakers(video, draft.scenes)
+        scans = framing.scan_speakers(video, draft_for_framing.scenes)
         framed = framing.auto_frame(
             video,
-            draft,
+            draft_for_framing,
             source_w,
             source_h,
             window=(width, height),
@@ -903,15 +946,16 @@ def _ensure_scene_shot_states(video: Path, draft: Draft, *, width: int, height: 
         raise
     except Exception as error:  # noqa: BLE001 - unknown shots safely stay live
         logger.warning("AutoMotion Beta shot solver failed (%s); preserving live on unknown shots", type(error).__name__)
-        return scene_dicts
+        return clean_scene_dicts
 
     by_id = {row["id"]: row for row in (framed.get("scenes") or []) if isinstance(row, dict) and "id" in row}
     enriched: list[dict[str, Any]] = []
-    for scene in scene_dicts:
+    for scene in clean_scene_dicts:
         solved = by_id.get(scene["id"])
         if solved is not None:
             merged = dict(scene)
-            if not merged.get("shot_states") and solved.get("shot_states"):
+            duration = max(0.0, float(merged["end"]) - float(merged["start"]))
+            if not merged.get("shot_states") and _shot_states_match_scene(solved.get("shot_states"), duration):
                 merged["shot_states"] = solved["shot_states"]
             if solved.get("has_demo_slide"):
                 merged["has_demo_slide"] = True
@@ -1484,7 +1528,10 @@ def _run_automotion_beta_job(
         if not _is_packaging_runtime_ready():
             _finish("fallback", "missing_packaging_runtime")
             return
-        if any(not bool(s.shot_states) for s in draft.scenes) and not _is_framing_runtime_ready():
+        if any(
+            not _shot_states_match_scene(s.shot_states, max(0.0, float(s.end) - float(s.start)))
+            for s in draft.scenes
+        ) and not _is_framing_runtime_ready():
             _finish("fallback", "missing_framing_runtime")
             return
 
@@ -1669,12 +1716,21 @@ def _run_automotion_beta_job(
                         caption_safe_rect=caption_safe_rect,
                         folder=scratch_dir / "caption_windows",
                     )
+                except (
+                    project_cancellation.JobStopped,
+                    project_cancellation.ProjectDeleted,
+                    project_cancellation.ServiceRestarted,
+                ):
+                    raise
                 except Exception as ov_err:  # noqa: BLE001
+                    err_msg = str(ov_err).strip()
+                    err_summary = f"{type(ov_err).__name__}: {err_msg[:180]}" if err_msg else type(ov_err).__name__
+                    logger.warning("AutoMotion caption window overlay capture failed (%s)", err_summary)
                     stage_timings_ms["render_ms"] = max(0, int((time.monotonic() - render_started) * 1000))
                     export_receipt = {
                         "status": "overlay_failed",
                         "applied": False,
-                        "error_detail": type(ov_err).__name__,
+                        "error_detail": err_summary,
                     }
                     _finish("fallback", "overlay_capture_failed")
                     return

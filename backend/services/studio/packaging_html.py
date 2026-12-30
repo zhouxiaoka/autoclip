@@ -20,6 +20,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -961,14 +962,8 @@ def _is_windows() -> bool:
     return sys.platform == 'win32'
 
 
-def _run_capture_coro(coro):
-    """Run Playwright capture coroutine on a subprocess-capable event loop.
-
-    On Windows, ``asyncio.run()`` inherits whatever policy is active; under
-    ``WindowsSelectorEventLoopPolicy`` Playwright's subprocess spawn raises
-    ``NotImplementedError`` (PYTHON-FASTAPI-AQ). Explicitly use
-    ``ProactorEventLoop`` via ``asyncio.Runner`` on Windows.
-    """
+def _run_capture_coro_fresh_loop(coro):
+    """Execute ``coro`` on a fresh subprocess-capable event loop in the current thread."""
     if _is_windows():
         proactor = getattr(asyncio, 'ProactorEventLoop', None)
         if proactor is not None:
@@ -981,6 +976,47 @@ def _run_capture_coro(coro):
             finally:
                 loop.close()
     return asyncio.run(coro)
+
+
+def _run_capture_coro(coro):
+    """Run Playwright capture coroutine on an isolated, subprocess-capable event loop.
+
+    On Windows, ``asyncio.run()`` inherits whatever policy is active; under
+    ``WindowsSelectorEventLoopPolicy`` Playwright's subprocess spawn raises
+    ``NotImplementedError`` (PYTHON-FASTAPI-AQ). Explicitly use
+    ``ProactorEventLoop`` via ``asyncio.Runner`` on Windows.
+
+    When invoked from a thread that already has a running asyncio event loop
+    (for example inside an async handler, background coroutine, or nested
+    Playwright/greenlet context), calling ``asyncio.run()`` directly raises
+    ``RuntimeError: asyncio.run() cannot be called from a running event loop``.
+    In that case, dispatch ``coro`` onto a fresh daemon thread with its own
+    clean event loop and propagate any result or exception synchronously.
+    """
+    has_running_loop = False
+    try:
+        asyncio.get_running_loop()
+        has_running_loop = True
+    except RuntimeError:
+        has_running_loop = False
+
+    if not has_running_loop:
+        return _run_capture_coro_fresh_loop(coro)
+
+    outcome: dict[str, object] = {}
+
+    def _worker() -> None:
+        try:
+            outcome['result'] = _run_capture_coro_fresh_loop(coro)
+        except BaseException as exc:  # noqa: BLE001 - propagate exact failure to caller
+            outcome['error'] = exc
+
+    worker = threading.Thread(target=_worker, name='ac-overlay-capture', daemon=True)
+    worker.start()
+    worker.join()
+    if 'error' in outcome:
+        raise outcome['error']  # type: ignore[misc]
+    return outcome.get('result')
 
 
 async def _bounded_capture(template: str, fill: dict, frames: int, fps: int, capture, *, entry: str = 'index.html'):
@@ -1341,6 +1377,10 @@ async def _playwright_capture_caption_windows(
                 results[(win_start, win_end)] = frames
         finally:
             try:
+                await page.unroute_all(behavior='ignoreErrors')
+            except Exception:  # noqa: BLE001
+                pass
+            try:
                 await browser.close()
             except Exception:  # noqa: BLE001
                 pass
@@ -1357,7 +1397,7 @@ def prepare_caption_window_overlays(
     caption_safe_rect: dict | None = None,
     folder: Path,
     entry: str = 'index.html',
-    timeout: float = 45.0,
+    timeout: float = 90.0,
 ) -> dict[tuple[int, int], Path]:
     """Capture and encode short RGBA FFV1 caption overlays ONLY for cutaway windows."""
     valid_windows = sorted((int(a), int(b)) for a, b in windows if int(b) > int(a))
