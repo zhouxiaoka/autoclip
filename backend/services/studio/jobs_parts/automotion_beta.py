@@ -929,7 +929,7 @@ def _extract_source_cues(project_id: str, draft: Draft) -> list[dict[str, Any]]:
             text = str(getattr(cue, "text", "") or "").strip()
             start = float(getattr(cue, "start", 0.0))
             end = float(getattr(cue, "end", 0.0))
-            if text and end > start:
+            if text and end > start and any(start < scene.end and end > scene.start for scene in draft.scenes):
                 cues.append({"start": start, "end": end, "text": text})
     if cues:
         cues.sort(key=lambda r: (r["start"], r["end"]))

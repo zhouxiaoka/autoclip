@@ -247,11 +247,11 @@ def _promote_speech_backed_talking_shots(
             shot.people_count == "solo"
             and (coverage >= 0.45 or overlap >= min_solo_speech)
         )
-        promote_landscape_duo = (
-            shot.people_count == "duo"
+        promote_landscape_group = (
+            shot.people_count in ("duo", "group")
             and (coverage >= 0.50 or overlap >= min_duo_speech)
         )
-        if promote_solo or promote_landscape_duo:
+        if promote_solo or promote_landscape_group:
             out.append(
                 shot.model_copy(
                     update={
