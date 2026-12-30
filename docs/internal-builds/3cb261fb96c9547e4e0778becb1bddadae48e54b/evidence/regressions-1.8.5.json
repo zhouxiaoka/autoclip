@@ -1,0 +1,45 @@
+{
+  "version": "1.8.5",
+  "stage": "internal",
+  "commit": "3cb261fb96c9547e4e0778becb1bddadae48e54b",
+  "build_run_id": 52812332485,
+  "verified_at": "2026-12-30T21:06:20Z",
+  "regressions": [
+    {
+      "id": "v185-v3-bilingual-sdk-solver-and-visual-promo-full-frame",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1494/#1495/#1496/#1502/#1503/#1506/#1512: bundled ac-template-v3.js (<4KB SDK), ac-layout-solver.js, bilingual semantic pager fill.screens[] with co-terminal last-screen guard, full_frame visual-promo speech captions ON with tags_enabled=False and zero double captions on burned sources."
+    },
+    {
+      "id": "v185-automotion-smart-concat-9x16-16x9-and-outro",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1486-#1491/#1504/#1507/#1512: live 9:16 AutoMotion (macOS=single_pass_fallback, Windows=smart_concat) and 16:9 landscape AutoMotion (macOS=single_pass_fallback, Windows=smart_concat) preserved 1.8s brand outro, original MP4s untouched, and kit ZIPs match active outputs."
+    },
+    {
+      "id": "v185-chromium-missing-fix-inline-branding-and-title-guard",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1501/#1502/#1480/#1463: chrome-headless-shell discovery active with packaging_runtime status=installed (chromium_missing=0 on both platforms), inline brand_outro toggle roundtrip passed (true->false->true), non-ZH template-recommend returned clean_pill/highlight_note, empty-title guard preserved editability, and #1418 409 stale guard + dual-aspect 16:9/9:16 exports passed."
+    },
+    {
+      "id": "v185-baseline-publishability-gemini-rescreen-watchdog-and-notarization",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified zh classic/blur 1080x1920 SAR 1:1, #1393 rescreen 200, Gemini Live E2E (gemini-3.5-flash-lite + podcast_dark), Windows /health (127 HTTP 200s, 0 restarts), macOS notarized DMG under com.apple.quarantine without xattr -cr, 0 orphans on exit, 7 UI screenshots audited, and 3/3 real external browser links on both platforms."
+    }
+  ]
+}
