@@ -97,6 +97,40 @@ def _composition(scenes):
     return holds
 
 
+def _share_clipped_end(screens: list[dict], fps: int) -> None:
+    """Give co-terminal V3 pages distinct display slots without changing source timings.
+
+    The SDK shows the first matching page. Rolling subtitle cues clipped to
+    the same cut can completely mask later pages. Only divide the remaining
+    display window when every page fits within its own original interval.
+    """
+    covered = 0
+    first = 0
+    while first < len(screens):
+        stop = first + 1
+        end = screens[first]['t1']
+        while stop < len(screens) and screens[stop]['t1'] == end:
+            stop += 1
+        limit = round(end * fps)
+        if stop - first > 1:
+            group = screens[first:stop]
+            start = max(covered, math.ceil(group[0]['t0'] * fps))
+            floor = start
+            cuts = []
+            for i, page in enumerate(group[1:], 1):
+                candidate = floor + (limit - floor) // (len(group) - i + 1)
+                floor = max(candidate, math.ceil(page['t0'] * fps))
+                cuts.append(floor)
+            if floor < limit and all(a < b for a, b in zip([start, *cuts], cuts)):
+                for i, frame in enumerate(cuts):
+                    # Round down so the new page is active at this exact frame.
+                    cut = math.floor(frame * 10000 / fps) / 10000
+                    group[i]['t1'] = group[i + 1]['t0'] = cut
+        covered = max(covered, math.ceil(end * fps))
+        first = stop
+
+
+
 def build_fill(
     packaging,
     duration: float,
@@ -505,6 +539,8 @@ def build_fill(
     for scr, mom in zip(screens, moments):
         scr['t0'] = round(float(mom['t0']), 4)
         scr['t1'] = round(float(mom['t1']), 4)
+    if v3_sdk >= 3:
+        _share_clipped_end(screens, fps)
     of._mark_accents(moments, words)
     if binding != 'focus':
         _attach_auto_emoji(moments, {'auto_emoji': True} if binding == 'focus_emoji' else packaging)
