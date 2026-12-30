@@ -9,6 +9,33 @@
 
 _（本周尚无改动）_
 
+## [1.8.5] - 2026-12-30
+
+### 要点
+
+#### English
+- **V3 Bilingual Subtitles & Layout Architecture**: Adds symmetric bilingual semantic pagination (`fill.screens[]`), co-terminal SRT last-screen protection, mixed-script brand recognition, universal `9:16` / `16:9` layout collision solving (`ac-layout-solver.js`), and the `<3KB` `ac-template-v3.js` visual SDK backed by a 6-scenario real-render gate.
+- **6–9× Faster AutoMotion (`smart_concat`) & 16:9 Support**: Replaces full re-encodes with native-FPS keyframe-aligned `smart_concat` (19–34s vs. ~191s), adds two-tier `schema_invalid` self-healing, preserves the 1.8s brand outro, wires CLI `trigger=auto` draining, and enforces remote kill-switch stops.
+- **Zero-Downgrade Reliability, ASR & Editor Controls**: Fixes `chromium_missing` via Playwright `chrome-headless-shell` path detection plus one-click install/re-export cards, enables captions by default on `full_frame` and speech `visual-promo` (`tags_enabled=false`, zero double captions), adds an inline `brand_outro` card toggle, restores `#1463` editor controls, accelerates Apple Silicon Whisper MPS (`#1471`), adds ModelScope fallbacks (`#1492`, `#1499`) and SenseVoice punctuation fixes (`#1500`), improves Hindi title shaping (`#1411`), and adds viewer-timezone Creator Wrapped (`#1474`) plus anonymous PyPI MCP telemetry (`#1497`).
+
+#### 中文
+- **V3 语义双语字幕与模板统一架构**：上线对称语义双语分页引擎（`fill.screens[]` + 重叠 SRT 末屏保护 + 混排品牌词识别）、通用 `9:16` / `16:9` 避让求解器（`ac-layout-solver.js`）与 `<3KB` 纯视觉 SDK（`ac-template-v3.js`），并通过 6 场景真渲染门禁彻底消除双语堆叠、漏译、碎句与遮脸问题。
+- **AutoMotion Phase 1 提速 6–9 倍并解锁 16:9 横屏**：升级无损关键帧对齐拼接引擎（`smart_concat`，9:16/16:9 实测 19–34s 对比此前 ~191s），新增双层 `schema_invalid` 自愈、完整保留 1.8s 品牌片尾、支持 CLI 自动排空、远程熔断开关真实停控后端及规范 `aspect` 埋点。
+- **零降级出片、编辑器与多语种 ASR 跃升**：根治 `chromium_missing`（识别 Playwright `chrome-headless-shell` 并支持成片卡片原地一键安装重出）、`full_frame` 与口播 `visual-promo` 默认开启字幕且零蓝字冲突/零双层硬字幕、新增成片卡片内联 `brand_outro` 快捷开关、消除草稿保存 `422` 与预览解码失败、恢复 `#1463` 编辑器去停顿/标题开关并防空标题锁死；同步合入 Apple Silicon Whisper MPS 加速（`#1471`）、ModelScope 断网回退（`#1492`、`#1499`）、SenseVoice 句末标点修复（`#1500`）、印地语连写标题渲染（`#1411`）、Creator Wrapped 观者时区（`#1474`）及 PyPI MCP 匿名遥测（`#1497`）。
+
+### Fixes & Improvements
+
+- **V3 Subtitles & Template SDK (PR #1494, #1495, #1496, #1503, #1506)**:
+  - Implemented symmetric bilingual semantic pager (`fill.screens[]`), `scene_geometry`, unified `build_overlay_fill`, co-terminal overlapping SRT protection, and mixed-script brand recognition (`#1494`, `#1503`, `#1506`).
+  - Added universal `9:16` / `16:9` layout collision solver (`ac-layout-solver.js`), `ACTemplateV3` SDK (`ac-template-v3.js`), 6-scenario `verify-render` A1–A6 gate, and catalog V3 audit (`#1495`, `#1496`, `#1503`).
+- **AutoMotion Phase 1 Performance & Reliability (PR #1441, #1481, #1486, #1488, #1489, #1491, #1504, #1507, #1512)**:
+  - Added native-FPS GOP `smart_concat` splice engine, window-scoped captions, two-tier `schema_invalid` self-healing, `no_window` & `16:9` landscape support, `brand_outro` preservation, CLI `trigger=auto` drain before exit, remote kill-switch backend enforcement, and canonical `aspect` telemetry (`#1481`, `#1486`, `#1488`, `#1489`, `#1491`, `#1501`, `#1504`, `#1507`, `#1512`).
+- **Zero-Downgrade Desktop, Editor & ASR Fixes (PR #1471, #1476, #1477, #1478, #1479, #1480, #1490, #1492, #1493, #1499, #1500, #1501, #1502, #1411, #1474, #1497)**:
+  - Fixed `chromium_missing` by detecting Playwright ≥1.49 `chrome-headless-shell`, forwarding `executable_path`, and exposing an inline install & re-export CTA (`#1501`, `#1502`).
+  - Enabled captions by default on `full_frame` and speech `visual-promo` with `tags_enabled=false`, fixed burned-caption double-layer regression, added inline `brand_outro` card toggle, eliminated 7ms draft save `422`s and preview decode errors, restored `#1463` editor controls with title-clear protection, and defaulted zero-key non-ZH previews to `youtube_shorts` (`#1477`, `#1480`, `#1490`, `#1501`, `#1502`, `#1504`, `#1512`).
+  - Added Apple Silicon Whisper MPS + P-core threading (`#1471`), ModelScope fallback on Whisper/SenseVoice (`#1492`, `#1499`), SenseVoice trailing punctuation fix (`#1500`), Hindi title shaping (`#1411`), viewer-timezone Creator Wrapped (`#1474`), and build-stamped anonymous PyPI MCP PostHog telemetry (`#1497`).
+  - Hardened backend reliability, Sentry F9/FB/FG/FE fixes, `#1470` MCP `stdin=DEVNULL`, proxy IPv6/fake-IP handling, `X-AutoClip-Token` non-Tauri blob auth, and thread-safe `sanitized_yt_env` (`#1442`, `#1446`, `#1449`, `#1458`, `#1460`, `#1476`, `#1478`, `#1481`).
+
 ## [1.8.4] - 2026-12-28
 
 ### 要点
@@ -1580,7 +1607,8 @@ _（本周尚无改动）_
 
 ### 链接
 
-- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.4...HEAD
+- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.5...HEAD
+- [1.8.5]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.4...v1.8.5
 - [1.8.4]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.3...v1.8.4
 - [1.8.3]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.2...v1.8.3
 - [1.8.2]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.1...v1.8.2
