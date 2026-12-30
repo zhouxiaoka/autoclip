@@ -455,6 +455,7 @@ def plan_gop_splice_segments(
     kfs = sorted(ts for ts in keyframes if 0.0 <= ts < duration - 1e-3)
     if not kfs:
         kfs = [0.0]
+    first_kf = kfs[0]
 
     # Map each cutaway to its enclosing keyframe span [kf_prev, kf_next].
     raw_bridges: list[tuple[float, float, list[SpliceCutaway]]] = []
@@ -479,6 +480,12 @@ def plan_gop_splice_segments(
     segments: list[SpliceSegment] = []
     cursor = 0.0
     for b_start, b_end, cuts in merged:
+        # Never split a phantom `copy` segment before the stream's first keyframe
+        # (e.g. `start_time=0.083s` after `-avoid_negative_ts make_zero` on B-frame
+        # H.264): copying `[0.0, first_kf]` produces isolated pre-keyframe packets
+        # and non-monotonic DTS when concatenated with the opening bridge segment.
+        if cursor == 0.0 and b_start <= first_kf + 1e-3:
+            b_start = 0.0
         if b_start > cursor + 0.05:
             segments.append(SpliceSegment(kind="copy", start_sec=cursor, end_sec=b_start))
         else:
@@ -597,6 +604,7 @@ def _extract_copy_segment(
     stream: SourceStreamInfo,
     total_duration: float,
     ffmpeg_bin: str,
+    first_keyframe: float = 0.0,
     timeout: float = 60.0,
 ) -> None:
     """Extract an untouched GOP-aligned video-only segment via `-c:v copy`.
@@ -614,7 +622,8 @@ def _extract_copy_segment(
         cmd.extend(["-ss", f"{seg.start_sec + 0.001:.6f}"])
     cmd.extend(["-i", str(orig_mp4), "-map", "0:v:0", "-c:v", "copy", "-an"])
     if seg.end_sec < total_duration - 0.05:
-        seg_frames = max(1, int(round((seg.end_sec - seg.start_sec) * stream.fps)))
+        effective_start = first_keyframe if (seg.start_sec <= 0.002 and first_keyframe > 0.0) else seg.start_sec
+        seg_frames = max(1, int(round(max(0.0, seg.end_sec - effective_start) * stream.fps)))
         cmd.extend(["-frames:v", str(seg_frames)])
     cmd.extend(["-avoid_negative_ts", "make_zero", str(dest_mp4)])
     _run_media_cmd(cmd, timeout=timeout, check=True)
@@ -630,12 +639,13 @@ def _encode_bridge_segment(
     timeout: float = 120.0,
 ) -> None:
     """Encode ONLY the `[kf_prev, kf_next]` bridge segment with exact stream-matched params."""
-    # Seek slightly before bridge start with -copyts so trim=start:end uses exact original PTS.
+    # Always pass -copyts so trim=start:end uses exact original PTS even when
+    # seg.start_sec == 0.0 on a stream with non-zero start_time (e.g. 0.083s).
     seek_base = max(0.0, seg.start_sec - 1.0)
     cmd = [ffmpeg_bin, "-y", "-v", "error"]
     if seek_base > 0.0:
-        cmd.extend(["-ss", f"{seek_base:.6f}", "-copyts"])
-    cmd.extend(["-i", str(orig_mp4)])
+        cmd.extend(["-ss", f"{seek_base:.6f}"])
+    cmd.extend(["-copyts", "-i", str(orig_mp4)])
     for cut in seg.cutaways:
         cmd.extend(["-i", str(cut.video_path)])
 
@@ -866,6 +876,33 @@ def _verify_spliced_output(
         rel_diff = abs(float(out_stream.r_frame_rate) - expected_stream.fps) / expected_stream.fps
         if rel_diff > 0.03:
             return False, "fps_mismatch", {}
+    # Strict packet-level demux/timestamp monotonicity check: catches non-monotonic DTS
+    # (e.g. `non monotonically increasing dts to muxer`) that container-level ffprobe misses.
+    demux_cmd = [
+        ffmpeg_bin,
+        "-v",
+        "error",
+        "-i",
+        str(candidate),
+        "-fps_mode",
+        "passthrough",
+        "-enc_time_base:v",
+        "demux",
+        "-f",
+        "null",
+        "-",
+    ]
+    try:
+        _checkpoint_if_bound()
+        demux_proc = _run_media_cmd(demux_cmd, timeout=60.0, check=False)
+    except _CANCEL_ERRORS:
+        raise
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"demux_verify_error:{type(exc).__name__}", {}
+    demux_err = (demux_proc.stderr or "").strip()
+    if demux_proc.returncode != 0 or demux_err:
+        first_line = demux_err.splitlines()[0][:160] if demux_err else f"rc={demux_proc.returncode}"
+        return False, f"demux_verify_failed:{first_line}", {}
     return (
         True,
         "",
@@ -925,6 +962,8 @@ def smart_splice_cutaways(
         )
 
     keyframes = probe_keyframes(orig_mp4, ffprobe_bin=probe, ffmpeg_bin=ffmpeg_bin)
+    valid_kfs = sorted(ts for ts in keyframes if 0.0 <= ts < stream.duration - 1e-3)
+    first_keyframe = valid_kfs[0] if valid_kfs else 0.0
     segments = plan_gop_splice_segments(
         keyframes,
         stream.duration,
@@ -962,6 +1001,7 @@ def smart_splice_cutaways(
                         stream=stream,
                         total_duration=stream.duration,
                         ffmpeg_bin=ffmpeg_bin,
+                        first_keyframe=first_keyframe,
                     )
                 else:
                     _encode_bridge_segment(
