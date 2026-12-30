@@ -513,7 +513,7 @@ _MARKER = re.compile(
     r"(?:(?:step|part|point|item|stage|chapter|no|第|步骤|要点|阶段)\s*"
     r"(?:[abc]|i{1,3}|iv|v|\d+(?:st|nd|rd|th)?|[一二三四五六七八九十]+|"
     r"one|two|three|first|second|third)\s*(?:步|点|项|阶段)?)"
-    r"|(?:(?:[abc]|i{1,3}|iv|v|(?:[1-9]\d?|0)(?:st|nd|rd|th)?|[一二三四五六七八九十]+|"
+    r"|(?:(?:[abc]|i{1,3}|iv|v|\d+(?:st|nd|rd|th)?|[一二三四五六七八九十]+|"
     r"one|two|three|first|second|third)\s*(?:步|点|项|阶段)?)"
 )
 _FRAGMENT = re.compile(
@@ -689,10 +689,10 @@ def _check_quote(label, text, previous, cue_text, *, following="", start=0):
             not re.match(r"at (?:most|least)\b", after_text.lstrip(",，—–- ")),
             "missing_limit",
         )
-        # A bare integer is exceptional. Unknown suffixes may be units in
-        # any language, including the next cue. Require an explicit boundary
-        # rather than attempting to enumerate every possible measurement.
-        if re.fullmatch(r"[1-9]\d*", label):
+        # A bare number (integer, decimal, or comma-grouped) is exceptional.
+        # Unknown suffixes may be units in any language, including the next cue.
+        # Require an explicit boundary rather than enumerating every measurement.
+        if re.fullmatch(r"(?:\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)", label):
             require(
                 not after_text
                 or re.match(

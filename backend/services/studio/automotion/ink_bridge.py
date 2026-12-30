@@ -309,7 +309,11 @@ def _prepare(c, tokens, llm_call, start, deadline, progress):
         fail_code = error_detail if error == "schema_invalid" else (result.detail_reason or "schema_validation_error")
         hint = _REPAIR_HINTS.get(str(fail_code or ""), _REPAIR_HINTS["schema_validation_error"])
         fail_ctx = am.last_failure_context()
-        offending_label = str(fail_ctx.get("label") or "").strip()
+        offending_label = (
+            str(fail_ctx.get("label") or "").strip()
+            if fail_ctx.get("code") == fail_code
+            else ""
+        )
         prev_snippet = ""
         if last_decision_obj is not None:
             try:

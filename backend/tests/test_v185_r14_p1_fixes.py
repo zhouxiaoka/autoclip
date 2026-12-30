@@ -384,3 +384,102 @@ def test_p1_2d_real_ffmpeg_smart_splice_preserves_resolution_sar_audio_and_outro
     assert len(a_streams) == 1 and a_streams[0]['channels'] == 2
     out_dur = float(info['format']['duration'])
     assert abs(out_dur - 11.8) <= 0.25, f'Expected ~11.8s (including 1.8s outro), got {out_dur}'
+
+
+# ── CodeRabbit PR #1504 follow-up regressions ─────────────────────────────────
+
+def test_cr_large_ordinals_rejected_and_bare_decimals_require_unit_boundary():
+    from backend.services.studio.automotion.infographic import _check_quote, _is_standalone_text
+
+    for marker in ('100th', '101st', '100步'):
+        assert _is_standalone_text(marker) is False
+    for metric in ('2025', '1,000', '3.5', '10:1'):
+        assert _is_standalone_text(metric) is True
+
+    # Bare decimal/comma numbers before a unit must still fail with missing_unit.
+    with pytest.raises(ValueError, match='missing_unit'):
+        _check_quote('3.5', 'latency is 3.5 seconds.', '', 'Latency is 3.5 seconds.')
+    with pytest.raises(ValueError, match='missing_unit'):
+        _check_quote('1,000', 'reached 1,000 users today.', '', 'Reached 1,000 users today.')
+    # Dimensionless bare decimal followed by punctuation passes.
+    _check_quote('3.5', 'score is 3.5.', '', 'Score is 3.5.')
+
+
+def test_cr_repair_ignores_stale_failure_context_with_different_code(monkeypatch):
+    from backend.services.studio.automotion import infographic as am_info
+
+    prompts_seen: list[str] = []
+    call_idx = {'n': 0}
+
+    def llm_fn(prompt, data, *, timeout_s=20.0):
+        prompts_seen.append(prompt)
+        call_idx['n'] += 1
+        w_id = next(iter(data['windows']))
+        if call_idx['n'] == 1:
+            # Seed a stale incomplete_label context, then return a scene that fails missing_quote.
+            am_info._record_failure('incomplete_label', 'STALE_LABEL')
+            return {
+                'scenes': [
+                    {
+                        'window': w_id,
+                        'kind': 'contrast',
+                        'relation': 'pair',
+                        'axis': 'horizontal',
+                        'sweep': 'inward',
+                        'curvature': 0.1,
+                        'emphasis': 1,
+                        'reason': 'Contrast',
+                        'beats': [
+                            {'cue': 'q1', 'label': 'Not In Transcript'},
+                            {'cue': 'q2', 'label': 'Reliability'},
+                        ],
+                    }
+                ]
+            }
+        return {
+            'scenes': [
+                {
+                    'window': w_id,
+                    'kind': 'contrast',
+                    'relation': 'pair',
+                    'axis': 'horizontal',
+                    'sweep': 'inward',
+                    'curvature': 0.1,
+                    'emphasis': 1,
+                    'reason': 'Contrast',
+                    'beats': [
+                        {'cue': 'q1', 'label': '10x output'},
+                        {'cue': 'q2', 'label': 'Reliability'},
+                    ],
+                }
+            ]
+        }
+
+    clip = _sample_clip()
+    prep = prepare_ink_cutaways(clip, None, llm_fn)
+    assert prep.receipt.status == 'enhanced'
+    assert len(prompts_seen) == 2
+    assert 'STALE_LABEL' not in prompts_seen[1]
+
+
+def test_cr_extract_source_cues_skips_invalid_srt_and_trims_to_scene(monkeypatch):
+    from backend.services import publish_export
+
+    monkeypatch.setattr(
+        publish_export,
+        '_load_srt_entries',
+        lambda _pid: [
+            {'start_time': 'not-a-timestamp', 'end_time': '00:01:40,000', 'text': 'Bad row'},
+            {'start_time': '00:01:36,000', 'end_time': '00:01:42,000', 'text': 'Before boundary inside scene text'},
+        ],
+    )
+    draft = SimpleNamespace(
+        scenes=[SimpleNamespace(start=98.0, end=120.0)],
+        packaging=None,
+    )
+    cues = _extract_source_cues('proj-r14', draft)
+    assert len(cues) == 1
+    assert cues[0]['start'] == pytest.approx(98.0)
+    assert cues[0]['end'] == pytest.approx(102.0)
+    assert cues[0]['text']
+    assert len(cues[0]['text']) < len('Before boundary inside scene text')
