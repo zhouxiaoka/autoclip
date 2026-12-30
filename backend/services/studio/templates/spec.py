@@ -253,6 +253,8 @@ class SlotSpec(BaseModel):
 class OverlaySpec(BaseModel):
     model_config = ConfigDict(extra='forbid')
     entry: Literal['index.html'] = 'index.html'
+    # Visual preference only. Physical paging constraints live on TemplateSpec.
+    caption_layout: Literal['stacked_full', 'split_2col'] | None = None
     # Optional behind-subject HTML layer (used when base.subject_layer is True).
     back_entry: Literal['back.html'] | None = None
     slots: dict[str, SlotSpec | list[SlotSpec]]

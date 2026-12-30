@@ -415,4 +415,30 @@ def test_extract_sample_times_honors_en_screens_first_word_rule():
     assert samples[1] == (4.5, '第二句中文', 'continues second screen')
 
 
+def test_v3_render_runs_every_canvas_and_supplies_scene_geometry(tmp_path: Path):
+    template = _write_minimal_template(
+        tmp_path / 'responsive',
+        slug='responsive',
+        js_body='window.setData=window.renderFrame=window.occupiedRects=()=>[];',
+    )
+    path = template / 'template.yaml'
+    path.write_text(
+        path.read_text(encoding='utf-8').replace('overlay:', 'overlay:\n  caption_layout: stacked_full', 1)
+        + '\ncaption_layout: {sdk_version: 3, min_font_px: 34}\n',
+        encoding='utf-8',
+    )
+    observed = {}
 
+    def capture(folder, spec, scenario, fill):
+        observed[scenario.id] = fill['scene_geometry']
+        return []
+
+    report = verify_template_render(template, snapshot_provider=capture)
+    assert len(report.checked_scenarios) == len(observed) == 6
+    for scenario in golden_stress_scenarios():
+        geometry = observed[scenario.id]
+        assert geometry['canvas'] == list(scenario.canvas)
+        if scenario.id.startswith('s3_'):
+            assert geometry['timeline'][0]['faces']
+            assert geometry['timeline'][0]['protected_regions']
+    assert not report.passed  # no DOM samples

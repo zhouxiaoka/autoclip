@@ -483,3 +483,33 @@ def test_latin_share_counts_two_line_cues_even_when_the_cue_rule_misses_them(tmp
              'Yes.\nSí.', 'Maybe.\nQuizás.', 'Look!\n¡Mira!', 'Run!\n¡Corre!']
     entries = TextProcessor.parse_srt(_write_srt(tmp_path / 'pairs.srt', pairs))
     assert entries[0]['source_text'] == 'Esta es la casa que compramos, ¿no?'
+
+
+def test_latin_brand_in_bilingual_cue_respects_file_order():
+    from backend.services.studio.bilingual_srt import split_bilingual_srt_cues
+
+    pairs = [
+        ('Today we review the new application.', '今天我们介绍新软件'),
+        ('This is the latest version.', '这是最新版本'),
+        ('Welcome to the new project.', '欢迎来到 Project Blueberry'),
+    ]
+    for rows in (pairs, [(b, a) for a, b in pairs]):
+        cues = ['\n'.join(row) for row in rows]
+        assert split_bilingual_srt_cues(cues) == rows
+        assert split_bilingual_srt_cues(cues[-1:]) == [(cues[-1], None)]
+        wrapped = 'This is a single sentence\nwith two long lines.'
+        assert split_bilingual_srt_cues(cues + [wrapped])[-1] == (wrapped, None)
+
+
+def test_cjk_only_inside_font_tag_does_not_split_wrapped_english_cue():
+    from backend.services.studio.bilingual_srt import split_bilingual_srt_cues
+
+    cues = [
+        '今天我们介绍新软件\nToday we review the new application.',
+        '这是最新版本\nThis is the latest version.',
+        '<font face="微软雅黑">This is the first half</font>\nand this is the second half.',
+    ]
+    result = split_bilingual_srt_cues(cues)
+    assert result[0] == ('今天我们介绍新软件', 'Today we review the new application.')
+    assert result[1] == ('这是最新版本', 'This is the latest version.')
+    assert result[2] == (cues[2], None)

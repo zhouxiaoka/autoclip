@@ -478,3 +478,21 @@ test('CodeRabbit regression guards: no double-normalization, gap nearest segment
   assert.equal(ACLayoutSolver.overlapArea(ctx.layout.subtitle, portraitFace), 0, 'output canvas override must avoid face in portrait coords')
   assert.ok(ctx.layout.subtitle.h >= 200, `3-line 48px single-lang subtitle height must reflect all 3 lines, got ${ctx.layout.subtitle.h}`)
 })
+
+test('preferred subtitle clearance reserves a lower third but yields to real obstacles', () => {
+  for (const anchor of ['bottom_left', 'split_2col']) {
+    const prefs = { canvas: [1920, 1080], subtitle_pref: [anchor], safe_margin_px: 40 }
+    const subtitle = { w: 1280, h: 140, primaryText: 'First', secondaryText: 'Second' }
+    const place = (box, protected_regions = []) =>
+      ACLayoutSolver.resolve(prefs, { canvas: prefs.canvas, protected_regions }, { subtitle: box }).subtitle
+    const regular = place(subtitle)
+    assert.equal(regular.y + regular.h, 1040)
+    const lifted = { ...subtitle, preferred_bottom_px: 300 }
+    const opening = place(lifted)
+    assert.equal(opening.y + opening.h, 780)
+    assert.equal(opening.mode, regular.mode)
+    const escaped = place(lifted, [{ kind: 'ui_focus', x: 0, y: 0, w: 1, h: 0.8 }])
+    assert.equal(escaped.overlap_area, 0)
+    assert.ok(escaped.y >= 864)
+  }
+})

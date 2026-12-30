@@ -438,6 +438,17 @@
       });
     }
 
+    // A visual lower-third reserve is a preference, never a hard exclusion.
+    // Keep the natural anchors so detected obstacles always have an escape route.
+    var bottomInset = num(subBox.preferred_bottom_px, 0);
+    if (bottomInset > 0 && /^(bottom_(left|center|right)|split_2col)$/.test(prefList[0])) {
+      var raisedY = Math.max(safeRect.y, H - bottomInset - boxH);
+      if (raisedY < primaryAnchor.y) {
+        primaryAnchor.y = raisedY;
+        addCand(primaryAnchor.x, raisedY, boxW, boxH, prefList[0], 0);
+      }
+    }
+
     // 1. Preferred anchors
     for (var i = 0; i < prefList.length; i++) {
       var a = prefList[i];
