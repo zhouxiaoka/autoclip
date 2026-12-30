@@ -206,6 +206,25 @@ def _variant_picture_layout(value, framing, use_html):
     return 'crop'
 
 
+def _draft_has_speech_subtitles(value, cache) -> bool:
+    """True when the project's SRT cues cover this draft's scenes (non-silent speech clip)."""
+    from backend.services.studio import packaging
+    entries = (cache or {}).get('entries') or []
+    if entries:
+        lines = packaging.draft_lines(entries, value.get('scenes') or [])
+        if any(str(line.get('text') or '').strip() for line in lines):
+            return True
+    pkg = value.get('packaging')
+    cues = pkg.get('cues') if isinstance(pkg, dict) else getattr(pkg, 'cues', None)
+    return bool(
+        cues
+        and any(
+            str((c.get('text') if isinstance(c, dict) else getattr(c, 'text', '')) or '').strip()
+            for c in cues
+        )
+    )
+
+
 def _draft_source_language(value, cache) -> str:
     """Detect the clip's spoken/subtitle language from cached SRT rows (falling back to draft text)."""
     from backend.services.studio import packaging

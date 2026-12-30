@@ -43,6 +43,7 @@ from backend.services.studio.jobs_parts.framing_packaging import (  # noqa: F401
     _audience_title,
     _content_key,
     _design_covers,
+    _draft_has_speech_subtitles,
     _draft_source_language,
     _fit_platform_limit,
     _framing_cues,
