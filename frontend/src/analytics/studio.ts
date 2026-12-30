@@ -179,8 +179,22 @@ export function trackOutputPlayEnded(
   captureBusinessEvent('studio_output_play_ended', safeStudioProperties({ ...workflow.context(projectId, jobId), ...properties }))
 }
 
-import { normalizeAutoMotionAspect } from '../features/studio/automotionEligibility'
-export { normalizeAutoMotionAspect }
+/** Normalize any aspect token or output dimensions to canonical 'portrait' | 'landscape'. */
+export function normalizeAutoMotionAspect(
+  aspect?: string | null,
+  dimensions?: { width?: number | null; height?: number | null } | null,
+  strategyFallback?: 'portrait' | 'landscape',
+): 'portrait' | 'landscape' {
+  const token = String(aspect || '').trim().toLowerCase()
+  if (token === 'portrait' || token === '9:16' || token === 'vertical') return 'portrait'
+  if (token === 'landscape' || token === '16:9' || token === 'horizontal') return 'landscape'
+  const w = Number(dimensions?.width || 0)
+  const h = Number(dimensions?.height || 0)
+  if (w > 0 && h > 0) {
+    return h > w ? 'portrait' : 'landscape'
+  }
+  return strategyFallback || 'portrait'
+}
 
 /** User clicked the opt-in AutoMotion Beta button on a completed output variant card. */
 export function trackAutoMotionRequested(

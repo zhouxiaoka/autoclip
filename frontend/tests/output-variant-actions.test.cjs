@@ -63,7 +63,7 @@ test('completed variants publish their own file and only bilibili variants go st
  const helper=fs.readFileSync(path.join(__dirname,'../src/features/studio/outputVariantPublish.ts'),'utf8')
  const page=fs.readFileSync(path.join(__dirname,'../src/pages/PublishClipPage.tsx'),'utf8')
  const exec=fs.readFileSync(path.join(__dirname,'../src/features/publish/usePublishExecution.ts'),'utf8')
- assert.match(card,/studioPublishPreviewPath\(projectId, activeJob\?\.draft_id \|\| draft\?\.id \|\| variant\.draft_id, activeJobId, variant\.id\)/)
+ assert.match(card,/studioPublishPreviewPath\(projectId, job\.draft_id, activeJobId, variant\.id\)/)
  assert.match(helper,/new URLSearchParams\(\{ variant: variant.id, strategy: variant.strategy_id \}\)/)
  assert.match(helper,/strategy'\) === 'bilibili' \? id : undefined/)
  assert.match(page,/const variantTarget = outputVariantPublishTarget\(search\)/)

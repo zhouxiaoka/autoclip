@@ -390,10 +390,11 @@ test('automotion_beta_requested always normalizes aspect to portrait|landscape a
     assert.equal(requested.length, 1)
     assert.equal(requested[0].aspect, 'landscape', '1920x1080 original-aspect variant must report canonical landscape')
 
-    // Conflicting templates MUST still be 100% blocked
+    // Conflicting templates MUST still be 100% blocked (mount fresh per template via key)
     for (const conflictTpl of ['depth_billboard', 'gta_wasted']) {
       await act(async () => {
         root.render(React.createElement(Card, {
+          key: conflictTpl,
           projectId: 'p1',
           variant: { id: `v-${conflictTpl}`, draft_id: 'd2', strategy_id: 'douyin', status: 'completed', render_job_id: 'j2', html_template: conflictTpl },
           draft: { id: 'd2', revision: 1, title: 'Conflict', aspect: 'portrait', html_template: conflictTpl, scenes: [{ start: 0, end: 10 }] },

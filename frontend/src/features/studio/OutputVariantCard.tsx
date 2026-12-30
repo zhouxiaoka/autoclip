@@ -35,11 +35,33 @@ const PORTRAIT_STRATEGIES = PORTRAIT_STRATEGY_IDS
 const LANDSCAPE_STRATEGIES = LANDSCAPE_STRATEGY_IDS
 
 let sharedOutroEnabled: boolean | null = null
+let sharedOutroVersion = 0
 const outroListeners = new Set<(enabled: boolean) => void>()
 
-function broadcastOutroEnabled(enabled: boolean) {
+function broadcastOutroEnabled(enabled: boolean, bumpVersion = true) {
+  if (bumpVersion) sharedOutroVersion += 1
   sharedOutroEnabled = enabled
   outroListeners.forEach(listener => listener(enabled))
+}
+
+function repairedJobStorageKey(projectId: string, variantId: string) {
+  return `ac_repaired_job:${projectId}:${variantId}`
+}
+
+function readStoredRepairedJobId(projectId: string, variantId: string): string | null {
+  try {
+    return window.sessionStorage?.getItem(repairedJobStorageKey(projectId, variantId)) || null
+  } catch {
+    return null
+  }
+}
+
+function writeStoredRepairedJobId(projectId: string, variantId: string, jobId: string | null) {
+  try {
+    const key = repairedJobStorageKey(projectId, variantId)
+    if (jobId) window.sessionStorage?.setItem(key, jobId)
+    else window.sessionStorage?.removeItem(key)
+  } catch { /* ignore storage quota/privacy errors */ }
 }
 
 function variantAspectLabel(variant: OutputVariant, draft?: Draft, job?: RenderJob): string {
@@ -54,7 +76,7 @@ function variantAspectLabel(variant: OutputVariant, draft?: Draft, job?: RenderJ
   return t('原画幅')
 }
 
-export default function OutputVariantCard({ projectId, variant, draft, job, jobs, onRetry, onProduce, onViewed, onRefresh, recommendation, billable, autoMotionQueued = false }: { projectId: string; variant: OutputVariant; draft?: Draft; job?: RenderJob; jobs?: RenderJob[]; onRetry: () => void; onProduce: () => void; onViewed?: () => void; onRefresh?: () => void; recommendation?: { recommended_template?: VariantProperties['recommended_template']; accepted_recommendation?: boolean }; billable?: boolean; autoMotionQueued?: boolean }) {
+export default function OutputVariantCard({ projectId, variant, draft, job: initialJob, jobs, onRetry, onProduce, onViewed, onRefresh, recommendation, billable, autoMotionQueued = false }: { projectId: string; variant: OutputVariant; draft?: Draft; job?: RenderJob; jobs?: RenderJob[]; onRetry: () => void; onProduce: () => void; onViewed?: () => void; onRefresh?: () => void; recommendation?: { recommended_template?: VariantProperties['recommended_template']; accepted_recommendation?: boolean }; billable?: boolean; autoMotionQueued?: boolean }) {
   const navigate = useNavigate()
   const post = variant.post
   const [feedbackMode, setFeedbackMode] = useState<'post_download' | 'card_dislike' | 'star_prompt' | null>(null)
@@ -66,6 +88,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, jobs
   const runtimeInstallRunRef = useRef(0)
   const mountedRef = useRef(true)
   const [repairedJob, setRepairedJob] = useState<RenderJob | null>(null)
+  const [storedRepairedJobId, setStoredRepairedJobId] = useState<string | null>(() => readStoredRepairedJobId(projectId, variant.id))
   const [outroEnabled, setOutroEnabled] = useState<boolean>(sharedOutroEnabled ?? true)
   const [outroBusy, setOutroBusy] = useState(false)
   const [switchingVersion, setSwitchingVersion] = useState(false)
@@ -89,27 +112,28 @@ export default function OutputVariantCard({ projectId, variant, draft, job, jobs
     }
   }, [serverAutoMotionKey, variant.automotion_beta])
 
-  const trackedRepairedJob = repairedJob
-    ? (jobs?.find(item => item.job_id === repairedJob.job_id) ?? repairedJob)
+  const trackedRepairedJobId = repairedJob?.job_id ?? storedRepairedJobId
+  const trackedRepairedJob = trackedRepairedJobId
+    ? (jobs?.find(item => item.job_id === trackedRepairedJobId) ?? (repairedJob?.job_id === trackedRepairedJobId ? repairedJob : null))
     : null
-  const activeJob = trackedRepairedJob ?? job
+  const job = trackedRepairedJob ?? initialJob
   const packaging = draft?.packaging
   const completed = trackedRepairedJob
     ? trackedRepairedJob.status === 'completed'
-    : (variant.status === 'completed' && activeJob?.status === 'completed')
-  const hasOutro = completed && activeJob?.result?.outro_applied === true
+    : (variant.status === 'completed' && job?.status === 'completed')
+  const hasOutro = completed && job?.result?.outro_applied === true
   const failed = trackedRepairedJob
     ? trackedRepairedJob.status === 'failed'
     : variant.status === 'failed'
   const onDemand = !trackedRepairedJob && variant.status === 'on_demand'
   const autoMotion = localAutoMotion ?? variant.automotion_beta ?? null
-  const analytics = outputAnalytics(variant, draft, activeJob, recommendation, autoMotion)
+  const analytics = outputAnalytics(variant, draft, job, recommendation, autoMotion)
   const autoMotionRunning = autoMotionBusy || autoMotion?.status === 'running'
   const hasEnhancedVideo = Boolean(completed && autoMotion?.status === 'enhanced' && autoMotion.enhanced_job_id)
   const showingEnhanced = Boolean(hasEnhancedVideo && autoMotion?.active_version === 'enhanced')
   const baseJobId = trackedRepairedJob ? trackedRepairedJob.job_id : variant.render_job_id
   const activeJobId = showingEnhanced ? (autoMotion?.enhanced_job_id || baseJobId) : baseJobId
-  const duration = activeJob?.result?.duration ?? (draft ? draft.scenes.reduce((sum, scene) => sum + scene.end - scene.start, 0) : 0)
+  const duration = job?.result?.duration ?? (draft ? draft.scenes.reduce((sum, scene) => sum + scene.end - scene.start, 0) : 0)
   const latestPlaybackRef = useRef({ projectId, activeJobId, analytics, duration })
   latestPlaybackRef.current = { projectId, activeJobId, analytics, duration }
   const flushWatchSummary = (ended: boolean) => {
@@ -141,13 +165,13 @@ export default function OutputVariantCard({ projectId, variant, draft, job, jobs
     }
   }, [activeJobId])
   const title = post?.title || draft?.title || t('正在准备成片')
-  const aspect = variantAspectLabel(variant, draft, activeJob)
+  const aspect = variantAspectLabel(variant, draft, job)
   const language = draft?.language
     ? (draft.language === 'source' ? t('原语言') : languages.find(l => l.value === draft.language)?.label ?? draft.language)
     : ''
   const metaLine = [aspect, language].filter(Boolean).join(' · ')
   const hasEdit = completed && !!baseJobId && !!draft
-  const packagingHint = packaging ? packagingFallbackHint(packaging, activeJob?.result?.warnings, effectiveSubtitles(draft)) : ''
+  const packagingHint = packaging ? packagingFallbackHint(packaging, job?.result?.warnings, effectiveSubtitles(draft)) : ''
   const productionDetails = [packaging && packagingLabel(packaging), variant.framing && t(framingHints[variant.framing])].filter(Boolean).join(' · ')
   const downloaded = () => {
     onViewed?.()
@@ -165,7 +189,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, jobs
     setFeedbackMode(prev => (prev === 'card_dislike' ? null : 'card_dislike'))
   }
   const autoMotionFlagOn = useFlag('studio_automotion_beta_v1') !== false
-  const autoMotionEligible = isAutoMotionTemplateEligible(variant, draft, activeJob, autoMotion)
+  const autoMotionEligible = isAutoMotionTemplateEligible(variant, draft, job, autoMotion)
   const handleTriggerAutoMotion = async () => {
     if (!autoMotionFlagOn || !autoMotionEligible || !completed || !baseJobId || autoMotionRunning) return
     setAutoMotionBusy(true)
@@ -179,7 +203,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, jobs
       : LANDSCAPE_STRATEGIES.has(variant.strategy_id)
         ? 'landscape'
         : undefined
-    const variantAspect = normalizeAutoMotionAspect(draft?.aspect, activeJob?.result, strategyFallback)
+    const variantAspect = normalizeAutoMotionAspect(draft?.aspect, job?.result, strategyFallback)
     trackAutoMotionRequested(projectId, {
       aspect: variantAspect,
       template_id: analytics.template,
@@ -212,6 +236,9 @@ export default function OutputVariantCard({ projectId, variant, draft, job, jobs
     }
   }, [])
   useEffect(() => {
+    setStoredRepairedJobId(readStoredRepairedJobId(projectId, variant.id))
+  }, [projectId, variant.id])
+  useEffect(() => {
     if (!hasOutro) return
     const listener = (enabled: boolean) => {
       if (mountedRef.current) setOutroEnabled(enabled)
@@ -219,10 +246,13 @@ export default function OutputVariantCard({ projectId, variant, draft, job, jobs
     outroListeners.add(listener)
     if (sharedOutroEnabled !== null) {
       setOutroEnabled(sharedOutroEnabled)
-    } else if (typeof studioApi.getOutputBranding === 'function') {
+    }
+    if (typeof studioApi.getOutputBranding === 'function') {
+      const readVersion = sharedOutroVersion
       void studioApi.getOutputBranding()
         .then(enabled => {
-          broadcastOutroEnabled(enabled)
+          if (readVersion !== sharedOutroVersion) return
+          broadcastOutroEnabled(enabled, false)
         })
         .catch(() => { /* keep default optimistic state when settings read fails */ })
     }
@@ -236,13 +266,35 @@ export default function OutputVariantCard({ projectId, variant, draft, job, jobs
     setOutroBusy(true)
     try {
       const saved = await studioApi.setOutputBranding(nextValue)
-      broadcastOutroEnabled(saved)
+      broadcastOutroEnabled(saved, true)
     } catch {
       if (mountedRef.current && typeof acToast?.warning === 'function') {
         acToast.warning(t('studio.outro.toggle_failed'))
       }
     } finally {
       if (mountedRef.current) setOutroBusy(false)
+    }
+  }
+  const triggerRepairExport = () => {
+    const targetDraftId = draft?.id || variant.draft_id || job?.draft_id
+    if (targetDraftId && typeof studioApi.export === 'function') {
+      void studioApi.export(projectId, targetDraftId, draft?.revision ?? 0, draft, variant.id)
+        .then(newJob => {
+          if (!mountedRef.current) return
+          if (newJob?.job_id) {
+            setRepairedJob(newJob)
+            setStoredRepairedJobId(newJob.job_id)
+            writeStoredRepairedJobId(projectId, variant.id, newJob.job_id)
+          }
+          onRefresh?.()
+        })
+        .catch(() => {
+          if (mountedRef.current && typeof acToast?.warning === 'function') {
+            acToast.warning(t('studio.packaging_runtime.rerender_failed'))
+          }
+        })
+    } else {
+      onRefresh?.()
     }
   }
   const handleInlineRuntimeInstall = async (kind: 'framing' | 'packaging', mode: 'automotion' | 'rerender' = 'automotion') => {
@@ -269,22 +321,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, jobs
       }
       setRuntimeInstall(null)
       if (mode === 'rerender') {
-        const targetDraftId = draft?.id || variant.draft_id || activeJob?.draft_id
-        if (targetDraftId && typeof studioApi.export === 'function') {
-          void studioApi.export(projectId, targetDraftId, draft?.revision ?? 0, draft, variant.id)
-            .then(newJob => {
-              if (!mountedRef.current) return
-              if (newJob?.job_id) setRepairedJob(newJob)
-              onRefresh?.()
-            })
-            .catch(() => {
-              if (mountedRef.current && typeof acToast?.warning === 'function') {
-                acToast.warning(t('studio.packaging_runtime.rerender_failed'))
-              }
-            })
-        } else {
-          onRefresh?.()
-        }
+        triggerRepairExport()
         return
       }
       void handleTriggerAutoMotion()
@@ -355,10 +392,10 @@ export default function OutputVariantCard({ projectId, variant, draft, job, jobs
   const hasAutoMotionMissingPackagingBanner = Boolean(showAutoMotionNote && autoMotion?.reason === 'missing_packaging_runtime')
   const showPackagingRuntimeRepair = Boolean(
     completed
-    && activeJob?.result?.template_render?.downgraded
-    && activeJob.result.template_render.downgrade_reason === 'missing_runtime'
+    && job?.result?.template_render?.downgraded
+    && job.result.template_render.downgrade_reason === 'missing_runtime'
     && !hasAutoMotionMissingPackagingBanner
-    && (draft?.id || variant.draft_id || activeJob?.draft_id),
+    && (draft?.id || variant.draft_id || job?.draft_id),
   )
   const runningStageLabel = autoMotion?.stage === 'analyzing'
     ? t('automotion.beta.stage_analyzing')
@@ -424,13 +461,13 @@ export default function OutputVariantCard({ projectId, variant, draft, job, jobs
       </div>
     )}
     <div className={`studio-variant-thumb${completed && isCelebrating ? ' is-automotion-revealing' : ''}`} title={productionDetails}>
-      {completed && activeJobId ? <video className="studio-variant-video" key={activeJobId} aria-label={t('播放成片')} onPlay={() => { playStartRef.current = Date.now(); if (!playedRef.current) { playedRef.current = true; trackOutputPlayed(projectId, analytics, activeJobId) } onViewed?.() }} onPause={() => { if (playStartRef.current !== null) { watchMsRef.current += Math.max(0, Date.now() - playStartRef.current); playStartRef.current = null } }} onEnded={() => flushWatchSummary(true)} controls preload="metadata" poster={variant.cover ? studioApi.variantCover(projectId, variant.id) : (activeJob ? exportPoster(projectId, activeJob) : undefined)} src={studioApi.video(projectId, activeJobId)}/> : <div className="ac-variant-skel-wrap" aria-hidden="true" />}
+      {completed && activeJobId ? <video className="studio-variant-video" key={activeJobId} aria-label={t('播放成片')} onPlay={() => { playStartRef.current = Date.now(); if (!playedRef.current) { playedRef.current = true; trackOutputPlayed(projectId, analytics, activeJobId) } onViewed?.() }} onPause={() => { if (playStartRef.current !== null) { watchMsRef.current += Math.max(0, Date.now() - playStartRef.current); playStartRef.current = null } }} onEnded={() => flushWatchSummary(true)} controls preload="metadata" poster={variant.cover ? studioApi.variantCover(projectId, variant.id) : (job ? exportPoster(projectId, job) : undefined)} src={studioApi.video(projectId, activeJobId)}/> : <div className="ac-variant-skel-wrap" aria-hidden="true" />}
       {completed && isCelebrating && (
         <div className="studio-automotion-sweep" aria-hidden="true" data-testid="automotion-sweep" />
       )}
       <span className="ac-tag ac-tag--tl">{(() => { const lbl = variant.strategy_id && variant.strategy_id !== 'original' ? platformLabel(variant.strategy_id) : ''; return !lbl || lbl === t('所选平台') ? aspect : lbl })()}</span>
       {duration > 0 && <span className="ac-tag ac-tag--br">{fmtDuration(duration)}</span>}
-      {!completed && <span className="ac-tag studio-output-progress" role="status">{failed ? t('生成失败') : onDemand ? t('备选片段 · 需要时再生成') : variant.status === 'preparing' ? t('正在准备取景与包装') : activeJob?.status === 'running' ? t('正在生成') : t('排队生成中')}</span>}
+      {!completed && <span className="ac-tag studio-output-progress" role="status">{failed ? t('生成失败') : onDemand ? t('备选片段 · 需要时再生成') : variant.status === 'preparing' ? t('正在准备取景与包装') : job?.status === 'running' ? t('正在生成') : t('排队生成中')}</span>}
     </div>
     <div className="ac-card-body">
       <h2 className="ac-card-title">{title}</h2>
@@ -602,16 +639,16 @@ export default function OutputVariantCard({ projectId, variant, draft, job, jobs
             </p>
           })()
         : packagingHint && <p className="studio-output-hint">{packagingHint}</p>}
-      {failed && <p className="studio-output-hint studio-error">{(() => { const step = failureStep('render', null, variant.error_code); const text = readableFailure(variant.error || activeJob?.error, variant.error_code); return step ? `${t(step)}：${t(text)}` : t(text) })()}</p>}
+      {failed && <p className="studio-output-hint studio-error">{(() => { const step = failureStep('render', null, variant.error_code); const text = readableFailure(variant.error || job?.error, variant.error_code); return step ? `${t(step)}：${t(text)}` : t(text) })()}</p>}
       {failed && billable && <p className="studio-billing">{t(BILLING_GUIDANCE)}</p>}
       <div className="ac-card-foot"><div className={`ac-card-actions${hasEdit ? ' ac-card-actions--with-edit' : ''}`}>
-        {completed && activeJobId && <StudioDownloadLink className="studio-output-download" projectId={projectId} jobId={activeJobId} draftId={draft?.id || activeJob?.draft_id} onSaved={downloaded} variant={analytics}/>}
-        {completed && activeJobId
-          ? <Btn size="sm" onClick={() => navigate(studioPublishPreviewPath(projectId, activeJob?.draft_id || draft?.id || variant.draft_id, activeJobId, variant.id))}>{t('发布')}</Btn>
+        {completed && activeJobId && <StudioDownloadLink className="studio-output-download" projectId={projectId} jobId={activeJobId} draftId={draft?.id || job?.draft_id} onSaved={downloaded} variant={analytics}/>}
+        {completed && activeJobId && job
+          ? <Btn size="sm" onClick={() => navigate(studioPublishPreviewPath(projectId, job.draft_id, activeJobId, variant.id))}>{t('发布')}</Btn>
           : draft && <Btn variant="text" onClick={() => navigate(`/project/${projectId}/studio/${draft.id}?variant=${encodeURIComponent(variant.id)}`)}>{t('预览与修改')}</Btn>}
         {hasEdit && <Btn size="sm" className="studio-card-edit-btn" title={t('编辑')} aria-label={`${t('编辑')} · ${title}`} onClick={() => navigate(`/project/${projectId}/studio/${draft.id}?variant=${encodeURIComponent(variant.id)}&export=${encodeURIComponent(activeJobId!)}`)}><Icon.Edit size={14} /><span>{t('编辑')}</span></Btn>}
         {completed && variant.render_job_id && <Btn size="sm" variant="text" className={`studio-card-dislike-btn${feedbackMode === 'card_dislike' ? ' is-active' : ''}${feedbackSent ? ' is-sent' : ''}`} title={t('效果不好？点此反馈')} aria-label={`${t('效果不好？点此反馈')} · ${title}`} aria-pressed={feedbackMode === 'card_dislike'} onClick={toggleDislike}><Icon.ThumbsDown size={15} /></Btn>}
-        {failed && <Btn variant="text" onClick={onRetry}>{t('重试这条')}</Btn>}
+        {failed && <Btn variant="text" onClick={trackedRepairedJob ? triggerRepairExport : onRetry}>{t('重试这条')}</Btn>}
         {onDemand && <Btn variant="text" onClick={onProduce}>{t('生成这条')}</Btn>}
       </div></div>
       {feedbackMode && <OutputFeedback key={feedbackMode} projectId={projectId} variant={analytics} trigger={feedbackMode} onSubmitted={() => setFeedbackSent(true)} onDone={() => setFeedbackMode(null)}/>}
