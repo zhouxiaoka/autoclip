@@ -422,3 +422,170 @@ def test_smart_splice_propagates_job_cancellation_without_fallback(tmp_path: Pat
             stream_info=fake_stream,
         )
     assert fallback_called == []
+
+
+def test_plan_gop_splice_segments_never_emits_phantom_copy_before_first_keyframe(tmp_path: Path):
+    """When kfs[0] > 0.05 (e.g. 0.083s after -avoid_negative_ts make_zero), never split [0.0, kfs[0]]."""
+    cut = SpliceCutaway(start_sec=2.0, end_sec=5.0, video_path=tmp_path / "cut.mp4")
+    segs = plan_gop_splice_segments(
+        keyframes=[0.083, 10.5, 15.083],
+        duration=20.0,
+        cutaways=[cut],
+        outro_seconds=1.8,
+    )
+    assert segs[0].kind == "bridge"
+    assert segs[0].start_sec == pytest.approx(0.0)
+    assert segs[0].end_sec == pytest.approx(10.5)
+    assert segs[1].kind == "copy"
+    assert segs[1].start_sec == pytest.approx(10.5)
+    assert segs[1].end_sec == pytest.approx(20.0)
+
+
+def test_smart_splice_nonzero_start_time_bframe_h264_first_gop_clean_dts(tmp_path: Path):
+    """Real B-frame H.264 with start_time~0.083s (make_zero) must hit smart_concat with 0 DTS errors."""
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("ffmpeg/ffprobe unavailable")
+
+    from backend.services.studio.automotion.smart_splice import (
+        _probe_media_stats,
+        probe_keyframes,
+        probe_source_stream,
+    )
+
+    raw = tmp_path / "raw.mp4"
+    orig = tmp_path / "orig_make_zero.mp4"
+    cut = tmp_path / "cut.mp4"
+    out = tmp_path / "enhanced.mp4"
+
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-v", "error",
+            "-f", "lavfi", "-i", "color=c=navy:s=640x360:r=24:d=18.0",
+            "-f", "lavfi", "-i", "sine=f=440:r=48000:d=18.0",
+            "-c:v", "libx264", "-preset", "medium", "-g", "250", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-shortest", str(raw),
+        ],
+        check=True,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-v", "error",
+            "-i", str(raw), "-c", "copy", "-avoid_negative_ts", "make_zero", str(orig),
+        ],
+        check=True,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-v", "error",
+            "-f", "lavfi", "-i", "color=c=crimson:s=640x360:r=24:d=3.0",
+            "-f", "lavfi", "-i", "sine=f=440:r=48000:d=3.0",
+            "-c:v", "libx264", "-preset", "medium", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-shortest", str(cut),
+        ],
+        check=True,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+    kfs = probe_keyframes(orig)
+    stream = probe_source_stream(orig)
+    orig_stats = _probe_media_stats(orig, ffprobe_bin="ffprobe")
+    assert stream is not None and orig_stats is not None
+    assert kfs and kfs[0] > 0.05
+
+    segs = plan_gop_splice_segments(
+        kfs, stream.duration, [SpliceCutaway(start_sec=2.0, end_sec=5.0, video_path=cut)], outro_seconds=1.8
+    )
+    assert segs[0].kind == "bridge" and segs[0].start_sec == pytest.approx(0.0)
+
+    res = smart_splice_cutaways(
+        orig, [SpliceCutaway(start_sec=2.0, end_sec=5.0, video_path=cut)], out, outro_seconds=1.8
+    )
+    assert res.applied is True
+    assert res.splice_mode == "smart_concat"
+    assert res.frames == int(orig_stats["nb_read_frames"])
+
+    demux = subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-i", str(out),
+            "-fps_mode", "passthrough", "-enc_time_base:v", "demux", "-f", "null", "-",
+        ],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert demux.returncode == 0
+    assert demux.stderr.strip() == ""
+
+
+def test_verify_spliced_output_rejects_non_monotonic_dts_and_triggers_fallback(tmp_path: Path, monkeypatch):
+    """Non-monotonic DTS reported by ffmpeg demux check must fail verification and fall back."""
+    from types import SimpleNamespace
+
+    from backend.services.studio.automotion import smart_splice
+
+    candidate = tmp_path / "bad_dts.mp4"
+    candidate.write_bytes(b"fake-mp4")
+    fake_stream = smart_splice.SourceStreamInfo(
+        codec_name="h264",
+        profile="high",
+        level="4.0",
+        pix_fmt="yuv420p",
+        width=1080,
+        height=1920,
+        fps_num=24,
+        fps_den=1,
+        r_frame_rate=smart_splice.Fraction(24, 1),
+        avg_frame_rate=smart_splice.Fraction(24, 1),
+        timescale=16000,
+        sar="1:1",
+        color_range="",
+        color_space="",
+        color_transfer="",
+        color_primaries="",
+        duration=20.0,
+        has_audio=True,
+        is_cfr=True,
+    )
+    monkeypatch.setattr(
+        smart_splice,
+        "_probe_media_stats",
+        lambda *a, **k: {"nb_read_frames": 480, "video_duration": 20.0, "has_audio": True, "audio_duration": 20.0},
+    )
+    monkeypatch.setattr(smart_splice, "probe_source_stream", lambda *a, **k: fake_stream)
+    monkeypatch.setattr(
+        smart_splice,
+        "_run_media_cmd",
+        lambda *a, **k: SimpleNamespace(
+            returncode=0,
+            stdout="",
+            stderr="[null @ 0x1] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 2672 >= 1328\n",
+        ),
+    )
+
+    ok, detail, _meta = smart_splice._verify_spliced_output(
+        candidate,
+        expected_stream=fake_stream,
+        ffprobe_bin="ffprobe",
+        ffmpeg_bin="ffmpeg",
+        check_cfr_fps=True,
+        expected_frames=480,
+    )
+    assert ok is False
+    assert detail.startswith("demux_verify_failed:")
+    assert "non monotonically increasing dts" in detail
