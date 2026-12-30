@@ -563,6 +563,7 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
             output_captions=_j._snapshotted_captions(generation),
             source_lang=src_lang, burned_language=burned_lang, framing=framed,
             aspect_override=explicit_aspect,
+            has_speech_subtitles=_j._draft_has_speech_subtitles(value, packaging_cache),
         )
         if use_html and chosen:
             draft = draft.model_copy(update={'html_template': chosen})
@@ -792,6 +793,7 @@ def _produce_on_demand(project_id, variant_id):
             output_captions=_j._snapshotted_captions(generation),
             source_lang=src_lang, burned_language=burned_lang, framing=framed,
             aspect_override=explicit_aspect,
+            has_speech_subtitles=_j._draft_has_speech_subtitles(value, packaging_cache),
         ).model_dump()
 
         def ready(data):

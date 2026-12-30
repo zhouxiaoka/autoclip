@@ -136,11 +136,14 @@ def test_missing_system_browser_asks_for_the_headless_shell(monkeypatch):
 def test_installed_shell_is_enough_and_launch_stays_on_the_bundled_browser(tmp_path, monkeypatch):
     payload = tmp_path / "packaging-runtime" / "browsers" / "chromium_headless_shell-1208" / "chrome-linux"
     payload.mkdir(parents=True)
-    (payload / "headless_shell").write_bytes(b"")
+    binary = payload / "headless_shell"
+    binary.write_bytes(b"")
     monkeypatch.setattr(runtime, "find_system_browser", lambda: None)
     plan = runtime.browser_plan()
-    assert plan == {"ready": True, "mode": "chromium-headless-shell", "channel": None, "executable": None, "needs_download": False}
-    assert "channel" not in runtime.launch_kwargs()
+    assert plan == {"ready": True, "mode": "chromium-headless-shell", "channel": None, "executable": str(binary), "needs_download": False}
+    kwargs = runtime.launch_kwargs()
+    assert "channel" not in kwargs
+    assert kwargs["executable_path"] == str(binary)
 
 
 def test_system_chrome_launch_uses_the_channel_and_skips_the_download(monkeypatch):

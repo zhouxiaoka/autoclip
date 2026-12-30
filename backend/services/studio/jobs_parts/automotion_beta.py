@@ -371,9 +371,10 @@ def request_automotion_beta(
     run_token = uuid.uuid4().hex
     started_new = False
     resolved_template = ""
+    resolved_aspect = "portrait"
 
     def claim(data):
-        nonlocal started_new, resolved_template
+        nonlocal started_new, resolved_template, resolved_aspect
         if not _automotion_flag_enabled(data, features_override=features):
             raise UserFacingError(
                 "AI 动态图解功能当前已关闭，暂不可用",
@@ -391,6 +392,7 @@ def request_automotion_beta(
                 "当前模板含 3D 景深或全屏特效，暂不支持叠加 AI 动态图解，请切换常规模板后重试",
                 code="validation",
             )
+        resolved_aspect = aspect
         resolved_template = _resolve_variant_template_id(variant, orig_job, aspect)
 
         existing = variant.get("automotion_beta")
@@ -451,6 +453,7 @@ def request_automotion_beta(
             req_props: dict[str, Any] = {
                 "source_surface": "output_variant_card",
                 "template_id": resolved_template,
+                "aspect": resolved_aspect,
                 "trigger": norm_trigger,
             }
             if auto_motion_mode:
@@ -2326,10 +2329,11 @@ def _run_progressive_automotion_batch(
 
                     run_token = uuid.uuid4().hex
                     claimed_template = ""
+                    claimed_aspect = "portrait"
                     should_run = False
 
                     def _claim_variant(data):
-                        nonlocal claimed_template, should_run
+                        nonlocal claimed_template, claimed_aspect, should_run
                         if not _automotion_flag_enabled(data):
                             return
                         try:
@@ -2346,6 +2350,7 @@ def _run_progressive_automotion_batch(
                         if aspect not in ("portrait", "landscape"):
                             res = orig_job.get("result") or {}
                             aspect = "landscape" if int(res.get("width") or 0) > int(res.get("height") or 0) else "portrait"
+                        claimed_aspect = aspect
                         claimed_template = _resolve_variant_template_id(variant, orig_job, aspect)
                         prev_enhanced = existing.get("enhanced_job_id") if isinstance(existing, dict) else None
                         variant["automotion_beta"] = {
@@ -2380,6 +2385,7 @@ def _run_progressive_automotion_batch(
                         {
                             "source_surface": "output_variant_card",
                             "template_id": claimed_template,
+                            "aspect": claimed_aspect,
                             "trigger": "auto",
                             "auto_motion_mode": mode,
                         },

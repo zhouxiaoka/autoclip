@@ -1416,6 +1416,12 @@ def prepare_overlay(project_id: str, template: str, packaging, duration: float, 
 
     reason = blocking_reason(features, runtime_ready=True if capture else None)
     if reason:
+        if reason == 'missing_runtime' and is_html:
+            try:
+                from backend.services.packaging_runtime import maybe_warmup_background
+                maybe_warmup_background()
+            except Exception:  # noqa: BLE001 - best-effort warmup must never block render
+                pass
         return finish(_downgrade(reason, requested=requested))
     if not is_html:
         return finish(_downgrade('flag_off', requested=requested))
@@ -1503,6 +1509,12 @@ def prepare_overlay(project_id: str, template: str, packaging, duration: float, 
         if error.reason == 'timeout' or remaining() <= 0:
             return finish(_downgrade('over_budget', requested=template, error_detail=_sanitize_overlay_error(error)))
         detail = report_overlay_failure(error)
+        if error.reason == 'runtime':
+            try:
+                from backend.services.packaging_runtime import maybe_warmup_background
+                maybe_warmup_background()
+            except Exception:  # noqa: BLE001
+                pass
         return finish(_downgrade('missing_runtime' if error.reason == 'runtime' else 'none', failure=error.reason, requested=template, error_detail=detail))
     except Exception as error:  # noqa: BLE001 - a capture failure must not fail the export
         # Playwright's TimeoutError inherits from playwright.Error, not builtin TimeoutError.
