@@ -36,6 +36,7 @@ const LANDSCAPE_STRATEGIES = LANDSCAPE_STRATEGY_IDS
 
 let sharedOutroEnabled: boolean | null = null
 let sharedOutroVersion = 0
+let outroSaveQueue: Promise<unknown> = Promise.resolve()
 const outroListeners = new Set<(enabled: boolean) => void>()
 
 function broadcastOutroEnabled(enabled: boolean, bumpVersion = true) {
@@ -86,6 +87,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job: init
   const [runtimeInstall, setRuntimeInstall] = useState<{ kind: 'framing' | 'packaging'; mode: 'automotion' | 'rerender'; percent: number | null; error?: string } | null>(null)
   const runtimePollRef = useRef<number | null>(null)
   const runtimeInstallRunRef = useRef(0)
+  const repairExportRunRef = useRef(0)
   const mountedRef = useRef(true)
   const [repairedJob, setRepairedJob] = useState<RenderJob | null>(null)
   const [storedRepairedJobId, setStoredRepairedJobId] = useState<string | null>(() => readStoredRepairedJobId(projectId, variant.id))
@@ -264,8 +266,12 @@ export default function OutputVariantCard({ projectId, variant, draft, job: init
     if (outroBusy) return
     const nextValue = !outroEnabled
     setOutroBusy(true)
+    const saveTask = outroSaveQueue
+      .catch(() => {})
+      .then(() => studioApi.setOutputBranding(nextValue))
+    outroSaveQueue = saveTask
     try {
-      const saved = await studioApi.setOutputBranding(nextValue)
+      const saved = await saveTask
       broadcastOutroEnabled(saved, true)
     } catch {
       if (mountedRef.current && typeof acToast?.warning === 'function') {
@@ -278,9 +284,10 @@ export default function OutputVariantCard({ projectId, variant, draft, job: init
   const triggerRepairExport = () => {
     const targetDraftId = draft?.id || variant.draft_id || job?.draft_id
     if (targetDraftId && typeof studioApi.export === 'function') {
+      const exportRunId = ++repairExportRunRef.current
       void studioApi.export(projectId, targetDraftId, draft?.revision ?? 0, draft, variant.id)
         .then(newJob => {
-          if (!mountedRef.current) return
+          if (!mountedRef.current || repairExportRunRef.current !== exportRunId) return
           if (newJob?.job_id) {
             setRepairedJob(newJob)
             setStoredRepairedJobId(newJob.job_id)
@@ -289,7 +296,8 @@ export default function OutputVariantCard({ projectId, variant, draft, job: init
           onRefresh?.()
         })
         .catch(() => {
-          if (mountedRef.current && typeof acToast?.warning === 'function') {
+          if (!mountedRef.current || repairExportRunRef.current !== exportRunId) return
+          if (typeof acToast?.warning === 'function') {
             acToast.warning(t('studio.packaging_runtime.rerender_failed'))
           }
         })
