@@ -157,7 +157,7 @@
       ],
       "status": "passed",
       "evidence_mode": "execution",
-      "completed_at": "2026-12-30T21:06:20Z",
+      "completed_at": "2026-12-30T21:05:20Z",
       "evidence": "evidence/regressions-1.8.5.json"
     },
     {
@@ -168,7 +168,7 @@
       ],
       "status": "passed",
       "evidence_mode": "execution",
-      "completed_at": "2026-12-30T21:06:20Z",
+      "completed_at": "2026-12-30T21:05:20Z",
       "evidence": "evidence/regressions-1.8.5.json"
     },
     {
@@ -179,7 +179,7 @@
       ],
       "status": "passed",
       "evidence_mode": "execution",
-      "completed_at": "2026-12-30T21:06:20Z",
+      "completed_at": "2026-12-30T21:05:20Z",
       "evidence": "evidence/regressions-1.8.5.json"
     },
     {
@@ -190,13 +190,13 @@
       ],
       "status": "passed",
       "evidence_mode": "execution",
-      "completed_at": "2026-12-30T21:06:20Z",
+      "completed_at": "2026-12-30T21:05:20Z",
       "evidence": "evidence/regressions-1.8.5.json"
     }
   ],
   "blockers": [],
   "approval": {
     "name": "zhouxiaoka (product owner)",
-    "approved_at": "2026-12-30T21:06:20Z"
+    "approved_at": "2026-12-30T21:05:20Z"
   }
 }
