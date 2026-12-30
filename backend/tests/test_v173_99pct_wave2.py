@@ -87,6 +87,24 @@ def test_memory_guard_clamps_whisper_threads_under_low_ram(monkeypatch) -> None:
     assert memory_guard.recommended_whisper_cpu_threads() >= 1
 
 
+def test_whisper_threads_use_macos_performance_cores_and_env_override(monkeypatch) -> None:
+    monkeypatch.setenv("AUTOCLIP_WHISPER_CPU_THREADS", "7")
+    monkeypatch.setattr(memory_guard, "available_memory_mb", lambda: 12000)
+    monkeypatch.setattr(memory_guard, "total_memory_mb", lambda: 32768)
+    assert memory_guard.recommended_whisper_cpu_threads() == 7
+
+    monkeypatch.delenv("AUTOCLIP_WHISPER_CPU_THREADS", raising=False)
+    monkeypatch.setattr(memory_guard, "_macos_performance_core_count", lambda: 6)
+    monkeypatch.setattr(memory_guard.sys, "platform", "darwin")
+    monkeypatch.setattr(memory_guard.os, "cpu_count", lambda: 10)
+    assert memory_guard.recommended_whisper_cpu_threads() == 6
+
+    # Memory pressure still clamps to 1 even with an override or performance cores.
+    monkeypatch.setenv("AUTOCLIP_WHISPER_CPU_THREADS", "7")
+    monkeypatch.setattr(memory_guard, "available_memory_mb", lambda: 1800)
+    assert memory_guard.recommended_whisper_cpu_threads() == 1
+
+
 def test_render_export_reuses_completed_valid_mp4_and_rerenders_missing_file(tmp_path: Path, monkeypatch) -> None:
     draft = models.Draft(
         id="d-1",
