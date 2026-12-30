@@ -2518,3 +2518,63 @@ def _run_progressive_automotion_batch(
     finally:
         # Run outside project_cancellation.bind(project_id) so a user stop never blocks pending cleanup.
         _clear_automotion_auto_pending(project_id, remove_ids=tuple(variant_ids))
+
+
+def _project_has_active_automotion(data: dict[str, Any], instance_id: str) -> bool:
+    """Return True if progressive or active AutoMotion Beta work is still pending/running."""
+    gen = data.get("generation")
+    if isinstance(gen, dict):
+        gen_inst = gen.get("automotion_auto_instance")
+        same_instance = not gen_inst or gen_inst == instance_id
+        if same_instance and (
+            bool(gen.get("automotion_auto_pending"))
+            or bool(gen.get("automotion_auto_pending_ids"))
+        ):
+            return True
+    for variant in data.get("output_variants") or []:
+        if not isinstance(variant, dict):
+            continue
+        am = variant.get("automotion_beta")
+        if (
+            isinstance(am, dict)
+            and am.get("status") == "running"
+            and not _is_zombie_running_state(am, instance_id)
+        ):
+            return True
+    return False
+
+
+def wait_for_project_automotion(
+    project_id: str,
+    timeout_sec: float = 180.0,
+    *,
+    poll_interval: float = 0.25,
+) -> bool:
+    """Block until progressive/running AutoMotion tasks for `project_id` settle.
+
+    Returns immediately (0ms) when no AutoMotion work is pending or running for
+    the project. Used by one-shot CLI entrypoints (e.g. `cmd_produce`) so the
+    Python interpreter does not begin shutting down while background
+    `automotion_auto_executor` Playwright/asyncio tasks are still in flight.
+    Returns True if all tasks settled (or project is absent), False on timeout.
+    """
+    _j = jobs_facade()
+    deadline = time.monotonic() + max(0.0, float(timeout_sec))
+    interval = max(0.02, float(poll_interval))
+    while True:
+        try:
+            data = _j.store.read(project_id)
+        except FileNotFoundError:
+            return True
+        except Exception:  # noqa: BLE001 - retry transient read errors until deadline
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                return False
+            time.sleep(min(interval, remaining))
+            continue
+        if not isinstance(data, dict) or not _project_has_active_automotion(data, _j.store.INSTANCE):
+            return True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.0:
+            return False
+        time.sleep(min(interval, remaining))

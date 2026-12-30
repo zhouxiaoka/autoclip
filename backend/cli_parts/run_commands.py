@@ -40,6 +40,18 @@ def cmd_produce(args: argparse.Namespace) -> int:
             if not args.json:
                 print(f"1.5 一键出片 · {project_id} · 进度写入项目目录", file=sys.stderr)
             result = quick.wait(project_id, timeout=args.timeout)
+            if result["status"] in ("completed", "partial") and not result.get("timed_out"):
+                try:
+                    from backend.services.studio.jobs_parts.automotion_beta import wait_for_project_automotion
+
+                    am_timeout = 180.0
+                    if args.timeout is not None:
+                        am_timeout = min(180.0, max(0.0, float(args.timeout) - (time.perf_counter() - started)))
+                    settled = wait_for_project_automotion(project_id, timeout_sec=am_timeout)
+                    if not settled:
+                        result["automotion_timed_out"] = True
+                except Exception:  # noqa: BLE001 - never break CLI output on best-effort AutoMotion drain
+                    pass
         ok = result["status"] in ("completed", "partial") and not result.get("timed_out")
         if result.get("timed_out"):
             error_code = "timeout"
