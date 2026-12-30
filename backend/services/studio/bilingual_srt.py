@@ -261,6 +261,24 @@ def split_bilingual_srt_cues(raw_texts: Sequence[str]) -> list[tuple[str, str | 
     # on its own line make a Korean or Chinese file of five to seven cues bilingual.
     if len(bilingual_cues) * 4 < len(texts) or len(bilingual_cues) * 2 < len(cue_lines):
         bilingual_cues = set()
+    elif latin_cues:
+        # A Latin brand can outweigh the Han characters in a Chinese line. Infer its slot
+        # only from a strict majority of unambiguous two-line pairs in this bilingual file.
+        for slot in (0, 1):
+            votes = sum(
+                len(lines) == 2 and dominant_script(lines[slot]) == 'cjk'
+                and dominant_script(lines[1 - slot]) == 'latin' and not CJK_RE.search(lines[1 - slot])
+                for i, lines in cue_lines.items() if i in bilingual_cues
+            )
+            if votes < 2 or votes * 2 <= len(cue_lines):
+                continue
+            for i in latin_cues:
+                lines = cue_lines[i]
+                if (len(lines) == 2 and len(CJK_RE.findall(lines[slot])) >= 2
+                        and not CJK_RE.search(lines[1 - slot])):
+                    splits[i] = (lines[0].strip(), lines[1].strip())
+                    bilingual_cues.add(i)
+            break
     return [split if index in bilingual_cues else (texts[index], None) for index, split in enumerate(splits)]
 
 

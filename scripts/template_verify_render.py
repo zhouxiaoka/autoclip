@@ -9,7 +9,6 @@ from __future__ import annotations
 import contextlib
 import difflib
 import hashlib
-import json
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -620,13 +619,22 @@ def _capture_dom_snapshots_playwright(
 
     snapshots: list[dict[str, Any]] = []
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        try:
+            from backend.services.packaging_runtime import launch_kwargs as _rt_launch_kwargs
+            launch_opts = dict(_rt_launch_kwargs())
+        except Exception:
+            launch_opts = {'headless': True}
+        browser = p.chromium.launch(**launch_opts)
         try:
             page = browser.new_page(viewport={'width': int(cw), 'height': int(ch)})
             install_sync_sandbox(page, [folder.resolve(), (ASSET_ROOT / '_shared').resolve()])
             page.goto(entry_path.as_uri(), wait_until='load', timeout=15000)
             page.evaluate(
-                '(payload) => { if (typeof window.setData === "function") window.setData(payload); }',
+                """async payload => {
+                    if (typeof window.setData === "function") await window.setData(payload);
+                    await Promise.all(Array.from(document.fonts, face => face.load()));
+                    await document.fonts.ready;
+                }""",
                 fill,
             )
             for t_sec, expected_primary, expected_secondary in sample_entries:
@@ -715,7 +723,14 @@ def _capture_dom_snapshots_playwright(
                             secondary_text: sRes.text,
                             rendered_lines: pRes.lines + sRes.lines,
                             font_px: fonts.length ? Math.min(...fonts) : 0,
-                            element_boxes_px: [...pRes.boxes, ...sRes.boxes],
+                            element_boxes_px: [
+                                ...pRes.boxes, ...sRes.boxes,
+                                ...Array.from(document.querySelectorAll('[data-role="title"], [data-role="caption-card"]'))
+                                    .filter(el => !isPreloadOrHidden(el)).map(el => {
+                                        const r = el.getBoundingClientRect();
+                                        return {x: r.x, y: r.y, w: r.width, h: r.height};
+                                    }),
+                            ],
                         };
                     }"""
                 )
@@ -772,13 +787,15 @@ def verify_template_render(
     violations.extend(check_a6_code_purity(resolved))
 
     aspects = set(spec.canvas.aspects)
-    matching_scenarios = [sc for sc in golden_stress_scenarios() if sc.aspect in aspects]
+    caption_spec = spec.effective_caption_layout()
+    is_v3 = caption_spec.sdk_version == 3
+    matching_scenarios = [sc for sc in golden_stress_scenarios() if is_v3 or sc.aspect in aspects]
     checked_ids = [sc.id for sc in matching_scenarios]
 
     # Fill-level A1/A3 checks using the template's real caption layout
     from backend.services.studio import overlay_fill
+    from backend.services.studio.overlay_fill_parts.scene_geometry import build_scene_geometry
 
-    caption_spec = getattr(getattr(spec, 'overlay', None), 'caption_layout', None)
     min_font_px = float(getattr(caption_spec, 'min_font_px', 32.0) or 32.0)
     max_total_lines = int(getattr(caption_spec, 'max_total_lines', 3) or 3)
 
@@ -789,6 +806,7 @@ def verify_template_render(
                 sc.duration,
                 scenes=None,
                 template=registered_tid,
+                **({'canvas_size': sc.canvas} if is_v3 else {}),
             )
             if isinstance(fill, dict) and fill:
                 fill = {
@@ -796,6 +814,11 @@ def verify_template_render(
                     'canvas': {'width': int(sc.canvas[0]), 'height': int(sc.canvas[1])},
                     'aspect': sc.aspect,
                 }
+                if is_v3:
+                    # Golden scenarios contain dictionaries, not Studio edit Scene instances.
+                    fill['scene_geometry'] = build_scene_geometry(
+                        sc.scenes, canvas_w=sc.canvas[0], canvas_h=sc.canvas[1], duration=sc.duration,
+                    )
             rows = _extract_fill_subtitle_rows(fill)
             has_cues = bool(sc.packaging.get('cues'))
             if has_cues and not rows:
