@@ -1,0 +1,62 @@
+{
+  "tag": "v1.8.5",
+  "version": "1.8.5",
+  "commit": "3cb261fb96c9547e4e0778becb1bddadae48e54b",
+  "build_run_id": 52917523393,
+  "verified_at": "2026-12-31T08:18:53Z",
+  "regressions": [
+    {
+      "id": "v185-v3-bilingual-sdk-solver-and-visual-promo-full-frame",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1494/#1495/#1496/#1502/#1503/#1506/#1512 on official v1.8.5 packages: bundled ac-template-v3.js (<4KB SDK min / 15143B src) and ac-layout-solver.js (30407B), bilingual semantic pager fill.screens[] with co-terminal last-screen guard, full_frame visual-promo speech captions ON with tags_enabled=False and zero double captions on burned sources."
+    },
+    {
+      "id": "v185-automotion-smart-concat-9x16-16x9-and-outro",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1486-#1491/#1504/#1507/#1512/#1518 on official v1.8.5 packages: Windows live 9:16 (smart_concat) and 16:9 (smart_concat), macOS CFR live (smart_concat) and outro-concat fallback (single_pass_fallback), all passed strict ffmpeg passthrough demux check with 0 decode/DTS errors, 1.8s outro preserved, and WYSIWYG kit ZIP verified."
+    },
+    {
+      "id": "v185-chromium-missing-fix-inline-branding-title-guard-and-dual-aspect",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1501/#1502/#1480/#1463/#1453 on official v1.8.5 packages: chrome-headless-shell discovery active (packaging_runtime=installed, chromium_missing=0 on both platforms), inline brand_outro toggle passed (true->false->true), non-ZH template-recommend returned clean_pill/highlight_note, empty-title guard preserved editability, cloud 16:9 + mixed douyin/bilibili dual-aspect export and #1418 409 stale guard passed."
+    },
+    {
+      "id": "v185-gemini-live-e2e-podcast-dark-and-rescreen",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified live Gemini E2E (gemini-3.5-flash-lite) end-to-end MP4 render using podcast_dark and #1393 subtitle-reusing rescreen on official v1.8.5 macOS arm64 and Windows x64 packages (0 ffprobe decode errors), plus official Provider E2E Gate workflow."
+    },
+    {
+      "id": "v185-pr1357-windows-watchdog-heartbeat-and-health",
+      "platforms": [
+        "windows-x64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1357 official Windows Session 2 live screening->analysis->render under concurrent /api/v1/health polling (113 HTTP 200 responses, 0 failures, max latency 165.2ms, 90 heartbeat sidecars, 0 watchdog health failures, 0 service restarts)."
+    },
+    {
+      "id": "v185-external-browser-links-curtain-wall-and-notarization",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified 3/3 external browser link first-clicks inside official installed Tauri windows (macOS Chrome & Windows Session 2 Edge), style catalog parity (434/440 macOS, 366/472 Windows), macOS notarized DMG under real com.apple.quarantine without xattr -cr, 0 orphans on close, and 7 UI screenshots audited."
+    }
+  ]
+}

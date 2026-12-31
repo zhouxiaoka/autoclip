@@ -1,0 +1,20 @@
+{
+  "tag": "v1.8.5",
+  "commit": "3cb261fb96c9547e4e0778becb1bddadae48e54b",
+  "build_run_id": 52917523393,
+  "status": "passed",
+  "started_at": "2026-12-31T07:14:07Z",
+  "ended_at": "2026-12-31T08:15:21Z",
+  "devices": {
+    "windows-x64": 1,
+    "macos-arm64": 1
+  },
+  "completed_flows": {
+    "windows-x64": 10,
+    "macos-arm64": 11
+  },
+  "telemetry_opt_out_verified": true,
+  "crashes": 0,
+  "orphaned_processes": 0,
+  "dedup_note": "1 distinct Apple Silicon macOS device running official notarized v1.8.5 DMG under clean PATH (11 real OpenAI & Gemini MP4 flows incl. link_import, cloud 16:9 render, mixed douyin+bilibili dual-aspect export, Issue #1418 dirty draft re-render, Gemini gemini-3.5-flash-lite podcast_dark, zh_default_classic, classic_blur & AutoMotion Beta enhanced + live CFR smart_concat) + 1 distinct Windows x64 Session 2 device running official release-signed NSIS installer under clean PATH (10 real OpenAI & Gemini MP4 flows incl. link_import, cloud 16:9 render, mixed douyin+bilibili dual-aspect export, Issue #1418 dirty draft re-render, AutoMotion 9:16 & 16:9 smart_concat & #1357 concurrent /health monitoring), all 20/20 required cases passed without waiver, 0 crashes, 0 orphans."
+}
