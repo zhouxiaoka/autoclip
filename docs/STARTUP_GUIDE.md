@@ -29,7 +29,7 @@ bash scripts/ops/stop_autoclip.sh   # 停止当前 checkout 记录的服务及�
 
 运行记录保存在 `backend.pid` / `frontend.pid` 和对应 `.pid.json`，日志位于 `logs/`。停止前验证进程命令、工作目录与创建时间；无法确认归属会报错，不会全局查找并终止其他 checkout 的 Vite/Uvicorn 进程。
 
-数据库由共享初始化函数创建。必要时可运行 `python init_database.py`，它不会清空已有数据；不要用删除数据库的方式解决启动失败。
+数据库由共享初始化函数创建。必要时可运行 `python scripts/ops/init_database.py`，它不会清空已有数据；不要用删除数据库的方式解决启动失败。
 
 ## 手动开发
 
