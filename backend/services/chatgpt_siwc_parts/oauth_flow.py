@@ -49,7 +49,7 @@ def _emit_siwc_finished(
         flow["telemetry_finished"] = True
         started_at = flow.get("started_at")
         callback_received = bool(flow.get("callback_received") or flow.get("callback_arrived"))
-        has_callback_client_id = bool(flow.get("callback_client_id")) if callback_received else None
+        has_callback_client_id = bool(flow.get("callback_client_id")) if flow.get("callback_received") else None
     duration_ms = max(0, int(round((time.monotonic() - started_at) * 1000))) if isinstance(started_at, (int, float)) else 0
     props: dict[str, Any] = {
         "outcome": outcome,
@@ -423,10 +423,6 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
                         "resource": cfg.resource,
                     },
                 )
-                id_token = token_body.get("id_token")
-                if not isinstance(id_token, str) or not id_token.strip():
-                    raise s.SIWCError("invalid_id_token", "ChatGPT did not return a verifiable identity token.")
-                identity = s.verify_id_token(id_token, effective_client_id, nonce=flow["nonce"], cfg=cfg)
             except s.SIWCError as exc:
                 if wrote_pending_draft or (
                     exc.code == "oauth_invalid_client"
@@ -439,6 +435,18 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
                     http_status=exc.http_status,
                     oauth_error=exc.oauth_error,
                     stage="token_exchange",
+                )
+
+            try:
+                id_token = token_body.get("id_token")
+                if not isinstance(id_token, str) or not id_token.strip():
+                    raise s.SIWCError("invalid_id_token", "ChatGPT did not return a verifiable identity token.")
+                identity = s.verify_id_token(id_token, effective_client_id, nonce=flow["nonce"], cfg=cfg)
+            except s.SIWCError as exc:
+                if wrote_pending_draft:
+                    s._delete_record(connection_id)
+                return _finish_flow(
+                    {"status": "error", "reason": exc.code, "message": exc.message},
                 )
 
             if flow["cancel"].is_set():
