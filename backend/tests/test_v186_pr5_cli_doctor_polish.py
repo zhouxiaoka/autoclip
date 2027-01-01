@@ -17,7 +17,7 @@ def test_default_provider_missing_key_guidance_is_headless_and_copy_pasteable(mo
     sanitized = run_commands._sanitize_cli_llm_error(desktop_err)
     assert "设置 → 服务商与模型" not in sanitized
     assert "AUTOCLIP_API_KEY=" in sanitized
-    assert "autoclip run <video> --provider openai" in sanitized
+    assert "autoclip run <video> --provider openai --model gpt-4o-mini" in sanitized
     assert "autoclip ingest <video> --srt <srt>" in sanitized
     assert "autoclip render <project_id> --plan plan.json" in sanitized
     assert "produce --provider" not in sanitized

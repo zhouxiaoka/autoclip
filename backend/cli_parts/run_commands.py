@@ -531,10 +531,15 @@ def cmd_runtime_install(args: argparse.Namespace) -> int:
             else:
                 err = str(row.get("error") or "安装未完成").strip()
                 print(f"{mark} {row['component']}  {c._dim(err)}")
-                print(
-                    c._dim(
+                if row["component"] == "packaging":
+                    next_step = (
+                        "    下一步：可指定镜像重试 `AUTOCLIP_PLAYWRIGHT_DOWNLOAD_MODE=mirror "
+                        "autoclip runtime install packaging --index-url https://pypi.tuna.tsinghua.edu.cn/simple` 或加 `-v` 查看详情"
+                    )
+                else:
+                    next_step = (
                         f"    下一步：可指定镜像重试 `autoclip runtime install {row['component']} "
                         f"--index-url https://pypi.tuna.tsinghua.edu.cn/simple` 或加 `-v` 查看详情"
                     )
-                )
+                print(c._dim(next_step))
     return 0 if all_ok else 1

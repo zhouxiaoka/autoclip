@@ -173,7 +173,7 @@ def configure_llm(override: LLMOverride) -> Dict[str, Any]:
 
 
 HEADLESS_LLM_HINT = (
-    "请设置环境变量 AUTOCLIP_API_KEY 并用 `AUTOCLIP_API_KEY=... autoclip run <video> --provider openai` 指定模型"
+    "请设置环境变量 AUTOCLIP_API_KEY 并用 `AUTOCLIP_API_KEY=... autoclip run <video> --provider openai --model gpt-4o-mini` 指定模型"
     "（或启动本机 Ollama / LM Studio），或使用免 API Key 零密钥链路："
     "`autoclip ingest <video> --srt <srt>` → `autoclip render <project_id> --plan plan.json`。"
 )
