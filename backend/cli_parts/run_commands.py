@@ -405,28 +405,59 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 0 if rep["ffmpeg"]["ok"] and llm["ok"] else 1
 
 
+def _wait_async_runtime_install(get_status_fn, *, timeout_sec: float = 1800.0, poll_interval: float = 0.5) -> dict[str, Any]:
+    deadline = time.monotonic() + max(1.0, float(timeout_sec))
+    last: dict[str, Any] = {}
+    while True:
+        st = get_status_fn()
+        last = st if isinstance(st, dict) else {}
+        state = str(last.get("status") or "").strip().lower()
+        if state not in ("installing", "downloading", "preparing", "running"):
+            return last
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.0:
+            return {**last, "status": "timeout", "error": "安装超时"}
+        time.sleep(min(poll_interval, remaining))
+
+
 def _install_single_runtime(name: str, *, index_url: Optional[str] = None) -> dict[str, Any]:
     if name == "framing":
-        from backend.services.studio import framing_runtime
+        from backend.services.studio import framing
 
-        framing_runtime.install(index_url=index_url)
-        return {"component": "framing", "ok": bool(framing_runtime.is_installed())}
+        framing.start_install(index_url=index_url, manual=True)
+        final = _wait_async_runtime_install(framing.get_status)
+        ok = bool(framing.is_installed())
+        return {
+            "component": "framing",
+            "ok": ok,
+            **({"error": str(final.get("error") or final.get("message"))} if not ok and (final.get("error") or final.get("message")) else {}),
+        }
     if name == "packaging":
         from backend.services import packaging_runtime
 
-        res = packaging_runtime.install_sync(index_url=index_url)
-        ok = bool(res.get("ready") or res.get("installed")) if isinstance(res, dict) else bool(packaging_runtime.is_installed())
-        return {"component": "packaging", "ok": ok}
+        res = packaging_runtime.install_blocking(index_url=index_url)
+        ok = bool(packaging_runtime.is_installed())
+        err = res.get("error") or res.get("message") if isinstance(res, dict) else None
+        return {"component": "packaging", "ok": ok, **({"error": str(err)} if not ok and err else {})}
     if name == "whisper":
         from backend.services import whisper_runtime
 
-        whisper_runtime.install(index_url=index_url)
-        return {"component": "whisper", "ok": bool(whisper_runtime.is_installed())}
+        whisper_runtime.start_install(index_url=index_url)
+        final = _wait_async_runtime_install(whisper_runtime.get_status)
+        ok = bool(whisper_runtime.is_installed())
+        return {
+            "component": "whisper",
+            "ok": ok,
+            **({"error": str(final.get("error") or final.get("message"))} if not ok and (final.get("error") or final.get("message")) else {}),
+        }
     if name == "sensevoice":
         from backend.services import sensevoice_runtime
 
-        sensevoice_runtime.prepare_sync()
-        return {"component": "sensevoice", "ok": bool(sensevoice_runtime.is_installed())}
+        sensevoice_runtime.prepare()
+        st = sensevoice_runtime.status()
+        ok = bool(isinstance(st, dict) and (st.get("ready") or st.get("installed")))
+        err = st.get("error") or st.get("message") if isinstance(st, dict) else None
+        return {"component": "sensevoice", "ok": ok, **({"error": str(err)} if not ok and err else {})}
     raise ValueError(f"未知运行时组件: {name}")
 
 

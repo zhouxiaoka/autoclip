@@ -20,7 +20,7 @@ def test_pip_install_falls_back_to_uv_pip_without_pip_only_flags(monkeypatch, tm
     assert cmd[:5] == ["/usr/local/bin/uv", "pip", "install", "--python", sys.executable]
     assert "--target" in cmd and str(tmp_path) in cmd
     assert "--index-url" in cmd and "https://pypi.org/simple" in cmd
-    assert "--only-binary" in cmd and ":all:" in cmd
+    assert "--only-binary=:all:" in cmd
     assert "--disable-pip-version-check" not in cmd
     assert "--timeout" not in cmd
     assert "--retries" not in cmd

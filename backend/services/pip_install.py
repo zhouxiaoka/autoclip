@@ -167,13 +167,13 @@ def build_install_command(
         if upgrade:
             cmd.append("--upgrade")
         if only_binary:
-            cmd += ["--only-binary", only_binary]
+            cmd += [f"--only-binary={only_binary}"] if only_binary == ":all:" else ["--only-binary", only_binary]
     else:
         cmd = [sys.executable, "-m", "pip", "install"]
         if upgrade:
             cmd.append("--upgrade")
         if only_binary:
-            cmd.append(f"--only-binary={only_binary}")
+            cmd += [f"--only-binary={only_binary}"] if only_binary == ":all:" else ["--only-binary", only_binary]
         cmd += [
             "--disable-pip-version-check",
             "--timeout", str(timeout),

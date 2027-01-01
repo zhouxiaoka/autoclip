@@ -394,7 +394,7 @@ def cmd_mcp(args: argparse.Namespace) -> int:
         return _cli().cmd_mcp_install(args)
     from backend.mcp_server import main as mcp_main
 
-    return mcp_main()
+    return mcp_main([])
 
 
 def _print_opencode_next_steps() -> None:
