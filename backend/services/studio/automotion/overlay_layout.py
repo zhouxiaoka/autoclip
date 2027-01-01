@@ -75,16 +75,27 @@ def _coerce_rect(item: Any) -> NormRect | None:
     if isinstance(item, NormRect):
         return item if item.w > 0 and item.h > 0 else None
     if isinstance(item, dict):
+        if isinstance(item.get("bounds"), dict):
+            return _coerce_rect(item["bounds"])
         try:
-            x = float(item.get("x", 0.0))
-            y = float(item.get("y", 0.0))
-            w = float(item.get("w", 0.0))
-            h = float(item.get("h", 0.0))
+            if "left" in item or "right" in item or "top" in item or "bottom" in item:
+                left = float(item.get("left", item.get("x", 0.0)))
+                top = float(item.get("top", item.get("y", 0.0)))
+                right = float(item.get("right", left + float(item.get("w", 0.0))))
+                bottom = float(item.get("bottom", top + float(item.get("h", 0.0))))
+                x, y, w, h = left, top, right - left, bottom - top
+            else:
+                x = float(item.get("x", 0.0))
+                y = float(item.get("y", 0.0))
+                w = float(item.get("w", 0.0))
+                h = float(item.get("h", 0.0))
         except (TypeError, ValueError):
             return None
         if w <= 0 or h <= 0:
             return None
-        return NormRect(max(0.0, x), max(0.0, y), min(1.0, w), min(1.0, h))
+        x0 = max(0.0, min(1.0, x))
+        y0 = max(0.0, min(1.0, y))
+        return NormRect(x0, y0, min(1.0 - x0, w), min(1.0 - y0, h))
     # Pydantic Rect or object with x, y, w, h attributes
     try:
         x = float(getattr(item, "x"))
@@ -95,7 +106,100 @@ def _coerce_rect(item: Any) -> NormRect | None:
         return None
     if w <= 0 or h <= 0:
         return None
-    return NormRect(max(0.0, x), max(0.0, y), min(1.0, w), min(1.0, h))
+    x0 = max(0.0, min(1.0, x))
+    y0 = max(0.0, min(1.0, y))
+    return NormRect(x0, y0, min(1.0 - x0, w), min(1.0 - y0, h))
+
+
+def extract_framing_geometry(
+    enriched_scenes: Sequence[Any],
+) -> tuple[list[NormRect], list[NormRect]]:
+    """Extract normalized subject/face boxes and protected regions from `ShotFramingState.to_dict()`.
+
+    Reads `subject_union` (`{left, top, right, bottom}` or `{x, y, w, h}`), `protected_regions`,
+    and optional `face_boxes` emitted on each scene's `shot_states`.
+    """
+    face_boxes: list[NormRect] = []
+    protected: list[NormRect] = []
+    for sc in enriched_scenes or ():
+        if not isinstance(sc, dict):
+            continue
+        for st_row in sc.get("shot_states") or ():
+            if not isinstance(st_row, dict):
+                continue
+            su = _coerce_rect(st_row.get("subject_union"))
+            if su is not None:
+                face_boxes.append(su)
+            for fb in st_row.get("face_boxes") or ():
+                rect = _coerce_rect(fb)
+                if rect is not None:
+                    face_boxes.append(rect)
+            for reg in st_row.get("protected_regions") or ():
+                rect = _coerce_rect(reg)
+                if rect is not None:
+                    protected.append(rect)
+    return face_boxes, protected
+
+
+def extract_template_slot_blockers(
+    template_id: str | None,
+    aspect: Literal["portrait", "landscape"],
+) -> list[NormRect]:
+    """Derive conservative normalized caption/hook slot blockers from a raw HTML template's `template.yaml`.
+
+    Used when the original plate was rendered with a template outside `ink_render.THEMES` so
+    Mode 2 overlay placement still avoids that raw template's native caption/hook slots.
+    """
+    tid = str(template_id or "").strip()
+    if not tid or tid in ("classic", "none"):
+        return []
+    try:
+        from backend.services.studio.templates import registry as template_registry
+
+        if not template_registry.is_html_template(tid):
+            return []
+        folder = template_registry.resolve_dir(tid)
+        yaml_path = folder / "template.yaml"
+        if not yaml_path.is_file():
+            return []
+        import yaml
+
+        raw_yaml = yaml.safe_load(yaml_path.read_text(encoding="utf-8", errors="ignore")) or {}
+        if not isinstance(raw_yaml, dict):
+            return []
+        overlay_px = (raw_yaml.get("canvas") or {}).get("overlay_px") or (
+            [1920, 1080] if aspect == "landscape" else [1080, 1920]
+        )
+        cw = max(1.0, float(overlay_px[0]))
+        ch = max(1.0, float(overlay_px[1]))
+        slots = (raw_yaml.get("overlay") or {}).get("slots") or {}
+        if not isinstance(slots, dict):
+            return []
+        blockers: list[NormRect] = []
+        sub = slots.get("subtitle")
+        if isinstance(sub, dict) and sub.get("top") is not None:
+            top_n = max(0.0, min(0.95, float(sub["top"]) / ch))
+            # Reserve full-width band covering subtitle lines (conservative 16% height).
+            h_n = min(1.0 - top_n, 0.18 if aspect == "portrait" else 0.16)
+            if h_n > 0.02:
+                blockers.append(NormRect(0.04, top_n, 0.92, h_n))
+        hook = slots.get("hook")
+        if isinstance(hook, dict) and hook.get("top") is not None:
+            top_n = max(0.0, min(0.95, float(hook["top"]) / ch))
+            h_n = min(1.0 - top_n, 0.14)
+            if h_n > 0.02:
+                blockers.append(NormRect(0.04, top_n, 0.92, h_n))
+        for g in slots.get("gloss") or ():
+            if isinstance(g, dict) and g.get("top") is not None:
+                top_n = max(0.0, min(0.95, float(g["top"]) / ch))
+                left_n = max(0.0, min(0.95, float(g.get("left", 0.0)) / cw))
+                w_n = max(0.10, min(1.0 - left_n, float(g.get("width", cw * 0.4)) / cw))
+                h_n = min(1.0 - top_n, 0.10)
+                if h_n > 0.02:
+                    blockers.append(NormRect(left_n, top_n, w_n, h_n))
+        return blockers
+    except Exception:  # noqa: BLE001 - unreadable template metadata must not crash Mode 2
+        return []
 
 
 def solve_safe_overlay_box(

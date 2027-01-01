@@ -292,3 +292,73 @@ def test_mode2_no_safe_zone_returns_unsafe_composition_kept_live_not_cutaway(tmp
     )
     assert prep.status == "unsafe_composition"
     assert prep.intervals == ()
+
+
+def test_extract_framing_geometry_reads_subject_union_and_protected_regions_and_raw_slots(tmp_path: Path):
+    from backend.services.studio.automotion.overlay_layout import (
+        extract_framing_geometry,
+        extract_template_slot_blockers,
+    )
+
+    # Exact schema emitted by ShotFramingState.to_dict(): subject_union + protected_regions
+    enriched_scenes = [
+        {
+            "start": 0.0,
+            "end": 10.0,
+            "shot_states": [
+                {
+                    "shot_start": 0.0,
+                    "shot_end": 10.0,
+                    "subject_union": {"left": 0.22, "top": 0.10, "right": 0.78, "bottom": 0.50},
+                    "protected_regions": [
+                        {"kind": "nameplate_lower_third", "left": 0.05, "top": 0.76, "right": 0.95, "bottom": 0.88}
+                    ],
+                }
+            ],
+        }
+    ]
+    faces, protected = extract_framing_geometry(enriched_scenes)
+    assert len(faces) == 1
+    assert len(protected) == 1
+
+    box = solve_safe_overlay_box(
+        aspect="portrait",
+        face_boxes=faces,
+        caption_safe_rect={"x": 0.05, "y": 0.78, "w": 0.90, "h": 0.14},
+        occupied_rects=protected,
+        has_framing_state=True,
+    )
+    assert box is not None
+    assert box.placement == "portrait_chest_capsule"
+
+    # Raw V3 template with upper subtitle slot (top=180 on 1920px canvas -> y=0.09375)
+    tpl_dir = tmp_path / "v3_top_sub"
+    tpl_dir.mkdir(parents=True)
+    repo_root = Path(__file__).resolve().parents[2]
+    base_yaml = (repo_root / "backend" / "assets" / "templates" / "editorial" / "template.yaml").read_text(encoding="utf-8")
+    custom_yaml = base_yaml.replace("id: editorial", "id: v3_top_sub").replace(
+        "subtitle: {top: 1560, max_rows: 2}", "subtitle: {top: 180, max_rows: 2}"
+    )
+    (tpl_dir / "template.yaml").write_text(custom_yaml, encoding="utf-8")
+    (tpl_dir / "index.html").write_text(
+        '<!doctype html><link rel="stylesheet" href="style.css"><script src="template.js"></script>',
+        encoding="utf-8",
+    )
+    (tpl_dir / "template.js").write_text(
+        "window.setData=function(){};window.renderFrame=function(){};window.occupiedRects=function(){return [];};",
+        encoding="utf-8",
+    )
+    (tpl_dir / "style.css").write_text("html, body { color: #FFFFFF; }\n", encoding="utf-8")
+
+    with template_registry.override_user_templates_root(tmp_path):
+        slot_blockers = extract_template_slot_blockers("v3_top_sub", "portrait")
+    assert any(r.y < 0.15 for r in slot_blockers)
+    # Upper band is blocked by raw template's upper subtitle slot -> must NOT place portrait_top over it
+    box_with_top_sub = solve_safe_overlay_box(
+        aspect="portrait",
+        face_boxes=[{"x": 0.25, "y": 0.36, "w": 0.50, "h": 0.18}],
+        caption_safe_rect={"x": 0.05, "y": 0.78, "w": 0.90, "h": 0.14},
+        occupied_rects=slot_blockers,
+        has_framing_state=True,
+    )
+    assert box_with_top_sub is None or box_with_top_sub.placement != "portrait_top"

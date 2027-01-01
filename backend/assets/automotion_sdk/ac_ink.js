@@ -168,9 +168,12 @@ window.inkOverlay = async ({scene, onsets, width, height, theme, box, thread="",
 
   function hexToRgba(hex, a) {
     const h = String(hex || '#171316').replace('#','');
-    const r = parseInt(h.slice(0,2),16)||23;
-    const gr = parseInt(h.slice(2,4),16)||19;
-    const b = parseInt(h.slice(4,6),16)||22;
+    const pr = parseInt(h.slice(0,2),16);
+    const pg = parseInt(h.slice(2,4),16);
+    const pb = parseInt(h.slice(4,6),16);
+    const r = Number.isNaN(pr) ? 23 : pr;
+    const gr = Number.isNaN(pg) ? 19 : pg;
+    const b = Number.isNaN(pb) ? 22 : pb;
     return `rgba(${r},${gr},${b},${a})`;
   }
 

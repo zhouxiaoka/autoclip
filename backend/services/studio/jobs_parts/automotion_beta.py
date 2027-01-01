@@ -1658,46 +1658,41 @@ def _run_automotion_beta_job(
         if orig_stream is not None and orig_mp4 is not None:
             import inspect
             from backend.services.studio.automotion.overlay_layout import (
+                extract_framing_geometry,
+                extract_template_slot_blockers,
                 extract_template_style_tokens,
                 solve_safe_overlay_box,
             )
 
-            face_boxes: list[dict[str, float]] = []
-            has_framing_state = False
-            for sc in enriched_scenes:
-                if _shot_states_match_scene(
+            has_framing_state = any(
+                _shot_states_match_scene(
                     sc.get("shot_states"),
                     max(0.0, float(sc["end"]) - float(sc["start"])),
-                ):
-                    has_framing_state = True
-                for st_row in sc.get("shot_states") or ():
-                    if not isinstance(st_row, dict):
-                        continue
-                    for box in st_row.get("face_boxes") or ():
-                        if isinstance(box, dict):
-                            face_boxes.append(box)
-            for sh in (clip_context.get("base") or {}).get("shots") or ():
-                if isinstance(sh, dict):
-                    for reg in sh.get("protected_regions") or ():
-                        if isinstance(reg, dict) and isinstance(reg.get("bounds"), dict):
-                            face_boxes.append(reg["bounds"])
+                )
+                for sc in enriched_scenes
+            )
+            face_boxes, protected_boxes = extract_framing_geometry(enriched_scenes)
+            raw_tid = _raw_variant_template_id(variant, orig_job) or template_id
+            norm_aspect = "landscape" if aspect == "landscape" else "portrait"
+            raw_slot_blockers = (
+                extract_template_slot_blockers(raw_tid, norm_aspect)
+                if raw_tid != template_id
+                else []
+            )
 
             def _solve_after_measure(occ_rects: list[dict[str, Any]]) -> dict[str, Any] | None:
                 nonlocal overlay_box_dict
                 solved = solve_safe_overlay_box(
-                    aspect="landscape" if aspect == "landscape" else "portrait",
+                    aspect=norm_aspect,
                     face_boxes=face_boxes,
                     caption_safe_rect=caption_safe_rect,
-                    occupied_rects=occ_rects,
+                    occupied_rects=[*occ_rects, *protected_boxes, *raw_slot_blockers],
                     has_framing_state=has_framing_state,
                 )
                 overlay_box_dict = solved.to_dict() if solved is not None else None
                 return overlay_box_dict
 
-            overlay_style_tokens = extract_template_style_tokens(
-                _raw_variant_template_id(variant, orig_job) or template_id,
-                "landscape" if aspect == "landscape" else "portrait",
-            )
+            overlay_style_tokens = extract_template_style_tokens(raw_tid, norm_aspect)
             render_params = inspect.signature(plan.render).parameters
             if "overlay_box_solver" in render_params:
                 prepared = plan.render(
