@@ -473,24 +473,30 @@ def _materialize(
     try:
         reports = list(measure(direction.model_copy(deep=True)))
         resolved_boxes = dict(overlay_boxes) if isinstance(overlay_boxes, dict) else {}
-        if render_mode == "overlay_transparent" and callable(overlay_box_solver):
-            measured_rects: list[dict] = []
-            for row in reports or ():
-                if isinstance(row, dict):
-                    occ = row.get("occupied")
-                    if isinstance(occ, dict):
-                        for rect in occ.get("rects") or ():
-                            if isinstance(rect, dict):
-                                measured_rects.append(rect)
-                    for key in ("title_bounds", "caption_bounds", "occupied_rects"):
-                        for rect in row.get(key) or ():
-                            if isinstance(rect, dict):
-                                measured_rects.append(rect)
-            solved = overlay_box_solver(measured_rects)
-            if isinstance(solved, dict):
-                resolved_boxes["*"] = solved
-            else:
-                resolved_boxes.clear()
+        if render_mode == "overlay_transparent":
+            if callable(overlay_box_solver):
+                measured_rects: list[dict] = []
+                for row in reports or ():
+                    if isinstance(row, dict):
+                        occ = row.get("occupied")
+                        if isinstance(occ, dict):
+                            for rect in occ.get("rects") or ():
+                                if isinstance(rect, dict):
+                                    measured_rects.append(rect)
+                        for key in ("title_bounds", "caption_bounds", "occupied_rects"):
+                            for rect in row.get(key) or ():
+                                if isinstance(rect, dict):
+                                    measured_rects.append(rect)
+                solved = overlay_box_solver(measured_rects)
+                if isinstance(solved, dict):
+                    resolved_boxes["*"] = solved
+                else:
+                    # Extreme close-up or occupied frame where no safe transparent overlay
+                    # zone exists: preserve live speaker (kept_live) rather than cutting to
+                    # an opaque full-screen cutaway.
+                    return Prepared("unsafe_composition")
+            if not resolved_boxes:
+                return Prepared("unsafe_composition")
         use_overlay = render_mode == "overlay_transparent" and bool(resolved_boxes)
         active_theme = {**theme, **(style_override or {})} if use_overlay else theme
         effect_bounds = [{"x": 0.0, "y": 0.0, "w": 1.0, "h": theme["limit"]}]

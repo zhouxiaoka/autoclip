@@ -203,3 +203,92 @@ def test_event_catalog_render_mode_enum_and_byte_identical_sync():
     assert rm["enum"] == ["overlay_transparent", "cutaway_fullscreen"]
     assert validate_event("automotion_beta_finished", {"outcome": "enhanced", "render_mode": "overlay_transparent"}) == []
     assert validate_event("automotion_beta_finished", {"outcome": "enhanced", "render_mode": "cutaway_fullscreen"}) == []
+
+
+def test_mode2_no_safe_zone_returns_unsafe_composition_kept_live_not_cutaway(tmp_path: Path):
+    """When Mode 2 cannot place an overlay without overlapping face/captions/occupiedRects,
+    it MUST return `unsafe_composition` (settled as `kept_live`), NEVER falling back to an
+    opaque Mode 1 full-screen cutaway."""
+    from backend.services.studio.automotion import prepare_ink_cutaways
+
+    clip = {
+        "base": {
+            "revision": "rev-mode2-kept-live",
+            "aspect": "portrait",
+            "width": 1080,
+            "height": 1920,
+            "fps_num": 30,
+            "fps_den": 1,
+            "frames": 300,
+            "stage": "layered",
+            "capabilities": ["live", "cutaway"],
+            "plate_ref": "p1",
+            "matte_ref": None,
+            "caption_owner": "html_template",
+            "caption_enabled": True,
+            "motion_allowed": True,
+            "locked_template": "editorial",
+            "timing": "cue",
+            "cues": [
+                {"id": "q0", "start": 60, "end": 120, "text": "旧架构非常慢"},
+                {"id": "q1", "start": 125, "end": 210, "text": "AI时代成本下降了约50%"},
+            ],
+            "shots": [
+                {
+                    "id": "s0",
+                    "start": 0,
+                    "end": 300,
+                    "source_start_us": 0,
+                    "source_end_us": 10_000_000,
+                    "track_ref": "scene0",
+                    "manual": False,
+                    "people_count": "solo",
+                    "shot_scale": "medium",
+                    "narrative_role": "speaking",
+                    "primary_subject": "face",
+                    "speaker_confidence": "high",
+                    "speaker_id": None,
+                    "protection_known": True,
+                    "protected_regions": [],
+                }
+            ],
+        },
+        "template_id": "editorial",
+        "template_digest": "a" * 64,
+        "llm_policy": {"allow_cloud_llm": True, "max_calls": 1, "timeout_s": 25.0},
+    }
+    decision = {
+        "scenes": [
+            {
+                "window": "w0",
+                "kind": "metric",
+                "relation": "focus",
+                "beats": [{"cue": "q1", "label": "约50%"}],
+                "reason": "Highlight cost drop.",
+            }
+        ]
+    }
+    plan = prepare_ink_cutaways(clip, None, lambda p, d: decision, budget_sec=25.0)
+    assert plan.receipt.status == "enhanced"
+
+    def measure(direction):
+        for a in direction.plan.actions:
+            if a.mode != "live":
+                yield {
+                    "start": a.start,
+                    "end": a.end,
+                    "occupied": {
+                        "status": "reported",
+                        "has_rendered_layers": True,
+                        "rects": [{"kind": "title", "slot": "hook", "x": 0.05, "y": 0.05, "w": 0.90, "h": 0.25}],
+                    },
+                }
+
+    prep = plan.render(
+        measure=measure,
+        folder=tmp_path / "cuts",
+        render_mode="overlay_transparent",
+        overlay_box_solver=lambda _occ: None,
+    )
+    assert prep.status == "unsafe_composition"
+    assert prep.intervals == ()
