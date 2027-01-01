@@ -128,6 +128,18 @@ def build_parser() -> argparse.ArgumentParser:
     c._add_llm_args(d)
     d.set_defaults(func=c.cmd_doctor)
 
+    rt = sub.add_parser("runtime", help="安装或检查按需本地运行时（framing / packaging / whisper / sensevoice）")
+    rt_sub = rt.add_subparsers(dest="runtime_cmd", required=True)
+    rti = rt_sub.add_parser("install", help="安装按需本地运行时（自动兼容 pip 与 uvx 环境）")
+    rti.add_argument(
+        "component",
+        choices=["framing", "packaging", "whisper", "sensevoice", "all"],
+        help="要安装的运行时组件：framing（竖屏说话人识别）、packaging（HTML 模板渲染）、whisper、sensevoice 或 all",
+    )
+    rti.add_argument("--index-url", help="自定义 HTTPS pip 索引源（默认自动选 PyPI / 清华镜像）")
+    rti.add_argument("--json", action="store_true")
+    rti.set_defaults(func=c.cmd_runtime_install)
+
     m = sub.add_parser(
         "mcp", help="以 MCP server（stdio）方式运行，供 Cursor / Claude / opencode 调用；install 子命令自动写客户端配置"
     )

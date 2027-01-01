@@ -681,15 +681,18 @@ def _child_env() -> dict[str, str]:
 
 
 def pip_command(index_url: str | None) -> list[str]:
-    command = [
-        sys.executable, "-m", "pip", "install", "--upgrade", "--disable-pip-version-check",
-        # 套接字超时挡不住被黑洞的 DNS / TCP。进程级静默超时在 _stream 里兜底。
-        "--timeout", PIP_SOCKET_TIMEOUT, "--retries", PIP_RETRIES,
-        "--target", str(get_install_dir()), *PACKAGES,
-    ]
-    if index_url:
-        command += ["--index-url", index_url]
-    return command
+    from backend.services.pip_install import build_install_command
+
+    return build_install_command(
+        list(PACKAGES),
+        str(get_install_dir()),
+        index_url=index_url,
+        only_binary=None,
+        upgrade=True,
+        timeout=int(PIP_SOCKET_TIMEOUT),
+        retries=int(PIP_RETRIES),
+        validate_index=False,
+    )
 
 
 def browser_install_command() -> list[str]:

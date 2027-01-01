@@ -52,6 +52,7 @@ from backend.cli_parts.run_commands import (
     cmd_providers,
     cmd_render,
     cmd_run,
+    cmd_runtime_install,
     cmd_show,
 )
 from backend.services.local_runner import (

@@ -388,7 +388,7 @@ def _do_install(index_url: str | None) -> None:
             logger.warning("人物识别组件安装失败（%s），竖屏成片先用完整画面；%d 分钟内不再自动重试",
                            "; ".join(failures) or message, f.AUTO_RETRY_COOLDOWN_SECONDS // 60)
             _fail(message)
-        except (OSError, subprocess.SubprocessError) as error:
+        except (OSError, subprocess.SubprocessError, ValueError) as error:
             logger.warning("人物识别组件安装没有完成: %s: %s", type(error).__name__, error)
             _fail(f"安装异常: {error}")
     finally:

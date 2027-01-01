@@ -166,7 +166,8 @@ def configure_llm(override: LLMOverride) -> Dict[str, Any]:
     if not info.get("available"):
         raise RuntimeError(
             f"LLM 提供商 {info.get('provider')} 未就绪：需要自备 API Key（或本机服务地址）。"
-            f" 用 --api-key / --base-url 指定，或到桌面应用「设置 → 服务商与模型」填写后点测试连接。"
+            f" 请设置环境变量 AUTOCLIP_API_KEY 并用 --provider / --base-url 指定（如 `AUTOCLIP_API_KEY=... autoclip run video.mp4 --provider openai`），"
+            f"或使用免 API Key 链路 `autoclip ingest <video>` → `autoclip render <project_id> --plan plan.json`。"
         )
     return info
 

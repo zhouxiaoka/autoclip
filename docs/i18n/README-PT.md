@@ -237,13 +237,18 @@ Intel Mac / Linux podem usar Docker ou CLI. O **macOS (Apple Silicon)** é assin
 **CLI / MCP (Claude Code, Codex, OpenCode e scripts)**
 
 ```bash
-uvx autoclip-mcp
+uvx autoclip-mcp --version
 pip install autoclip-mcp
 npx skills add zhouxiaoka/autoclip
 
-autoclip --version
+# Zero-API-key 10-second flow (ingest → render with your own JSON plan)
+autoclip ingest talk.mp4 --srt talk.srt
+autoclip render PROJECT_ID --plan plan.json --platform tiktok --portrait-layout blur
+
+# Full AI one-command produce (requires AUTOCLIP_API_KEY or Ollama/LM Studio)
 autoclip produce talk.mp4 --srt talk.srt --platform tiktok --portrait-style podcast --json
 autoclip outputs PROJECT_ID --export-kits
+autoclip runtime install framing   # optional: install speaker-tracking runtime in CLI/uvx
 ```
 
 <details>
