@@ -348,23 +348,37 @@ def _snap_verbatim_quote(label: str, original: str, cue_len: int, start: int = 0
     # Bilingual / punctuation-resilient fallback: if a label mixes languages or includes a
     # minor paraphrase word, snap to the longest contiguous verbatim English (2-4 words) or
     # CJK (>=3 chars) anchor that actually exists in `original[:cue_len]`. Never fabricates text.
+    label_norm = _norm(label)
+    neg_re = re.compile(r"\b(?:not|no|never|neither|cannot)\b|n['’]t\b|没有|不是|别|不")
+    label_has_neg = bool(neg_re.search(label_norm))
+    norm_orig = _norm(original)
+    norm_cue_len = len(_norm(original[:cue_len]))
+
     sub_candidates: list[str] = []
-    for seg in re.split(r"[\n/|·—–-]+", _norm(label)):
+    for seg in re.split(r"[\n/|·—–-]+", label_norm):
         seg = seg.strip()
-        if seg and seg != _norm(label):
+        if seg and seg != label_norm:
             sub_candidates.append(seg)
-    cjk_runs = re.findall(r"[\u4e00-\u9fff]{3,8}", _norm(label))
+    cjk_runs = re.findall(r"[\u4e00-\u9fff]{3,8}", label_norm)
     sub_candidates.extend(sorted(cjk_runs, key=len, reverse=True))
-    words = [w for w in re.findall(r"[a-z0-9]+(?:'[a-z]+)?", _norm(label)) if w]
+    words = [w for w in re.findall(r"[a-z0-9]+(?:'[a-z]+)?", label_norm) if w]
     for win in range(min(4, len(words)), 1, -1):
         for idx in range(len(words) - win + 1):
             sub_candidates.append(" ".join(words[idx : idx + win]))
     for sub in sub_candidates:
+        if label_has_neg and not neg_re.search(sub):
+            # Never shorten a negated label into a positive phrase.
+            continue
         sub_norm = re.sub(r"[^\w%$€£¥]+", "", sub)
         if len(sub_norm) < 3:
             continue
         hit = _find_norm(sub_norm)
-        if hit:
+        if not hit:
+            continue
+        # Validate ASCII word boundaries & cue start so partial-word matches (e.g. "Team" in "Teams")
+        # do not preempt alternate-cue repair.
+        q_hit = _find_quote(_norm(hit), norm_orig, 0)
+        if q_hit is not None and q_hit.start() < norm_cue_len:
             return hit
     return None
 

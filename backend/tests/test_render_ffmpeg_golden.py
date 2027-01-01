@@ -20,6 +20,15 @@ def test_flag_off_render_ffmpeg_matches_c5a72281(aspect, outro):
     assert (result['width'], result['height']) == size
     assert result['outro_applied'] is outro
     assert 'template_render' not in result
+    if outro:
+        # v1.8.6 Round 15b: concat.txt anchors the source video duration to prevent AAC-tail
+        # CFR drift at the outro boundary. Assert the directive explicitly, then normalize it
+        # before comparing against the historical c5a72281 golden fixture.
+        assert '\nduration 1.000000\n' in document['outro_script']
+        document = {
+            **document,
+            'outro_script': document['outro_script'].replace('\nduration 1.000000\n', '\n', 1),
+        }
     actual = canonical(document)
     expected = (FIXTURES / f'{case_name(aspect, outro)}.json').read_bytes()
     assert actual == expected, command_diff(expected, actual)
