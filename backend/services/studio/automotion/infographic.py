@@ -231,8 +231,43 @@ def _sanitize_decision_payload(raw: object) -> tuple[object, bool]:
                     repaired = True
 
         kind = sc.get("kind")
-        beats_len = len(sc["beats"]) if isinstance(sc.get("beats"), list) else 0
+        raw_beats_list = sc.get("beats") if isinstance(sc.get("beats"), list) else []
+        beats_len = len(raw_beats_list)
         if kind in _LEGAL_KIND_RELATIONS:
+            # Deterministically reconcile beat-count vs kind/relation mismatches
+            # (e.g. 3-beat contrast/metric -> process/parts; 1-beat metric/pair -> metric/focus).
+            if kind in ("metric", "contrast") and beats_len == 3:
+                sc["kind"] = "process"
+                sc["relation"] = "parts"
+                kind = "process"
+                repaired = True
+            elif kind == "metric" and beats_len == 1 and sc.get("relation") != "focus":
+                sc["relation"] = "focus"
+                repaired = True
+
+            # When LLM picks kind='metric' on a 2-beat spoken point without hard numbers,
+            # deterministically reclassify to contrast/pair (or metric/focus if only beat[1]
+            # has a numeric quantity) instead of failing with missing_metric.
+            if kind == "metric" and beats_len == 2:
+                b0_lbl = str((raw_beats_list[0] or {}).get("label") or "") if isinstance(raw_beats_list[0], dict) else ""
+                b1_lbl = str((raw_beats_list[1] or {}).get("label") or "") if isinstance(raw_beats_list[1], dict) else ""
+                b0_num = bool(_metric_quantity(b0_lbl))
+                b1_num = bool(_metric_quantity(b1_lbl))
+                if not b0_num and not b1_num:
+                    sc["kind"] = "contrast"
+                    sc["relation"] = "pair"
+                    kind = "contrast"
+                    repaired = True
+                elif sc.get("relation") == "pair" and not b0_num and b1_num:
+                    sc["relation"] = "focus"
+                    sc["emphasis"] = 1
+                    repaired = True
+                elif sc.get("relation") == "focus" and not b1_num and b0_num:
+                    sc["kind"] = "contrast"
+                    sc["relation"] = "pair"
+                    kind = "contrast"
+                    repaired = True
+
             legal_rels = _LEGAL_KIND_RELATIONS[kind]
             if sc.get("relation") not in legal_rels:
                 if kind == "contrast":
@@ -289,18 +324,63 @@ def _snap_verbatim_quote(label: str, original: str, cue_len: int, start: int = 0
                 norm_chars.append(c_folded)
                 orig_indices.append(idx)
     haystack = "".join(norm_chars)
-    pos = 0
-    while True:
-        found = haystack.find(target, pos)
-        if found < 0:
+
+    def _find_norm(needle: str) -> str | None:
+        if not needle:
             return None
-        o_start = orig_indices[found]
-        o_end = orig_indices[found + len(target) - 1] + 1
-        if o_start >= start and o_start < cue_len:
-            candidate = original[o_start:o_end].strip()
-            if candidate and len(candidate) <= 32:
-                return candidate
-        pos = found + 1
+        pos = 0
+        while True:
+            found = haystack.find(needle, pos)
+            if found < 0:
+                return None
+            o_start = orig_indices[found]
+            o_end = orig_indices[found + len(needle) - 1] + 1
+            if o_start >= start and o_start < cue_len:
+                candidate = original[o_start:o_end].strip()
+                if candidate and len(candidate) <= 32:
+                    return candidate
+            pos = found + 1
+
+    exact = _find_norm(target)
+    if exact:
+        return exact
+
+    # Bilingual / punctuation-resilient fallback: if a label mixes languages or includes a
+    # minor paraphrase word, snap to the longest contiguous verbatim English (2-4 words) or
+    # CJK (>=3 chars) anchor that actually exists in `original[:cue_len]`. Never fabricates text.
+    label_norm = _norm(label)
+    neg_re = re.compile(r"\b(?:not|no|never|neither|cannot)\b|n['’]t\b|没有|不是|别|不")
+    label_has_neg = bool(neg_re.search(label_norm))
+    norm_orig = _norm(original)
+    norm_cue_len = len(_norm(original[:cue_len]))
+
+    sub_candidates: list[str] = []
+    for seg in re.split(r"[\n/|·—–-]+", label_norm):
+        seg = seg.strip()
+        if seg and seg != label_norm:
+            sub_candidates.append(seg)
+    cjk_runs = re.findall(r"[\u4e00-\u9fff]{3,8}", label_norm)
+    sub_candidates.extend(sorted(cjk_runs, key=len, reverse=True))
+    words = [w for w in re.findall(r"[a-z0-9]+(?:'[a-z]+)?", label_norm) if w]
+    for win in range(min(4, len(words)), 1, -1):
+        for idx in range(len(words) - win + 1):
+            sub_candidates.append(" ".join(words[idx : idx + win]))
+    for sub in sub_candidates:
+        if label_has_neg and not neg_re.search(sub):
+            # Never shorten a negated label into a positive phrase.
+            continue
+        sub_norm = re.sub(r"[^\w%$€£¥]+", "", sub)
+        if len(sub_norm) < 3:
+            continue
+        hit = _find_norm(sub_norm)
+        if not hit:
+            continue
+        # Validate ASCII word boundaries & cue start so partial-word matches (e.g. "Team" in "Teams")
+        # do not preempt alternate-cue repair.
+        q_hit = _find_quote(_norm(hit), norm_orig, 0)
+        if q_hit is not None and q_hit.start() < norm_cue_len:
+            return hit
+    return None
 
 
 def _try_expand_numeric_qualifiers(

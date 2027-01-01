@@ -1475,8 +1475,7 @@ def _run_automotion_beta_job(
         else:
             aspect = "landscape" if int(orig_res.get("width") or 0) > int(orig_res.get("height") or 0) else "portrait"
         width, height = (1920, 1080) if aspect == "landscape" else (1080, 1920)
-        template_id = _resolve_variant_template_id(variant, orig_job, aspect)
-        template_digest = _compute_template_digest(template_id)
+        raw_template_candidate = _raw_variant_template_id(variant, orig_job)
 
         from backend.services.studio.automotion.smart_splice import (
             SpliceCutaway,
@@ -1506,6 +1505,33 @@ def _run_automotion_beta_job(
             and orig_stream_raw.height == height
             else None
         )
+
+        # In Mode 2 (transparent in-frame overlay on `orig_mp4`), we NEVER re-render the
+        # original template's captions, so V3 templates (e.g. roundtable_air_16x9,
+        # polar_press_9x16) natively keep their own layout, occupancy measurement, and
+        # extracted palette/fonts instead of being forced back to built-in editorial.
+        from backend.services.studio.automotion import ink_render as _ink_render
+        from backend.services.studio.templates import registry as _tpl_registry
+
+        builtin_plan_tpl = "editorial_landscape" if aspect == "landscape" else "editorial"
+        if (
+            orig_stream is not None
+            and orig_mp4 is not None
+            and raw_template_candidate
+            and raw_template_candidate not in ("classic", "none")
+            and _tpl_registry.is_html_template(raw_template_candidate)
+        ):
+            template_id = raw_template_candidate
+            expected_theme_aspect = "landscape" if template_id == "editorial_landscape" else "portrait"
+            plan_template_id = (
+                template_id
+                if (template_id in _ink_render.THEMES and expected_theme_aspect == aspect)
+                else builtin_plan_tpl
+            )
+        else:
+            template_id = _resolve_variant_template_id(variant, orig_job, aspect)
+            plan_template_id = template_id
+        template_digest = _compute_template_digest(template_id)
 
         total_duration = sum(max(0.0, float(s.end) - float(s.start)) for s in draft.scenes)
         want_outro = _should_apply_brand_outro(data, orig_job, orig_res)
@@ -1565,12 +1591,12 @@ def _run_automotion_beta_job(
                 "caption_owner": "html_template",
                 "caption_enabled": bool(draft.subtitles),
                 "motion_allowed": True,
-                "locked_template": template_id,
+                "locked_template": plan_template_id,
                 "timing": "cue",
             },
             "scenes": enriched_scenes,
             "source_cues": source_cues,
-            "template_id": template_id,
+            "template_id": plan_template_id,
             "template_digest": template_digest,
             "caption_safe_rect": caption_safe_rect,
             "language": draft.language or "zh",
@@ -1672,11 +1698,11 @@ def _run_automotion_beta_job(
                 for sc in enriched_scenes
             )
             face_boxes, protected_boxes = extract_framing_geometry(enriched_scenes)
-            raw_tid = _raw_variant_template_id(variant, orig_job) or template_id
+            raw_tid = raw_template_candidate or template_id
             norm_aspect = "landscape" if aspect == "landscape" else "portrait"
             raw_slot_blockers = (
                 extract_template_slot_blockers(raw_tid, norm_aspect)
-                if raw_tid != template_id
+                if raw_tid not in _ink_render.THEMES
                 else []
             )
 

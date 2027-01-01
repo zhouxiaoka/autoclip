@@ -297,7 +297,19 @@ def _append(source: Path, partial: Path, width: int, height: int) -> float:
         if seconds is None or not math.isfinite(seconds) or seconds <= 0:
             raise OutroDurationUnavailable('probe_empty_duration')
         quote = lambda path: str(path).replace("'", "'\\''")  # noqa: E731 - concat list syntax for an apostrophe in a path
-        concat.write_text(f"file '{quote(source)}'\nfile '{quote(outro)}'\n", encoding='utf-8')
+        # Anchor the splice point to the source video's exact duration so a 21-42ms longer AAC
+        # audio tail does not insert a video-frame gap at the outro boundary (which otherwise
+        # shifts avg_frame_rate on 23.976/29.97fps streams and causes CFR drift).
+        try:
+            source_seconds = _media_seconds(source)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            source_seconds = None
+        dur_line = (
+            f"duration {source_seconds:.6f}\n"
+            if isinstance(source_seconds, float) and math.isfinite(source_seconds) and source_seconds > 0
+            else ""
+        )
+        concat.write_text(f"file '{quote(source)}'\n{dur_line}file '{quote(outro)}'\n", encoding='utf-8')
         fps_val = _parse_fps_ratio(params.get('fps', ''))
         # At 24fps (and other non-30fps rates), Matroska 1ms quantization + AAC priming
         # (~21ms = 0.504 frame at 24fps) causes CFR decode DTS collisions unless negative
