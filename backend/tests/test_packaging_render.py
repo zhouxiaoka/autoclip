@@ -333,3 +333,290 @@ def test_issue_367_switched_off_captions_are_not_recovered_from_source(monkeypat
     warnings = []
     assert render.recover_empty_packaging('p', draft, warnings) is draft
     assert warnings == []
+
+
+def _assert_valid_ass_text(text: str) -> None:
+    """Assert every `{...}` override block is balanced (no nested `{`) and no raw `&H` leaks into visible text."""
+    depth = 0
+    for ch in text:
+        if ch == '{':
+            assert depth == 0, f'nested ASS override tag in: {text!r}'
+            depth += 1
+        elif ch == '}':
+            assert depth == 1, f'unmatched closing brace in: {text!r}'
+            depth -= 1
+    assert depth == 0, f'unclosed ASS override tag in: {text!r}'
+    visible = re.sub(r'\{[^}]*\}', '', text)
+    assert '&H' not in visible, f'corrupted ASS hex colour leaked into visible text: {text!r}'
+
+
+def _caption_bodies(ass_doc: str) -> list[str]:
+    return [line.split(',,0,0,0,,', 1)[1] for line in _dialogues(ass_doc) if line.startswith('Dialogue: 2,')]
+
+
+def test_emphasize_does_not_corrupt_ass_hex_tags_or_escapes():
+    for text, phrases, expected in [
+        (
+            'AI 00后',
+            ['AI', '00'],
+            f'{{\\c{pr.ACCENT}}}AI{{\\c{pr.WHITE}}} {{\\c{pr.ACCENT}}}00{{\\c{pr.WHITE}}}后',
+        ),
+        (
+            'AI Agent 00后',
+            ['AI Agent', '00'],
+            f'{{\\c{pr.ACCENT}}}AI Agent{{\\c{pr.WHITE}}} {{\\c{pr.ACCENT}}}00{{\\c{pr.WHITE}}}后',
+        ),
+        (
+            'First line\\N(N) items',
+            ['N'],
+            f'First line\\N({{\\c{pr.ACCENT}}}N{{\\c{pr.WHITE}}}) items',
+        ),
+        (
+            '{\\an2}Line one\\h(h) and\\n(n)',
+            ['an2', 'h', 'n'],
+            f'{{\\an2}}Li{{\\c{pr.ACCENT}}}n{{\\c{pr.WHITE}}}e one\\h({{\\c{pr.ACCENT}}}h{{\\c{pr.WHITE}}}) and\\n(n)',
+        ),
+    ]:
+        out = pr._emphasize(text, phrases)
+        _assert_valid_ass_text(out)
+        assert out == expected
+
+
+def test_boxed_english_highlights_do_not_corrupt_ass_tags_or_line_breaks():
+    scene = Scene(id='s1', label='s1', start=0.0, end=5.0)
+    pkg = _packaging(
+        template='podcast_en',
+        audience_language='en',
+        source_language='en',
+        style='boxed',
+        cues=[{'start': 0.2, 'end': 4.8, 'text': 'Python and C are fast', 'original': ''}],
+        speakers=[],
+        tags=[],
+        highlights=[{'at': 0.5, 'text': 'Python'}, {'at': 0.5, 'text': 'C'}],
+    )
+    bodies = _caption_bodies(pr.scene_ass(pkg, [scene], 0))
+    assert len(bodies) == 1
+    _assert_valid_ass_text(bodies[0])
+    assert f'{{\\c{pr.ACCENT}}}Python{{\\c{pr.WHITE}}}' in bodies[0]
+    assert f'{{\\c{pr.ACCENT}}}C{{\\c{pr.WHITE}}}' in bodies[0]
+
+    wrapped_pkg = _packaging(
+        template='podcast_en',
+        audience_language='en',
+        source_language='en',
+        style='boxed',
+        cues=[{'start': 0.2, 'end': 4.8, 'text': 'First line keeps wrapping cleanly (N) items', 'original': ''}],
+        speakers=[],
+        tags=[],
+        highlights=[{'at': 0.5, 'text': 'N'}],
+    )
+    wrapped_bodies = _caption_bodies(pr.scene_ass(wrapped_pkg, [scene], 0))
+    assert wrapped_bodies
+    joined = '\n'.join(wrapped_bodies)
+    for body in wrapped_bodies:
+        _assert_valid_ass_text(body)
+    assert '\\N' in joined
+    assert f'({{\\c{pr.ACCENT}}}N{{\\c{pr.WHITE}}})' in joined
+
+
+def test_non_karaoke_highlights_avoid_double_wrapping_and_handle_overlapping_phrases():
+    scene = Scene(id='s1', label='s1', start=0.0, end=6.0)
+    pkg = _packaging(
+        template='podcast_en',
+        audience_language='zh',
+        source_language='zh',
+        style='pop',
+        cues=[
+            {'start': 0.2, 'end': 2.0, 'text': '我们用 ai 写代码', 'original': ''},
+            {'start': 2.2, 'end': 4.0, 'text': '我们用 AI Agent 提效', 'original': ''},
+            {'start': 4.2, 'end': 5.8, 'text': 'AI Agent 改变 AI 时代', 'original': ''},
+        ],
+        speakers=[],
+        tags=[],
+        highlights=[
+            {'at': 0.5, 'text': 'ai'},
+            {'at': 2.5, 'text': 'AI Agent'},
+            {'at': 2.5, 'text': 'AI'},
+            {'at': 4.5, 'text': 'AI Agent'},
+            {'at': 4.5, 'text': 'AI'},
+        ],
+    )
+    bodies = _caption_bodies(pr.scene_ass(pkg, [scene], 0))
+    assert len(bodies) == 3
+    for body in bodies:
+        _assert_valid_ass_text(body)
+        assert f'{{\\c{pr.ACCENT}}}{{\\c{pr.ACCENT}}}' not in body
+
+    assert f'我们用 {{\\c{pr.ACCENT}}}ai{{\\c{pr.WHITE}}} 写代码' in bodies[0]
+    assert f'我们用 {{\\c{pr.ACCENT}}}AI Agent{{\\c{pr.WHITE}}} 提效' in bodies[1]
+    assert f'{{\\c{pr.ACCENT}}}AI Agent{{\\c{pr.WHITE}}} 改变 {{\\c{pr.ACCENT}}}AI{{\\c{pr.WHITE}}} 时代' in bodies[2]
+
+
+def test_interview_spotlight_emphasizes_tag_without_corrupting_ass():
+    scene = Scene(id='s1', label='s1', start=0.0, end=3.0)
+    pkg = _packaging(
+        template='interview_zh',
+        audience_language='zh',
+        source_language='en',
+        style='spotlight',
+        cues=[{'start': 0.2, 'end': 2.8, 'text': '这种手把手的方式非常有效', 'original': ''}],
+        speakers=[],
+        tags=[{'at': 0.5, 'text': '手把手'}],
+    )
+    bodies = _caption_bodies(pr.scene_ass(pkg, [scene], 0))
+    assert len(bodies) == 1
+    _assert_valid_ass_text(bodies[0])
+    assert f'{{\\c{pr.ACCENT}}}手把手{{\\c{pr.WHITE}}}' in bodies[0]
+
+
+@pytest.mark.parametrize('cue_text,first_token', [
+    ('İzmir izmir', 'İzmir'),
+    ('Izmir izmir', 'Izmir'),
+])
+def test_boxed_turkish_highlight_colours_only_first_occurrence_despite_unicode_lower(cue_text, first_token):
+    scene = Scene(id='s1', label='s1', start=0.0, end=4.0)
+    pkg = _packaging(
+        template='podcast_en',
+        audience_language='tr',
+        source_language='tr',
+        style='boxed',
+        cues=[{'start': 0.2, 'end': 3.8, 'text': cue_text, 'original': ''}],
+        speakers=[],
+        tags=[],
+        highlights=[{'at': 0.5, 'text': 'izmir'}],
+    )
+    bodies = _caption_bodies(pr.scene_ass(pkg, [scene], 0))
+    assert len(bodies) == 1
+    _assert_valid_ass_text(bodies[0])
+    assert bodies[0].count(f'{{\\c{pr.ACCENT}}}') == 1
+    assert f'{{\\c{pr.ACCENT}}}{first_token}{{\\c{pr.WHITE}}} izmir' in bodies[0]
+
+
+def test_non_karaoke_highlights_guard_ascii_edges_without_blocking_cjk_adjacency():
+    scene = Scene(id='s1', label='s1', start=0.0, end=5.0)
+    pkg = _packaging(
+        template='podcast_en',
+        audience_language='zh',
+        source_language='zh',
+        style='pop',
+        cues=[
+            {'start': 0.2, 'end': 2.0, 'text': 'EMAIL 和 AI', 'original': ''},
+            {'start': 2.2, 'end': 4.5, 'text': '我们用AI写', 'original': ''},
+        ],
+        speakers=[],
+        tags=[],
+        highlights=[
+            {'at': 0.5, 'text': 'AI'},
+            {'at': 2.5, 'text': 'AI'},
+        ],
+    )
+    bodies = _caption_bodies(pr.scene_ass(pkg, [scene], 0))
+    assert len(bodies) == 2
+    for body in bodies:
+        _assert_valid_ass_text(body)
+        assert body.count(f'{{\\c{pr.ACCENT}}}') == 1
+
+    assert f'EMAIL 和 {{\\c{pr.ACCENT}}}AI{{\\c{pr.WHITE}}}' in bodies[0]
+    assert f'我们用{{\\c{pr.ACCENT}}}AI{{\\c{pr.WHITE}}}写' in bodies[1]
+
+
+def test_overlapping_phrases_at_different_start_positions_prefer_longer_phrase():
+    scene = Scene(id='s1', label='s1', start=0.0, end=6.0)
+    spotlight_pkg = _packaging(
+        template='interview_zh',
+        audience_language='zh',
+        source_language='en',
+        style='spotlight',
+        cues=[
+            {'start': 0.2, 'end': 2.8, 'text': '中国人民银行', 'original': ''},
+            {'start': 3.0, 'end': 5.8, 'text': '中国人去中国人民银行', 'original': ''},
+        ],
+        speakers=[],
+        tags=[
+            {'at': 0.5, 'text': '中国人'},
+            {'at': 0.5, 'text': '人民银行'},
+        ],
+    )
+    spotlight_bodies = _caption_bodies(pr.scene_ass(spotlight_pkg, [scene], 0))
+    assert len(spotlight_bodies) == 2
+    for body in spotlight_bodies:
+        _assert_valid_ass_text(body)
+    assert f'中国{{\\c{pr.ACCENT}}}人民银行{{\\c{pr.WHITE}}}' in spotlight_bodies[0]
+    assert spotlight_bodies[0].count(f'{{\\c{pr.ACCENT}}}') == 1
+    assert (
+        f'{{\\c{pr.ACCENT}}}中国人{{\\c{pr.WHITE}}}去中国{{\\c{pr.ACCENT}}}人民银行{{\\c{pr.WHITE}}}'
+        in spotlight_bodies[1]
+    )
+
+    highlight_pkg = _packaging(
+        template='podcast_en',
+        audience_language='zh',
+        source_language='zh',
+        style='pop',
+        cues=[
+            {'start': 0.2, 'end': 2.8, 'text': '中国人民银行', 'original': ''},
+            {'start': 3.0, 'end': 5.8, 'text': '中国人去中国人民银行', 'original': ''},
+        ],
+        speakers=[],
+        tags=[],
+        highlights=[
+            {'at': 0.5, 'text': '中国人'},
+            {'at': 0.5, 'text': '人民银行'},
+            {'at': 3.5, 'text': '中国人'},
+            {'at': 3.5, 'text': '人民银行'},
+        ],
+    )
+    highlight_bodies = _caption_bodies(pr.scene_ass(highlight_pkg, [scene], 0))
+    assert len(highlight_bodies) == 2
+    for body in highlight_bodies:
+        _assert_valid_ass_text(body)
+    assert f'中国{{\\c{pr.ACCENT}}}人民银行{{\\c{pr.WHITE}}}' in highlight_bodies[0]
+    assert highlight_bodies[0].count(f'{{\\c{pr.ACCENT}}}') == 1
+    assert (
+        f'{{\\c{pr.ACCENT}}}中国人{{\\c{pr.WHITE}}}去中国{{\\c{pr.ACCENT}}}人民银行{{\\c{pr.WHITE}}}'
+        in highlight_bodies[1]
+    )
+
+
+def test_rejected_overlapping_match_resumes_at_next_char_for_repeated_tokens():
+    scene = Scene(id='s1', label='s1', start=0.0, end=4.0)
+    spotlight_pkg = _packaging(
+        template='interview_zh',
+        audience_language='zh',
+        source_language='en',
+        style='spotlight',
+        cues=[{'start': 0.2, 'end': 3.8, 'text': '哈哈哈哈哈', 'original': ''}],
+        speakers=[],
+        tags=[
+            {'at': 0.5, 'text': '哈哈哈'},
+            {'at': 0.5, 'text': '哈哈'},
+        ],
+    )
+    spotlight_bodies = _caption_bodies(pr.scene_ass(spotlight_pkg, [scene], 0))
+    assert len(spotlight_bodies) == 1
+    _assert_valid_ass_text(spotlight_bodies[0])
+    assert (
+        f'{{\\c{pr.ACCENT}}}哈哈哈{{\\c{pr.WHITE}}}{{\\c{pr.ACCENT}}}哈哈{{\\c{pr.WHITE}}}'
+        in spotlight_bodies[0]
+    )
+
+    highlight_pkg = _packaging(
+        template='podcast_en',
+        audience_language='zh',
+        source_language='zh',
+        style='pop',
+        cues=[{'start': 0.2, 'end': 3.8, 'text': '哈哈哈哈哈', 'original': ''}],
+        speakers=[],
+        tags=[],
+        highlights=[
+            {'at': 0.5, 'text': '哈哈哈'},
+            {'at': 0.5, 'text': '哈哈'},
+        ],
+    )
+    highlight_bodies = _caption_bodies(pr.scene_ass(highlight_pkg, [scene], 0))
+    assert len(highlight_bodies) == 1
+    _assert_valid_ass_text(highlight_bodies[0])
+    assert (
+        f'{{\\c{pr.ACCENT}}}哈哈哈{{\\c{pr.WHITE}}}{{\\c{pr.ACCENT}}}哈哈{{\\c{pr.WHITE}}}'
+        in highlight_bodies[0]
+    )

@@ -84,13 +84,82 @@ def _limit(font_size: int, usable_width: int = 920) -> float:
     return usable_width / font_size
 
 
-def _emphasize(text: str, phrases: list[str], accent: str = ACCENT) -> str:
-    """Colour phrases (already escaped) in the accent blue inside an escaped caption."""
-    for phrase in sorted({p for p in phrases if p}, key=len, reverse=True):
+_ASS_PROTECTED_RE = re.compile(r'(\{[^}]*\}|\\[Nnh])')
+_WORD_CHAR_RE = re.compile(r'\w')
+_ASCII_ALNUM_RE = re.compile(r'[A-Za-z0-9]')
+
+
+def _emphasize(
+    text: str,
+    phrases: list[str],
+    accent: str = ACCENT,
+    *,
+    ignore_case: bool = False,
+    word_boundary: bool = False,
+    ascii_edges: bool = False,
+) -> str:
+    """Colour phrases in ``accent`` inside an ASS-escaped caption without touching override tags or escapes."""
+    escaped: list[str] = []
+    seen: set[str] = set()
+    for phrase in phrases:
+        if not phrase:
+            continue
         safe = _esc(phrase)
-        if safe in text:
-            text = text.replace(safe, f'{{\\c{accent}}}{safe}{{\\c{WHITE}}}', 1)
-    return text
+        if not safe:
+            continue
+        key = safe.lower() if ignore_case else safe
+        if key not in seen:
+            seen.add(key)
+            escaped.append(safe)
+    if not escaped:
+        return text
+    escaped.sort(key=lambda item: (-len(item), item))
+    if word_boundary:
+        edge_re, edge_class = _WORD_CHAR_RE, r'\w'
+    elif ascii_edges:
+        edge_re, edge_class = _ASCII_ALNUM_RE, '[A-Za-z0-9]'
+    else:
+        edge_re, edge_class = None, ''
+    flags = re.IGNORECASE if ignore_case else 0
+    parts = _ASS_PROTECTED_RE.split(text)
+    spans_by_part: dict[int, list[tuple[int, int]]] = {}
+    for item in escaped:
+        if edge_re is not None:
+            prefix = f'(?<!{edge_class})' if edge_re.match(item[0]) else ''
+            suffix = f'(?!{edge_class})' if edge_re.match(item[-1]) else ''
+            pattern = re.compile(f'{prefix}{re.escape(item)}{suffix}', flags)
+        else:
+            pattern = re.compile(re.escape(item), flags)
+        for idx in range(0, len(parts), 2):
+            segment = parts[idx]
+            if not segment:
+                continue
+            occupied = spans_by_part.get(idx, ())
+            pos = 0
+            while (match := pattern.search(segment, pos)) is not None:
+                start, end = match.span()
+                if any(start < occ_end and occ_start < end for occ_start, occ_end in occupied):
+                    pos = start + 1
+                    continue
+                spans_by_part.setdefault(idx, []).append((start, end))
+                break
+            else:
+                continue
+            break
+    for idx, spans in spans_by_part.items():
+        segment = parts[idx]
+        spans.sort()
+        out: list[str] = []
+        cursor = 0
+        for start, end in spans:
+            if start > cursor:
+                out.append(segment[cursor:start])
+            out.append(f'{{\\c{accent}}}{segment[start:end]}{{\\c{WHITE}}}')
+            cursor = end
+        if cursor < len(segment):
+            out.append(segment[cursor:])
+        parts[idx] = ''.join(out)
+    return ''.join(parts)
 
 
 def _header(
@@ -450,10 +519,11 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
             bilingual_sec = orig_fmt if bilingual_active else ''
             for s, e, text, original in timed_screens(spoken_fmt, start, end, _limit(size, usable_w) / 0.95, bilingual_sec, _limit(orig_size, usable_w)):
                 body = _esc_lines(without_ending_punctuation(text) if strip_caption_punctuation else text)
-                if packaging.audience_language in non_karaoke_langs:
-                    body = _emphasize(body, list(highlights), accent)
-                for word in highlights:
-                    body = re.sub(rf'(?i)\b({re.escape(_esc(word))})\b', lambda m: f'{{\\c{accent}}}{m.group(1)}{{\\c{WHITE}}}', body, count=1)
+                if highlights:
+                    if packaging.audience_language in non_karaoke_langs:
+                        body = _emphasize(body, list(highlights), accent, ignore_case=True, ascii_edges=True)
+                    else:
+                        body = _emphasize(body, list(highlights), accent, ignore_case=True, word_boundary=True)
                 add_caption(2, s, e, caption_style, f'{{\\an2\\pos({cx},{y})\\fad(90,90)}}{body}')
                 if original:
                     if strip_caption_punctuation:
