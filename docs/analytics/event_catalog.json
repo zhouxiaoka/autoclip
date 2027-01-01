@@ -2672,7 +2672,8 @@
           "type": "string",
           "enum": [
             "settings",
-            "onboarding"
+            "onboarding",
+            "home_setup"
           ],
           "description": "UI surface that initiated ChatGPT OAuth sign-in."
         }
@@ -2733,6 +2734,16 @@
         "has_callback_client_id": {
           "type": "boolean",
           "description": "Whether the OAuth loopback callback included a dynamically issued client_id."
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "token_exchange",
+            "refresh",
+            "callback",
+            "discovery"
+          ],
+          "description": "OAuth lifecycle stage where the attempt terminated or failed."
         }
       }
     }

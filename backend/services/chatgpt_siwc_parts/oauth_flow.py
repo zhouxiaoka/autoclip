@@ -29,6 +29,10 @@ def _emit_siwc_event(event: str, properties: dict[str, Any]) -> None:
         pass
 
 
+_VALID_OAUTH_SURFACES = frozenset({"home_setup", "settings"})
+_VALID_OAUTH_STAGES = frozenset({"token_exchange", "refresh", "callback", "discovery"})
+
+
 def _emit_siwc_finished(
     flow: dict[str, Any],
     outcome: str,
@@ -36,6 +40,7 @@ def _emit_siwc_finished(
     reason: str | None = None,
     http_status: int | None = None,
     oauth_error: str | None = None,
+    stage: str | None = None,
 ) -> None:
     s = _siwc()
     with flow["lock"]:
@@ -57,6 +62,8 @@ def _emit_siwc_finished(
         props["http_status"] = http_status
     if isinstance(oauth_error, str) and oauth_error in s.OAUTH_ERROR_ENUM:
         props["oauth_error"] = oauth_error
+    if isinstance(stage, str) and stage in _VALID_OAUTH_STAGES:
+        props["stage"] = stage
     if reason:
         # Transport secret guard rejects payloads containing the substring "authorization".
         safe_code = "oauth_callback_failed" if "authorization" in str(reason).lower() else str(reason)
@@ -166,11 +173,12 @@ def _prune_attempts(now: Optional[float] = None) -> None:
         _emit_siwc_finished(flow, "expired", reason="attempt_expired")
 
 
-def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]:
+def begin_sign_in(connection_id: str = "chatgpt_subscription", *, surface: str = "settings") -> dict[str, Any]:
     """Start a local PKCE + loopback OAuth sign-in flow and return {attempt_id, auth_url, expires_in}."""
     s = _siwc()
     started_at = time.monotonic()
-    _emit_siwc_event("chatgpt_oauth_started", {"surface": "settings"})
+    norm_surface = surface if surface in _VALID_OAUTH_SURFACES else "settings"
+    _emit_siwc_event("chatgpt_oauth_started", {"surface": norm_surface})
     try:
         if not s.keychain_available():
             raise s.SIWCError(
@@ -187,6 +195,8 @@ def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]
                 "error_code": exc.code,
                 "duration_ms": max(0, int(round((time.monotonic() - started_at) * 1000))),
                 "callback_received": False,
+                "stage": "discovery",
+                **({"http_status": exc.http_status} if isinstance(exc.http_status, int) and 100 <= exc.http_status <= 599 else {}),
             },
         )
         raise
@@ -244,7 +254,7 @@ def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]
         try:
             redirect_uri = s._start_loopback_callback(flow, cfg.callback_port)
         except s.SIWCError as exc:
-            _emit_siwc_finished(flow, "error", reason=exc.code)
+            _emit_siwc_finished(flow, "error", reason=exc.code, stage="callback")
             raise
         flow["redirect_uri"] = redirect_uri
 
@@ -337,6 +347,7 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
         *,
         http_status: int | None = None,
         oauth_error: str | None = None,
+        stage: str | None = None,
     ) -> dict[str, Any]:
         with flow["lock"]:
             flow["result"] = result
@@ -345,9 +356,9 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
             flow["exchanging"] = False
         st = str(result.get("status") or "error")
         if st == "connected":
-            _emit_siwc_finished(flow, "success")
+            _emit_siwc_finished(flow, "success", stage=stage or "token_exchange")
         elif st == "cancelled":
-            _emit_siwc_finished(flow, "cancelled", reason="cancelled")
+            _emit_siwc_finished(flow, "cancelled", reason="cancelled", stage=stage)
         else:
             _emit_siwc_finished(
                 flow,
@@ -355,6 +366,7 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
                 reason=str(result.get("reason") or "unknown"),
                 http_status=http_status,
                 oauth_error=oauth_error,
+                stage=stage,
             )
         return dict(result)
 
@@ -367,7 +379,8 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
                     "status": "error",
                     "reason": reason,
                     "message": "ChatGPT sign-in was cancelled or denied in the browser." if err == "access_denied" else "ChatGPT sign-in did not complete.",
-                }
+                },
+                stage="callback",
             )
 
         cfg = s.get_config()
@@ -425,6 +438,7 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
                     {"status": "error", "reason": exc.code, "message": exc.message},
                     http_status=exc.http_status,
                     oauth_error=exc.oauth_error,
+                    stage="token_exchange",
                 )
 
             if flow["cancel"].is_set():

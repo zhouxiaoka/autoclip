@@ -926,7 +926,7 @@ def test_siwc_authorization_code_errors_never_report_subscription_reconnect(
     emitted: list[tuple[str, dict]] = []
     monkeypatch.setattr(llm_emit, "_submit_event", lambda ev, props: emitted.append((ev, dict(props))))
 
-    started = chatgpt_siwc.begin_sign_in("chatgpt_subscription")
+    started = chatgpt_siwc.begin_sign_in("chatgpt_subscription", surface="home_setup")
     attempt_id = started["attempt_id"]
     auth_qs = {k: v[0] for k, v in parse_qs(urlsplit(started["auth_url"]).query).items()}
     callback_url = (
@@ -964,6 +964,10 @@ def test_siwc_authorization_code_errors_never_report_subscription_reconnect(
     assert restarted_qs.get("agent_name_hint") == chatgpt_siwc.APP_NAME_HINT
     chatgpt_siwc.cancel_sign_in(restarted["attempt_id"])
 
+    started_events = [props for ev, props in emitted if ev == "chatgpt_oauth_started"]
+    assert started_events and started_events[0]["surface"] == "home_setup"
+    assert validate_event("chatgpt_oauth_started", started_events[0]) == []
+
     finished_events = [props for ev, props in emitted if ev == "chatgpt_oauth_finished" and props.get("outcome") == "error"]
     assert finished_events
     ev_props = finished_events[-1]
@@ -972,6 +976,7 @@ def test_siwc_authorization_code_errors_never_report_subscription_reconnect(
     assert ev_props["callback_received"] is True
     assert ev_props["has_callback_client_id"] is True
     assert ev_props["http_status"] == http_status
+    assert ev_props["stage"] == "token_exchange"
     if expected_oauth_error is not None:
         assert ev_props["oauth_error"] == expected_oauth_error
     else:
