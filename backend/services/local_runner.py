@@ -172,6 +172,13 @@ def configure_llm(override: LLMOverride) -> Dict[str, Any]:
     return info
 
 
+HEADLESS_LLM_HINT = (
+    "请设置环境变量 AUTOCLIP_API_KEY 并用 `AUTOCLIP_API_KEY=... autoclip run <video> --provider openai --model gpt-4o-mini` 指定模型"
+    "（或启动本机 Ollama / LM Studio），或使用免 API Key 零密钥链路："
+    "`autoclip ingest <video> --srt <srt>` → `autoclip render <project_id> --plan plan.json`。"
+)
+
+
 def check_llm_connection() -> Dict[str, Any]:
     """用当前全局 LLMManager 发一条最短请求，返回 {ok, provider, model, error}."""
     from backend.core.llm_manager import get_llm_manager
@@ -181,7 +188,7 @@ def check_llm_connection() -> Dict[str, Any]:
         return {
             "ok": False,
             **info,
-            "error": "未配置 API Key。需要自备密钥，到「设置 → 服务商与模型」填写提供商、密钥和模型名后再测试连接。",
+            "error": f"未配置 API Key。需要自备密钥：{HEADLESS_LLM_HINT}",
         }
     base_url = info.get("base_url")
     if base_url:
@@ -203,7 +210,7 @@ def check_llm_connection() -> Dict[str, Any]:
         return {
             "ok": ok,
             **info,
-            "error": None if ok else "连接测试失败。请到「设置 → 服务商与模型」核对自备的密钥和模型名后再试。",
+            "error": None if ok else f"连接测试失败。请核对环境变量 AUTOCLIP_API_KEY / 提供商 / 模型名后重试；{HEADLESS_LLM_HINT}",
             **({"context_hint": hint} if hint else {}),
         }
     except Exception as e:  # noqa: BLE001
@@ -587,7 +594,52 @@ def environment_report() -> Dict[str, Any]:
         report["whisper"] = {"ok": st.get("status") == "installed", "status": st.get("status"), "models_dir": str(whisper_runtime.get_models_dir())}
     except Exception as e:  # noqa: BLE001
         report["whisper"] = {"ok": False, "error": str(e)}
+    try:
+        from backend.services import packaging_runtime
+
+        pst = packaging_runtime.get_status()
+        browser_info = pst.get("browser") if isinstance(pst.get("browser"), dict) else {}
+        browser_ready = bool(browser_info.get("ready", False))
+        pkg_installed = bool(packaging_runtime.is_installed())
+        pkg_ok = bool(pkg_installed and browser_ready)
+        pw_version = None
+        if pkg_installed:
+            try:
+                import importlib.metadata
+
+                packaging_runtime.ensure_on_path()
+                pw_version = importlib.metadata.version("playwright")
+            except Exception:  # noqa: BLE001
+                pw_version = None
+        report["packaging"] = {
+            "ok": pkg_ok,
+            "status": pst.get("status") or ("installed" if pkg_ok else "not_installed"),
+            "installed": pkg_installed,
+            "browser_ready": browser_ready,
+            "playwright_version": pw_version,
+            "install_command": "autoclip runtime install packaging",
+        }
+    except Exception as e:  # noqa: BLE001
+        report["packaging"] = {
+            "ok": False,
+            "status": "error",
+            "installed": False,
+            "browser_ready": False,
+            "playwright_version": None,
+            "install_command": "autoclip runtime install packaging",
+            "error": str(e),
+        }
     report["llm"] = check_llm_connection()
+    ff_ok = bool(report["ffmpeg"].get("ok"))
+    pkg_ready = bool(report["packaging"].get("ok"))
+    report["zero_key_render"] = {
+        "ok": ff_ok,
+        "html_templates_ready": bool(ff_ok and pkg_ready),
+        "note": (
+            "自带 SRT 时无需 LLM API Key：可直接运行 `autoclip ingest <video> --srt <srt>` → `autoclip render <project_id> --plan plan.json`"
+            + ("" if pkg_ready else "（HTML/V3 模板需先运行 `autoclip runtime install packaging`）")
+        ),
+    }
     try:
         # Same visual check as the app's readiness (capability=auto resolves like the pipeline).
         from backend.services import ai_model_settings as ai_models
