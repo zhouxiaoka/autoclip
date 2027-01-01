@@ -230,11 +230,17 @@
     },
     "output_branding_save_requested": {
       "status": "keep",
-      "domain": "setup"
+      "domain": "setup",
+      "optional_properties": {
+        "entrypoint": "output_card|settings"
+      }
     },
     "output_branding_save_finished": {
       "status": "keep",
-      "domain": "setup"
+      "domain": "setup",
+      "optional_properties": {
+        "entrypoint": "output_card|settings"
+      }
     },
     "provider_validation_finished": {
       "status": "core",

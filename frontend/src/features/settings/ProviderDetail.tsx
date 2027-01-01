@@ -204,6 +204,8 @@ export default function ProviderDetail({
               <SubscriptionProviderDetail
                 connection={connection}
                 signInDisabled={!chatgptSubscriptionEnabled}
+                onSwitchToApiKey={onBack}
+                onSwitchProvider={onSwitchProvider}
                 onConnected={({ connectionId, accountLabel, models: fetchedModels, supportsVision }) => {
                   const defaultModel = fetchedModels[0]?.id || preset.default_model || 'gpt-5'
                   const patch: Partial<Connection> = {

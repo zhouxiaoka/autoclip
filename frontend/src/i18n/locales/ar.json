@@ -3441,5 +3441,21 @@
   "studio.outro.disabled_for_future": "تم إيقاف الخاتمة (يسري على التصديرات الجديدة)",
   "studio.outro.disable_inline": "إيقاف الخاتمة",
   "studio.outro.enable_inline": "إعادة التفعيل",
-  "studio.outro.toggle_failed": "تعذر تحديث إعداد الخاتمة."
+  "studio.outro.toggle_failed": "تعذر تحديث إعداد الخاتمة.",
+  "settings.providers.chatgpt_subscription.plan_requirement_short": "يتطلب اشتراك ChatGPT Plus / Pro / Team (الحسابات المجانية غير مدعومة)",
+  "settings.providers.chatgpt_subscription.plan_requirement": "يتطلب اشتراكاً نشطاً في ChatGPT Plus أو Pro أو Team (الحسابات المجانية غير مدعومة). بدون اشتراك مدفوع، استخدم مفتاح API أو نموذجاً مجانياً.",
+  "settings.providers.chatgpt_subscription.retry_sign_in": "إعادة تسجيل الدخول",
+  "settings.providers.chatgpt_subscription.fallback_api_key": "استخدام مفتاح API / نموذج مجاني",
+  "settings.providers.chatgpt_subscription.rescue_gemini": "التبديل إلى Gemini (حصة مجانية)",
+  "settings.providers.chatgpt_subscription.rescue_ollama": "التبديل إلى Ollama (محلي)",
+  "settings.providers.chatgpt_subscription.rescue_apimart": "التبديل إلى APIMart",
+  "settings.providers.chatgpt_subscription.error_invalid_grant": "انتهت صلاحية رمز التفويض أو تم استخدامه مسبقاً. أعد تسجيل الدخول أو اختر بديلاً أدناه.",
+  "settings.providers.chatgpt_subscription.error_invalid_client": "فشل التحقق من عميل ChatGPT. أعد المحاولة أو استخدم مفتاح API / نموذجاً مجانياً أدناه.",
+  "settings.providers.chatgpt_subscription.error_plan_ineligible": "لا يملك هذا الحساب اشتراك ChatGPT Plus / Pro / Team مؤهلاً (الحسابات المجانية غير مدعومة). اختر بديلاً أدناه.",
+  "settings.providers.chatgpt_subscription.error_access_denied": "تم إلغاء أو رفض تفويض المتصفح. أعد المحاولة أو انتقل إلى بديل أدناه.",
+  "settings.providers.chatgpt_subscription.error_expired": "انتهت مهلة تسجيل الدخول عبر المتصفح. أعد المحاولة وأكد في المتصفح.",
+  "studio.packaging_runtime.project_banner_title": "تم خفض {{count}} مقطع(مقاطع) إلى ترجمة قياسية لعدم توفر محرك التصيير HD (Chromium)",
+  "studio.packaging_runtime.project_banner_desc": "ثبّته بنقرة واحدة لإعادة تصيير المقاطع المخفضة تلقائياً بقوالب HD ومنع خفض الدفعات القادمة.",
+  "studio.packaging_runtime.project_banner_cta": "تثبيت محرك HD وإعادة التصيير",
+  "studio.packaging_runtime.project_banner_rerendering": "جارٍ إعادة تصيير المقاطع…"
 }

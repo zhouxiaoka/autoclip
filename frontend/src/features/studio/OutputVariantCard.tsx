@@ -403,7 +403,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job: init
   const showPackagingRuntimeRepair = Boolean(
     completed
     && job?.result?.template_render?.downgraded
-    && job.result.template_render.downgrade_reason === 'missing_runtime'
+    && (job.result.template_render.downgrade_reason === 'missing_runtime' || job.result.template_render.downgrade_reason === 'chromium_missing')
     && !hasAutoMotionMissingPackagingBanner
     && (draft?.id || variant.draft_id || job?.draft_id),
   )
@@ -603,21 +603,28 @@ export default function OutputVariantCard({ projectId, variant, draft, job: init
                     : t('automotion.beta.fallback')}
         </p>
       )}
-      {hasOutro && <p className="studio-output-hint" data-testid="variant-outro-hint">
+      {hasOutro && <p className="studio-output-hint studio-outro-bar" data-testid="variant-outro-hint" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
         {outroEnabled ? t('包含 Made with AutoClip 片尾') : t('studio.outro.disabled_for_future')}
-        {' · '}
         <button
           type="button"
-          className="ac-link"
-          style={{ background: 'none', border: 'none', padding: 0, cursor: outroBusy ? 'wait' : 'pointer', font: 'inherit' }}
+          role="switch"
+          aria-checked={outroEnabled}
+          className="ac-link studio-outro-pill-btn"
+          style={{
+            background: outroEnabled ? 'rgba(90, 139, 255, 0.10)' : 'rgba(128, 128, 128, 0.12)',
+            border: '1px solid currentColor',
+            borderRadius: 999,
+            padding: '1px 8px',
+            cursor: outroBusy ? 'wait' : 'pointer',
+            font: 'inherit',
+            fontWeight: 500,
+          }}
           disabled={outroBusy}
-          aria-pressed={!outroEnabled}
           data-testid="variant-outro-toggle-btn"
           onClick={() => void handleToggleOutro()}
         >
           {outroEnabled ? t('studio.outro.disable_inline') : t('studio.outro.enable_inline')}
         </button>
-        {' · '}
         <Link className="ac-link" to="/settings?section=outro">{t('设置')}</Link>
       </p>}
       {draft?.fallback_origin === 'local_quick_cut' && <p className="studio-output-hint">{t('快速保底成片 · 可编辑导出')}</p>}

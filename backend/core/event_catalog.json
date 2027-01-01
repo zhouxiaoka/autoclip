@@ -792,7 +792,16 @@
           "status": "keep"
         },
         "output_branding_save": {
-          "status": "keep"
+          "status": "keep",
+          "optional_properties": {
+            "entrypoint": {
+              "description": "Surface where the brand outro preference was toggled.",
+              "enum": [
+                "output_card",
+                "settings"
+              ]
+            }
+          }
         }
       }
     },

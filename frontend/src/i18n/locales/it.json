@@ -3441,5 +3441,21 @@
   "studio.outro.disabled_for_future": "Outro disattivato (si applica alle nuove esportazioni)",
   "studio.outro.disable_inline": "Disattiva outro",
   "studio.outro.enable_inline": "Riattiva",
-  "studio.outro.toggle_failed": "Impossibile aggiornare l’impostazione outro."
+  "studio.outro.toggle_failed": "Impossibile aggiornare l’impostazione outro.",
+  "settings.providers.chatgpt_subscription.plan_requirement_short": "Richiede ChatGPT Plus / Pro / Team (account gratuiti non supportati)",
+  "settings.providers.chatgpt_subscription.plan_requirement": "Richiede un abbonamento attivo ChatGPT Plus, Pro o Team (gli account gratuiti non sono supportati). Altrimenti usa una chiave API o un modello gratuito.",
+  "settings.providers.chatgpt_subscription.retry_sign_in": "Riprova accesso",
+  "settings.providers.chatgpt_subscription.fallback_api_key": "Usa chiave API / Modello gratuito",
+  "settings.providers.chatgpt_subscription.rescue_gemini": "Passa a Gemini (piano gratuito)",
+  "settings.providers.chatgpt_subscription.rescue_ollama": "Passa a Ollama (locale)",
+  "settings.providers.chatgpt_subscription.rescue_apimart": "Passa ad APIMart",
+  "settings.providers.chatgpt_subscription.error_invalid_grant": "Il codice di autorizzazione è scaduto o già usato. Riprova ad accedere o scegli un’alternativa qui sotto.",
+  "settings.providers.chatgpt_subscription.error_invalid_client": "Verifica client ChatGPT non riuscita. Riprova o usa una chiave API / modello gratuito qui sotto.",
+  "settings.providers.chatgpt_subscription.error_plan_ineligible": "Nessun abbonamento ChatGPT Plus / Pro / Team idoneo rilevato (account gratuiti non supportati). Scegli un’alternativa qui sotto.",
+  "settings.providers.chatgpt_subscription.error_access_denied": "Autorizzazione nel browser annullata o rifiutata (anche gli account gratuiti possono essere rifiutati). Riprova o cambia qui sotto.",
+  "settings.providers.chatgpt_subscription.error_expired": "Accesso nel browser scaduto. Riprova e conferma nel browser.",
+  "studio.packaging_runtime.project_banner_title": "{{count}} clip degradati a sottotitoli standard perché manca il motore di rendering HD (Chromium)",
+  "studio.packaging_runtime.project_banner_desc": "Installalo con un clic per riesportare automaticamente i clip degradati in HD ed evitare futuri degradi.",
+  "studio.packaging_runtime.project_banner_cta": "Installa motore HD e riesporta",
+  "studio.packaging_runtime.project_banner_rerendering": "Riesportazione clip in corso…"
 }

@@ -188,7 +188,7 @@ export default function FirstRunSetup({
   const goChatGPTSubscription = () => {
     action('open_settings', 'chatgpt_subscription')
     setOpen(false)
-    navigate('/settings?section=ai&return_import=1&provider=chatgpt_subscription', { state: { settingsEntry: 'home_setup' } })
+    navigate('/settings?section=ai&return_import=1&provider=chatgpt_subscription&surface=home_setup', { state: { settingsEntry: 'home_setup' } })
   }
   const ollamaReady = Boolean(m.localOllama?.available && m.localOllama.recommended_model)
   const showZeroKey = Boolean(m.chatgptSubscriptionAvailable) || ollamaReady
@@ -372,6 +372,11 @@ export default function FirstRunSetup({
                 </Btn>
               )}
             </div>
+            {m.chatgptSubscriptionAvailable && (
+              <p className="ac-note" data-testid="first-run-chatgpt-plan-note" style={{ marginTop: 6 }}>
+                {t('settings.providers.chatgpt_subscription.plan_requirement_short')}
+              </p>
+            )}
           </div>}
           {m.error && <p className="studio-error" role="alert">{m.error}</p>}
           <p className="ac-note">{t('可随时在设置中更换')}</p>

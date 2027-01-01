@@ -3441,5 +3441,21 @@
   "studio.outro.disabled_for_future": "Plansza końcowa wyłączona (dotyczy nowych eksportów)",
   "studio.outro.disable_inline": "Wyłącz outro",
   "studio.outro.enable_inline": "Włącz ponownie",
-  "studio.outro.toggle_failed": "Nie udało się zaktualizować ustawienia outro."
+  "studio.outro.toggle_failed": "Nie udało się zaktualizować ustawienia outro.",
+  "settings.providers.chatgpt_subscription.plan_requirement_short": "Wymaga ChatGPT Plus / Pro / Team (darmowe konta nieobsługiwane)",
+  "settings.providers.chatgpt_subscription.plan_requirement": "Wymaga aktywnej subskrypcji ChatGPT Plus, Pro lub Team (darmowe konta nie są obsługiwane). Bez planu użyj klucza API lub darmowego modelu.",
+  "settings.providers.chatgpt_subscription.retry_sign_in": "Zaloguj ponownie",
+  "settings.providers.chatgpt_subscription.fallback_api_key": "Użyj klucza API / darmowego modelu",
+  "settings.providers.chatgpt_subscription.rescue_gemini": "Przełącz na Gemini (darmowy limit)",
+  "settings.providers.chatgpt_subscription.rescue_ollama": "Przełącz na Ollama (lokalnie)",
+  "settings.providers.chatgpt_subscription.rescue_apimart": "Przełącz na APIMart",
+  "settings.providers.chatgpt_subscription.error_invalid_grant": "Kod autoryzacji wygasł lub został już użyty. Zaloguj się ponownie lub wybierz alternatywę poniżej.",
+  "settings.providers.chatgpt_subscription.error_invalid_client": "Weryfikacja klienta ChatGPT nie powiodła się. Spróbuj ponownie lub wybierz klucz API / darmowy model poniżej.",
+  "settings.providers.chatgpt_subscription.error_plan_ineligible": "To konto nie ma uprawnionej subskrypcji ChatGPT Plus / Pro / Team (darmowe konta nie są obsługiwane). Wybierz alternatywę poniżej.",
+  "settings.providers.chatgpt_subscription.error_access_denied": "Autoryzacja w przeglądarce została anulowana lub odrzucona. Spróbuj ponownie lub przełącz poniżej.",
+  "settings.providers.chatgpt_subscription.error_expired": "Przekroczono czas logowania w przeglądarce. Spróbuj ponownie i potwierdź w przeglądarce.",
+  "studio.packaging_runtime.project_banner_title": "{{count}} klip(ów) obniżono do standardowych napisów z powodu braku silnika HD (Chromium)",
+  "studio.packaging_runtime.project_banner_desc": "Zainstaluj jednym kliknięciem, aby automatycznie ponownie wyrenderować klipy w HD i uniknąć kolejnych obniżeń.",
+  "studio.packaging_runtime.project_banner_cta": "Zainstaluj silnik HD i wyrenderuj ponownie",
+  "studio.packaging_runtime.project_banner_rerendering": "Ponowne renderowanie klipów…"
 }

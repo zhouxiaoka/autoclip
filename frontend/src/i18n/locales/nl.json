@@ -3441,5 +3441,21 @@
   "studio.outro.disabled_for_future": "Outro uitgeschakeld (geldt voor nieuwe exports)",
   "studio.outro.disable_inline": "Outro uitschakelen",
   "studio.outro.enable_inline": "Weer inschakelen",
-  "studio.outro.toggle_failed": "Kon outro-instelling niet bijwerken."
+  "studio.outro.toggle_failed": "Kon outro-instelling niet bijwerken.",
+  "settings.providers.chatgpt_subscription.plan_requirement_short": "Vereist ChatGPT Plus / Pro / Team (gratis accounts niet ondersteund)",
+  "settings.providers.chatgpt_subscription.plan_requirement": "Vereist een actief ChatGPT Plus-, Pro- of Team-abonnement (gratis accounts worden niet ondersteund). Gebruik anders een API-sleutel of gratis model.",
+  "settings.providers.chatgpt_subscription.retry_sign_in": "Opnieuw inloggen",
+  "settings.providers.chatgpt_subscription.fallback_api_key": "Gebruik API-sleutel / Gratis model",
+  "settings.providers.chatgpt_subscription.rescue_gemini": "Schakel over naar Gemini (gratis)",
+  "settings.providers.chatgpt_subscription.rescue_ollama": "Schakel over naar Ollama (lokaal)",
+  "settings.providers.chatgpt_subscription.rescue_apimart": "Schakel over naar APIMart",
+  "settings.providers.chatgpt_subscription.error_invalid_grant": "Deze autorisatiecode is verlopen of al gebruikt. Log opnieuw in of kies hieronder een alternatief.",
+  "settings.providers.chatgpt_subscription.error_invalid_client": "Verificatie van ChatGPT-client mislukt. Probeer opnieuw of gebruik hieronder een API-sleutel / gratis model.",
+  "settings.providers.chatgpt_subscription.error_plan_ineligible": "Geen geldig ChatGPT Plus / Pro / Team-abonnement gevonden (gratis accounts niet ondersteund). Kies hieronder een alternatief.",
+  "settings.providers.chatgpt_subscription.error_access_denied": "Browserautorisatie geannuleerd of geweigerd (gratis accounts kunnen worden geweigerd). Probeer opnieuw of wissel hieronder.",
+  "settings.providers.chatgpt_subscription.error_expired": "Browser-inloggen is verlopen. Klik op Opnieuw inloggen en bevestig in je browser.",
+  "studio.packaging_runtime.project_banner_title": "{{count}} clip(s) teruggevallen op standaardondertitels omdat de HD-renderengine (Chromium) ontbreekt",
+  "studio.packaging_runtime.project_banner_desc": "Installeer met één klik om teruggevallen clips automatisch opnieuw in HD te renderen en toekomstige terugval te voorkomen.",
+  "studio.packaging_runtime.project_banner_cta": "HD-renderengine installeren & opnieuw renderen",
+  "studio.packaging_runtime.project_banner_rerendering": "Clips opnieuw renderen…"
 }

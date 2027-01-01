@@ -3441,5 +3441,21 @@
   "studio.outro.disabled_for_future": "ปิดท้ายคลิปแล้ว (มีผลกับการส่งออกครั้งถัดไป)",
   "studio.outro.disable_inline": "ปิดท้ายคลิป",
   "studio.outro.enable_inline": "เปิดอีกครั้ง",
-  "studio.outro.toggle_failed": "ไม่สามารถอัปเดตการตั้งค่าท้ายคลิปได้"
+  "studio.outro.toggle_failed": "ไม่สามารถอัปเดตการตั้งค่าท้ายคลิปได้",
+  "settings.providers.chatgpt_subscription.plan_requirement_short": "ต้องใช้ ChatGPT Plus / Pro / Team (บัญชีฟรีใช้งานไม่ได้)",
+  "settings.providers.chatgpt_subscription.plan_requirement": "ต้องมีสมาชิก ChatGPT Plus, Pro หรือ Team ที่ใช้งานอยู่ (บัญชีฟรีไม่รองรับ) หากไม่มีแผนแบบชำระเงิน ให้ใช้ API Key หรือโมเดลฟรีแทน",
+  "settings.providers.chatgpt_subscription.retry_sign_in": "เข้าสู่ระบบอีกครั้ง",
+  "settings.providers.chatgpt_subscription.fallback_api_key": "ใช้ API Key / โมเดลฟรี",
+  "settings.providers.chatgpt_subscription.rescue_gemini": "สลับไปใช้ Gemini (มีโควตาฟรี)",
+  "settings.providers.chatgpt_subscription.rescue_ollama": "สลับไปใช้ Ollama (ในเครื่อง)",
+  "settings.providers.chatgpt_subscription.rescue_apimart": "สลับไปใช้ APIMart",
+  "settings.providers.chatgpt_subscription.error_invalid_grant": "รหัสยืนยันหมดอายุหรือถูกใช้แล้ว โปรดเข้าสู่ระบบอีกครั้งหรือเลือกทางเลือกด้านล่าง",
+  "settings.providers.chatgpt_subscription.error_invalid_client": "ตรวจสอบไคลเอนต์ ChatGPT ไม่ผ่าน โปรดลองอีกครั้งหรือใช้ API Key / โมเดลฟรีด้านล่าง",
+  "settings.providers.chatgpt_subscription.error_plan_ineligible": "บัญชีนี้ไม่มีสมาชิก ChatGPT Plus / Pro / Team ที่รองรับ (ไม่รองรับบัญชีฟรี) โปรดเลือกทางเลือกด้านล่าง",
+  "settings.providers.chatgpt_subscription.error_access_denied": "การอนุญาตในเบราว์เซอร์ถูกยกเลิกหรือปฏิเสธ ลองอีกครั้งหรือสลับผู้ให้บริการด้านล่าง",
+  "settings.providers.chatgpt_subscription.error_expired": "หมดเวลาเข้าสู่ระบบผ่านเบราว์เซอร์ โปรดลองอีกครั้งและยืนยันในเบราว์เซอร์",
+  "studio.packaging_runtime.project_banner_title": "{{count}} คลิปลดระดับเป็นคำบรรยายมาตรฐานเพราะขาดเอนจินเรนเดอร์ HD (Chromium)",
+  "studio.packaging_runtime.project_banner_desc": "ติดตั้งในคลิกเดียวเพื่อเรนเดอร์คลิปที่ลดระดับใหม่ด้วยเทมเพลต HD อัตโนมัติและป้องกันไม่ให้ชุดถัดไปลดระดับ",
+  "studio.packaging_runtime.project_banner_cta": "ติดตั้งเอนจินเรนเดอร์ HD และเรนเดอร์ใหม่",
+  "studio.packaging_runtime.project_banner_rerendering": "กำลังเรนเดอร์คลิปใหม่…"
 }

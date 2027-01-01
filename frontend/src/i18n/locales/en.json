@@ -3441,5 +3441,21 @@
   "studio.outro.disabled_for_future": "Outro turned off (applies to new exports & re-renders)",
   "studio.outro.disable_inline": "Turn off outro",
   "studio.outro.enable_inline": "Turn back on",
-  "studio.outro.toggle_failed": "Could not update outro setting. Please try again."
+  "studio.outro.toggle_failed": "Could not update outro setting. Please try again.",
+  "settings.providers.chatgpt_subscription.plan_requirement_short": "Requires ChatGPT Plus / Pro / Team (Free accounts not supported)",
+  "settings.providers.chatgpt_subscription.plan_requirement": "Requires an active ChatGPT Plus, Pro, or Team subscription (Free accounts are not supported for direct quota). Without a paid plan, use an API Key or free model instead.",
+  "settings.providers.chatgpt_subscription.retry_sign_in": "Retry sign-in",
+  "settings.providers.chatgpt_subscription.fallback_api_key": "Use API Key / Free model",
+  "settings.providers.chatgpt_subscription.rescue_gemini": "Switch to Gemini (Free tier)",
+  "settings.providers.chatgpt_subscription.rescue_ollama": "Switch to Ollama (Local)",
+  "settings.providers.chatgpt_subscription.rescue_apimart": "Switch to APIMart",
+  "settings.providers.chatgpt_subscription.error_invalid_grant": "This sign-in authorization code expired or was already used. Click Retry sign-in, or switch to a free / API Key provider below.",
+  "settings.providers.chatgpt_subscription.error_invalid_client": "ChatGPT subscription client verification failed. Please retry or switch to an API Key / free model below.",
+  "settings.providers.chatgpt_subscription.error_plan_ineligible": "This account does not have an eligible ChatGPT Plus / Pro / Team subscription (Free accounts are not supported). Upgrade or switch to a free / API Key provider below.",
+  "settings.providers.chatgpt_subscription.error_access_denied": "Browser sign-in was cancelled or declined (Free accounts may also be rejected). Retry sign-in or switch to a free / API Key provider below.",
+  "settings.providers.chatgpt_subscription.error_expired": "Browser sign-in timed out before completion. Click Retry sign-in and confirm in your browser.",
+  "studio.packaging_runtime.project_banner_title": "{{count}} clip(s) fell back to standard captions because the HD template rendering engine (Chromium) is missing",
+  "studio.packaging_runtime.project_banner_desc": "Install it in one click to automatically re-render the downgraded clips with HD animated templates and prevent future batches from downgrading.",
+  "studio.packaging_runtime.project_banner_cta": "Install HD rendering engine & re-render",
+  "studio.packaging_runtime.project_banner_rerendering": "Re-rendering downgraded clips…"
 }

@@ -3441,5 +3441,21 @@
   "studio.outro.disabled_for_future": "已關閉片尾（新匯出或重新渲染生效）",
   "studio.outro.disable_inline": "關閉片尾",
   "studio.outro.enable_inline": "重新開啟",
-  "studio.outro.toggle_failed": "更新片尾設定失敗，請稍後重試"
+  "studio.outro.toggle_failed": "更新片尾設定失敗，請稍後重試",
+  "settings.providers.chatgpt_subscription.plan_requirement_short": "需 ChatGPT Plus / Pro / Team 訂閱（免費帳號不可用）",
+  "settings.providers.chatgpt_subscription.plan_requirement": "需 ChatGPT Plus / Pro / Team 訂閱（免費帳號暫不支援直連額度）。沒有訂閱請直接改用 API Key 或免費模型。",
+  "settings.providers.chatgpt_subscription.retry_sign_in": "重新登入",
+  "settings.providers.chatgpt_subscription.fallback_api_key": "改用 API Key / 其他免費模型",
+  "settings.providers.chatgpt_subscription.rescue_gemini": "切到 Gemini（含免費額度）",
+  "settings.providers.chatgpt_subscription.rescue_ollama": "切到 Ollama 本機模型",
+  "settings.providers.chatgpt_subscription.rescue_apimart": "切到 APIMart",
+  "settings.providers.chatgpt_subscription.error_invalid_grant": "本次登入授權碼已失效或不可重複使用，請重新點擊登入，或改用下方免費/API Key 方案。",
+  "settings.providers.chatgpt_subscription.error_invalid_client": "ChatGPT 訂閱授權驗證未通過，請重試，或改用下方 API Key / 其他免費模型。",
+  "settings.providers.chatgpt_subscription.error_plan_ineligible": "目前帳號尚未開通可用的 ChatGPT Plus / Pro / Team 直連額度（免費帳號暫不支援）。請升級訂閱或改用下方方案。",
+  "settings.providers.chatgpt_subscription.error_access_denied": "瀏覽器授權未通過或已取消（免費帳號亦可能被拒）。可重試登入或改用下方免費/API Key 方案。",
+  "settings.providers.chatgpt_subscription.error_expired": "瀏覽器登入逾時未完成，請重新點擊登入並在瀏覽器中確認授權。",
+  "studio.packaging_runtime.project_banner_title": "偵測到 {{count}} 支成片因缺少高畫質模板渲染引擎（Chromium）已降級為標準字幕",
+  "studio.packaging_runtime.project_banner_desc": "一鍵安裝後將自動為降級成片重新渲染高畫質動態模板，並避免後續批次繼續降級。",
+  "studio.packaging_runtime.project_banner_cta": "安裝高畫質模板渲染引擎並重新渲染",
+  "studio.packaging_runtime.project_banner_rerendering": "正在重新渲染降級成片…"
 }
