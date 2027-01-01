@@ -421,6 +421,10 @@ def _wait_async_runtime_install(get_status_fn, *, timeout_sec: float = 1800.0, p
 
 
 def _install_single_runtime(name: str, *, index_url: Optional[str] = None) -> dict[str, Any]:
+    if index_url:
+        from backend.services import pip_install
+
+        pip_install.validate_index_url(index_url)
     if name == "framing":
         from backend.services.studio import framing
 
@@ -453,9 +457,9 @@ def _install_single_runtime(name: str, *, index_url: Optional[str] = None) -> di
     if name == "sensevoice":
         from backend.services import sensevoice_runtime
 
-        sensevoice_runtime.prepare()
+        sensevoice_runtime.prepare(index_url=index_url)
         st = sensevoice_runtime.status()
-        ok = bool(isinstance(st, dict) and (st.get("ready") or st.get("installed")))
+        ok = bool(isinstance(st, dict) and (st.get("status") == "ready" or st.get("ready") or st.get("installed")))
         err = st.get("error") or st.get("message") if isinstance(st, dict) else None
         return {"component": "sensevoice", "ok": ok, **({"error": str(err)} if not ok and err else {})}
     raise ValueError(f"未知运行时组件: {name}")

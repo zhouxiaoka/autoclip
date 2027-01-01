@@ -96,3 +96,60 @@ def test_mcp_telemetry_tool_whitelist_covers_zero_key_and_cli_tools():
     for tool in ("prepare_media", "render_from_plan", "ingest", "render", "doctor", "runtime_install"):
         assert mcp_telemetry.normalize_tool(tool) == tool
     assert mcp_telemetry.normalize_tool("unknown_custom_tool") == "other"
+
+
+def test_runtime_install_sensevoice_ready_status_and_index_url_forwarding(monkeypatch, tmp_path: Path, capsys):
+    import json
+    from backend.cli_parts import run_commands
+
+    captured: dict[str, object] = {}
+
+    def fake_prepare(*, index_url=None):
+        captured["index_url"] = index_url
+
+    monkeypatch.setattr(sensevoice_runtime, "prepare", fake_prepare)
+    monkeypatch.setattr(
+        sensevoice_runtime,
+        "status",
+        lambda: {"status": "ready", "message": "", "model": "SenseVoiceSmall"},
+    )
+    monkeypatch.setattr(mcp_telemetry, "record", lambda *a, **kw: None)
+
+    parser = build_parser()
+    args = parser.parse_args(["runtime", "install", "sensevoice", "--index-url", "https://mirror.example/simple", "--json"])
+    rc = run_commands.cmd_runtime_install(args)
+    assert rc == 0
+    assert captured["index_url"] == "https://mirror.example/simple"
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is True
+    assert payload["results"] == [{"component": "sensevoice", "ok": True}]
+
+    sv_cmd = sensevoice_runtime._installation_command(tmp_path, index_url="https://mirror.example/simple")
+    assert "--index-url" in sv_cmd and "https://mirror.example/simple" in sv_cmd
+
+
+def test_runtime_install_rejects_non_https_index_url_before_starting_worker(monkeypatch, capsys):
+    import json
+    from backend.cli_parts import run_commands
+    from backend.services.studio import framing
+
+    called = False
+
+    def fail_if_called(*args, **kwargs):
+        nonlocal called
+        called = True
+        return {"started": True}
+
+    monkeypatch.setattr(framing, "start_install", fail_if_called)
+    monkeypatch.setattr(mcp_telemetry, "record", lambda *a, **kw: None)
+
+    parser = build_parser()
+    args = parser.parse_args(["runtime", "install", "framing", "--index-url", "http://pypi.org/simple", "--json"])
+    rc = run_commands.cmd_runtime_install(args)
+    assert rc == 1
+    assert called is False
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is False
+    assert payload["results"][0]["component"] == "framing"
+    assert payload["results"][0]["ok"] is False
+    assert "HTTPS" in payload["results"][0]["error"]

@@ -334,7 +334,7 @@ def worker(action, result, audio=None, language='auto', timeout=None, deny_netwo
             )
 
 
-def _installation_command(runtime):
+def _installation_command(runtime, *, index_url: str | None = None):
     from backend.services.pip_install import build_install_command
 
     wheels = Path(__file__).with_name('runtime_wheels')
@@ -359,6 +359,7 @@ def _installation_command(runtime):
     return build_install_command(
         list(packages()),
         str(runtime),
+        index_url=index_url,
         extra_index_urls=extra_urls,
         find_links=find_links,
         only_binary=binary,
@@ -366,11 +367,11 @@ def _installation_command(runtime):
     )
 
 
-def _prepare():
+def _prepare(*, index_url: str | None = None):
     _state('installing', '正在安装组件，首次下载可能需要几分钟')
     try:
         runtime = root() / 'runtime'
-        command = _installation_command(runtime)
+        command = _installation_command(runtime, index_url=index_url)
         with _status_lock:
             (root() / 'ready.json').unlink(missing_ok=True)
         shutil.rmtree(runtime, ignore_errors=True)
@@ -398,9 +399,9 @@ def _prepare():
         raise
 
 
-def prepare():
+def prepare(*, index_url: str | None = None):
     with operation():
-        _prepare()
+        _prepare(index_url=index_url)
 
 
 def start_prepare():
