@@ -130,17 +130,17 @@ class TextProcessor:
         current_chunk_start_index = 0
         chunk_index = 0
         
-        last_cut_time = 0
-        
         while current_chunk_start_index < len(srt_data_with_seconds):
-            target_cut_time = last_cut_time + interval_seconds
+            # 从本块第一条字幕算起；按整段视频的时间取 90%–110%，越往后块越碎
+            chunk_start_time = srt_data_with_seconds[current_chunk_start_index]['start_seconds']
+            target_cut_time = chunk_start_time + interval_seconds
             
             # 寻找接近目标时间的最佳切分点
             best_cut_index = -1
             
             # 查找从当前块开始后的 90% 到 110% 目标时间内的一个停顿
             search_start_index = current_chunk_start_index
-            while search_start_index < len(srt_data_with_seconds) and srt_data_with_seconds[search_start_index]['start_seconds'] < target_cut_time * 0.9:
+            while search_start_index < len(srt_data_with_seconds) and srt_data_with_seconds[search_start_index]['start_seconds'] < chunk_start_time + interval_seconds * 0.9:
                 search_start_index += 1
 
             # 从搜索起点开始寻找超过阈值的停顿
@@ -149,7 +149,7 @@ class TextProcessor:
                 next_sub = srt_data_with_seconds[i+1]
                 
                 # 如果我们已经超出了目标时间的110%，就停止搜索
-                if current_sub['start_seconds'] > target_cut_time * 1.1:
+                if current_sub['start_seconds'] > chunk_start_time + interval_seconds * 1.1:
                     break
                 
                 # 计算两个字幕条目之间的停顿时间
@@ -196,7 +196,6 @@ class TextProcessor:
             })
             
             chunk_index += 1
-            last_cut_time = chunk_entries_with_seconds[-1]['end_seconds']
             current_chunk_start_index = best_cut_index
             
         return chunks
