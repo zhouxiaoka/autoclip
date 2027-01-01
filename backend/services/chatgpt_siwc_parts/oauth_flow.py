@@ -29,19 +29,41 @@ def _emit_siwc_event(event: str, properties: dict[str, Any]) -> None:
         pass
 
 
-def _emit_siwc_finished(flow: dict[str, Any], outcome: str, *, reason: str | None = None) -> None:
+_VALID_OAUTH_SURFACES = frozenset({"home_setup", "settings"})
+_VALID_OAUTH_STAGES = frozenset({"token_exchange", "refresh", "callback", "discovery"})
+
+
+def _emit_siwc_finished(
+    flow: dict[str, Any],
+    outcome: str,
+    *,
+    reason: str | None = None,
+    http_status: int | None = None,
+    oauth_error: str | None = None,
+    stage: str | None = None,
+) -> None:
+    s = _siwc()
     with flow["lock"]:
         if flow.get("telemetry_finished"):
             return
         flow["telemetry_finished"] = True
         started_at = flow.get("started_at")
         callback_received = bool(flow.get("callback_received") or flow.get("callback_arrived"))
+        has_callback_client_id = bool(flow.get("callback_client_id")) if flow.get("callback_received") else None
     duration_ms = max(0, int(round((time.monotonic() - started_at) * 1000))) if isinstance(started_at, (int, float)) else 0
     props: dict[str, Any] = {
         "outcome": outcome,
         "duration_ms": duration_ms,
         "callback_received": callback_received,
     }
+    if has_callback_client_id is not None:
+        props["has_callback_client_id"] = has_callback_client_id
+    if isinstance(http_status, int) and 100 <= http_status <= 599:
+        props["http_status"] = http_status
+    if isinstance(oauth_error, str) and oauth_error in s.OAUTH_ERROR_ENUM:
+        props["oauth_error"] = oauth_error
+    if isinstance(stage, str) and stage in _VALID_OAUTH_STAGES:
+        props["stage"] = stage
     if reason:
         # Transport secret guard rejects payloads containing the substring "authorization".
         safe_code = "oauth_callback_failed" if "authorization" in str(reason).lower() else str(reason)
@@ -151,11 +173,12 @@ def _prune_attempts(now: Optional[float] = None) -> None:
         _emit_siwc_finished(flow, "expired", reason="attempt_expired")
 
 
-def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]:
+def begin_sign_in(connection_id: str = "chatgpt_subscription", *, surface: str = "settings") -> dict[str, Any]:
     """Start a local PKCE + loopback OAuth sign-in flow and return {attempt_id, auth_url, expires_in}."""
     s = _siwc()
     started_at = time.monotonic()
-    _emit_siwc_event("chatgpt_oauth_started", {"surface": "settings"})
+    norm_surface = surface if surface in _VALID_OAUTH_SURFACES else "settings"
+    _emit_siwc_event("chatgpt_oauth_started", {"surface": norm_surface})
     try:
         if not s.keychain_available():
             raise s.SIWCError(
@@ -172,6 +195,8 @@ def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]
                 "error_code": exc.code,
                 "duration_ms": max(0, int(round((time.monotonic() - started_at) * 1000))),
                 "callback_received": False,
+                "stage": "discovery",
+                **({"http_status": exc.http_status} if isinstance(exc.http_status, int) and 100 <= exc.http_status <= 599 else {}),
             },
         )
         raise
@@ -219,13 +244,17 @@ def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]
             "completed_at": None,
             "result": None,
             "telemetry_finished": False,
-            "previous_client_id": (existing or {}).get("client_id") or cfg.client_id_override,
+            "previous_client_id": (
+                existing.get("client_id")
+                if isinstance(existing, dict) and existing.get("status") in ("connected", "needs_reauth")
+                else None
+            ) or cfg.client_id_override,
             "previous_subject": (existing or {}).get("subject"),
         }
         try:
             redirect_uri = s._start_loopback_callback(flow, cfg.callback_port)
         except s.SIWCError as exc:
-            _emit_siwc_finished(flow, "error", reason=exc.code)
+            _emit_siwc_finished(flow, "error", reason=exc.code, stage="callback")
             raise
         flow["redirect_uri"] = redirect_uri
 
@@ -313,7 +342,13 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
         )
         return early_result
 
-    def _finish_flow(result: dict[str, Any]) -> dict[str, Any]:
+    def _finish_flow(
+        result: dict[str, Any],
+        *,
+        http_status: int | None = None,
+        oauth_error: str | None = None,
+        stage: str | None = None,
+    ) -> dict[str, Any]:
         with flow["lock"]:
             flow["result"] = result
             flow["completed"] = True
@@ -321,11 +356,18 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
             flow["exchanging"] = False
         st = str(result.get("status") or "error")
         if st == "connected":
-            _emit_siwc_finished(flow, "success")
+            _emit_siwc_finished(flow, "success", stage=stage or "token_exchange")
         elif st == "cancelled":
-            _emit_siwc_finished(flow, "cancelled", reason="cancelled")
+            _emit_siwc_finished(flow, "cancelled", reason="cancelled", stage=stage)
         else:
-            _emit_siwc_finished(flow, "error", reason=str(result.get("reason") or "unknown"))
+            _emit_siwc_finished(
+                flow,
+                "error",
+                reason=str(result.get("reason") or "unknown"),
+                http_status=http_status,
+                oauth_error=oauth_error,
+                stage=stage,
+            )
         return dict(result)
 
     connection_id = flow["connection_id"]
@@ -337,7 +379,8 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
                     "status": "error",
                     "reason": reason,
                     "message": "ChatGPT sign-in was cancelled or denied in the browser." if err == "access_denied" else "ChatGPT sign-in did not complete.",
-                }
+                },
+                stage="callback",
             )
 
         cfg = s.get_config()
@@ -348,18 +391,25 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
             if flow["cancel"].is_set():
                 return _finish_flow({"status": "cancelled", "reason": "cancelled", "message": "Sign-in was cancelled."})
 
-            # Persist the issued dynamic client_id before exchanging the one-time code so retries
-            # reuse the same registration rather than accumulating duplicate ChatGPT app entries.
+            # Persist the issued dynamic client_id before exchanging the one-time code so
+            # crash-recovery on a previously connected account preserves its registration.
+            # On initial sign-in, if token exchange fails we clean up the unactivated
+            # `pending` draft so retries never stay locked to a dead/rejected client_id.
             existing = None
             try:
                 existing = s._read_record(connection_id)
             except s.SIWCError:
                 existing = None
+            had_active_record = bool(
+                isinstance(existing, dict) and existing.get("status") in ("connected", "needs_reauth")
+            )
+            wrote_pending_draft = False
             if effective_client_id != s.DEFAULT_CLIENT_ID:
                 draft = dict(existing or {})
                 draft["client_id"] = effective_client_id
                 draft.setdefault("status", "pending")
                 s._write_record(connection_id, draft)
+                wrote_pending_draft = not had_active_record
 
             try:
                 token_body = s._token_exchange(
@@ -373,12 +423,31 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
                         "resource": cfg.resource,
                     },
                 )
+            except s.SIWCError as exc:
+                if wrote_pending_draft or (
+                    exc.code == "oauth_invalid_client"
+                    and isinstance(existing, dict)
+                    and existing.get("status") == "pending"
+                ):
+                    s._delete_record(connection_id)
+                return _finish_flow(
+                    {"status": "error", "reason": exc.code, "message": exc.message},
+                    http_status=exc.http_status,
+                    oauth_error=exc.oauth_error,
+                    stage="token_exchange",
+                )
+
+            try:
                 id_token = token_body.get("id_token")
                 if not isinstance(id_token, str) or not id_token.strip():
                     raise s.SIWCError("invalid_id_token", "ChatGPT did not return a verifiable identity token.")
                 identity = s.verify_id_token(id_token, effective_client_id, nonce=flow["nonce"], cfg=cfg)
             except s.SIWCError as exc:
-                return _finish_flow({"status": "error", "reason": exc.code, "message": exc.message})
+                if wrote_pending_draft:
+                    s._delete_record(connection_id)
+                return _finish_flow(
+                    {"status": "error", "reason": exc.code, "message": exc.message},
+                )
 
             if flow["cancel"].is_set():
                 return _finish_flow({"status": "cancelled", "reason": "cancelled", "message": "Sign-in was cancelled."})

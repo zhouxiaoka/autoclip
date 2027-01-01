@@ -308,13 +308,73 @@ def _token_exchange(token_endpoint: str, form: dict[str, str]) -> dict[str, Any]
         body = {}
 
     if resp.status_code < 200 or resp.status_code >= 300:
+        grant_type = str(form.get("grant_type") or "").strip().lower()
         err_code = str(body.get("error") or "").strip().lower()
-        if err_code == "invalid_grant" or resp.status_code == 401:
+        oauth_error = err_code if err_code in s.OAUTH_ERROR_ENUM else ("other" if err_code else None)
+        logger.warning(
+            "SIWC token exchange failed: grant_type=%s http_status=%s oauth_error=%s",
+            grant_type or "unknown",
+            resp.status_code,
+            oauth_error or "none",
+        )
+        if grant_type == "refresh_token":
+            if err_code == "invalid_grant" or resp.status_code == 401:
+                raise s.SIWCError(
+                    "subscription_reconnect",
+                    "Your ChatGPT session expired or was revoked. Please sign in again.",
+                    retryable=False,
+                    http_status=resp.status_code,
+                    oauth_error=oauth_error,
+                )
+            if err_code == "access_denied" or resp.status_code == 403:
+                raise s.SIWCError(
+                    "access_denied",
+                    "ChatGPT authorization was denied or your plan is not eligible for direct usage.",
+                    retryable=False,
+                    http_status=resp.status_code,
+                    oauth_error=oauth_error,
+                )
             raise s.SIWCError(
-                "subscription_reconnect",
-                "Your ChatGPT session expired or was revoked. Please sign in again.",
+                "token_exchange_failed",
+                f"ChatGPT authentication failed (HTTP {resp.status_code}). Please try again.",
+                retryable=resp.status_code >= 500 or resp.status_code == 429,
+                http_status=resp.status_code,
+                oauth_error=oauth_error,
+            )
+
+        # Initial authorization_code exchange must never be conflated with session-expiry
+        # `subscription_reconnect`; emit exact RFC 6749 reason codes for diagnostics & UI guidance.
+        if err_code == "invalid_grant":
+            raise s.SIWCError(
+                "oauth_code_invalid_grant",
+                "ChatGPT authorization code was rejected or expired. Please try signing in again, or verify your ChatGPT Plus/Pro/Team plan eligibility.",
                 retryable=False,
                 http_status=resp.status_code,
+                oauth_error=oauth_error,
+            )
+        if err_code == "invalid_client":
+            raise s.SIWCError(
+                "oauth_invalid_client",
+                "ChatGPT sign-in client registration was rejected. Please try signing in again.",
+                retryable=False,
+                http_status=resp.status_code,
+                oauth_error=oauth_error,
+            )
+        if err_code == "unauthorized_client":
+            raise s.SIWCError(
+                "oauth_unauthorized_client",
+                "ChatGPT sign-in is not authorized for this client or account.",
+                retryable=False,
+                http_status=resp.status_code,
+                oauth_error=oauth_error,
+            )
+        if err_code == "invalid_scope":
+            raise s.SIWCError(
+                "oauth_invalid_scope",
+                "Your ChatGPT account does not support the required direct-access scope.",
+                retryable=False,
+                http_status=resp.status_code,
+                oauth_error=oauth_error,
             )
         if err_code == "access_denied" or resp.status_code == 403:
             raise s.SIWCError(
@@ -322,12 +382,22 @@ def _token_exchange(token_endpoint: str, form: dict[str, str]) -> dict[str, Any]
                 "ChatGPT authorization was denied or your plan is not eligible for direct usage.",
                 retryable=False,
                 http_status=resp.status_code,
+                oauth_error=oauth_error,
+            )
+        if resp.status_code == 401:
+            raise s.SIWCError(
+                "oauth_http_401",
+                "ChatGPT rejected the sign-in request (HTTP 401). Please ensure you are signed in with an eligible ChatGPT Plus/Pro/Team account and try again.",
+                retryable=False,
+                http_status=resp.status_code,
+                oauth_error=oauth_error,
             )
         raise s.SIWCError(
             "token_exchange_failed",
             f"ChatGPT authentication failed (HTTP {resp.status_code}). Please try again.",
             retryable=resp.status_code >= 500 or resp.status_code == 429,
             http_status=resp.status_code,
+            oauth_error=oauth_error,
         )
 
     if not isinstance(body.get("access_token"), str) or not body["access_token"].strip():
