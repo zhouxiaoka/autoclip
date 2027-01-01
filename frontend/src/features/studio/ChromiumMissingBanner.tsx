@@ -59,12 +59,16 @@ export default function ChromiumMissingBanner({
   const [phase, setPhase] = useState<'idle' | 'installing' | 'rerendering' | 'done' | 'error'>('idle')
   const [percent, setPercent] = useState<number>(0)
   const [errorMsg, setErrorMsg] = useState<string>('')
+  const [repairedIds, setRepairedIds] = useState<string[]>([])
   const pollRef = useRef<number | null>(null)
   const runRef = useRef(0)
   const mountedRef = useRef(true)
 
   useEffect(() => {
     setDismissed(readDismissed(projectId))
+    setRepairedIds([])
+    setPhase('idle')
+    setErrorMsg('')
   }, [projectId])
 
   useEffect(() => {
@@ -79,7 +83,8 @@ export default function ChromiumMissingBanner({
     }
   }, [])
 
-  if (!items.length || dismissed || phase === 'done') return null
+  const pendingItems = items.filter(item => !repairedIds.includes(item.variant.id))
+  if (!pendingItems.length || dismissed || phase === 'done') return null
 
   const clearPoll = () => {
     if (pollRef.current !== null) {
@@ -93,7 +98,7 @@ export default function ChromiumMissingBanner({
     setPhase('rerendering')
     const repaired: Array<{ variantId: string; job: RenderJob }> = []
     let failedCount = 0
-    for (const item of items) {
+    for (const item of pendingItems) {
       const targetDraftId = item.draft?.id || item.variant.draft_id || item.job?.draft_id
       if (!targetDraftId || typeof studioApi.export !== 'function') continue
       try {
@@ -109,20 +114,19 @@ export default function ChromiumMissingBanner({
     }
     if (!mountedRef.current || runRef.current !== runId) return
     if (repaired.length > 0) {
+      setRepairedIds(prev => [...prev, ...repaired.map(r => r.variantId)])
       onRepaired?.(repaired)
       onRefresh?.()
-      setPhase('done')
-      return
     }
     if (failedCount > 0) {
       const msg = t('studio.packaging_runtime.rerender_failed')
       setErrorMsg(msg)
       setPhase('error')
       if (typeof acToast?.warning === 'function') acToast.warning(msg)
-    } else {
-      onRefresh?.()
-      setPhase('done')
+      return
     }
+    if (repaired.length === 0) onRefresh?.()
+    setPhase('done')
   }
 
   const handleInstallAndRerender = async () => {
@@ -158,8 +162,9 @@ export default function ChromiumMissingBanner({
           .then(next => {
             if (!mountedRef.current || runRef.current !== runId) return
             if (next?.status === 'installed') {
+              const exportRunId = ++runRef.current
               clearPoll()
-              void triggerRerenders(runId)
+              void triggerRerenders(exportRunId)
             } else if (next?.status === 'error') {
               runRef.current += 1
               clearPoll()
@@ -188,7 +193,7 @@ export default function ChromiumMissingBanner({
       style={{ marginBottom: 14, padding: '12px 14px', borderRadius: 10, display: 'flex', flexDirection: 'column', gap: 8 }}
     >
       <div>
-        <strong>{t('studio.packaging_runtime.project_banner_title', { count: items.length })}</strong>
+        <strong>{t('studio.packaging_runtime.project_banner_title', { count: pendingItems.length })}</strong>
         <p className="studio-muted" style={{ margin: '4px 0 0' }}>
           {t('studio.packaging_runtime.project_banner_desc')}
         </p>

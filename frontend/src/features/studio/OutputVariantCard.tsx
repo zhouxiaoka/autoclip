@@ -77,7 +77,7 @@ function variantAspectLabel(variant: OutputVariant, draft?: Draft, job?: RenderJ
   return t('原画幅')
 }
 
-export default function OutputVariantCard({ projectId, variant, draft, job: initialJob, jobs, onRetry, onProduce, onViewed, onRefresh, recommendation, billable, autoMotionQueued = false }: { projectId: string; variant: OutputVariant; draft?: Draft; job?: RenderJob; jobs?: RenderJob[]; onRetry: () => void; onProduce: () => void; onViewed?: () => void; onRefresh?: () => void; recommendation?: { recommended_template?: VariantProperties['recommended_template']; accepted_recommendation?: boolean }; billable?: boolean; autoMotionQueued?: boolean }) {
+export default function OutputVariantCard({ projectId, variant, draft, job: initialJob, jobs, externalRepairedJob, onRetry, onProduce, onViewed, onRefresh, recommendation, billable, autoMotionQueued = false }: { projectId: string; variant: OutputVariant; draft?: Draft; job?: RenderJob; jobs?: RenderJob[]; externalRepairedJob?: RenderJob; onRetry: () => void; onProduce: () => void; onViewed?: () => void; onRefresh?: () => void; recommendation?: { recommended_template?: VariantProperties['recommended_template']; accepted_recommendation?: boolean }; billable?: boolean; autoMotionQueued?: boolean }) {
   const navigate = useNavigate()
   const post = variant.post
   const [feedbackMode, setFeedbackMode] = useState<'post_download' | 'card_dislike' | 'star_prompt' | null>(null)
@@ -114,9 +114,10 @@ export default function OutputVariantCard({ projectId, variant, draft, job: init
     }
   }, [serverAutoMotionKey, variant.automotion_beta])
 
-  const trackedRepairedJobId = repairedJob?.job_id ?? storedRepairedJobId
+  const effectiveRepairedJob = repairedJob ?? externalRepairedJob ?? null
+  const trackedRepairedJobId = effectiveRepairedJob?.job_id ?? storedRepairedJobId
   const trackedRepairedJob = trackedRepairedJobId
-    ? (jobs?.find(item => item.job_id === trackedRepairedJobId) ?? (repairedJob?.job_id === trackedRepairedJobId ? repairedJob : null))
+    ? (jobs?.find(item => item.job_id === trackedRepairedJobId) ?? (effectiveRepairedJob?.job_id === trackedRepairedJobId ? effectiveRepairedJob : null))
     : null
   const job = trackedRepairedJob ?? initialJob
   const packaging = draft?.packaging
