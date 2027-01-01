@@ -3441,5 +3441,21 @@
   "studio.outro.disabled_for_future": "Đã tắt đoạn kết (áp dụng cho lần xuất mới)",
   "studio.outro.disable_inline": "Tắt đoạn kết",
   "studio.outro.enable_inline": "Bật lại",
-  "studio.outro.toggle_failed": "Không thể cập nhật cài đặt đoạn kết."
+  "studio.outro.toggle_failed": "Không thể cập nhật cài đặt đoạn kết.",
+  "settings.providers.chatgpt_subscription.plan_requirement_short": "Cần gói ChatGPT Plus / Pro / Team (tài khoản miễn phí không hỗ trợ)",
+  "settings.providers.chatgpt_subscription.plan_requirement": "Cần gói ChatGPT Plus, Pro hoặc Team đang hoạt động (tài khoản miễn phí chưa được hỗ trợ). Nếu không có gói, hãy dùng API Key hoặc mô hình miễn phí.",
+  "settings.providers.chatgpt_subscription.retry_sign_in": "Đăng nhập lại",
+  "settings.providers.chatgpt_subscription.fallback_api_key": "Dùng API Key / Mô hình miễn phí",
+  "settings.providers.chatgpt_subscription.rescue_gemini": "Chuyển sang Gemini (có hạn mức miễn phí)",
+  "settings.providers.chatgpt_subscription.rescue_ollama": "Chuyển sang Ollama (cục bộ)",
+  "settings.providers.chatgpt_subscription.rescue_apimart": "Chuyển sang APIMart",
+  "settings.providers.chatgpt_subscription.error_invalid_grant": "Mã ủy quyền đã hết hạn hoặc đã dùng. Hãy đăng nhập lại hoặc chọn phương án thay thế bên dưới.",
+  "settings.providers.chatgpt_subscription.error_invalid_client": "Xác minh ứng dụng ChatGPT thất bại. Hãy thử lại hoặc dùng API Key / mô hình miễn phí bên dưới.",
+  "settings.providers.chatgpt_subscription.error_plan_ineligible": "Tài khoản này chưa có gói ChatGPT Plus / Pro / Team hợp lệ (không hỗ trợ tài khoản miễn phí). Hãy chọn phương án thay thế bên dưới.",
+  "settings.providers.chatgpt_subscription.error_access_denied": "Ủy quyền trình duyệt bị hủy hoặc từ chối (tài khoản miễn phí cũng có thể bị từ chối). Hãy thử lại hoặc chuyển đổi bên dưới.",
+  "settings.providers.chatgpt_subscription.error_expired": "Hết thời gian đăng nhập qua trình duyệt. Hãy thử lại và xác nhận trên trình duyệt.",
+  "studio.packaging_runtime.project_banner_title": "{{count}} clip đã hạ xuống phụ đề tiêu chuẩn do thiếu công cụ kết xuất HD (Chromium)",
+  "studio.packaging_runtime.project_banner_desc": "Cài đặt một chạm để tự động kết xuất lại các clip này với mẫu HD và tránh hạ cấp ở các đợt sau.",
+  "studio.packaging_runtime.project_banner_cta": "Cài công cụ kết xuất HD & xuất lại",
+  "studio.packaging_runtime.project_banner_rerendering": "Đang kết xuất lại các clip…"
 }

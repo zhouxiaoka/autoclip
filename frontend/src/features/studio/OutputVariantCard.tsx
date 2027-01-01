@@ -77,7 +77,7 @@ function variantAspectLabel(variant: OutputVariant, draft?: Draft, job?: RenderJ
   return t('原画幅')
 }
 
-export default function OutputVariantCard({ projectId, variant, draft, job: initialJob, jobs, onRetry, onProduce, onViewed, onRefresh, recommendation, billable, autoMotionQueued = false }: { projectId: string; variant: OutputVariant; draft?: Draft; job?: RenderJob; jobs?: RenderJob[]; onRetry: () => void; onProduce: () => void; onViewed?: () => void; onRefresh?: () => void; recommendation?: { recommended_template?: VariantProperties['recommended_template']; accepted_recommendation?: boolean }; billable?: boolean; autoMotionQueued?: boolean }) {
+export default function OutputVariantCard({ projectId, variant, draft, job: initialJob, jobs, externalRepairedJob, onRetry, onProduce, onViewed, onRefresh, recommendation, billable, autoMotionQueued = false }: { projectId: string; variant: OutputVariant; draft?: Draft; job?: RenderJob; jobs?: RenderJob[]; externalRepairedJob?: RenderJob; onRetry: () => void; onProduce: () => void; onViewed?: () => void; onRefresh?: () => void; recommendation?: { recommended_template?: VariantProperties['recommended_template']; accepted_recommendation?: boolean }; billable?: boolean; autoMotionQueued?: boolean }) {
   const navigate = useNavigate()
   const post = variant.post
   const [feedbackMode, setFeedbackMode] = useState<'post_download' | 'card_dislike' | 'star_prompt' | null>(null)
@@ -114,9 +114,10 @@ export default function OutputVariantCard({ projectId, variant, draft, job: init
     }
   }, [serverAutoMotionKey, variant.automotion_beta])
 
-  const trackedRepairedJobId = repairedJob?.job_id ?? storedRepairedJobId
+  const effectiveRepairedJob = repairedJob ?? externalRepairedJob ?? null
+  const trackedRepairedJobId = effectiveRepairedJob?.job_id ?? storedRepairedJobId
   const trackedRepairedJob = trackedRepairedJobId
-    ? (jobs?.find(item => item.job_id === trackedRepairedJobId) ?? (repairedJob?.job_id === trackedRepairedJobId ? repairedJob : null))
+    ? (jobs?.find(item => item.job_id === trackedRepairedJobId) ?? (effectiveRepairedJob?.job_id === trackedRepairedJobId ? effectiveRepairedJob : null))
     : null
   const job = trackedRepairedJob ?? initialJob
   const packaging = draft?.packaging
@@ -240,6 +241,12 @@ export default function OutputVariantCard({ projectId, variant, draft, job: init
   useEffect(() => {
     setStoredRepairedJobId(readStoredRepairedJobId(projectId, variant.id))
   }, [projectId, variant.id])
+  useEffect(() => {
+    if (externalRepairedJob?.job_id) {
+      setRepairedJob(externalRepairedJob)
+      setStoredRepairedJobId(externalRepairedJob.job_id)
+    }
+  }, [externalRepairedJob])
   useEffect(() => {
     if (!hasOutro) return
     let cancelled = false
@@ -403,7 +410,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job: init
   const showPackagingRuntimeRepair = Boolean(
     completed
     && job?.result?.template_render?.downgraded
-    && job.result.template_render.downgrade_reason === 'missing_runtime'
+    && (job.result.template_render.downgrade_reason === 'missing_runtime' || job.result.template_render.downgrade_reason === 'chromium_missing')
     && !hasAutoMotionMissingPackagingBanner
     && (draft?.id || variant.draft_id || job?.draft_id),
   )
@@ -603,21 +610,29 @@ export default function OutputVariantCard({ projectId, variant, draft, job: init
                     : t('automotion.beta.fallback')}
         </p>
       )}
-      {hasOutro && <p className="studio-output-hint" data-testid="variant-outro-hint">
+      {hasOutro && <p className="studio-output-hint studio-outro-bar" data-testid="variant-outro-hint" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
         {outroEnabled ? t('包含 Made with AutoClip 片尾') : t('studio.outro.disabled_for_future')}
-        {' · '}
         <button
           type="button"
-          className="ac-link"
-          style={{ background: 'none', border: 'none', padding: 0, cursor: outroBusy ? 'wait' : 'pointer', font: 'inherit' }}
+          role="switch"
+          aria-checked={outroEnabled}
+          aria-label={t('自动添加品牌片尾')}
+          className="ac-link studio-outro-pill-btn"
+          style={{
+            background: outroEnabled ? 'rgba(90, 139, 255, 0.10)' : 'rgba(128, 128, 128, 0.12)',
+            border: '1px solid currentColor',
+            borderRadius: 999,
+            padding: '1px 8px',
+            cursor: outroBusy ? 'wait' : 'pointer',
+            font: 'inherit',
+            fontWeight: 500,
+          }}
           disabled={outroBusy}
-          aria-pressed={!outroEnabled}
           data-testid="variant-outro-toggle-btn"
           onClick={() => void handleToggleOutro()}
         >
           {outroEnabled ? t('studio.outro.disable_inline') : t('studio.outro.enable_inline')}
         </button>
-        {' · '}
         <Link className="ac-link" to="/settings?section=outro">{t('设置')}</Link>
       </p>}
       {draft?.fallback_origin === 'local_quick_cut' && <p className="studio-output-hint">{t('快速保底成片 · 可编辑导出')}</p>}

@@ -3441,5 +3441,21 @@
   "studio.outro.disabled_for_future": "आउट्रो बंद किया गया (नए एक्सपोर्ट पर लागू होगा)",
   "studio.outro.disable_inline": "आउट्रो बंद करें",
   "studio.outro.enable_inline": "फिर से चालू करें",
-  "studio.outro.toggle_failed": "आउट्रो सेटिंग अपडेट नहीं हो सकी।"
+  "studio.outro.toggle_failed": "आउट्रो सेटिंग अपडेट नहीं हो सकी।",
+  "settings.providers.chatgpt_subscription.plan_requirement_short": "ChatGPT Plus / Pro / Team आवश्यक (मुफ़्त खाते समर्थित नहीं)",
+  "settings.providers.chatgpt_subscription.plan_requirement": "सक्रिय ChatGPT Plus, Pro या Team सदस्यता आवश्यक है (मुफ़्त खाते समर्थित नहीं हैं)। इसके बिना API Key या मुफ़्त मॉडल का उपयोग करें।",
+  "settings.providers.chatgpt_subscription.retry_sign_in": "फिर से साइन इन करें",
+  "settings.providers.chatgpt_subscription.fallback_api_key": "API Key / मुफ़्त मॉडल उपयोग करें",
+  "settings.providers.chatgpt_subscription.rescue_gemini": "Gemini पर स्विच करें (मुफ़्त कोटा)",
+  "settings.providers.chatgpt_subscription.rescue_ollama": "Ollama (लोकल) पर स्विच करें",
+  "settings.providers.chatgpt_subscription.rescue_apimart": "APIMart पर स्विच करें",
+  "settings.providers.chatgpt_subscription.error_invalid_grant": "ऑथराइज़ेशन कोड समाप्त हो गया या पहले ही उपयोग हो चुका है। फिर से साइन इन करें या नीचे विकल्प चुनें।",
+  "settings.providers.chatgpt_subscription.error_invalid_client": "ChatGPT क्लाइंट सत्यापन विफल। फिर से प्रयास करें या नीचे API Key / मुफ़्त मॉडल चुनें।",
+  "settings.providers.chatgpt_subscription.error_plan_ineligible": "इस खाते में योग्य ChatGPT Plus / Pro / Team सदस्यता नहीं है (मुफ़्त खाते समर्थित नहीं)। नीचे दिए विकल्प पर स्विच करें।",
+  "settings.providers.chatgpt_subscription.error_access_denied": "ब्राउज़र अनुमति रद्द या अस्वीकृत की गई (मुफ़्त खाते भी अस्वीकृत हो सकते हैं)। फिर से प्रयास करें या नीचे स्विच करें।",
+  "settings.providers.chatgpt_subscription.error_expired": "ब्राउज़र साइन-इन समय समाप्त। फिर से साइन इन करें और ब्राउज़र में पुष्टि करें।",
+  "studio.packaging_runtime.project_banner_title": "HD टेम्पलेट रेंडरिंग इंजन (Chromium) न होने से {{count}} क्लिप मानक कैप्शन पर चले गए",
+  "studio.packaging_runtime.project_banner_desc": "एक क्लिक में इंस्टॉल करें ताकि डाउनग्रेड क्लिप अपने आप HD में री-रेंडर हों और आगे के बैच डाउनग्रेड न हों।",
+  "studio.packaging_runtime.project_banner_cta": "HD रेंडरिंग इंजन इंस्टॉल करें और री-रेंडर करें",
+  "studio.packaging_runtime.project_banner_rerendering": "क्लिप री-रेंडर हो रहे हैं…"
 }

@@ -3441,5 +3441,21 @@
   "studio.outro.disabled_for_future": "Encerramento desativado (vale para novas exportações)",
   "studio.outro.disable_inline": "Desativar encerramento",
   "studio.outro.enable_inline": "Ativar novamente",
-  "studio.outro.toggle_failed": "Não foi possível atualizar a configuração de encerramento."
+  "studio.outro.toggle_failed": "Não foi possível atualizar a configuração de encerramento.",
+  "settings.providers.chatgpt_subscription.plan_requirement_short": "Requer ChatGPT Plus / Pro / Team (contas gratuitas não suportadas)",
+  "settings.providers.chatgpt_subscription.plan_requirement": "Requer assinatura ativa ChatGPT Plus, Pro ou Team (contas gratuitas não são suportadas). Sem plano pago, use uma API Key ou modelo gratuito.",
+  "settings.providers.chatgpt_subscription.retry_sign_in": "Tentar login novamente",
+  "settings.providers.chatgpt_subscription.fallback_api_key": "Usar API Key / Modelo gratuito",
+  "settings.providers.chatgpt_subscription.rescue_gemini": "Mudar para Gemini (camada gratuita)",
+  "settings.providers.chatgpt_subscription.rescue_ollama": "Mudar para Ollama (local)",
+  "settings.providers.chatgpt_subscription.rescue_apimart": "Mudar para APIMart",
+  "settings.providers.chatgpt_subscription.error_invalid_grant": "O código de autorização expirou ou já foi usado. Tente novamente ou escolha uma alternativa abaixo.",
+  "settings.providers.chatgpt_subscription.error_invalid_client": "Falha na verificação do cliente ChatGPT. Tente novamente ou use API Key / modelo gratuito abaixo.",
+  "settings.providers.chatgpt_subscription.error_plan_ineligible": "Esta conta não possui assinatura ChatGPT Plus / Pro / Team elegível (contas gratuitas não suportadas). Escolha uma alternativa abaixo.",
+  "settings.providers.chatgpt_subscription.error_access_denied": "Autorização no navegador cancelada ou recusada (contas gratuitas também podem ser recusadas). Tente novamente ou mude abaixo.",
+  "settings.providers.chatgpt_subscription.error_expired": "Tempo esgotado no login pelo navegador. Tente novamente e confirme no navegador.",
+  "studio.packaging_runtime.project_banner_title": "{{count}} clipe(s) rebaixado(s) para legendas padrão por falta do motor HD (Chromium)",
+  "studio.packaging_runtime.project_banner_desc": "Instale com um clique para re-renderizar automaticamente os clipes rebaixados em HD e evitar novos rebaixamentos.",
+  "studio.packaging_runtime.project_banner_cta": "Instalar motor HD e re-renderizar",
+  "studio.packaging_runtime.project_banner_rerendering": "Re-renderizando clipes…"
 }

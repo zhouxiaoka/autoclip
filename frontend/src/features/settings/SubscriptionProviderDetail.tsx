@@ -13,6 +13,58 @@ import type {
 const USAGE_URL = 'https://chatgpt.com/#settings/ConnectedApps'
 const POLL_INTERVAL_MS = 1500
 
+export function resolveChatGPTAuthSurface(explicitSurface?: 'home_setup' | 'settings'): 'home_setup' | 'settings' {
+  if (explicitSurface === 'home_setup' || explicitSurface === 'settings') return explicitSurface
+  try {
+    const search = typeof window !== 'undefined' ? (window.location?.search || '') : ''
+    const hash = typeof window !== 'undefined' ? (window.location?.hash || '') : ''
+    const query = search || (hash.includes('?') ? hash.slice(hash.indexOf('?')) : '')
+    const params = new URLSearchParams(query)
+    if (params.get('surface') === 'home_setup' || params.get('return_import') === '1') {
+      return 'home_setup'
+    }
+  } catch { /* fallback to settings */ }
+  return 'settings'
+}
+
+export function resolveChatGPTAuthFailure(res: Pick<ChatGPTSubscriptionPollResult, 'status' | 'reason' | 'error_code' | 'message'>): {
+  reason: string
+  messageKey: string
+  fallbackMessage?: string
+} {
+  const code = String(res.reason || res.error_code || (res.status === 'expired' ? 'expired' : '')).trim().toLowerCase()
+  if (code === 'oauth_code_invalid_grant' || code === 'invalid_grant' || code === 'token_exchange_failed') {
+    return { reason: code === 'invalid_grant' ? 'oauth_code_invalid_grant' : code, messageKey: 'settings.providers.chatgpt_subscription.error_invalid_grant' }
+  }
+  if (
+    code === 'oauth_invalid_client'
+    || code === 'invalid_client'
+    || code === 'oauth_unauthorized_client'
+    || code === 'oauth_invalid_scope'
+  ) {
+    return { reason: code === 'invalid_client' ? 'oauth_invalid_client' : code, messageKey: 'settings.providers.chatgpt_subscription.error_invalid_client' }
+  }
+  if (
+    code === 'oauth_http_401'
+    || code === 'subscription_required'
+    || code === 'ineligible_plan'
+    || code === 'free_plan_unsupported'
+  ) {
+    return { reason: code, messageKey: 'settings.providers.chatgpt_subscription.error_plan_ineligible' }
+  }
+  if (code === 'access_denied') {
+    return { reason: 'access_denied', messageKey: 'settings.providers.chatgpt_subscription.error_access_denied' }
+  }
+  if (code === 'expired' || code === 'timeout') {
+    return { reason: code, messageKey: 'settings.providers.chatgpt_subscription.error_expired' }
+  }
+  return {
+    reason: code || 'unknown',
+    messageKey: 'settings.providers.chatgpt_subscription.sign_in_failed',
+    fallbackMessage: res.message || undefined,
+  }
+}
+
 async function siwcRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(buildApiUrl(path), {
     ...init,
@@ -30,11 +82,15 @@ async function siwcRequest<T>(path: string, init?: RequestInit): Promise<T> {
 export default function SubscriptionProviderDetail({
   connection,
   signInDisabled = false,
+  surface,
   onConnected,
   onDisconnected,
+  onSwitchToApiKey,
+  onSwitchProvider,
 }: {
   connection: Connection
   signInDisabled?: boolean
+  surface?: 'home_setup' | 'settings'
   onConnected: (payload: {
     connectionId: string
     accountLabel: string
@@ -42,6 +98,8 @@ export default function SubscriptionProviderDetail({
     supportsVision: boolean | null
   }) => void
   onDisconnected: (connectionId: string) => void
+  onSwitchToApiKey?: () => void
+  onSwitchProvider?: (providerId: string) => void
 }) {
   const connectionId = connection.id || 'chatgpt_subscription'
   const [status, setStatus] = useState<ChatGPTSubscriptionStatus | null>(connection.oauth_status || null)
@@ -50,6 +108,7 @@ export default function SubscriptionProviderDetail({
   const [copiedLink, setCopiedLink] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>('')
+  const [errorReason, setErrorReason] = useState<string>('')
   const pollTimer = useRef<number | null>(null)
   const copyTimer = useRef<number | null>(null)
   const pollGen = useRef(0)
@@ -98,6 +157,7 @@ export default function SubscriptionProviderDetail({
     setBusy(false)
     if (res.status === 'connected') {
       setError('')
+      setErrorReason('')
       setStatus({
         supported: true,
         connected: true,
@@ -115,20 +175,29 @@ export default function SubscriptionProviderDetail({
     }
     if (res.status === 'cancelled') {
       setError('')
+      setErrorReason('')
       return
     }
-    setError(res.message || t('settings.providers.chatgpt_subscription.sign_in_failed'))
+    const mapped = resolveChatGPTAuthFailure(res)
+    setErrorReason(mapped.reason)
+    setError(mapped.fallbackMessage || t(mapped.messageKey))
   }
 
   const startSignIn = async () => {
     clearPoll()
+    clearCopyTimer()
     const gen = pollGen.current
     setError('')
+    setErrorReason('')
+    setAttemptId(null)
+    setAuthUrl('')
+    setCopiedLink(false)
     setBusy(true)
     try {
+      const authSurface = resolveChatGPTAuthSurface(surface)
       const started = await siwcRequest<ChatGPTSubscriptionStartResult>('/settings/subscriptions/chatgpt/start', {
         method: 'POST',
-        body: JSON.stringify({ connection_id: connectionId }),
+        body: JSON.stringify({ connection_id: connectionId, surface: authSurface }),
       })
       if (!alive.current || pollGen.current !== gen) return
       setAttemptId(started.attempt_id)
@@ -160,6 +229,7 @@ export default function SubscriptionProviderDetail({
       if (!alive.current) return
       setBusy(false)
       const message = err instanceof Error ? err.message : ''
+      setErrorReason('start_failed')
       setError(message || t('settings.providers.chatgpt_subscription.sign_in_failed'))
     }
   }
@@ -291,25 +361,59 @@ export default function SubscriptionProviderDetail({
               {t('settings.providers.chatgpt_subscription.flag_disabled')}
             </p>
           )}
-          {!signInDisabled && needsReauth && (
-            <p className="ac-inline-warn" role="status">
+          {!signInDisabled && (
+            <p className="ac-note" data-testid="chatgpt-plan-requirement">
+              {t('settings.providers.chatgpt_subscription.plan_requirement')}
+            </p>
+          )}
+          {!signInDisabled && needsReauth && !error && (
+            <p className="ac-inline-warn" role="status" data-testid="chatgpt-session-expired">
               {t('settings.providers.chatgpt_subscription.session_expired')}
             </p>
           )}
           <div className="ac-provider-test-row">
-            <Btn size="sm" variant="cta" disabled={busy || signInDisabled} onClick={() => void startSignIn()}>
-              {needsReauth
+            <Btn size="sm" variant="cta" disabled={busy || signInDisabled} data-testid="chatgpt-sign-in-btn" onClick={() => void startSignIn()}>
+              {needsReauth && !error
                 ? t('settings.providers.chatgpt_subscription.reconnect')
-                : t('settings.providers.chatgpt_subscription.sign_in')}
+                : error
+                  ? t('settings.providers.chatgpt_subscription.retry_sign_in')
+                  : t('settings.providers.chatgpt_subscription.sign_in')}
             </Btn>
+            {onSwitchToApiKey && (
+              <Btn size="sm" variant="text" disabled={busy} data-testid="chatgpt-fallback-api-key-btn" onClick={onSwitchToApiKey}>
+                {t('settings.providers.chatgpt_subscription.fallback_api_key')}
+              </Btn>
+            )}
           </div>
         </div>
       )}
 
       {error && (
-        <p className="ac-inline-error" role="alert">
-          {error}
-        </p>
+        <div className="ac-inline-error" role="alert" data-testid="chatgpt-auth-error" data-error-reason={errorReason || 'unknown'}>
+          <p style={{ margin: 0 }}>{error}</p>
+          {(onSwitchProvider || onSwitchToApiKey) && (
+            <div className="ac-provider-test-row" data-testid="chatgpt-rescue-alternatives" style={{ marginTop: 8, flexWrap: 'wrap', gap: 6 }}>
+              {onSwitchProvider && (
+                <>
+                  <Btn size="sm" variant="default" data-testid="chatgpt-rescue-gemini-btn" onClick={() => onSwitchProvider('gemini')}>
+                    {t('settings.providers.chatgpt_subscription.rescue_gemini')}
+                  </Btn>
+                  <Btn size="sm" variant="default" data-testid="chatgpt-rescue-ollama-btn" onClick={() => onSwitchProvider('ollama')}>
+                    {t('settings.providers.chatgpt_subscription.rescue_ollama')}
+                  </Btn>
+                  <Btn size="sm" variant="default" data-testid="chatgpt-rescue-apimart-btn" onClick={() => onSwitchProvider('apimart')}>
+                    {t('settings.providers.chatgpt_subscription.rescue_apimart')}
+                  </Btn>
+                </>
+              )}
+              {onSwitchToApiKey && (
+                <Btn size="sm" variant="text" data-testid="chatgpt-error-fallback-api-key-btn" onClick={onSwitchToApiKey}>
+                  {t('settings.providers.chatgpt_subscription.fallback_api_key')}
+                </Btn>
+              )}
+            </div>
+          )}
+        </div>
       )}
 
       <p className="ac-note" style={{ marginTop: 10 }}>

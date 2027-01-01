@@ -3441,5 +3441,21 @@
   "studio.outro.disabled_for_future": "Outro deaktiviert (gilt für neue Exporte & Neurenderings)",
   "studio.outro.disable_inline": "Outro ausschalten",
   "studio.outro.enable_inline": "Wieder einschalten",
-  "studio.outro.toggle_failed": "Outro-Einstellung konnte nicht aktualisiert werden."
+  "studio.outro.toggle_failed": "Outro-Einstellung konnte nicht aktualisiert werden.",
+  "settings.providers.chatgpt_subscription.plan_requirement_short": "Erfordert ChatGPT Plus / Pro / Team (kostenlose Konten nicht unterstützt)",
+  "settings.providers.chatgpt_subscription.plan_requirement": "Erfordert ein aktives ChatGPT Plus-, Pro- oder Team-Abo (kostenlose Konten werden nicht unterstützt). Nutzen Sie sonst einen API-Key oder ein kostenloses Modell.",
+  "settings.providers.chatgpt_subscription.retry_sign_in": "Erneut anmelden",
+  "settings.providers.chatgpt_subscription.fallback_api_key": "API-Key / Kostenloses Modell nutzen",
+  "settings.providers.chatgpt_subscription.rescue_gemini": "Zu Gemini wechseln (Gratis-Kontingent)",
+  "settings.providers.chatgpt_subscription.rescue_ollama": "Zu Ollama (Lokal) wechseln",
+  "settings.providers.chatgpt_subscription.rescue_apimart": "Zu APIMart wechseln",
+  "settings.providers.chatgpt_subscription.error_invalid_grant": "Der Autorisierungscode ist abgelaufen oder ungültig. Melden Sie sich erneut an oder wählen Sie unten eine Alternative.",
+  "settings.providers.chatgpt_subscription.error_invalid_client": "ChatGPT-Clientprüfung fehlgeschlagen. Bitte erneut versuchen oder unten ein API-Key-/Gratis-Modell wählen.",
+  "settings.providers.chatgpt_subscription.error_plan_ineligible": "Kein berechtigtes ChatGPT Plus-/Pro-/Team-Abo gefunden (kostenlose Konten nicht unterstützt). Wechseln Sie unten zu einer Alternative.",
+  "settings.providers.chatgpt_subscription.error_access_denied": "Browser-Anmeldung abgebrochen oder abgelehnt (kostenlose Konten werden ggf. abgelehnt). Erneut versuchen oder unten wechseln.",
+  "settings.providers.chatgpt_subscription.error_expired": "Zeitüberschreitung bei der Browser-Anmeldung. Bitte erneut anmelden und im Browser bestätigen.",
+  "studio.packaging_runtime.project_banner_title": "{{count}} Clip(s) wurden wegen fehlender HD-Rendering-Engine (Chromium) auf Standard-Untertitel herabgestuft",
+  "studio.packaging_runtime.project_banner_desc": "Mit einem Klick installieren, um herabgestufte Clips automatisch in HD neu zu rendern und künftige Herabstufungen zu vermeiden.",
+  "studio.packaging_runtime.project_banner_cta": "HD-Rendering-Engine installieren & neu rendern",
+  "studio.packaging_runtime.project_banner_rerendering": "Herabgestufte Clips werden neu gerendert…"
 }

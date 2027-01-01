@@ -179,15 +179,15 @@ signal); every HTTP answer (even a 500) is seen. */
     api.put(`/studio/${pid}/output-variants/${variantId}/automotion/version`, { version }),
   getOutputBranding: (): Promise<boolean> =>
     settingsApi.getOutputBranding().then(settings => settings.enabled),
-  setOutputBranding: (enabled: boolean): Promise<boolean> => {
-    const finish = beginExperience('output_branding_save', { section: 'app', brand_outro_enabled: enabled })
+  setOutputBranding: (enabled: boolean, entrypoint: 'output_card' | 'settings' = 'output_card'): Promise<boolean> => {
+    const finish = beginExperience('output_branding_save', { section: 'app', entrypoint, brand_outro_enabled: enabled })
     return settingsApi.setOutputBranding(enabled).then(
       settings => {
-        finish('completed', { brand_outro_enabled: settings.enabled })
+        finish('completed', { entrypoint, brand_outro_enabled: settings.enabled })
         return settings.enabled
       },
       error => {
-        finish('failed', {}, error)
+        finish('failed', { entrypoint }, error)
         throw error
       },
     )

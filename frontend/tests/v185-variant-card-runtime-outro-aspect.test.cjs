@@ -346,8 +346,8 @@ test('OutputVariantCard renders inline brand_outro toggle and studioApi.setOutpu
   assert.equal(result, false)
   assert.deepEqual(savedValues, [false])
   assert.deepEqual(JSON.parse(JSON.stringify(experiences)), [
-    { phase: 'begin', name: 'output_branding_save', props: { section: 'app', brand_outro_enabled: false } },
-    { phase: 'finish', name: 'output_branding_save', outcome: 'completed', props: { brand_outro_enabled: false } },
+    { phase: 'begin', name: 'output_branding_save', props: { section: 'app', entrypoint: 'output_card', brand_outro_enabled: false } },
+    { phase: 'finish', name: 'output_branding_save', outcome: 'completed', props: { entrypoint: 'output_card', brand_outro_enabled: false } },
   ])
 })
 

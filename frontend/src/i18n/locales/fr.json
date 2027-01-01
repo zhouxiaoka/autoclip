@@ -3441,5 +3441,21 @@
   "studio.outro.disabled_for_future": "Outro désactivé (appliqué aux prochains exports)",
   "studio.outro.disable_inline": "Désactiver l’outro",
   "studio.outro.enable_inline": "Réactiver",
-  "studio.outro.toggle_failed": "Impossible de mettre à jour le réglage d’outro."
+  "studio.outro.toggle_failed": "Impossible de mettre à jour le réglage d’outro.",
+  "settings.providers.chatgpt_subscription.plan_requirement_short": "Requiert ChatGPT Plus / Pro / Team (comptes gratuits non pris en charge)",
+  "settings.providers.chatgpt_subscription.plan_requirement": "Requiert un abonnement ChatGPT Plus, Pro ou Team actif (les comptes gratuits ne sont pas pris en charge). Sinon, utilisez une clé API ou un modèle gratuit.",
+  "settings.providers.chatgpt_subscription.retry_sign_in": "Réessayer la connexion",
+  "settings.providers.chatgpt_subscription.fallback_api_key": "Utiliser une clé API / modèle gratuit",
+  "settings.providers.chatgpt_subscription.rescue_gemini": "Passer à Gemini (offre gratuite)",
+  "settings.providers.chatgpt_subscription.rescue_ollama": "Passer à Ollama (local)",
+  "settings.providers.chatgpt_subscription.rescue_apimart": "Passer à APIMart",
+  "settings.providers.chatgpt_subscription.error_invalid_grant": "Le code d’autorisation a expiré ou a déjà été utilisé. Réessayez ou choisissez une alternative ci-dessous.",
+  "settings.providers.chatgpt_subscription.error_invalid_client": "Échec de vérification du client ChatGPT. Réessayez ou passez à une clé API / modèle gratuit ci-dessous.",
+  "settings.providers.chatgpt_subscription.error_plan_ineligible": "Aucun abonnement ChatGPT Plus / Pro / Team éligible détecté (comptes gratuits non pris en charge). Choisissez une alternative ci-dessous.",
+  "settings.providers.chatgpt_subscription.error_access_denied": "Autorisation navigateur annulée ou refusée (les comptes gratuits peuvent être refusés). Réessayez ou changez ci-dessous.",
+  "settings.providers.chatgpt_subscription.error_expired": "La connexion navigateur a expiré. Cliquez sur Réessayer et confirmez dans le navigateur.",
+  "studio.packaging_runtime.project_banner_title": "{{count}} clip(s) rétrogradé(s) en sous-titres standard faute de moteur HD (Chromium)",
+  "studio.packaging_runtime.project_banner_desc": "Installez-le en un clic pour rerendre automatiquement ces clips en HD et éviter les rétrogradations suivantes.",
+  "studio.packaging_runtime.project_banner_cta": "Installer le moteur HD et rerendre",
+  "studio.packaging_runtime.project_banner_rerendering": "Rerendu des clips rétrogradés…"
 }

@@ -24,12 +24,13 @@ import { displayedProgress, studioRunProgress } from './studioProgress'
 import { recordSuccess } from './etaModel'
 import { settingsReturnUrl } from './settingsReturn'
 import { useWorkspace } from './useWorkspace'
-import { Scene, Draft, type OutputVariant } from './types'
+import { Scene, Draft, type OutputVariant, type RenderJob } from './types'
 import ExportHistory from './ExportHistory'
 import PlanEditDialog from './PlanEditDialog'
 import PlanSummary from './PlanSummary'
 import DraftResultCard from './DraftResultCard'
 import OutputVariantCard from './OutputVariantCard'
+import ChromiumMissingBanner from './ChromiumMissingBanner'
 import BatchScheduleDrawer from '../publish/BatchScheduleDrawer'
 import CompletionScreeningModal from '../share/CompletionScreeningModal'
 import type { ScreeningClipItem } from '../share/shareApi'
@@ -123,6 +124,7 @@ export default function StudioResults({ project, onReload }: { project: Project;
   const resumeAfterSettings = new URLSearchParams(location.search || '').get('continue') === '1'
   const {workspace,error,loading,loaded,refresh} = useWorkspace(project.id)
   const [remaking, setRemaking] = useState<{ platforms?: string[] } | null>(null)
+  const [repairedJobsByVariant, setRepairedJobsByVariant] = useState<Record<string, RenderJob>>({})
   const [rescreenMenuOpen, setRescreenMenuOpen] = useState(false)
   const [rescreenPrepend, setRescreenPrepend] = useState(false)
   const [history, setHistory] = useState(false)
@@ -598,7 +600,29 @@ export default function StudioResults({ project, onReload }: { project: Project;
         </div>
       </div>}
       {error && <div className="ac-empty"><b>{t("成片草稿加载失败")}</b>{t(error)}<Btn onClick={refresh}>{t("重试")}</Btn></div>}
-      <div className="ac-grid-3 studio-result-grid">{(rescreenPrepend ? variants : [...variants].sort((a, b) => Number(a.status === 'on_demand') - Number(b.status === 'on_demand'))).map(variant => <OutputVariantCard key={variant.id} projectId={project.id} variant={variant} draft={variantDraft(variant.draft_id)} job={variantJob(variant.render_job_id)} jobs={workspace.jobs} billable={billable > 0} autoMotionQueued={Boolean(workspace.generation?.automotion_auto_pending_ids?.includes(variant.id))} recommendation={{ recommended_template: workspace.generation?.recommended_template, accepted_recommendation: workspace.generation?.accepted_recommendation }} onRefresh={refresh} onRetry={()=>act(`retry-${variant.id}`, async()=>{await studioApi.retryOutputVariant(project.id, variant.id)})} onProduce={()=>act(`produce-${variant.id}`, async()=>{await studioApi.produceOutputVariant(project.id, variant.id, variant.strategy_id)})}/>)}{visibleStandaloneDrafts.map(d => <DraftResultCard key={d.id} projectId={project.id} draft={d} jobs={workspace.jobs}
+      {(() => {
+        const downgradedItems = variants
+          .filter(v => {
+            if (v.status !== 'completed' || repairedJobsByVariant[v.id]) return false
+            const j = variantJob(v.render_job_id)
+            const tr = j?.result?.template_render
+            return Boolean(j?.status === 'completed' && tr?.downgraded && (tr.downgrade_reason === 'missing_runtime' || tr.downgrade_reason === 'chromium_missing'))
+          })
+          .map(v => ({ variant: v, draft: variantDraft(v.draft_id), job: variantJob(v.render_job_id) }))
+        return downgradedItems.length > 0
+          ? <ChromiumMissingBanner
+              projectId={project.id}
+              items={downgradedItems}
+              onRepaired={batch => setRepairedJobsByVariant(prev => {
+                const next = { ...prev }
+                for (const item of batch) next[item.variantId] = item.job
+                return next
+              })}
+              onRefresh={refresh}
+            />
+          : null
+      })()}
+      <div className="ac-grid-3 studio-result-grid">{(rescreenPrepend ? variants : [...variants].sort((a, b) => Number(a.status === 'on_demand') - Number(b.status === 'on_demand'))).map(variant => <OutputVariantCard key={variant.id} projectId={project.id} variant={variant} draft={variantDraft(variant.draft_id)} job={variantJob(variant.render_job_id)} jobs={workspace.jobs} externalRepairedJob={repairedJobsByVariant[variant.id]} billable={billable > 0} autoMotionQueued={Boolean(workspace.generation?.automotion_auto_pending_ids?.includes(variant.id))} recommendation={{ recommended_template: workspace.generation?.recommended_template, accepted_recommendation: workspace.generation?.accepted_recommendation }} onRefresh={refresh} onRetry={()=>act(`retry-${variant.id}`, async()=>{await studioApi.retryOutputVariant(project.id, variant.id)})} onProduce={()=>act(`produce-${variant.id}`, async()=>{await studioApi.produceOutputVariant(project.id, variant.id, variant.strategy_id)})}/>)}{visibleStandaloneDrafts.map(d => <DraftResultCard key={d.id} projectId={project.id} draft={d} jobs={workspace.jobs}
         onEdit={()=>navigate(`/project/${project.id}/studio/${d.id}`)} allowExport={!hideLegacy} onExport={()=>{ noteLegacy('export_confirm'); setExporting(d) }} onHistory={()=>setHistory(true)} />)}</div>
       {project.status!=='processing'&&!project.clipsIncomplete&&!loading&&!error&&!taskFailed&&workspace.generation?.status!=='rendering'&&!variants.length&&!workspace.drafts.length&&!project.clips?.length&&!project.collections?.length&&workspace.analysis?.status!=='running'&&!sourceUnusable&&!cookieRecovery&&<div className="ac-empty"><b>{t("暂时没有可用成片")}</b>{managed?t("可以重试，或修改制作方案。"):t("可调整最低评分后重试内容处理。")}</div>}
     </Section>}
