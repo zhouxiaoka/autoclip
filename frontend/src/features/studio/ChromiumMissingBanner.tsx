@@ -99,6 +99,7 @@ export default function ChromiumMissingBanner({
     const repaired: Array<{ variantId: string; job: RenderJob }> = []
     let failedCount = 0
     for (const item of pendingItems) {
+      if (!mountedRef.current || runRef.current !== runId) return
       const targetDraftId = item.draft?.id || item.variant.draft_id || item.job?.draft_id
       if (!targetDraftId || typeof studioApi.export !== 'function') continue
       try {
@@ -156,11 +157,13 @@ export default function ChromiumMissingBanner({
         return
       }
       setPercent(typeof initial?.progress === 'number' ? Math.round(initial.progress) : 0)
+      let consecutiveErrors = 0
       pollRef.current = window.setInterval(() => {
         if (!mountedRef.current || runRef.current !== runId) return
         void studioApi.packagingStatus()
           .then(next => {
             if (!mountedRef.current || runRef.current !== runId) return
+            consecutiveErrors = 0
             if (next?.status === 'installed') {
               const exportRunId = ++runRef.current
               clearPoll()
@@ -174,7 +177,16 @@ export default function ChromiumMissingBanner({
               setPercent(Math.round(next.progress))
             }
           })
-          .catch(() => { /* keep polling transient status errors */ })
+          .catch(() => {
+            if (!mountedRef.current || runRef.current !== runId) return
+            consecutiveErrors += 1
+            if (consecutiveErrors >= 10) {
+              runRef.current += 1
+              clearPoll()
+              setErrorMsg(t('automotion.beta.install_failed'))
+              setPhase('error')
+            }
+          })
       }, 1500)
     } catch {
       if (!mountedRef.current || runRef.current !== runId) return

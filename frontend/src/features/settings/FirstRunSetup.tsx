@@ -188,7 +188,7 @@ export default function FirstRunSetup({
   const goChatGPTSubscription = () => {
     action('open_settings', 'chatgpt_subscription')
     setOpen(false)
-    navigate('/settings?section=ai&return_import=1&provider=chatgpt_subscription&surface=home_setup', { state: { settingsEntry: 'home_setup' } })
+    navigate('/settings?section=ai&return_import=1&provider=chatgpt_subscription', { state: { settingsEntry: 'home_setup' } })
   }
   const ollamaReady = Boolean(m.localOllama?.available && m.localOllama.recommended_model)
   const showZeroKey = Boolean(m.chatgptSubscriptionAvailable) || ollamaReady

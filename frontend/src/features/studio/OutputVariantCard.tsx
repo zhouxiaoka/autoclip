@@ -242,6 +242,12 @@ export default function OutputVariantCard({ projectId, variant, draft, job: init
     setStoredRepairedJobId(readStoredRepairedJobId(projectId, variant.id))
   }, [projectId, variant.id])
   useEffect(() => {
+    if (externalRepairedJob?.job_id) {
+      setRepairedJob(externalRepairedJob)
+      setStoredRepairedJobId(externalRepairedJob.job_id)
+    }
+  }, [externalRepairedJob])
+  useEffect(() => {
     if (!hasOutro) return
     let cancelled = false
     const listener = (enabled: boolean) => {
@@ -610,6 +616,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job: init
           type="button"
           role="switch"
           aria-checked={outroEnabled}
+          aria-label={t('自动添加品牌片尾')}
           className="ac-link studio-outro-pill-btn"
           style={{
             background: outroEnabled ? 'rgba(90, 139, 255, 0.10)' : 'rgba(128, 128, 128, 0.12)',
