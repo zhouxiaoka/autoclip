@@ -29,7 +29,9 @@ TOOLS = frozenset({
     'get_version', 'start_quick_output', 'get_quick_output_status', 'clip_video', 'start_clip_job',
     'get_job_status', 'get_project', 'list_projects', 'list_providers', 'check_environment',
     'export_clip', 'publish_clip', 'publish_bilibili', 'get_publish_status', 'list_publish_profiles',
-    'cancel_job', 'list_styles', 'list_recordings', 'produce', 'outputs', 'run',
+    'cancel_job', 'list_styles', 'list_recordings', 'prepare_media', 'render_from_plan',
+    'produce', 'outputs', 'run', 'ingest', 'render', 'doctor', 'providers', 'list', 'show',
+    'runtime_install',
 })
 ERROR_CODES = frozenset({
     'none', 'unknown', 'interrupted', 'failed', 'cancelled', 'invalid_input', 'disabled', 'timeout',

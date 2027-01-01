@@ -10,9 +10,11 @@
 """
 from __future__ import annotations
 
+import importlib.util
 import logging
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -126,11 +128,80 @@ def index_plan(index_url: Optional[str] = None) -> Plan:
     return list(pip_index_plan(index_url))
 
 
-def command(packages: list[str], target: str, index_url: Optional[str]) -> list[str]:
-    cmd = [sys.executable, "-m", "pip", "install", "--upgrade", *PIP_FLAGS, "--target", target, *packages]
+def has_pip_module() -> bool:
+    """Return True when `sys.executable -m pip` is importable in the current Python environment."""
+    try:
+        return importlib.util.find_spec("pip") is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def uv_binary() -> Optional[str]:
+    """Locate `uv` on PATH for `uv pip install` fallback when `pip` is absent (e.g. `uvx`)."""
+    return shutil.which("uv")
+
+
+def build_install_command(
+    packages: list[str],
+    target: str,
+    *,
+    index_url: Optional[str] = None,
+    extra_index_urls: tuple[str, ...] = (),
+    find_links: Optional[str] = None,
+    only_binary: Optional[str] = ":all:",
+    upgrade: bool = True,
+    timeout: int = 30,
+    retries: int = 3,
+    validate_index: bool = True,
+) -> list[str]:
+    """Build a `--target` wheel install command using `python -m pip` or `uv pip` fallback.
+
+    Environments created by `uvx` omit the `pip` module (`No module named pip`).
+    When `pip` is unavailable and `uv` is on PATH, falls back to
+    `uv pip install --python <sys.executable> --target <target> ...` and omits
+    pip-only flags (`--disable-pip-version-check`, `--timeout`, `--retries`).
+    """
+    use_uv = not has_pip_module() and bool(uv_binary())
+    if use_uv:
+        cmd = [str(uv_binary()), "pip", "install", "--python", sys.executable]
+        if upgrade:
+            cmd.append("--upgrade")
+        if only_binary:
+            cmd += ["--only-binary", only_binary]
+    else:
+        cmd = [sys.executable, "-m", "pip", "install"]
+        if upgrade:
+            cmd.append("--upgrade")
+        if only_binary:
+            cmd.append(f"--only-binary={only_binary}")
+        cmd += [
+            "--disable-pip-version-check",
+            "--timeout", str(timeout),
+            "--retries", str(retries),
+        ]
+    if find_links:
+        cmd += ["--find-links", str(find_links)]
+    cmd += ["--target", str(target), *packages]
     if index_url:
-        cmd += ["--index-url", validate_index_url(index_url)]
+        resolved = validate_index_url(index_url) if validate_index else index_url
+        cmd += ["--index-url", resolved]
+    for extra in extra_index_urls:
+        if extra:
+            cmd += ["--extra-index-url", extra]
     return cmd
+
+
+def command(packages: list[str], target: str, index_url: Optional[str]) -> list[str]:
+    return build_install_command(
+        packages,
+        target,
+        index_url=index_url,
+        only_binary=":all:",
+        upgrade=True,
+        timeout=30,
+        retries=3,
+        validate_index=True,
+    )
 
 
 def budget(label: str, plan_size: int) -> float:

@@ -335,7 +335,8 @@ def worker(action, result, audio=None, language='auto', timeout=None, deny_netwo
 
 
 def _installation_command(runtime):
-    command = [sys.executable, '-m', 'pip', 'install', '--target', str(runtime)]
+    from backend.services.pip_install import build_install_command
+
     wheels = Path(__file__).with_name('runtime_wheels')
     # The native Windows launcher can retain \\?\ on sys.executable while
     # module paths have no prefix. Compare directories by filesystem identity.
@@ -346,17 +347,23 @@ def _installation_command(runtime):
         # A source checkout does not contain the packaged Python directory.
         bundled = False
     binary = 'torch,torchaudio'
+    find_links = None
     if bundled:
         if not list(wheels.glob('editdistance-0.8.1-*.whl')):
             raise RuntimeError('SenseVoice 本地组件缺失，请重新安装 AutoClip 后重试')
         # CPython 3.13 has no upstream editdistance wheel. The release builder
         # supplies one for this portable interpreter; never compile on a user's machine.
         binary += ',editdistance'
-        command += ['--find-links', str(wheels)]
-    command += ['--only-binary', binary, *packages()]
-    if sys.platform != 'darwin':
-        command += ['--extra-index-url', 'https://download.pytorch.org/whl/cpu']
-    return command
+        find_links = str(wheels)
+    extra_urls = ('https://download.pytorch.org/whl/cpu',) if sys.platform != 'darwin' else ()
+    return build_install_command(
+        list(packages()),
+        str(runtime),
+        extra_index_urls=extra_urls,
+        find_links=find_links,
+        only_binary=binary,
+        upgrade=False,
+    )
 
 
 def _prepare():
