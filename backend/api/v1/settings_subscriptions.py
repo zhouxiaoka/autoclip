@@ -17,6 +17,7 @@ def register_routes(router: APIRouter) -> None:
 
 class SubscriptionStartRequest(BaseModel):
     connection_id: str = Field(default="chatgpt_subscription", min_length=1, max_length=100)
+    surface: Optional[str] = Field(default=None, max_length=32)
 
 
 class SubscriptionDisconnectRequest(BaseModel):
@@ -55,8 +56,10 @@ def start_chatgpt_subscription_sign_in(body: Optional[SubscriptionStartRequest] 
             },
         )
     conn_id = (body.connection_id if body else "chatgpt_subscription").strip() or "chatgpt_subscription"
+    raw_surface = (body.surface if body and isinstance(body.surface, str) else "").strip().lower()
+    surface = raw_surface if raw_surface in ("home_setup", "settings") else "settings"
     try:
-        return chatgpt_siwc.begin_sign_in(conn_id)
+        return chatgpt_siwc.begin_sign_in(conn_id, surface=surface)
     except chatgpt_siwc.SIWCError as exc:
         _emit_subscription_auth_event("error", exc.code)
         status = 503 if exc.code in ("keychain_unavailable", "callback_port_unavailable", "discovery_failed") else 400

@@ -41,6 +41,30 @@ def test_spaces_numbers_and_punctuation_are_preserved():
     assert ''.join(w['text'] for c in cues for w in c['words']) == raw[0]['text']
 
 
+def test_late_sentence_mark_stays_with_speech_and_keeps_real_word_times():
+    raw = [{'text': '意思。', 'words': ['意', '思', '。'],
+            'timestamp': [[3500, 3560], [3680, 3740], [5060, 5120]]}]
+    cues = aligned_cues(raw, 5200)
+    assert cues == [{'text': '意思。', 'start': 3.5, 'end': 5.12, 'words': [
+        {'text': '意', 'start': 3.5, 'end': 3.56},
+        {'text': '思', 'start': 3.68, 'end': 3.74},
+        {'text': '。', 'start': 5.06, 'end': 5.12},
+    ]}]
+
+
+def test_sentence_marks_stay_together_but_a_pause_before_speech_still_splits():
+    raw = [{'text': 'Wait?! Really now.', 'words': ['Wait', '?', '!', 'Really', 'now.'],
+            'timestamp': [[0, 400], [500, 560], [1900, 1960], [2000, 2500], [3800, 4200]]}]
+    assert [cue['text'] for cue in aligned_cues(raw, 4200)] == ['Wait?!', 'Really', 'now.']
+
+
+@pytest.mark.parametrize('limits', [{'max_chars': 2}, {'max_duration_ms': 1999}])
+def test_late_punctuation_cannot_override_cue_limits(limits):
+    raw = [{'text': '你好。', 'words': ['你好', '。'], 'timestamp': [[0, 400], [1940, 2000]]}]
+    cues = aligned_cues(raw, 2000, **limits)
+    assert [cue['text'] for cue in cues] == ['你好', '。']
+
+
 @pytest.mark.parametrize('broken', ['missing', 'partial', 'reverse', 'overlap', 'nan', 'beyond', 'text'])
 def test_bad_alignment_never_fabricates_or_partially_writes(broken):
     raw = fixture()

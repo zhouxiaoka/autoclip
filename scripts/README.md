@@ -16,7 +16,7 @@
 | `provider_e2e/` | 发版服务商端到端门槛：生成 lavfi 素材、本地 mock OpenAI（含故障注入）、分层 live（nightly / prerelease / verify）、用例库与月度预算。Live 默认在 `matrix.py`（Gemini `/openai`，DashScope `qwen-plus`），不写进产品 JSON。`PYTHONPATH=scripts python -m provider_e2e --suite mock`。说明见 [docs/PROVIDER_E2E_GATE.md](../docs/PROVIDER_E2E_GATE.md)。 |
 | `verify_live_publish.py` | 用本机 `UPLOAD_POST_API_KEY` 与 `BILIBILI_COOKIE` 做一次真实私密试发。打小版本前跑。 |
 | `runtime/start.sh` | 源码 Web 唯一启动逻辑，支持前台与后台模式。 |
-| `local_services.py` / `runtime/local.sh` | 当前 checkout 的 PID 归属、状态和停止逻辑，供根目录兼容入口共用。 |
+| `local_services.py` / `runtime/local.sh` | 当前 checkout 的 PID 归属、状态和停止逻辑，供 `scripts/ops/` 兼容入口共用。 |
 | `runtime/docker.sh` | Docker start/status/stop 共用入口，支持 Compose v2 和开发编排。 |
 
 ## 打包桌面客户端

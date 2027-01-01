@@ -18,7 +18,7 @@ test('automatic retry enrolls a fresh terminal watch on the same flow and dedupl
   workflow.watch('studio-generation', 'p')
   workflow.observeStudio(workflow.list()[0], { generation: { auto_start: true, status: 'failed', error_code: 'whisper_not_installed' }, analysis: { status: 'failed' } })
   const api = load('features/studio/api.ts', {
-    '../../analytics/posthog': {}, '../../analytics/workflow': { safeStudioProperties, telemetryId: () => 't-0000000000' },
+    '../../analytics/posthog': {}, '../../analytics/experience': { beginExperience: () => () => {} }, '../../analytics/workflow': { safeStudioProperties, telemetryId: () => 't-0000000000' },
     '../../analytics/observer': { workflow }, '../../services/api': { default: { post: async url => { requests.push(url); return { analysis_run_id: 'new-run' } } } },
     '../../analytics/studio': { observeStudioOperation: async (_name, action, accepted) => { const result = await action(); accepted(result, {}); return result } },
   }).studioApi

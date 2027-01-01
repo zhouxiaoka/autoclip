@@ -9,7 +9,8 @@ const { renderToStaticMarkup } = require('react-dom/server')
 const { loadTs } = require('./load-ts.cjs')
 
 test('completed variants render the immutable output video directly',()=>{
- assert.match(card,/const activeJobId = showingEnhanced \? \(autoMotion\?\.enhanced_job_id \|\| variant\.render_job_id\) : variant\.render_job_id/)
+ assert.match(card,/const baseJobId = trackedRepairedJob \? trackedRepairedJob\.job_id : variant\.render_job_id/)
+ assert.match(card,/const activeJobId = showingEnhanced \? \(autoMotion\?\.enhanced_job_id \|\| baseJobId\) : baseJobId/)
  assert.match(card,/studioApi\.video\(projectId, activeJobId\)/)
  assert.match(card,/<video className="studio-variant-video"/)
 })

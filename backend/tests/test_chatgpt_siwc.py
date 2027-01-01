@@ -896,3 +896,100 @@ def test_siwc_poll_sign_in_concurrent_and_repeat_polls_do_not_return_expired(siw
     assert repeat.get("status") == "connected"
     assert repeat.get("connection_id") == "chatgpt_subscription"
 
+
+@pytest.mark.parametrize(
+    ("http_status", "oauth_error", "expected_code", "expected_oauth_error"),
+    [
+        (400, "invalid_grant", "oauth_code_invalid_grant", "invalid_grant"),
+        (401, "invalid_client", "oauth_invalid_client", "invalid_client"),
+        (401, "unauthorized_client", "oauth_unauthorized_client", "unauthorized_client"),
+        (400, "invalid_scope", "oauth_invalid_scope", "invalid_scope"),
+        (401, "", "oauth_http_401", None),
+        (403, "access_denied", "access_denied", "access_denied"),
+        (400, "unknown_vendor_code", "token_exchange_failed", "other"),
+    ],
+)
+def test_siwc_authorization_code_errors_never_report_subscription_reconnect(
+    siwc_env,
+    monkeypatch,
+    http_status,
+    oauth_error,
+    expected_code,
+    expected_oauth_error,
+):
+    """v1.8.6 PR-1: initial authorization_code failures emit exact RFC 6749 codes, never subscription_reconnect."""
+    from types import SimpleNamespace
+
+    from backend.core import llm_emit
+    from backend.core.event_catalog import validate_event
+
+    emitted: list[tuple[str, dict]] = []
+    monkeypatch.setattr(llm_emit, "_submit_event", lambda ev, props: emitted.append((ev, dict(props))))
+
+    started = chatgpt_siwc.begin_sign_in("chatgpt_subscription", surface="home_setup")
+    attempt_id = started["attempt_id"]
+    auth_qs = {k: v[0] for k, v in parse_qs(urlsplit(started["auth_url"]).query).items()}
+    callback_url = (
+        f"{auth_qs['redirect_uri']}?"
+        + urlencode(
+            {
+                "code": "auth-code-err",
+                "state": auth_qs["state"],
+                "client_id": "oaiapp_pending_broken",
+            }
+        )
+    )
+    assert requests.get(callback_url, timeout=5).status_code == 200
+
+    real_http = chatgpt_siwc._http_request
+
+    def _fake_http(method, url, **kwargs):
+        if method == "POST" and url.endswith("/oauth/token"):
+            payload = {"error": oauth_error} if oauth_error else {}
+            return SimpleNamespace(status_code=http_status, json=lambda: payload)
+        return real_http(method, url, **kwargs)
+
+    monkeypatch.setattr(chatgpt_siwc, "_http_request", _fake_http)
+
+    polled = chatgpt_siwc.poll_sign_in(attempt_id)
+    assert polled["status"] == "error"
+    assert polled["reason"] == expected_code
+    assert polled["reason"] != "subscription_reconnect"
+
+    # Dirty unactivated pending client_id draft must be cleaned up so next retry starts fresh.
+    assert chatgpt_siwc._read_record("chatgpt_subscription") is None
+    restarted = chatgpt_siwc.begin_sign_in("chatgpt_subscription")
+    restarted_qs = {k: v[0] for k, v in parse_qs(urlsplit(restarted["auth_url"]).query).items()}
+    assert restarted_qs["client_id"] == chatgpt_siwc.DEFAULT_CLIENT_ID
+    assert restarted_qs.get("agent_name_hint") == chatgpt_siwc.APP_NAME_HINT
+    chatgpt_siwc.cancel_sign_in(restarted["attempt_id"])
+
+    started_events = [props for ev, props in emitted if ev == "chatgpt_oauth_started"]
+    assert started_events and started_events[0]["surface"] == "home_setup"
+    assert validate_event("chatgpt_oauth_started", started_events[0]) == []
+
+    finished_events = [props for ev, props in emitted if ev == "chatgpt_oauth_finished" and props.get("outcome") == "error"]
+    assert finished_events
+    ev_props = finished_events[-1]
+    assert validate_event("chatgpt_oauth_finished", ev_props) == []
+    assert ev_props["error_code"] == expected_code
+    assert ev_props["callback_received"] is True
+    assert ev_props["has_callback_client_id"] is True
+    assert ev_props["http_status"] == http_status
+    assert ev_props["stage"] == "token_exchange"
+    if expected_oauth_error is not None:
+        assert ev_props["oauth_error"] == expected_oauth_error
+    else:
+        assert "oauth_error" not in ev_props
+
+
+def test_siwc_pending_draft_ignored_by_begin_sign_in_while_connected_record_preserved(siwc_env):
+    """A stale status='pending' draft must not hijack begin_sign_in, whereas connected/needs_reauth preserves client_id."""
+    chatgpt_siwc._write_record("chatgpt_subscription", {"client_id": "oaiapp_stale_pending", "status": "pending"})
+    started = chatgpt_siwc.begin_sign_in("chatgpt_subscription")
+    qs = {k: v[0] for k, v in parse_qs(urlsplit(started["auth_url"]).query).items()}
+    assert qs["client_id"] == chatgpt_siwc.DEFAULT_CLIENT_ID
+    assert qs.get("agent_name_hint") == chatgpt_siwc.APP_NAME_HINT
+    chatgpt_siwc.cancel_sign_in(started["attempt_id"])
+
+

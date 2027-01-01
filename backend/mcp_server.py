@@ -168,7 +168,15 @@ async def _serve_stdio() -> None:
         await lowlevel.run(read_stream, write_stream, lowlevel.create_initialization_options())
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        prog="autoclip-mcp",
+        description="AutoClip MCP stdio server (for Claude Code, Codex, Cursor, opencode, etc.).",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.parse_args(argv)
     configure_environment()
     setup_logging(verbose=False)
     import anyio

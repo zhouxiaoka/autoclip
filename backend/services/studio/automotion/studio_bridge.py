@@ -586,6 +586,7 @@ class CutawayInterval:
     shot_id: str = ""
     asset_ref: str = ""
     action_id: str = ""
+    overlay_mode: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {

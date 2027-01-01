@@ -19,6 +19,16 @@ def _cli():
     return cli
 
 
+def _sanitize_cli_llm_error(message: Any) -> Any:
+    """Replace desktop-only Settings UI guidance with copy-pasteable headless CLI commands."""
+    if not isinstance(message, str) or "设置 → 服务商与模型" not in message:
+        return message
+    from backend.services.local_runner import HEADLESS_LLM_HINT
+
+    prefix = message.split("到「设置 → 服务商与模型」")[0].split("请到「设置 → 服务商与模型」")[0].rstrip()
+    return f"{prefix} {HEADLESS_LLM_HINT}".strip()
+
+
 def cmd_produce(args: argparse.Namespace) -> int:
     from backend.services import mcp_telemetry
     from backend.services import quick_output_runner as quick
@@ -40,6 +50,18 @@ def cmd_produce(args: argparse.Namespace) -> int:
             if not args.json:
                 print(f"1.5 一键出片 · {project_id} · 进度写入项目目录", file=sys.stderr)
             result = quick.wait(project_id, timeout=args.timeout)
+            if result["status"] in ("completed", "partial") and not result.get("timed_out"):
+                try:
+                    from backend.services.studio.jobs_parts.automotion_beta import wait_for_project_automotion
+
+                    am_timeout = 180.0
+                    if args.timeout is not None:
+                        am_timeout = min(180.0, max(0.0, float(args.timeout) - (time.perf_counter() - started)))
+                    settled = wait_for_project_automotion(project_id, timeout_sec=am_timeout)
+                    if not settled:
+                        result["automotion_timed_out"] = True
+                except Exception:  # noqa: BLE001 - never break CLI output on best-effort AutoMotion drain
+                    pass
         ok = result["status"] in ("completed", "partial") and not result.get("timed_out")
         if result.get("timed_out"):
             error_code = "timeout"
@@ -48,6 +70,8 @@ def cmd_produce(args: argparse.Namespace) -> int:
         else:
             error_code = mcp_telemetry.normalize_error(result.get("error_code") or result.get("status"), ok=False)
         outcome = {"ok": ok, "error_code": error_code, "job_id": project_id, "terminal": True}
+        if not ok and isinstance(result.get("error"), str):
+            result["error"] = _sanitize_cli_llm_error(result["error"])
         result["ok"] = ok
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0 if ok else 1
@@ -220,6 +244,7 @@ def _cmd_run_body(args, outcome, configure_llm, prepare_project, run_pipeline, s
     if result.get("status") != "succeeded":
         from backend.services.mcp_telemetry import normalize_error
 
+        err_msg = _sanitize_cli_llm_error(result.get("error"))
         outcome.update(
             ok=False,
             error_code=normalize_error(result.get("error_code") or result.get("status"), ok=False),
@@ -232,14 +257,14 @@ def _cmd_run_body(args, outcome, configure_llm, prepare_project, run_pipeline, s
                     {
                         "ok": False,
                         "project_id": req.project_id,
-                        "error": result.get("error"),
+                        "error": err_msg,
                         "error_code": outcome.get("error_code"),
                     },
                     ensure_ascii=False,
                 )
             )
         else:
-            c._err(result.get("error") or "处理失败")
+            c._err(err_msg or "处理失败")
             print(c._dim(f"日志：{os.getenv('LOG_FILE')}"), file=sys.stderr)
         return 1
 
@@ -382,7 +407,28 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         (
             "faster-whisper 已安装"
             if w["ok"]
-            else "未安装（无字幕的视频需要；桌面应用 设置 → 默认模型 → 语音转字幕 一键安装）"
+            else "未安装（无字幕的视频需要；运行 `autoclip runtime install whisper` 安装）"
+        ),
+    )
+    pkg = rep.get("packaging") or {}
+    pkg_ver = f"playwright {pkg['playwright_version']}" if pkg.get("playwright_version") else "Playwright + Chromium"
+    line(
+        bool(pkg.get("ok")),
+        "packaging",
+        (
+            f"{pkg_ver} 已就绪（支持 HTML / V3 模板渲染）"
+            if pkg.get("ok")
+            else f"未就绪（HTML / V3 模板需要；运行 `{pkg.get('install_command') or 'autoclip runtime install packaging'}` 安装）"
+        ),
+    )
+    zk = rep.get("zero_key_render") or {}
+    line(
+        bool(zk.get("ok")),
+        "零密钥渲染",
+        (
+            f"可用（{'含 HTML/V3 模板' if zk.get('html_templates_ready') else '仅基础模板；运行 `autoclip runtime install packaging` 解锁 HTML/V3'}；`autoclip ingest <video> --srt <srt>` → `autoclip render <project_id> --plan plan.json`）"
+            if zk.get("ok")
+            else "需先就绪 ffmpeg（含 libass）"
         ),
     )
     llm = rep["llm"]
@@ -391,3 +437,109 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     if llm.get("context_hint"):
         print(c._dim(f"    {llm['context_hint']}"))
     return 0 if rep["ffmpeg"]["ok"] and llm["ok"] else 1
+
+
+def _wait_async_runtime_install(get_status_fn, *, timeout_sec: float = 1800.0, poll_interval: float = 0.5) -> dict[str, Any]:
+    deadline = time.monotonic() + max(1.0, float(timeout_sec))
+    last: dict[str, Any] = {}
+    while True:
+        st = get_status_fn()
+        last = st if isinstance(st, dict) else {}
+        state = str(last.get("status") or "").strip().lower()
+        if state not in ("installing", "downloading", "preparing", "running"):
+            return last
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.0:
+            return {**last, "status": "timeout", "error": "安装超时"}
+        time.sleep(min(poll_interval, remaining))
+
+
+def _install_single_runtime(name: str, *, index_url: Optional[str] = None) -> dict[str, Any]:
+    if index_url:
+        from backend.services import pip_install
+
+        pip_install.validate_index_url(index_url)
+    if name == "framing":
+        from backend.services.studio import framing
+
+        framing.start_install(index_url=index_url, manual=True)
+        final = _wait_async_runtime_install(framing.get_status)
+        ok = bool(framing.is_installed())
+        return {
+            "component": "framing",
+            "ok": ok,
+            **({"error": str(final.get("error") or final.get("message"))} if not ok and (final.get("error") or final.get("message")) else {}),
+        }
+    if name == "packaging":
+        from backend.services import packaging_runtime
+
+        res = packaging_runtime.install_blocking(index_url=index_url)
+        ok = bool(packaging_runtime.is_installed())
+        err = res.get("error") or res.get("message") if isinstance(res, dict) else None
+        return {"component": "packaging", "ok": ok, **({"error": str(err)} if not ok and err else {})}
+    if name == "whisper":
+        from backend.services import whisper_runtime
+
+        whisper_runtime.start_install(index_url=index_url)
+        final = _wait_async_runtime_install(whisper_runtime.get_status)
+        ok = bool(whisper_runtime.is_installed())
+        return {
+            "component": "whisper",
+            "ok": ok,
+            **({"error": str(final.get("error") or final.get("message"))} if not ok and (final.get("error") or final.get("message")) else {}),
+        }
+    if name == "sensevoice":
+        from backend.services import sensevoice_runtime
+
+        sensevoice_runtime.prepare(index_url=index_url)
+        st = sensevoice_runtime.status()
+        ok = bool(isinstance(st, dict) and (st.get("status") == "ready" or st.get("ready") or st.get("installed")))
+        err = st.get("error") or st.get("message") if isinstance(st, dict) else None
+        return {"component": "sensevoice", "ok": ok, **({"error": str(err)} if not ok and err else {})}
+    raise ValueError(f"未知运行时组件: {name}")
+
+
+def cmd_runtime_install(args: argparse.Namespace) -> int:
+    from backend.services import mcp_telemetry
+
+    started = time.perf_counter()
+    c = _cli()
+    targets = ["framing", "packaging", "whisper"] if args.component == "all" else [args.component]
+    results: list[dict[str, Any]] = []
+    all_ok = True
+    for comp in targets:
+        if not args.json:
+            print(c._dim(f"正在安装运行时组件：{comp} …"), file=sys.stderr)
+        try:
+            res = _install_single_runtime(comp, index_url=getattr(args, "index_url", None))
+            results.append(res)
+            if not res.get("ok"):
+                all_ok = False
+        except Exception as exc:  # noqa: BLE001
+            all_ok = False
+            results.append({"component": comp, "ok": False, "error": str(exc)})
+            if not args.json:
+                c._err(f"{comp} 安装失败：{exc}")
+    mcp_telemetry.record("runtime_install", "cli", started, ok=all_ok, error_code="none" if all_ok else "failed")
+    if args.json:
+        print(json.dumps({"ok": all_ok, "results": results}, ensure_ascii=False, indent=2))
+    else:
+        for row in results:
+            mark = c._c("32", "✓") if row.get("ok") else c._c("31", "✗")
+            if row.get("ok"):
+                print(f"{mark} {row['component']}")
+            else:
+                err = str(row.get("error") or "安装未完成").strip()
+                print(f"{mark} {row['component']}  {c._dim(err)}")
+                if row["component"] == "packaging":
+                    next_step = (
+                        "    下一步：可指定镜像重试 `AUTOCLIP_PLAYWRIGHT_DOWNLOAD_MODE=mirror "
+                        "autoclip runtime install packaging --index-url https://pypi.tuna.tsinghua.edu.cn/simple` 或加 `-v` 查看详情"
+                    )
+                else:
+                    next_step = (
+                        f"    下一步：可指定镜像重试 `autoclip runtime install {row['component']} "
+                        f"--index-url https://pypi.tuna.tsinghua.edu.cn/simple` 或加 `-v` 查看详情"
+                    )
+                print(c._dim(next_step))
+    return 0 if all_ok else 1

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import json
 from types import SimpleNamespace
+import zoneinfo
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -221,6 +222,98 @@ def test_creator_wrapped_aggregation_streaks_styles_and_zero_pii(db_session):
     assert "Private Secret" not in serialized
     assert "Secret Clip Title" not in serialized
     assert "Top 5%" not in serialized
+
+
+def _add_clips(db_session, zone_name, local_times):
+    """Store completed clips the way the app does (UTC), given the maker's wall clock."""
+    zone = zoneinfo.ZoneInfo(zone_name)
+    db_session.add(Project(id="proj-zone", name="Zone", status=ProjectStatus.COMPLETED, video_duration=60))
+    for idx, text in enumerate(local_times):
+        made_at = datetime.fromisoformat(text).replace(tzinfo=zone).astimezone(timezone.utc)
+        db_session.add(Clip(
+            id=f"zone-clip-{idx}",
+            project_id="proj-zone",
+            title="t",
+            status=ClipStatus.COMPLETED,
+            start_time=0,
+            end_time=45,
+            duration=45,
+            created_at=made_at,
+        ))
+    db_session.commit()
+
+
+@pytest.fixture()
+def no_system_zone_database():
+    """Windows has no system zone files and Debian moved the old names to an optional package."""
+    zoneinfo.reset_tzpath(to=[])
+    zoneinfo.ZoneInfo.clear_cache()
+    yield
+    zoneinfo.reset_tzpath()
+    zoneinfo.ZoneInfo.clear_cache()
+
+
+def test_creator_wrapped_route_uses_the_browser_time_zone(client, db_session):
+    # 06:30 on the 27th in Hanoi is still the 26th in UTC, so counting UTC days also breaks the streak.
+    _add_clips(db_session, "Asia/Ho_Chi_Minh", [
+        "2026-12-25T21:05", "2026-12-26T21:20", "2026-12-27T06:30", "2026-12-28T21:15",
+    ])
+
+    local = client.get("/api/v1/studio/creator-wrapped", params={"period": "all", "timezone": "Asia/Ho_Chi_Minh"}).json()
+    assert local["peak_hour"] == 21
+    assert local["longest_streak_days"] == 4
+    shared = decode_wrapped_payload(local["share_hash_payload"])
+    assert (shared["pk"], shared["s"]) == (21, 4)
+    assert "Ho_Chi_Minh" not in json.dumps(local) + json.dumps(shared)
+
+    without_zone = client.get("/api/v1/studio/creator-wrapped", params={"period": "all"}).json()
+    assert without_zone["peak_hour"] == 14
+    assert without_zone["longest_streak_days"] == 2
+
+
+def test_creator_wrapped_map_year_and_month_follow_the_viewer_clock(db_session):
+    _add_clips(db_session, "Asia/Ho_Chi_Minh", ["2026-12-31T23:30", "2027-01-01T00:30", "2027-01-01T00:40"])
+    now = datetime(2026, 12, 31, 18, 0, tzinfo=timezone.utc)  # 01:00 on 1 January in Hanoi
+
+    for period in ("year", "month"):
+        local = build_creator_wrapped(db_session, period=period, now=now, timezone_name="Asia/Ho_Chi_Minh")
+        assert (local["year"], local["total_clips"], local["peak_hour"]) == (2027, 2, 0)
+        assert local["last_day_90d"] == "2027-01-01"
+        assert local["daily_counts_90d"][-2:] == [1, 2]
+        assert local["active_days_90d"] == 2
+
+    utc = build_creator_wrapped(db_session, period="year", now=now)
+    assert (utc["year"], utc["total_clips"], utc["last_day_90d"]) == (2026, 3, "2026-12-31")
+    assert utc["daily_counts_90d"][-2:] == [0, 3]
+
+
+@pytest.mark.parametrize(("zone_name", "local_times"), [
+    ("America/New_York", ["2026-07-10T21:00", "2026-12-10T21:00"]),  # summer and winter time
+    ("Asia/Kolkata", ["2026-12-10T21:15", "2026-12-11T21:45"]),  # half-hour offset
+])
+def test_creator_wrapped_hour_uses_the_offset_of_each_clip(db_session, zone_name, local_times):
+    _add_clips(db_session, zone_name, local_times)
+    now = datetime(2026, 12, 18, 12, 0, tzinfo=timezone.utc)
+    assert build_creator_wrapped(db_session, now=now, timezone_name=zone_name)["peak_hour"] == 21
+
+
+@pytest.mark.parametrize("zone_name", ["Asia/Saigon", "Asia/Calcutta", "Europe/Kiev", "America/New_York"])
+def test_browser_zone_names_resolve_without_system_zone_files(db_session, no_system_zone_database, zone_name):
+    """Chrome still reports the old names, e.g. Asia/Saigon for Hanoi."""
+    _add_clips(db_session, zone_name, ["2026-12-10T21:15"])
+    now = datetime(2026, 12, 18, 12, 0, tzinfo=timezone.utc)
+    assert build_creator_wrapped(db_session, now=now, timezone_name=zone_name)["peak_hour"] == 21
+
+
+@pytest.mark.parametrize("zone_name", ["", "Mars/Base", "Asia", "../../etc/passwd", "/etc/passwd", "a\0b", "x" * 5000])
+def test_creator_wrapped_unknown_zone_counts_in_utc(client, db_session, zone_name):
+    _add_clips(db_session, "Asia/Ho_Chi_Minh", ["2026-12-28T21:15"])
+    params = {"period": "all"}
+    expected = client.get("/api/v1/studio/creator-wrapped", params=params)
+    res = client.get("/api/v1/studio/creator-wrapped", params={**params, "timezone": zone_name})
+    assert res.status_code == 200
+    assert res.json() == expected.json()
+    assert res.json()["peak_hour"] == 14
 
 
 def test_creator_wrapped_invalid_period(client):

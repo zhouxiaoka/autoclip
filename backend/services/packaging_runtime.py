@@ -65,7 +65,20 @@ _SHELL_PREFIXES = ("chromium_headless_shell-", "chromium-")
 _SHELL_BINARIES = {
     "chrome", "chrome.exe", "chromium", "chromium.exe",
     "headless_shell", "headless_shell.exe",
+    "chrome-headless-shell", "chrome-headless-shell.exe",
 }
+_SHELL_BINARY_PRIORITY = (
+    "chrome-headless-shell",
+    "chrome-headless-shell.exe",
+    "headless_shell",
+    "headless_shell.exe",
+    "chrome",
+    "chrome.exe",
+    "chromium",
+    "chromium.exe",
+)
+_TRUE_ENV = frozenset({"1", "true", "yes", "on"})
+_auto_warmup_attempted = False
 
 _state_lock = threading.Lock()
 _state: dict[str, Any] = {
@@ -322,27 +335,82 @@ def find_system_browser(
     return None
 
 
-def _shell_payload_present(root: Path) -> bool:
+def _find_shell_binary_in(root: Path) -> Path | None:
+    """Locate the newest valid Playwright Chromium / chrome-headless-shell binary inside `root`."""
     if not root.is_dir():
-        return False
+        return None
     try:
-        children = list(root.iterdir())
+        children = sorted(
+            (c for c in root.iterdir() if c.is_dir() and c.name.startswith(_SHELL_PREFIXES)),
+            key=lambda p: p.name,
+            reverse=True,
+        )
     except OSError:
-        return False
+        return None
     for child in children:
-        if not child.is_dir() or not child.name.startswith(_SHELL_PREFIXES):
-            continue
+        found: dict[str, Path] = {}
         try:
             for file in child.rglob("*"):
-                if file.is_file() and file.name.lower() in _SHELL_BINARIES:
-                    return True
+                if file.is_file():
+                    low = file.name.lower()
+                    if low in _SHELL_BINARIES and low not in found:
+                        found[low] = file
         except OSError:
             continue
-    return False
+        for preferred in _SHELL_BINARY_PRIORITY:
+            if preferred in found:
+                return found[preferred]
+    return None
+
+
+def _shell_payload_present(root: Path) -> bool:
+    return _find_shell_binary_in(root) is not None
+
+
+def _external_browsers_dirs(platform: str | None = None) -> list[Path]:
+    """External Playwright browser cache directories (explicit env + OS standard ms-playwright cache)."""
+    system = platform or sys.platform
+    own = browsers_dir()
+    candidates: list[Path] = []
+    env_path = (os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or "").strip()
+    if env_path and env_path != "0":
+        candidates.append(Path(env_path))
+    if system == "darwin":
+        candidates.append(Path.home() / "Library" / "Caches" / "ms-playwright")
+    elif system == "win32":
+        local = os.environ.get("LOCALAPPDATA", "")
+        if local:
+            candidates.append(Path(local) / "ms-playwright")
+    else:
+        candidates.append(Path.home() / ".cache" / "ms-playwright")
+    out: list[Path] = []
+    seen: set[str] = set()
+    own_key = str(own)
+    for cand in candidates:
+        key = str(cand)
+        if key == own_key or key in seen:
+            continue
+        seen.add(key)
+        out.append(cand)
+    return out
+
+
+def _find_external_shell_binary(platform: str | None = None) -> Path | None:
+    for root in _external_browsers_dirs(platform):
+        found = _find_shell_binary_in(root)
+        if found is not None:
+            return found
+    return None
 
 
 def headless_shell_installed() -> bool:
-    return _shell_payload_present(browsers_dir())
+    if _shell_payload_present(browsers_dir()):
+        return True
+    # Also detect Playwright's standard ms-playwright cache or explicit PLAYWRIGHT_BROWSERS_PATH
+    # when not running inside unit tests that isolate _data_dir.
+    if os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("PLAYWRIGHT_BROWSERS_PATH"):
+        return False
+    return _find_external_shell_binary() is not None
 
 
 def browser_plan() -> dict[str, Any]:
@@ -355,12 +423,22 @@ def browser_plan() -> dict[str, Any]:
             "executable": found["executable"],
             "needs_download": False,
         }
-    if headless_shell_installed():
+    own_bin = _find_shell_binary_in(browsers_dir())
+    if own_bin is not None:
         return {
             "ready": True,
             "mode": BROWSER_PACKAGE,
             "channel": None,
-            "executable": None,
+            "executable": str(own_bin),
+            "needs_download": False,
+        }
+    if headless_shell_installed():
+        ext_bin = _find_external_shell_binary()
+        return {
+            "ready": True,
+            "mode": BROWSER_PACKAGE,
+            "channel": None,
+            "executable": str(ext_bin) if ext_bin is not None else None,
             "needs_download": False,
         }
     return {
@@ -381,6 +459,8 @@ def launch_kwargs() -> dict[str, Any]:
         # Mac 上 Chrome 可能装在 ~/Applications；channel 只认默认位置，所以把探测到的路径一起传。
         if plan.get("executable"):
             kwargs["executable_path"] = plan["executable"]
+    elif plan.get("executable"):
+        kwargs["executable_path"] = plan["executable"]
     return kwargs
 
 
@@ -439,7 +519,56 @@ def _public_failure(message: str) -> str:
     return message
 
 
+def refresh_runtime_state() -> bool:
+    """Invalidate import caches and clear stale negative state after an install or browser recovery."""
+    global _runtime_import_error
+    importlib.invalidate_caches()
+    ensure_on_path()
+    if not _playwright_importable():
+        # Drop any half-initialized playwright module entries from a previously failed import
+        for name in [m for m in list(sys.modules) if m == IMPORT_NAME or m.startswith(IMPORT_NAME + ".")]:
+            sys.modules.pop(name, None)
+        importlib.invalidate_caches()
+    ready = is_installed()
+    if ready:
+        _runtime_import_error = ""
+        _clear_install_error()
+        with _state_lock:
+            if _state.get("status") != "installing":
+                _state.update(status="installed", progress=100, message="已安装")
+    return ready
+
+
+def maybe_warmup_background(*, allow_network: bool = True) -> bool:
+    """Best-effort, single-attempt background warmup when HTML packaging hits missing_runtime.
+
+    Never runs in tests/CI, offline mode, when already installed/installing, or more than once per process.
+    """
+    global _auto_warmup_attempted
+    if not allow_network:
+        return False
+    if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("CI", "").strip().lower() in _TRUE_ENV:
+        return False
+    if os.environ.get("AUTOCLIP_OFFLINE", "").strip().lower() in _TRUE_ENV:
+        return False
+    if os.environ.get("AUTOCLIP_NO_AUTO_WARMUP", "").strip().lower() in _TRUE_ENV:
+        return False
+    with _state_lock:
+        if _auto_warmup_attempted or _state.get("status") == "installing":
+            return False
+        _auto_warmup_attempted = True
+    try:
+        if is_installed():
+            return False
+        result = start_install()
+        return bool(result.get("started"))
+    except Exception:  # noqa: BLE001 - background warmup must never break rendering
+        logger.debug("包装组件后台预热跳过", exc_info=True)
+        return False
+
+
 def get_status() -> dict[str, Any]:
+    global _runtime_import_error
     with _state_lock:
         status = dict(_state)
     if status["status"] != "installing":
@@ -451,8 +580,14 @@ def get_status() -> dict[str, Any]:
             status["status"] = "error"
             status["message"] = _public_failure("包装组件状态读取失败。请重新安装高级包装组件。")
         if ready:
+            _runtime_import_error = ""
+            _clear_install_error()
+            with _state_lock:
+                if _state.get("status") == "error":
+                    _state.update(status="installed", progress=100, message="已安装")
             status["status"] = "installed"
             status["progress"] = 100
+            status["message"] = "已安装"
         elif status["status"] == "error":
             pass
         else:
@@ -546,15 +681,18 @@ def _child_env() -> dict[str, str]:
 
 
 def pip_command(index_url: str | None) -> list[str]:
-    command = [
-        sys.executable, "-m", "pip", "install", "--upgrade", "--disable-pip-version-check",
-        # 套接字超时挡不住被黑洞的 DNS / TCP。进程级静默超时在 _stream 里兜底。
-        "--timeout", PIP_SOCKET_TIMEOUT, "--retries", PIP_RETRIES,
-        "--target", str(get_install_dir()), *PACKAGES,
-    ]
-    if index_url:
-        command += ["--index-url", index_url]
-    return command
+    from backend.services.pip_install import build_install_command
+
+    return build_install_command(
+        list(PACKAGES),
+        str(get_install_dir()),
+        index_url=index_url,
+        only_binary=None,
+        upgrade=True,
+        timeout=int(PIP_SOCKET_TIMEOUT),
+        retries=int(PIP_RETRIES),
+        validate_index=False,
+    )
 
 
 def browser_install_command() -> list[str]:
@@ -729,7 +867,7 @@ def _do_install(index_url: str | None) -> None:
                 _set_state(status="error", message=message)
                 logger.error("chromium-headless-shell 安装失败: %s", "; ".join(failures) or code)
                 return
-        if is_installed():
+        if refresh_runtime_state():
             _clear_install_error()
             _set_state(status="installed", progress=100, message="安装完成")
             logger.info("高级包装组件安装完成，浏览器模式 %s", browser_plan()["mode"])

@@ -372,6 +372,11 @@ export default function FirstRunSetup({
                 </Btn>
               )}
             </div>
+            {m.chatgptSubscriptionAvailable && (
+              <p className="ac-note" data-testid="first-run-chatgpt-plan-note" style={{ marginTop: 6 }}>
+                {t('settings.providers.chatgpt_subscription.plan_requirement_short')}
+              </p>
+            )}
           </div>}
           {m.error && <p className="studio-error" role="alert">{m.error}</p>}
           <p className="ac-note">{t('可随时在设置中更换')}</p>

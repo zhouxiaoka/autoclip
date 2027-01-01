@@ -176,7 +176,8 @@ def _snapshotted_captions(generation) -> bool:
 
 
 def _apply_strategy(draft, strategy_id, *, burned_subtitles=False, layout=None, output_captions=True,
-                    source_lang=None, burned_language=None, framing=None, aspect_override=None):
+                    source_lang=None, burned_language=None, framing=None, aspect_override=None,
+                    has_speech_subtitles=None):
     """Materialize platform packaging defaults without reinterpreting content.
 
     When the source already has subtitles in the picture, do not stack a second track, and
@@ -217,6 +218,40 @@ def _apply_strategy(draft, strategy_id, *, burned_subtitles=False, layout=None, 
         )
     if framing is not None:
         value['preserve_full_frame'] = framing in ('full_frame', 'full_frame_pending', 'full_frame_captions')
+    # v1.8.5 (Round 14 P1-1): default subtitles ON for all non-burned framings
+    # (`full_frame`, `full_frame_pending`, `speaker`, or `None`) when valid speech subtitles
+    # exist and the user has not explicitly disabled captions (`output_captions=False` or
+    # `revision > 1`). Preserves `full_frame_captions` / `burned_subtitles=True` (zero double
+    # subtitles) and pure silent clips.
+    if framing != 'full_frame_captions' and not burned_subtitles and output_captions:
+        pkg_obj = value.get('packaging')
+        pkg_cues = pkg_obj.get('cues') if isinstance(pkg_obj, dict) else getattr(pkg_obj, 'cues', None)
+        speech_ready = (
+            bool(has_speech_subtitles)
+            if has_speech_subtitles is not None
+            else bool(pkg_cues)
+        )
+        is_visual_origin = value.get('origin') in ('visual-promo', 'visual-highlight')
+        is_user_edited = int(value.get('revision') or 1) > 1
+        if speech_ready and ((is_visual_origin and not is_user_edited) or value.get('subtitles') is None):
+            value['subtitles'] = True
+            # Silent-demo `visual-promo` carries a mid-frame blue italic `comic` hook.
+            # When speech subtitles are enabled on an untouched draft, clear that visual
+            # hook so it neither overlaps the speaker's face/hand nor duplicates captions.
+            if value.get('origin') == 'visual-promo' and not is_user_edited:
+                value['hook'] = ''
+            if pkg_obj is not None:
+                current = pkg_obj.model_dump() if hasattr(pkg_obj, 'model_dump') else dict(pkg_obj)
+                if (is_visual_origin and not is_user_edited) or current.get('captions_enabled') is None:
+                    pkg_updates = {'captions_enabled': True}
+                    # Classic `interview_zh` packaging burns mid-frame blue/purple italic
+                    # `tags` via `packaging_render.py` when `tags_enabled=True`. For untouched
+                    # speech-backed `visual-promo` drafts (e.g. clean_head.mp4), disable those
+                    # floating emphasis tags so they do not overlap the speaker or duplicate
+                    # the newly enabled speech captions.
+                    if value.get('origin') == 'visual-promo' and not is_user_edited:
+                        pkg_updates['tags_enabled'] = False
+                    value['packaging'] = {**current, **pkg_updates}
     if burned_subtitles:
         value['subtitles'] = False
     if not output_captions:

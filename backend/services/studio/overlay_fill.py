@@ -160,8 +160,58 @@ def _frame_counts(span: int, weights: list[float]) -> list[int]:
     return [1 + part for part in extra]
 
 
+def build_overlay_fill(
+    packaging,
+    duration: float,
+    *,
+    template: str | None = None,
+    fps: int = 30,
+    safe_area: str = 'xiaohongshu',
+    scenes=None,
+    word_timing=None,
+    transcript=None,
+    creator_pack_overrides: dict | None = None,
+    strip_caption_punctuation: bool = False,
+    subtitle_mode: str | None = None,
+    caption_appearance=None,
+    canvas_size: tuple[int, int] | None = None,
+    paint: bool = True,
+) -> dict:
+    """Single authoritative V3 fill entrypoint shared by Desktop, CLI, and Zero-Key pipelines.
+
+    Guarantees identical `screens[]`, `moments`, `title_lines`, `hook`, and `scene_geometry`
+    across all three render entrypoints.
+    """
+    fill = build_fill(
+        packaging,
+        duration,
+        fps=fps,
+        safe_area=safe_area,
+        scenes=scenes,
+        template=template,
+        word_timing=word_timing,
+        transcript=transcript,
+        creator_pack_overrides=creator_pack_overrides,
+        strip_caption_punctuation=strip_caption_punctuation,
+        subtitle_mode=subtitle_mode,
+        caption_appearance=caption_appearance,
+        canvas_size=canvas_size,
+    )
+    if paint:
+        fill = paint_fill(fill, packaging, template)
+    if canvas_size is not None and len(canvas_size) == 2 and canvas_size[0] > 0 and canvas_size[1] > 0:
+        cw, ch = int(canvas_size[0]), int(canvas_size[1])
+        fill = {
+            **fill,
+            'canvas': {'width': cw, 'height': ch},
+            'aspect': 'landscape' if cw > ch else 'portrait',
+        }
+    return fill
+
+
 __all__ = [
     'SAFE_AREAS',
+    'build_overlay_fill',
     '_BLINK',
     '_CANVAS',
     '_CINEMA_FONT',

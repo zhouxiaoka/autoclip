@@ -136,11 +136,32 @@ class PackagingCue(BaseModel):
     speaker: str = Field(default='', max_length=40)
     emoji_topic: str | None = Field(default=None, max_length=24, exclude_if=lambda value: value is None)
     emoji: str | None = Field(default=None, max_length=16, exclude_if=lambda value: value is None)
+    paired_screens: list[dict[str, Any]] | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode='before')
     @classmethod
     def drop_removed_caption_identity(cls, value):
         return _without_removed_caption_keys(value, frozenset({'source_id', 'manually_edited'}))
+
+    @field_validator('paired_screens')
+    @classmethod
+    def validate_paired_screen_timestamps(cls, value):
+        if value is None:
+            return value
+        import math
+        for idx, item in enumerate(value):
+            if not isinstance(item, dict):
+                raise ValueError(f'paired_screens[{idx}] must be a dict')
+            for key in ('t0', 't1'):
+                if key in item and item[key] is not None:
+                    raw = item[key]
+                    try:
+                        finite = not isinstance(raw, bool) and isinstance(raw, (int, float)) and math.isfinite(float(raw))
+                    except OverflowError:
+                        finite = False
+                    if not finite:
+                        raise ValueError(f'paired_screens[{idx}].{key} must be a finite number')
+        return value
 
 
 class PackagingSpeaker(BaseModel):

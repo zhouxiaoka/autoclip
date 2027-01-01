@@ -91,11 +91,29 @@ class InkPreparation:
             else ()
         )
 
-    def render(self, *, measure, folder) -> ink_render.Prepared:
+    def render(
+        self,
+        *,
+        measure,
+        folder,
+        render_mode: str = "cutaway_fullscreen",
+        overlay_boxes: dict | None = None,
+        overlay_box_solver=None,
+        style_override: dict | None = None,
+    ) -> ink_render.Prepared:
         """Explicit worker step. Measure actual HTML layers before rendering."""
         if self._plan is None:
             return ink_render.Prepared(self.receipt.reason)
-        return ink_render._materialize(self._plan, self._theme, measure, folder)
+        return ink_render._materialize(
+            self._plan,
+            self._theme,
+            measure,
+            folder,
+            render_mode=render_mode,
+            overlay_boxes=overlay_boxes,
+            overlay_box_solver=overlay_box_solver,
+            style_override=style_override,
+        )
 
 
 @dataclass
@@ -141,8 +159,12 @@ def _prepare(c, tokens, llm_call, start, deadline, progress):
     ctx, blocked = freeze(c)
     if ctx.stage != "layered":
         return done("kept_live", "packaged_stage_preserved")
-    if not ctx.motion_allowed or ctx.timing == "none" or not ctx.cues:
-        return done("kept_live", "disabled")
+    if not ctx.motion_allowed:
+        return done("kept_live", "disabled", detail_reason="motion_disallowed")
+    if ctx.timing == "none":
+        return done("kept_live", "disabled", detail_reason="timing_none")
+    if not ctx.cues:
+        return done("kept_live", "no_cues", detail_reason="no_overlapping_cues")
     if not any(map(replaceable, ctx.shots)):
         reason = "no_window"
         detail = None
@@ -205,9 +227,10 @@ def _prepare(c, tokens, llm_call, start, deadline, progress):
     error = None
     error_detail: str | None = None
     calls_made = 0
+    last_decision_obj = None
 
     def _run_director_call(prompt_text, data):
-        nonlocal error, error_detail, calls_made
+        nonlocal error, error_detail, calls_made, last_decision_obj
         error = None
         error_detail = None
         calls_made += 1
@@ -251,7 +274,9 @@ def _prepare(c, tokens, llm_call, start, deadline, progress):
                     error_detail = "refused"
                 else:
                     try:
-                        return ink_provider.decision(raw)
+                        parsed = ink_provider.decision(raw)
+                        last_decision_obj = parsed
+                        return parsed
                     except (
                         ValueError,
                         TypeError,
@@ -301,15 +326,29 @@ def _prepare(c, tokens, llm_call, start, deadline, progress):
     ):
         fail_code = error_detail if error == "schema_invalid" else (result.detail_reason or "schema_validation_error")
         hint = _REPAIR_HINTS.get(str(fail_code or ""), _REPAIR_HINTS["schema_validation_error"])
+        fail_ctx = am.last_failure_context()
+        offending_label = (
+            str(fail_ctx.get("label") or "").strip()
+            if fail_ctx.get("code") == fail_code
+            else ""
+        )
+        prev_snippet = ""
+        if last_decision_obj is not None:
+            try:
+                prev_snippet = json.dumps(last_decision_obj, ensure_ascii=False, separators=(",", ":"))[:800]
+            except Exception:  # noqa: BLE001
+                prev_snippet = ""
         repair_attempted = True
         progress.repair_attempted = True
 
         def _repair_director(prompt_text, data):
-            repair_prompt = (
-                f"{prompt_text}\n\n"
-                f"REPAIR REQUIRED: Previous output was rejected ({fail_code}). {hint} "
-                "Output ONLY the fixed JSON object."
-            )
+            extra_parts = [f"REPAIR REQUIRED: Previous output was rejected ({fail_code})."]
+            if offending_label:
+                extra_parts.append(f"Offending label: {offending_label!r}.")
+            if prev_snippet:
+                extra_parts.append(f"Previous rejected JSON: {prev_snippet}")
+            extra_parts.append(f"{hint} Fix ONLY the offending label(s)/field(s) or drop that scene. Output ONLY the fixed JSON object.")
+            repair_prompt = f"{prompt_text}\n\n" + "\n".join(extra_parts)
             return _run_director_call(repair_prompt, data)
 
         result = am.direct(

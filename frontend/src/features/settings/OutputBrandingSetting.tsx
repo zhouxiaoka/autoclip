@@ -8,14 +8,14 @@ export function readOutputBranding(): Promise<boolean> {
 }
 
 export function writeOutputBranding(value: boolean): Promise<boolean> {
-  const finish = beginExperience('output_branding_save', { section: 'app', brand_outro_enabled: value })
+  const finish = beginExperience('output_branding_save', { section: 'app', entrypoint: 'settings', brand_outro_enabled: value })
   return settingsApi.setOutputBranding(value).then(
     settings => {
-      finish('completed', { brand_outro_enabled: settings.enabled })
+      finish('completed', { entrypoint: 'settings', brand_outro_enabled: settings.enabled })
       return settings.enabled
     },
     error => {
-      finish('failed', {}, error)
+      finish('failed', { entrypoint: 'settings' }, error)
       throw error
     },
   )

@@ -11,7 +11,6 @@ Modes:
 from __future__ import annotations
 
 import logging
-import os
 import threading
 import uuid
 from pathlib import Path
@@ -77,7 +76,9 @@ def save_settings(settings: AutoMotionSettings | dict[str, Any]) -> AutoMotionSe
         temporary = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
         try:
             temporary.write_text(validated.model_dump_json(indent=2), encoding="utf-8")
-            os.replace(temporary, path)
+            from backend.services.output_branding import replace_file_with_retry
+
+            replace_file_with_retry(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
     return validated

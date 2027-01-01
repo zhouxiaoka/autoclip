@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import base64
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 import io
 import json
 import re
 from typing import Any
 import zlib
+from zoneinfo import ZoneInfo
 
 import qrcode
 import qrcode.image.svg
@@ -70,12 +71,22 @@ def decode_wrapped_payload(payload: str) -> dict[str, Any]:
     return parsed
 
 
-def _as_utc(dt: datetime | None) -> datetime | None:
+def _viewer_zone(timezone_name: str | None) -> tzinfo:
+    """Zone of the browser showing the card; UTC when it sent none or one we cannot resolve."""
+    if not timezone_name:
+        return timezone.utc
+    try:
+        return ZoneInfo(timezone_name)
+    except (KeyError, OSError, ValueError):  # unknown name, a folder such as "Asia", unsafe path
+        return timezone.utc
+
+
+def _in_zone(dt: datetime | None, zone: tzinfo) -> datetime | None:
     if dt is None:
         return None
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+    if dt.tzinfo is None:  # SQLite drops the offset of the stored UTC time
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(zone)
 
 
 def _extract_template_slug(clip: Clip, project: Project | None) -> str | None:
@@ -120,10 +131,15 @@ def build_creator_wrapped(
     *,
     period: str = "year",
     now: datetime | None = None,
+    timezone_name: str | None = None,
 ) -> dict[str, Any]:
-    """Aggregate read-only local creator stats for `all`, `year`, or `month`."""
+    """Aggregate read-only local creator stats for `all`, `year`, or `month`.
+
+    Hours and days are counted on the viewer's clock: the server often runs in UTC (Docker).
+    """
     norm_period = period if period in ALLOWED_PERIODS else "year"
-    ref_now = _as_utc(now) or datetime.now(timezone.utc)
+    zone = _viewer_zone(timezone_name)
+    ref_now = _in_zone(now or datetime.now(timezone.utc), zone)
     today = ref_now.date()
 
     # Project only needed columns so unrelated ORM fields (outline, description, etc.) are never materialized.
@@ -157,7 +173,7 @@ def build_creator_wrapped(
 
     period_clips: list[tuple[Any, datetime | None]] = []
     for clip in clips:
-        ts = _as_utc(clip.created_at)
+        ts = _in_zone(clip.created_at, zone)
         if _in_period(ts):
             period_clips.append((clip, ts))
 
@@ -165,7 +181,7 @@ def build_creator_wrapped(
     period_projects: list[Any] = []
     seen_pids: set[str] = set()
     for p in projects:
-        ts = _as_utc(p.completed_at or p.created_at)
+        ts = _in_zone(p.completed_at or p.created_at, zone)
         if p.id in project_ids_with_clips or _in_period(ts):
             if p.id not in seen_pids:
                 seen_pids.add(p.id)
@@ -200,7 +216,7 @@ def build_creator_wrapped(
     start_90d = today - timedelta(days=89)
     daily_map: Counter[int] = Counter()
     for clip in clips:
-        ts = _as_utc(clip.created_at)
+        ts = _in_zone(clip.created_at, zone)
         if ts is None:
             continue
         day_date = ts.date()
@@ -281,6 +297,7 @@ def build_creator_wrapped(
         "milestone_code": milestone_code,
         "top_styles": top_styles,
         "daily_counts_90d": daily_counts_90d,
+        "last_day_90d": today.isoformat(),
         "share_hash_payload": share_hash_payload,
         "share_fallback_url": share_fallback_url,
     }

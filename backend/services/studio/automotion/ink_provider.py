@@ -16,36 +16,63 @@ def _object(pairs):
     return result
 
 
+_REASONING_PREFIX_RE = re.compile(r"^<(think|thought|reasoning)\b[^>]*>", re.IGNORECASE)
+
+
 def _json(value):
     if not isinstance(value, str):
         return value
     require(len(value) <= 65536, "large_response")
     text = value.strip("\ufeff \r\n\t")
-    # Reasoning models may prepend a separate, explicitly closed block.
-    if text.startswith("<think>"):
-        _, sep, text = text.partition("</think>")
-        require(sep, "unfinished_reasoning")
-        text = text.strip()
-    fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", text, re.IGNORECASE | re.DOTALL)
+    # Reasoning models may prepend a separate, explicitly closed block (<think>, <thought>, <reasoning>).
+    match = _REASONING_PREFIX_RE.match(text)
+    if match:
+        tag = match.group(1)
+        close_re = re.compile(rf"</{re.escape(tag)}\s*>", re.IGNORECASE)
+        close_match = close_re.search(text, match.end())
+        require(close_match is not None, "unfinished_reasoning")
+        text = text[close_match.end() :].strip()
+    fence = re.fullmatch(r"(?:```|~~~)(?:json)?\s*(.*?)\s*(?:```|~~~)", text, re.IGNORECASE | re.DOTALL)
     if fence:
         return json.loads(fence[1], object_pairs_hook=_object)
     # Some models prepend a brief lead-in sentence before a single fenced JSON block.
     # Count line-level fence delimiters (both ``` and ~~~) using horizontal whitespace only.
     if len(re.findall(r"(?m)^[ \t]*(?:```|~~~)", text)) == 2:
         fences = re.findall(
-            r"(?m)^[ \t]*```(?:json)?[ \t]*\r?\n\s*(\{.*?\})\s*\r?\n[ \t]*```[ \t]*$",
+            r"(?m)^[ \t]*(?:```|~~~)(?:json)?[ \t]*\r?\n\s*(\{.*?\})\s*\r?\n[ \t]*(?:```|~~~)[ \t]*$",
             text,
             re.IGNORECASE | re.DOTALL,
         )
         if len(fences) == 1:
             return json.loads(fences[0], object_pairs_hook=_object)
-    return json.loads(text, object_pairs_hook=_object)
+    try:
+        return json.loads(text, object_pairs_hook=_object)
+    except json.JSONDecodeError:
+        # Some models prepend a short prose lead-in before an unfenced JSON object (e.g. "Here is the JSON:\n{...}").
+        start = text.find("{")
+        end = text.rfind("}")
+        if start > 0 and end > start:
+            lead = text[:start].strip()
+            tail = text[end + 1 :].strip()
+            if len(lead) <= 200 and not any(ch in lead for ch in "{}") and not tail:
+                return json.loads(text[start : end + 1], object_pairs_hook=_object)
+        raise
+
+
+def _normalize_scene_array(value):
+    if (
+        isinstance(value, list)
+        and 1 <= len(value) <= 6
+        and all(isinstance(item, dict) and "window" in item and "beats" in item for item in value)
+    ):
+        return {"scenes": value}
+    return value
 
 
 def decision(response):
     if hasattr(response, "model_dump"):
         response = response.model_dump(exclude_none=True)
-    body = _json(response)
+    body = _normalize_scene_array(_json(response))
     require(isinstance(body, dict) and not body.get("error"), "invalid_response")
     if "scenes" in body:
         return body
@@ -86,7 +113,9 @@ def decision(response):
             text = "".join(p["text"] for p in text)
     else:
         return body
-    return _json(text)
+    parsed = _normalize_scene_array(_json(text))
+    require(isinstance(parsed, dict) and not parsed.get("error"), "invalid_response")
+    return parsed
 
 
 def invoke(call, prompt, data, deadline):

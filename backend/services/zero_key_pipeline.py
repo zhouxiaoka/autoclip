@@ -607,8 +607,8 @@ def _apply_zero_key_portrait_framing(
             if draft.layout == "crop":
                 warn_msg = (
                     "竖屏智能取景已回退居中裁切（原因: framing_runtime_missing — "
-                    "请先在 AutoClip 桌面端完成一次竖屏自动取景以安装人物识别组件，或确认数据目录下 framing-runtime 已就绪后重试；"
-                    "也可改用 --portrait-layout blur 保留完整画面）"
+                    "运行 `autoclip runtime install framing` 安装人物识别组件（framing-runtime），"
+                    "或改用 `--portrait-layout blur` 保留完整画面）"
                 )
                 logger.warning("Zero-key portrait framing skipped (framing_runtime_missing); falling back to center crop")
                 if warnings_out is not None and warn_msg not in warnings_out:

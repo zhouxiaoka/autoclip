@@ -402,14 +402,25 @@ def _encode_draft(
                     template_motion_policy=getattr(overlay_spec, 'motion_policy', None) if overlay_spec else None,
                 )
 
+            is_speech_visual_promo_comic = (
+                draft.origin == 'visual-promo'
+                and draft.title_style == 'comic'
+                and bool(draft.subtitles)
+                and bool(entries)
+                and int(getattr(draft, 'revision', 1) or 1) <= 1
+                and not getattr(draft, 'parent_draft_id', None)
+            )
             effective_hook = (
                 ''
                 if (
-                    hook
-                    and draft.subtitles
-                    and entries
-                    and draft.scenes
-                    and r.should_skip_duplicate_hook(hook, entries, draft.scenes[0].start)
+                    is_speech_visual_promo_comic
+                    or (
+                        hook
+                        and draft.subtitles
+                        and entries
+                        and draft.scenes
+                        and r.should_skip_duplicate_hook(hook, entries, draft.scenes[0].start)
+                    )
                 )
                 else hook
             )
@@ -576,7 +587,7 @@ def _encode_draft(
                                 eff_req, eff_spec,
                                 srt if (body and packaging_plan.burn_classic_subtitles) else None,
                                 title if effective_hook and i == 0 and draft.title_style == 'plain' else None,
-                                font, draft.subtitle_style,
+                                font, draft.subtitle_style, title_size=r.plain_hook_fontsize(w, h),
                             )
                         clip_path = folder / f'{i}.mkv'
                         artwork = None
@@ -584,7 +595,7 @@ def _encode_draft(
                         hook_y = 0.12
                         if effective_hook and i == 0 and not scene_overlay:
                             from backend.services.studio.titles import safe_portrait_hook_y
-                            hook_y = safe_portrait_hook_y(draft, scene)
+                            hook_y = safe_portrait_hook_y(draft, scene, width=w, height=h, hook=effective_hook)
                         if scene_overlay:
                             pass
                         elif effective_hook and i == 0 and draft.title_style in r.title_art.STYLES:
@@ -635,7 +646,6 @@ def _encode_draft(
                             graph, last = built
                             graph = (
                                 graph.replace(':reload=0', ':expansion=none:reload=0')
-                                .replace(':fontsize=42:', f':fontsize={r.plain_hook_fontsize(w, h)}:')
                                 .replace(f'[fg]scale={w}:-2,setsar=1[fg2]', f'[fg]scale={w}:{h}:force_original_aspect_ratio=decrease,setsar=1[fg2]')
                                 .replace(f'[fg]scale={w}:-2[fg2]', f'[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[fg2]')
                             )
@@ -664,7 +674,10 @@ def _encode_draft(
                                 )
                                 graph += ';' + ';'.join(titles)
                             elif effective_hook and i == 0 and not scene_overlay and draft.title_style == 'plain' and abs(hook_y - 0.12) >= 1e-4:
-                                graph = graph.replace(':y=h*0.12:', f':y=h*{hook_y:.4f}:')
+                                graph = (
+                                    graph.replace(':y=h*0.05:', f':y=h*{hook_y:.4f}:')
+                                    .replace(':y=H*0.05:', f':y=H*{hook_y:.4f}:')
+                                )
                             cmd += ['-map', f'[{last}]']
                         else:
                             cmd += ['-map', '0:v:0']
@@ -960,14 +973,25 @@ def _encode_draft(
                 body_seconds = r._decoded_video_seconds(partial, body_fps, sum(durations))
                 if body_seconds < sum(durations) - r._tolerance(body_fps):
                     raise UserFacingError('渲染输出无效，请重新导出', code='frame_extract_failed')
+            is_speech_visual_promo_comic = (
+                draft.origin == 'visual-promo'
+                and draft.title_style == 'comic'
+                and bool(draft.subtitles)
+                and bool(entries)
+                and int(getattr(draft, 'revision', 1) or 1) <= 1
+                and not getattr(draft, 'parent_draft_id', None)
+            )
             effective_hook = (
                 ''
                 if (
-                    hook
-                    and draft.subtitles
-                    and entries
-                    and draft.scenes
-                    and r.should_skip_duplicate_hook(hook, entries, draft.scenes[0].start)
+                    is_speech_visual_promo_comic
+                    or (
+                        hook
+                        and draft.subtitles
+                        and entries
+                        and draft.scenes
+                        and r.should_skip_duplicate_hook(hook, entries, draft.scenes[0].start)
+                    )
                 )
                 else hook
             )

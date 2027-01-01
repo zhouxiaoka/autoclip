@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import math
 import re
 import shutil
 import tempfile
@@ -371,9 +372,10 @@ def request_automotion_beta(
     run_token = uuid.uuid4().hex
     started_new = False
     resolved_template = ""
+    resolved_aspect = "portrait"
 
     def claim(data):
-        nonlocal started_new, resolved_template
+        nonlocal started_new, resolved_template, resolved_aspect
         if not _automotion_flag_enabled(data, features_override=features):
             raise UserFacingError(
                 "AI 动态图解功能当前已关闭，暂不可用",
@@ -391,6 +393,7 @@ def request_automotion_beta(
                 "当前模板含 3D 景深或全屏特效，暂不支持叠加 AI 动态图解，请切换常规模板后重试",
                 code="validation",
             )
+        resolved_aspect = aspect
         resolved_template = _resolve_variant_template_id(variant, orig_job, aspect)
 
         existing = variant.get("automotion_beta")
@@ -451,6 +454,7 @@ def request_automotion_beta(
             req_props: dict[str, Any] = {
                 "source_surface": "output_variant_card",
                 "template_id": resolved_template,
+                "aspect": resolved_aspect,
                 "trigger": norm_trigger,
             }
             if auto_motion_mode:
@@ -857,6 +861,9 @@ def _settle_automotion_beta(
             raw_splice_mode = final_export_receipt.get("splice_mode")
             if raw_splice_mode in ("smart_concat", "single_pass_fallback", "legacy_layered"):
                 fin_props["splice_mode"] = raw_splice_mode
+            raw_render_mode = final_export_receipt.get("render_mode")
+            if raw_render_mode in ("overlay_transparent", "cutaway_fullscreen"):
+                fin_props["render_mode"] = raw_render_mode
         settled_event = fin_props
 
     _j.store.change(project_id, mutate)
@@ -864,28 +871,68 @@ def _settle_automotion_beta(
         _emit_beta_event("automotion_beta_finished", settled_event)
 
 
+def _shot_states_match_scene(shot_states: Any, duration: float) -> bool:
+    """Return True iff `shot_states` is non-empty, monotonic, and matches `duration`."""
+    if not isinstance(shot_states, list) or not shot_states or duration <= 0:
+        return False
+    last = 0.0
+    for row in shot_states:
+        if not isinstance(row, dict):
+            return False
+        try:
+            lo = float(row["shot_start"])
+            hi = float(row["shot_end"])
+        except (KeyError, TypeError, ValueError):
+            return False
+        if not (math.isfinite(lo) and math.isfinite(hi)):
+            return False
+        if lo < last - 1e-6 or hi <= lo or hi > duration + 1e-3:
+            return False
+        last = hi
+    return True
+
+
 def _ensure_scene_shot_states(video: Path, draft: Draft, *, width: int, height: int, cues: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
-    """Ensure every scene carries real `ShotFramingState` + `ProtectedRegion` (including landscape)."""
+    """Ensure every scene carries valid `ShotFramingState` + `ProtectedRegion` matching its duration."""
     scene_dicts = [s.model_dump() for s in draft.scenes]
-    if all(bool(s.get("shot_states")) for s in scene_dicts):
+    valid_flags = [
+        _shot_states_match_scene(s.get("shot_states"), max(0.0, float(s["end"]) - float(s["start"])))
+        for s in scene_dicts
+    ]
+    if all(valid_flags):
         return scene_dicts
+
+    # Discard any stale/mismatched shot_states so ink_context never crashes on state_clock
+    # and framing.auto_frame recomputes fresh states for the edited scene bounds.
+    clean_scene_dicts: list[dict[str, Any]] = []
+    clean_scenes = []
+    for idx, (s_dict, s_model) in enumerate(zip(scene_dicts, draft.scenes)):
+        if valid_flags[idx]:
+            clean_scene_dicts.append(s_dict)
+            clean_scenes.append(s_model)
+        else:
+            d_copy = dict(s_dict)
+            d_copy["shot_states"] = None
+            clean_scene_dicts.append(d_copy)
+            clean_scenes.append(s_model.model_copy(update={"shot_states": None}))
 
     from backend.services.publish_export import _probe
     from backend.services.studio import framing
 
     if not framing.is_installed():
-        return scene_dicts
+        return clean_scene_dicts
     info = _probe(video)
     source_w = int(info.get("width") or 0)
     source_h = int(info.get("height") or 0)
     if source_w <= 0 or source_h <= 0:
-        return scene_dicts
+        return clean_scene_dicts
 
+    draft_for_framing = draft.model_copy(update={"scenes": clean_scenes})
     try:
-        scans = framing.scan_speakers(video, draft.scenes)
+        scans = framing.scan_speakers(video, draft_for_framing.scenes)
         framed = framing.auto_frame(
             video,
-            draft,
+            draft_for_framing,
             source_w,
             source_h,
             window=(width, height),
@@ -900,15 +947,16 @@ def _ensure_scene_shot_states(video: Path, draft: Draft, *, width: int, height: 
         raise
     except Exception as error:  # noqa: BLE001 - unknown shots safely stay live
         logger.warning("AutoMotion Beta shot solver failed (%s); preserving live on unknown shots", type(error).__name__)
-        return scene_dicts
+        return clean_scene_dicts
 
     by_id = {row["id"]: row for row in (framed.get("scenes") or []) if isinstance(row, dict) and "id" in row}
     enriched: list[dict[str, Any]] = []
-    for scene in scene_dicts:
+    for scene in clean_scene_dicts:
         solved = by_id.get(scene["id"])
         if solved is not None:
             merged = dict(scene)
-            if not merged.get("shot_states") and solved.get("shot_states"):
+            duration = max(0.0, float(merged["end"]) - float(merged["start"]))
+            if not merged.get("shot_states") and _shot_states_match_scene(solved.get("shot_states"), duration):
                 merged["shot_states"] = solved["shot_states"]
             if solved.get("has_demo_slide"):
                 merged["has_demo_slide"] = True
@@ -926,7 +974,7 @@ def _extract_source_cues(project_id: str, draft: Draft) -> list[dict[str, Any]]:
             text = str(getattr(cue, "text", "") or "").strip()
             start = float(getattr(cue, "start", 0.0))
             end = float(getattr(cue, "end", 0.0))
-            if text and end > start:
+            if text and end > start and any(start < scene.end and end > scene.start for scene in draft.scenes):
                 cues.append({"start": start, "end": end, "text": text})
     if cues:
         cues.sort(key=lambda r: (r["start"], r["end"]))
@@ -934,16 +982,34 @@ def _extract_source_cues(project_id: str, draft: Draft) -> list[dict[str, Any]]:
 
     from backend.pipeline.quality import to_seconds
     from backend.services.publish_export import _load_srt_entries
+    from backend.services.studio.speech_unit import trim_cue_to_window
 
     entries = _load_srt_entries(project_id)
     for entry in entries or []:
-        start = float(to_seconds(entry["start_time"]))
-        end = float(to_seconds(entry["end_time"]))
+        try:
+            start = float(to_seconds(entry["start_time"]))
+            end = float(to_seconds(entry["end_time"]))
+        except (ValueError, TypeError, KeyError):
+            continue
         text = str(entry.get("text") or "").strip()
         if not text or end <= start:
             continue
-        if any(start < scene.end and end > scene.start for scene in draft.scenes):
-            cues.append({"start": start, "end": end, "text": text})
+        words = entry.get("words") if isinstance(entry.get("words"), (list, tuple)) else None
+        for scene in draft.scenes:
+            if start >= scene.end or end <= scene.start:
+                continue
+            clipped_start = max(start, scene.start)
+            clipped_end = min(end, scene.end)
+            if clipped_end <= clipped_start:
+                continue
+            cue_text = text
+            if start < scene.start or end > scene.end:
+                cue_text = trim_cue_to_window(
+                    text, start, end, scene.start, scene.end, words=words
+                )
+                if not cue_text:
+                    continue
+            cues.append({"start": clipped_start, "end": clipped_end, "text": cue_text})
     cues.sort(key=lambda r: (r["start"], r["end"]))
     return cues
 
@@ -1463,7 +1529,10 @@ def _run_automotion_beta_job(
         if not _is_packaging_runtime_ready():
             _finish("fallback", "missing_packaging_runtime")
             return
-        if any(not bool(s.shot_states) for s in draft.scenes) and not _is_framing_runtime_ready():
+        if any(
+            not _shot_states_match_scene(s.shot_states, max(0.0, float(s.end) - float(s.start)))
+            for s in draft.scenes
+        ) and not _is_framing_runtime_ready():
             _finish("fallback", "missing_framing_runtime")
             return
 
@@ -1558,21 +1627,85 @@ def _run_automotion_beta_job(
             "aspect": aspect,
         }
 
+        measured_occupied: list[dict[str, float]] = []
+
         def measure(direction):
             windows = [
                 (int(a.start), int(a.end))
                 for a in direction.plan.actions
                 if getattr(a, "mode", None) != "live"
             ]
-            return packaging_html.measure_template_occupancy(
+            rows = packaging_html.measure_template_occupancy(
                 template_id,
                 base_fill,
                 windows,
                 fps=effective_fps,
                 caption_safe_rect=caption_safe_rect,
             )
+            for row in rows or ():
+                if isinstance(row, dict):
+                    for key in ("title_bounds", "caption_bounds", "occupied_rects"):
+                        for rect in row.get(key) or ():
+                            if isinstance(rect, dict):
+                                measured_occupied.append(rect)
+            return rows
 
-        prepared = plan.render(measure=measure, folder=scratch_dir / "ink_cuts")
+        # Mode 2 (transparent in-frame overlay): default on real-media fast-path when a
+        # guaranteed non-overlapping safe zone exists after measuring real template occupancy;
+        # otherwise cleanly fall back to Mode 1 (`cutaway_fullscreen`).
+        overlay_box_dict: dict[str, Any] | None = None
+        overlay_style_tokens: dict[str, Any] | None = None
+        if orig_stream is not None and orig_mp4 is not None:
+            import inspect
+            from backend.services.studio.automotion.overlay_layout import (
+                extract_framing_geometry,
+                extract_template_slot_blockers,
+                extract_template_style_tokens,
+                solve_safe_overlay_box,
+            )
+
+            has_framing_state = any(
+                _shot_states_match_scene(
+                    sc.get("shot_states"),
+                    max(0.0, float(sc["end"]) - float(sc["start"])),
+                )
+                for sc in enriched_scenes
+            )
+            face_boxes, protected_boxes = extract_framing_geometry(enriched_scenes)
+            raw_tid = _raw_variant_template_id(variant, orig_job) or template_id
+            norm_aspect = "landscape" if aspect == "landscape" else "portrait"
+            raw_slot_blockers = (
+                extract_template_slot_blockers(raw_tid, norm_aspect)
+                if raw_tid != template_id
+                else []
+            )
+
+            def _solve_after_measure(occ_rects: list[dict[str, Any]]) -> dict[str, Any] | None:
+                nonlocal overlay_box_dict
+                solved = solve_safe_overlay_box(
+                    aspect=norm_aspect,
+                    face_boxes=face_boxes,
+                    caption_safe_rect=caption_safe_rect,
+                    occupied_rects=[*occ_rects, *protected_boxes, *raw_slot_blockers],
+                    has_framing_state=has_framing_state,
+                )
+                overlay_box_dict = solved.to_dict() if solved is not None else None
+                return overlay_box_dict
+
+            overlay_style_tokens = extract_template_style_tokens(raw_tid, norm_aspect)
+            render_params = inspect.signature(plan.render).parameters
+            if "overlay_box_solver" in render_params:
+                prepared = plan.render(
+                    measure=measure,
+                    folder=scratch_dir / "ink_cuts",
+                    render_mode="overlay_transparent",
+                    overlay_box_solver=_solve_after_measure,
+                    style_override=overlay_style_tokens,
+                )
+            else:
+                prepared = plan.render(measure=measure, folder=scratch_dir / "ink_cuts")
+        else:
+            prepared = plan.render(measure=measure, folder=scratch_dir / "ink_cuts")
         if prepared.status != "prepared" or not prepared.intervals:
             stage_timings_ms["render_ms"] = max(0, int((time.monotonic() - render_started) * 1000))
             export_receipt = {"status": prepared.status, "applied": False}
@@ -1631,10 +1764,14 @@ def _run_automotion_beta_job(
         enhanced_mp4 = studio_out / f"{enhanced_job_id}.mp4"
 
         if orig_stream is not None and orig_mp4 is not None:
+            all_overlay = bool(prepared.intervals) and all(
+                bool(getattr(iv, "overlay_mode", False)) for iv in prepared.intervals
+            )
+            effective_render_mode = "overlay_transparent" if all_overlay else "cutaway_fullscreen"
             caption_windows = [
                 (int(iv.start_frame), int(iv.end_frame))
                 for iv in prepared.intervals
-                if int(iv.end_frame) > int(iv.start_frame)
+                if int(iv.end_frame) > int(iv.start_frame) and not getattr(iv, "overlay_mode", False)
             ]
             window_overlays: dict[tuple[int, int], Path] = {}
             if draft.subtitles and caption_windows:
@@ -1648,12 +1785,21 @@ def _run_automotion_beta_job(
                         caption_safe_rect=caption_safe_rect,
                         folder=scratch_dir / "caption_windows",
                     )
+                except (
+                    project_cancellation.JobStopped,
+                    project_cancellation.ProjectDeleted,
+                    project_cancellation.ServiceRestarted,
+                ):
+                    raise
                 except Exception as ov_err:  # noqa: BLE001
+                    err_msg = str(ov_err).strip()
+                    err_summary = f"{type(ov_err).__name__}: {err_msg[:180]}" if err_msg else type(ov_err).__name__
+                    logger.warning("AutoMotion caption window overlay capture failed (%s)", err_summary)
                     stage_timings_ms["render_ms"] = max(0, int((time.monotonic() - render_started) * 1000))
                     export_receipt = {
                         "status": "overlay_failed",
                         "applied": False,
-                        "error_detail": type(ov_err).__name__,
+                        "error_detail": err_summary,
                     }
                     _finish("fallback", "overlay_capture_failed")
                     return
@@ -1666,7 +1812,8 @@ def _run_automotion_beta_job(
                 if e_frame <= s_frame:
                     continue
                 iv_video = Path(iv.video_path)
-                win_ov = window_overlays.get((s_frame, e_frame))
+                is_ov = bool(getattr(iv, "overlay_mode", False))
+                win_ov = None if is_ov else window_overlays.get((s_frame, e_frame))
                 if win_ov is not None:
                     cap_mp4 = captioned_dir / f"cut_{idx:02d}.mp4"
                     iv_video = composite_window_caption(
@@ -1684,6 +1831,7 @@ def _run_automotion_beta_job(
                         start_sec=s_frame * effective_fps_den / effective_fps_num,
                         end_sec=e_frame * effective_fps_den / effective_fps_num,
                         video_path=iv_video,
+                        overlay_mode=is_ov,
                     )
                 )
 
@@ -1705,6 +1853,8 @@ def _run_automotion_beta_job(
                 "outcome": "applied" if splice_res.applied else "fallback",
                 "reason": splice_res.reason,
                 "splice_mode": splice_res.splice_mode,
+                "render_mode": effective_render_mode,
+                **({"overlay_box": overlay_box_dict} if all_overlay and overlay_box_dict else {}),
                 **({"detail_reason": splice_res.detail_reason} if splice_res.detail_reason else {}),
                 "interval_count": len(prepared.intervals),
                 "width": splice_res.width or width,
@@ -2326,10 +2476,11 @@ def _run_progressive_automotion_batch(
 
                     run_token = uuid.uuid4().hex
                     claimed_template = ""
+                    claimed_aspect = "portrait"
                     should_run = False
 
                     def _claim_variant(data):
-                        nonlocal claimed_template, should_run
+                        nonlocal claimed_template, claimed_aspect, should_run
                         if not _automotion_flag_enabled(data):
                             return
                         try:
@@ -2346,6 +2497,7 @@ def _run_progressive_automotion_batch(
                         if aspect not in ("portrait", "landscape"):
                             res = orig_job.get("result") or {}
                             aspect = "landscape" if int(res.get("width") or 0) > int(res.get("height") or 0) else "portrait"
+                        claimed_aspect = aspect
                         claimed_template = _resolve_variant_template_id(variant, orig_job, aspect)
                         prev_enhanced = existing.get("enhanced_job_id") if isinstance(existing, dict) else None
                         variant["automotion_beta"] = {
@@ -2380,6 +2532,7 @@ def _run_progressive_automotion_batch(
                         {
                             "source_surface": "output_variant_card",
                             "template_id": claimed_template,
+                            "aspect": claimed_aspect,
                             "trigger": "auto",
                             "auto_motion_mode": mode,
                         },
@@ -2440,3 +2593,63 @@ def _run_progressive_automotion_batch(
     finally:
         # Run outside project_cancellation.bind(project_id) so a user stop never blocks pending cleanup.
         _clear_automotion_auto_pending(project_id, remove_ids=tuple(variant_ids))
+
+
+def _project_has_active_automotion(data: dict[str, Any], instance_id: str) -> bool:
+    """Return True if progressive or active AutoMotion Beta work is still pending/running."""
+    gen = data.get("generation")
+    if isinstance(gen, dict):
+        gen_inst = gen.get("automotion_auto_instance")
+        same_instance = not gen_inst or gen_inst == instance_id
+        if same_instance and (
+            bool(gen.get("automotion_auto_pending"))
+            or bool(gen.get("automotion_auto_pending_ids"))
+        ):
+            return True
+    for variant in data.get("output_variants") or []:
+        if not isinstance(variant, dict):
+            continue
+        am = variant.get("automotion_beta")
+        if (
+            isinstance(am, dict)
+            and am.get("status") == "running"
+            and not _is_zombie_running_state(am, instance_id)
+        ):
+            return True
+    return False
+
+
+def wait_for_project_automotion(
+    project_id: str,
+    timeout_sec: float = 180.0,
+    *,
+    poll_interval: float = 0.25,
+) -> bool:
+    """Block until progressive/running AutoMotion tasks for `project_id` settle.
+
+    Returns immediately (0ms) when no AutoMotion work is pending or running for
+    the project. Used by one-shot CLI entrypoints (e.g. `cmd_produce`) so the
+    Python interpreter does not begin shutting down while background
+    `automotion_auto_executor` Playwright/asyncio tasks are still in flight.
+    Returns True if all tasks settled (or project is absent), False on timeout.
+    """
+    _j = jobs_facade()
+    deadline = time.monotonic() + max(0.0, float(timeout_sec))
+    interval = max(0.02, float(poll_interval))
+    while True:
+        try:
+            data = _j.store.read(project_id)
+        except FileNotFoundError:
+            return True
+        except Exception:  # noqa: BLE001 - retry transient read errors until deadline
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                return False
+            time.sleep(min(interval, remaining))
+            continue
+        if not isinstance(data, dict) or not _project_has_active_automotion(data, _j.store.INSTANCE):
+            return True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.0:
+            return False
+        time.sleep(min(interval, remaining))

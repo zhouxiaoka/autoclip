@@ -59,6 +59,7 @@ export interface ChatGPTSubscriptionPollResult {
   account_label?: string
   models?: { id: string; display_name: string }[]
   supports_vision?: boolean | null
+  reason?: string
   error_code?: string
   message?: string
 }
@@ -149,8 +150,8 @@ export const modelSettingsApi = {
     }),
   chatgptSubscriptionStatus: (connectionId = 'chatgpt_subscription') =>
     api.get<unknown, ChatGPTSubscriptionStatus>('/settings/subscriptions/chatgpt/status', { params: { connection_id: connectionId } }),
-  chatgptSubscriptionStart: (connectionId = 'chatgpt_subscription') =>
-    api.post<unknown, ChatGPTSubscriptionStartResult>('/settings/subscriptions/chatgpt/start', { connection_id: connectionId }),
+  chatgptSubscriptionStart: (connectionId = 'chatgpt_subscription', surface: 'home_setup' | 'settings' = 'settings') =>
+    api.post<unknown, ChatGPTSubscriptionStartResult>('/settings/subscriptions/chatgpt/start', { connection_id: connectionId, surface }),
   chatgptSubscriptionPoll: (attemptId: string) =>
     api.get<unknown, ChatGPTSubscriptionPollResult>(`/settings/subscriptions/chatgpt/status/${encodeURIComponent(attemptId)}`),
   chatgptSubscriptionCancel: (attemptId: string) =>

@@ -74,6 +74,9 @@ def _infer_box_kind(left: float, top: float, right: float, bottom: float) -> str
         return "burned_caption"
     if (top >= 0.66 and h <= 0.16) or bottom <= 0.22:
         return "nameplate_lower_third"
+    # Tiny edge-anchored channel logo / podcast watermark is not a full slide/demo.
+    if w <= 0.18 and h <= 0.10 and (left <= 0.08 or right >= 0.92):
+        return "nameplate_lower_third"
     return "slide_or_demo"
 
 

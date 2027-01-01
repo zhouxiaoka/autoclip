@@ -29,7 +29,9 @@ TOOLS = frozenset({
     'get_version', 'start_quick_output', 'get_quick_output_status', 'clip_video', 'start_clip_job',
     'get_job_status', 'get_project', 'list_projects', 'list_providers', 'check_environment',
     'export_clip', 'publish_clip', 'publish_bilibili', 'get_publish_status', 'list_publish_profiles',
-    'cancel_job', 'list_styles', 'list_recordings', 'produce', 'outputs', 'run',
+    'cancel_job', 'list_styles', 'list_recordings', 'prepare_media', 'render_from_plan',
+    'produce', 'outputs', 'run', 'ingest', 'render', 'doctor', 'providers', 'list', 'show',
+    'runtime_install',
 })
 ERROR_CODES = frozenset({
     'none', 'unknown', 'interrupted', 'failed', 'cancelled', 'invalid_input', 'disabled', 'timeout',
@@ -122,12 +124,22 @@ def client_from_context(context: object) -> str:
     return client_label(name if isinstance(name, str) else None)
 
 
+def _install_channel() -> str:
+    if os.environ.get('AUTOCLIP_DESKTOP_MODE', '').strip().lower() in {'1', 'true', 'yes', 'on'}:
+        return 'desktop'
+    from backend.core import _telemetry_config
+
+    channel = (_telemetry_config.INSTALL_CHANNEL or '').strip().lower()
+    return channel if channel in {'desktop', 'pypi', 'source'} else 'source'
+
+
 def _properties(tool: str, client: str | None, duration_ms: int, ok: bool, error_code: str) -> dict:
     code = normalize_error(error_code, ok=ok)
     return {
         **envelope_properties(),
         'tool': normalize_tool(tool),
         'client': client_label(client),
+        'install_channel': _install_channel(),
         'duration_ms': duration_ms,
         'ok': ok,
         'error_code': code,
@@ -288,7 +300,7 @@ def _post(event: str, properties: dict) -> bool:
             'properties': {**properties, '$process_person_profile': False},
         }).encode()
         request = urllib.request.Request(
-            f'{qa_telemetry._HOST}/capture/', data=body, headers={'Content-Type': 'application/json'}, method='POST',
+            f'{qa_telemetry._host()}/capture/', data=body, headers={'Content-Type': 'application/json'}, method='POST',
         )
         with urllib.request.urlopen(request, timeout=1.5):
             return True

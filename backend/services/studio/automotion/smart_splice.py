@@ -129,6 +129,7 @@ class SpliceCutaway:
     start_sec: float
     end_sec: float
     video_path: Path
+    overlay_mode: bool = False
 
 
 @dataclass(frozen=True)
@@ -438,6 +439,7 @@ def plan_gop_splice_segments(
                 start_sec=max(0.0, float(c.start_sec)),
                 end_sec=min(body_end, float(c.end_sec)),
                 video_path=Path(c.video_path),
+                overlay_mode=bool(c.overlay_mode),
             )
             for c in cutaways
         ),
@@ -455,6 +457,7 @@ def plan_gop_splice_segments(
     kfs = sorted(ts for ts in keyframes if 0.0 <= ts < duration - 1e-3)
     if not kfs:
         kfs = [0.0]
+    first_kf = kfs[0]
 
     # Map each cutaway to its enclosing keyframe span [kf_prev, kf_next].
     raw_bridges: list[tuple[float, float, list[SpliceCutaway]]] = []
@@ -479,6 +482,12 @@ def plan_gop_splice_segments(
     segments: list[SpliceSegment] = []
     cursor = 0.0
     for b_start, b_end, cuts in merged:
+        # Never split a phantom `copy` segment before the stream's first keyframe
+        # (e.g. `start_time=0.083s` after `-avoid_negative_ts make_zero` on B-frame
+        # H.264): copying `[0.0, first_kf]` produces isolated pre-keyframe packets
+        # and non-monotonic DTS when concatenated with the opening bridge segment.
+        if cursor == 0.0 and b_start <= first_kf + 1e-3:
+            b_start = 0.0
         if b_start > cursor + 0.05:
             segments.append(SpliceSegment(kind="copy", start_sec=cursor, end_sec=b_start))
         else:
@@ -594,33 +603,31 @@ def _extract_copy_segment(
     seg: SpliceSegment,
     dest_mp4: Path,
     *,
+    stream: SourceStreamInfo,
     total_duration: float,
     ffmpeg_bin: str,
+    first_keyframe: float = 0.0,
     timeout: float = 60.0,
 ) -> None:
-    """Extract an untouched GOP-aligned video-only segment via `-c:v copy`."""
+    """Extract an untouched GOP-aligned video-only segment via `-c:v copy`.
+
+    Uses exact frame count (`-frames:v`) rather than `-t` on non-tail segments:
+    on H.264 streams with B-frame reordering (`bf=2/3`), `-t` with `-c:v copy`
+    cuts in decode-timestamp (DTS) order and copies 2-3 frames past the next
+    keyframe boundary, causing `smart_concat` `frame_count_mismatch`.
+    """
     cmd = [ffmpeg_bin, "-y", "-v", "error"]
     if seg.start_sec > 0.002:
         # AVSEEK_FLAG_BACKWARD seeks to the latest keyframe <= ss; +0.001s
         # avoids float-truncation jumping back to the prior keyframe while
         # staying well below 1 frame duration even at 60fps (16.7ms).
         cmd.extend(["-ss", f"{seg.start_sec + 0.001:.6f}"])
-    cmd.extend(["-i", str(orig_mp4)])
+    cmd.extend(["-i", str(orig_mp4), "-map", "0:v:0", "-c:v", "copy", "-an"])
     if seg.end_sec < total_duration - 0.05:
-        seg_dur = max(0.05, seg.end_sec - seg.start_sec - 0.002)
-        cmd.extend(["-t", f"{seg_dur:.6f}"])
-    cmd.extend(
-        [
-            "-map",
-            "0:v:0",
-            "-c:v",
-            "copy",
-            "-an",
-            "-avoid_negative_ts",
-            "make_zero",
-            str(dest_mp4),
-        ]
-    )
+        effective_start = first_keyframe if (seg.start_sec <= 0.002 and first_keyframe > 0.0) else seg.start_sec
+        seg_frames = max(1, int(round(max(0.0, seg.end_sec - effective_start) * stream.fps)))
+        cmd.extend(["-frames:v", str(seg_frames)])
+    cmd.extend(["-avoid_negative_ts", "make_zero", str(dest_mp4)])
     _run_media_cmd(cmd, timeout=timeout, check=True)
 
 
@@ -634,64 +641,94 @@ def _encode_bridge_segment(
     timeout: float = 120.0,
 ) -> None:
     """Encode ONLY the `[kf_prev, kf_next]` bridge segment with exact stream-matched params."""
-    # Seek slightly before bridge start with -copyts so trim=start:end uses exact original PTS.
+    # Always pass -copyts so trim=start:end uses exact original PTS even when
+    # seg.start_sec == 0.0 on a stream with non-zero start_time (e.g. 0.083s).
     seek_base = max(0.0, seg.start_sec - 1.0)
     cmd = [ffmpeg_bin, "-y", "-v", "error"]
     if seek_base > 0.0:
-        cmd.extend(["-ss", f"{seek_base:.6f}", "-copyts"])
-    cmd.extend(["-i", str(orig_mp4)])
+        cmd.extend(["-ss", f"{seek_base:.6f}"])
+    cmd.extend(["-copyts", "-i", str(orig_mp4)])
     for cut in seg.cutaways:
         cmd.extend(["-i", str(cut.video_path)])
 
     sar_expr = stream.sar.replace(":", "/")
     parts: list[str] = []
-    concat_inputs: list[str] = []
-    cursor = seg.start_sec
-    label_idx = 0
 
-    for cut_idx, cut in enumerate(seg.cutaways, start=1):
-        if cut.start_sec > cursor + 1e-3:
+    if seg.cutaways and all(c.overlay_mode for c in seg.cutaways):
+        # Mode 2 transparent in-frame overlay: keep the live speaker bridge 100% continuous
+        # and composite RGBA overlays at exact segment-relative timestamps.
+        # NEVER use `shortest=1` here: truncating the bridge breaks frame count & A/V sync.
+        parts.append(
+            f"[0:v]trim=start={seg.start_sec:.6f}:end={seg.end_sec:.6f},"
+            f"setpts=PTS-STARTPTS,fps={stream.fps_str},"
+            f"scale={stream.width}:{stream.height},setsar={sar_expr}[base]"
+        )
+        prev_label = "[base]"
+        for cut_idx, cut in enumerate(seg.cutaways, start=1):
+            offset = max(0.0, cut.start_sec - seg.start_sec)
+            end_offset = max(offset + 0.05, cut.end_sec - seg.start_sec)
+            ov_lbl = f"ov{cut_idx}"
+            out_lbl = f"v{cut_idx}"
+            parts.append(
+                f"[{cut_idx}:v]scale={stream.width}:{stream.height},format=rgba,"
+                f"setpts=PTS-STARTPTS+{offset:.6f}/TB[{ov_lbl}]"
+            )
+            parts.append(
+                f"{prev_label}[{ov_lbl}]overlay=0:0:eof_action=pass:"
+                f"enable='between(t,{offset:.6f},{end_offset:.6f})'[{out_lbl}]"
+            )
+            prev_label = f"[{out_lbl}]"
+        parts.append(f"{prev_label}format={stream.pix_fmt}[vout]")
+        filter_graph = ";".join(parts)
+        out_label = "[vout]"
+    else:
+        concat_inputs: list[str] = []
+        cursor = seg.start_sec
+        label_idx = 0
+
+        for cut_idx, cut in enumerate(seg.cutaways, start=1):
+            if cut.start_sec > cursor + 1e-3:
+                lbl = f"s{label_idx}"
+                label_idx += 1
+                parts.append(
+                    f"[0:v]trim=start={cursor:.6f}:end={cut.start_sec:.6f},"
+                    f"setpts=PTS-STARTPTS,fps={stream.fps_str},"
+                    f"scale={stream.width}:{stream.height},setsar={sar_expr},"
+                    f"format={stream.pix_fmt}[{lbl}]"
+                )
+                concat_inputs.append(f"[{lbl}]")
+
+            cut_dur = max(0.05, cut.end_sec - cut.start_sec)
+            clbl = f"s{label_idx}"
+            label_idx += 1
+            parts.append(
+                f"[{cut_idx}:v]fps={stream.fps_str},"
+                f"scale={stream.width}:{stream.height}:force_original_aspect_ratio=decrease,"
+                f"pad={stream.width}:{stream.height}:(ow-iw)/2:(oh-ih)/2,setsar={sar_expr},"
+                f"trim=start=0:duration={cut_dur:.6f},setpts=PTS-STARTPTS,"
+                f"format={stream.pix_fmt}[{clbl}]"
+            )
+            concat_inputs.append(f"[{clbl}]")
+            cursor = cut.end_sec
+
+        if seg.end_sec > cursor + 1e-3:
             lbl = f"s{label_idx}"
             label_idx += 1
             parts.append(
-                f"[0:v]trim=start={cursor:.6f}:end={cut.start_sec:.6f},"
+                f"[0:v]trim=start={cursor:.6f}:end={seg.end_sec:.6f},"
                 f"setpts=PTS-STARTPTS,fps={stream.fps_str},"
                 f"scale={stream.width}:{stream.height},setsar={sar_expr},"
                 f"format={stream.pix_fmt}[{lbl}]"
             )
             concat_inputs.append(f"[{lbl}]")
 
-        cut_dur = max(0.05, cut.end_sec - cut.start_sec)
-        clbl = f"s{label_idx}"
-        label_idx += 1
-        parts.append(
-            f"[{cut_idx}:v]fps={stream.fps_str},"
-            f"scale={stream.width}:{stream.height}:force_original_aspect_ratio=decrease,"
-            f"pad={stream.width}:{stream.height}:(ow-iw)/2:(oh-ih)/2,setsar={sar_expr},"
-            f"trim=start=0:duration={cut_dur:.6f},setpts=PTS-STARTPTS,"
-            f"format={stream.pix_fmt}[{clbl}]"
-        )
-        concat_inputs.append(f"[{clbl}]")
-        cursor = cut.end_sec
-
-    if seg.end_sec > cursor + 1e-3:
-        lbl = f"s{label_idx}"
-        label_idx += 1
-        parts.append(
-            f"[0:v]trim=start={cursor:.6f}:end={seg.end_sec:.6f},"
-            f"setpts=PTS-STARTPTS,fps={stream.fps_str},"
-            f"scale={stream.width}:{stream.height},setsar={sar_expr},"
-            f"format={stream.pix_fmt}[{lbl}]"
-        )
-        concat_inputs.append(f"[{lbl}]")
-
-    if len(concat_inputs) == 1:
-        filter_graph = ";".join(parts)
-        out_label = concat_inputs[0]
-    else:
-        parts.append(f"{''.join(concat_inputs)}concat=n={len(concat_inputs)}:v=1:a=0[vout]")
-        filter_graph = ";".join(parts)
-        out_label = "[vout]"
+        if len(concat_inputs) == 1:
+            filter_graph = ";".join(parts)
+            out_label = concat_inputs[0]
+        else:
+            parts.append(f"{''.join(concat_inputs)}concat=n={len(concat_inputs)}:v=1:a=0[vout]")
+            filter_graph = ";".join(parts)
+            out_label = "[vout]"
 
     expected_frames = max(1, int(round((seg.end_sec - seg.start_sec) * stream.fps)))
     cmd.extend(
@@ -729,6 +766,7 @@ def _run_single_pass_fallback(
                 start_sec=max(0.0, float(c.start_sec)),
                 end_sec=min(body_end, float(c.end_sec)),
                 video_path=Path(c.video_path),
+                overlay_mode=bool(c.overlay_mode),
             )
             for c in cutaways
         ),
@@ -756,11 +794,17 @@ def _run_single_pass_fallback(
     for idx, cut in enumerate(ordered, start=1):
         clbl = f"c{idx}"
         olbl = f"v{idx}"
-        parts.append(
-            f"[{idx}:v]scale={stream.width}:{stream.height}:force_original_aspect_ratio=decrease,"
-            f"pad={stream.width}:{stream.height}:(ow-iw)/2:(oh-ih)/2,setsar={sar_expr},"
-            f"setpts=PTS-STARTPTS+{cut.start_sec:.6f}/TB[{clbl}]"
-        )
+        if cut.overlay_mode:
+            parts.append(
+                f"[{idx}:v]scale={stream.width}:{stream.height},format=rgba,"
+                f"setpts=PTS-STARTPTS+{cut.start_sec:.6f}/TB[{clbl}]"
+            )
+        else:
+            parts.append(
+                f"[{idx}:v]scale={stream.width}:{stream.height}:force_original_aspect_ratio=decrease,"
+                f"pad={stream.width}:{stream.height}:(ow-iw)/2:(oh-ih)/2,setsar={sar_expr},"
+                f"setpts=PTS-STARTPTS+{cut.start_sec:.6f}/TB[{clbl}]"
+            )
         parts.append(
             f"{prev_label}[{clbl}]overlay=0:0:eof_action=pass:"
             f"enable='between(t,{cut.start_sec:.6f},{cut.end_sec:.6f})'[{olbl}]"
@@ -870,6 +914,33 @@ def _verify_spliced_output(
         rel_diff = abs(float(out_stream.r_frame_rate) - expected_stream.fps) / expected_stream.fps
         if rel_diff > 0.03:
             return False, "fps_mismatch", {}
+    # Strict packet-level demux/timestamp monotonicity check: catches non-monotonic DTS
+    # (e.g. `non monotonically increasing dts to muxer`) that container-level ffprobe misses.
+    demux_cmd = [
+        ffmpeg_bin,
+        "-v",
+        "error",
+        "-i",
+        str(candidate),
+        "-fps_mode",
+        "passthrough",
+        "-enc_time_base:v",
+        "demux",
+        "-f",
+        "null",
+        "-",
+    ]
+    try:
+        _checkpoint_if_bound()
+        demux_proc = _run_media_cmd(demux_cmd, timeout=60.0, check=False)
+    except _CANCEL_ERRORS:
+        raise
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"demux_verify_error:{type(exc).__name__}", {}
+    demux_err = (demux_proc.stderr or "").strip()
+    if demux_proc.returncode != 0 or demux_err:
+        first_line = demux_err.splitlines()[0][:160] if demux_err else f"rc={demux_proc.returncode}"
+        return False, f"demux_verify_failed:{first_line}", {}
     return (
         True,
         "",
@@ -929,6 +1000,8 @@ def smart_splice_cutaways(
         )
 
     keyframes = probe_keyframes(orig_mp4, ffprobe_bin=probe, ffmpeg_bin=ffmpeg_bin)
+    valid_kfs = sorted(ts for ts in keyframes if 0.0 <= ts < stream.duration - 1e-3)
+    first_keyframe = valid_kfs[0] if valid_kfs else 0.0
     segments = plan_gop_splice_segments(
         keyframes,
         stream.duration,
@@ -963,8 +1036,10 @@ def smart_splice_cutaways(
                         orig_mp4,
                         seg,
                         seg_path,
+                        stream=stream,
                         total_duration=stream.duration,
                         ffmpeg_bin=ffmpeg_bin,
+                        first_keyframe=first_keyframe,
                     )
                 else:
                     _encode_bridge_segment(

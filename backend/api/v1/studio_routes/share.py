@@ -24,12 +24,13 @@ router = APIRouter()
 @router.get("/creator-wrapped")
 def get_creator_wrapped(
     period: str = Query(default="year"),
+    timezone: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ):
     """Return read-only local Creator Wrapped stats with zero PII or file paths."""
     if period not in ALLOWED_PERIODS:
         raise HTTPException(422, f"period must be one of: {', '.join(ALLOWED_PERIODS)}")
-    return build_creator_wrapped(db, period=period)
+    return build_creator_wrapped(db, period=period, timezone_name=timezone)
 
 
 @router.get("/share/qr")

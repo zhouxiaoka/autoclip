@@ -43,6 +43,9 @@ pysrt==1.1.2
 webrtcvad-wheels==2.0.14
 psutil==7.2.2
 pytz==2026.3.post1
+# Data for zoneinfo: Windows has none, and Debian-based images lack old names that browsers
+# still report (Asia/Saigon, Asia/Calcutta, Europe/Kiev).
+tzdata==2026.6
 
 # --- LLM provider SDKs ---
 # Required for the AI clipping pipeline. These used to live only in

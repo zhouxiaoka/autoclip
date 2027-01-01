@@ -3,6 +3,7 @@
 import itertools
 import math
 import re
+import threading
 import unicodedata
 from collections.abc import Callable
 from collections.abc import Set as AbstractSet
@@ -493,29 +494,73 @@ def _norm(text):
     return " ".join(text.casefold().split())
 
 
+_LAST_FAILURE_TLS = threading.local()
+
+
+def last_failure_context() -> dict[str, str]:
+    """Return the most recent validation failure context (e.g. offending label) for Tier 2 repair."""
+    ctx = getattr(_LAST_FAILURE_TLS, "context", None)
+    return dict(ctx) if isinstance(ctx, dict) else {}
+
+
+def _record_failure(code: str, label: str = "") -> None:
+    _LAST_FAILURE_TLS.context = {"code": str(code), "label": str(label or "")}
+
+
 # Exact quotes can still be list markers. Normalize only for this check;
 # evidence matching and rendering always use the original text.
 _MARKER = re.compile(
-    r"(?:(?:step|part|point|item|stage|chapter|no|第|步骤|要点|阶段)\s*)?"
+    r"(?:(?:step|part|point|item|stage|chapter|no|第|步骤|要点|阶段)\s*"
     r"(?:[abc]|i{1,3}|iv|v|\d+(?:st|nd|rd|th)?|[一二三四五六七八九十]+|"
-    r"one|two|three|first|second|third)\s*(?:步|点|项|阶段)?"
+    r"one|two|three|first|second|third)\s*(?:步|点|项|阶段)?)"
+    r"|(?:(?:[abc]|i{1,3}|iv|v|\d+(?:st|nd|rd|th)?|[一二三四五六七八九十]+|"
+    r"one|two|three|first|second|third)\s*(?:步|点|项|阶段)?)"
 )
 _FRAGMENT = re.compile(
     r"(?:^(?:it|this|that|they|these|those|step|point|步骤|要点|这个|那个)"
     r"|\b(?:the|of|to|and|or|because|with|without|requires?|lacks?|lacking)"
     r"|取决于|依赖于|包括|缺乏|以及|因为)$"
 )
+_TRAILING_CONNECTOR_RE = re.compile(
+    r"(?:\s+\b(?:the|of|to|and|or|because|with|without)\b|(?:以及|因为))\s*$",
+    re.IGNORECASE,
+)
+_YEAR_OR_METRIC_RE = re.compile(
+    r"^(?:(?:19|20|21)\d{2}|\d{1,3}(?:,\d{3})+|\d+\.\d+|\d+[:/]\d+)$"
+)
+
+
+def _is_standalone_text(label: str) -> bool:
+    raw = unicodedata.normalize("NFKC", label).strip()
+    if _YEAR_OR_METRIC_RE.fullmatch(raw):
+        return True
+    text = re.sub(r"[^\w%$€£¥]+", " ", raw).strip()
+    return bool(
+        any(c.isalpha() or c in "%$€£¥" for c in text)
+        and not _MARKER.fullmatch(text)
+        and not _FRAGMENT.search(text)
+    )
 
 
 def _standalone(label):
-    text = unicodedata.normalize("NFKC", label)
-    text = re.sub(r"[^\w%$€£¥]+", " ", text).strip()
-    require(
-        any(c.isalpha() or c in "%$€£¥" for c in text)
-        and not _MARKER.fullmatch(text)
-        and not _FRAGMENT.search(text),
-        "incomplete_label",
-    )
+    if not _is_standalone_text(label):
+        _record_failure("incomplete_label", label)
+        require(False, "incomplete_label")
+
+
+def _try_trim_trailing_connector(label: str, text: str, start: int) -> str | None:
+    """Tier 1 deterministic trim for a dangling trailing connector when the remaining prefix is a valid verbatim quote."""
+    if _is_standalone_text(_norm(label)):
+        return None
+    trimmed = _TRAILING_CONNECTOR_RE.sub("", label).strip(" ,，、;；:：-")
+    if not trimmed or trimmed == label:
+        return None
+    norm_trimmed = _norm(trimmed)
+    if not _is_standalone_text(norm_trimmed):
+        return None
+    if _find_quote(norm_trimmed, text, start) is None:
+        return None
+    return trimmed
 
 
 def _compact(beat, cue_text, *, has_metric_subject=False):
@@ -644,10 +689,10 @@ def _check_quote(label, text, previous, cue_text, *, following="", start=0):
             not re.match(r"at (?:most|least)\b", after_text.lstrip(",，—–- ")),
             "missing_limit",
         )
-        # A bare integer is exceptional. Unknown suffixes may be units in
-        # any language, including the next cue. Require an explicit boundary
-        # rather than attempting to enumerate every possible measurement.
-        if re.fullmatch(r"[1-9]\d*", label):
+        # A bare number (integer, decimal, or comma-grouped) is exceptional.
+        # Unknown suffixes may be units in any language, including the next cue.
+        # Require an explicit boundary rather than enumerating every measurement.
+        if re.fullmatch(r"(?:\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)", label):
             require(
                 not after_text
                 or re.match(
@@ -798,6 +843,13 @@ def _compile(
                         before = prev.text if prev else ""
                         _mark_repaired()
                         break
+        # Tier 1 verbatim trim for dangling trailing connectors (e.g. "scale to" -> "scale").
+        if repair:
+            trimmed_label = _try_trim_trailing_connector(b.label, text, start)
+            if trimmed_label:
+                b = Beat(cue=b.cue, label=trimmed_label)
+                label = _norm(b.label)
+                _mark_repaired()
         # Tier 1 verbatim expansion for adjacent numeric qualifiers/units inside the same span.
         if repair and _has_number(label):
             expanded = _try_expand_numeric_qualifiers(label, original, text, q.text, start)
@@ -932,6 +984,7 @@ def direct(
     repair: bool = False,
 ) -> Result:
     """One optional request. Preflight all host inputs before sharing any cues."""
+    _LAST_FAILURE_TLS.context = {}
     if enabled is not True:
         return Result("disabled")
     try:
