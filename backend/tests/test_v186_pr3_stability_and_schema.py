@@ -66,28 +66,39 @@ def test_videotoolbox_source_append_outro_preserves_cfr_when_available(tmp_path:
         stdin=subprocess.DEVNULL,
         check=False,
     )
-    if "h264_videotoolbox" not in enc.stdout:
-        pytest.skip("h264_videotoolbox unavailable on this platform")
-
     cache = tmp_path / "outro-cache-vt"
     cache.mkdir()
     monkeypatch.setattr(output_branding, "_cache_dir", lambda: cache)
 
     src = tmp_path / "vt_30fps.mp4"
-    res = subprocess.run(
-        [
-            "ffmpeg", "-hide_banner", "-loglevel", "error",
-            "-f", "lavfi", "-i", "color=c=green:s=640x360:d=4:r=30",
-            "-f", "lavfi", "-i", "sine=f=440:d=4:sample_rate=48000",
-            "-shortest", "-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "160k", "-y", str(src),
-        ],
-        capture_output=True,
-        stdin=subprocess.DEVNULL,
-        check=False,
-    )
-    if res.returncode != 0:
-        pytest.skip("h264_videotoolbox runtime unavailable in headless VM")
+    encoded_vt = False
+    if "h264_videotoolbox" in enc.stdout:
+        res = subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-loglevel", "error",
+                "-f", "lavfi", "-i", "color=c=green:s=640x360:d=4:r=30",
+                "-f", "lavfi", "-i", "sine=f=440:d=4:sample_rate=48000",
+                "-shortest", "-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "160k", "-y", str(src),
+            ],
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            check=False,
+        )
+        encoded_vt = res.returncode == 0 and src.is_file() and src.stat().st_size > 0
+    if not encoded_vt:
+        # On Linux/Windows CI without Apple VideoToolbox, exercise the identical has_b_frames=0 contract.
+        subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-loglevel", "error",
+                "-f", "lavfi", "-i", "color=c=green:s=640x360:d=4:r=30",
+                "-f", "lavfi", "-i", "sine=f=440:d=4:sample_rate=48000",
+                "-shortest", "-c:v", "libx264", "-bf", "0", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "160k", "-y", str(src),
+            ],
+            check=True,
+            stdin=subprocess.DEVNULL,
+        )
 
     out = tmp_path / "vt_branded.mp4"
     assert output_branding.append_outro(src, out, width=640, height=360, enabled=True) is True
@@ -215,6 +226,9 @@ def test_ink_provider_accepts_unfenced_prose_leadin_and_bare_scene_list():
     raw_list = json.dumps(scene_list, ensure_ascii=False)
     out_list = prepare_ink_cutaways(_sample_clip(), None, Mock(return_value=raw_list), budget_sec=25.0)
     assert out_list.receipt.status == "enhanced"
+
+    envelope_list = {"choices": [{"finish_reason": "stop", "message": {"content": raw_list}}]}
+    assert ink_provider.decision(envelope_list) == {"scenes": scene_list}
 
     with pytest.raises(ValueError, match="invalid_response"):
         ink_provider.decision("[]")

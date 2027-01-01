@@ -59,16 +59,20 @@ def _json(value):
         raise
 
 
+def _normalize_scene_array(value):
+    if (
+        isinstance(value, list)
+        and 1 <= len(value) <= 6
+        and all(isinstance(item, dict) and "window" in item and "beats" in item for item in value)
+    ):
+        return {"scenes": value}
+    return value
+
+
 def decision(response):
     if hasattr(response, "model_dump"):
         response = response.model_dump(exclude_none=True)
-    body = _json(response)
-    if (
-        isinstance(body, list)
-        and 1 <= len(body) <= 6
-        and all(isinstance(item, dict) and "window" in item and "beats" in item for item in body)
-    ):
-        return {"scenes": body}
+    body = _normalize_scene_array(_json(response))
     require(isinstance(body, dict) and not body.get("error"), "invalid_response")
     if "scenes" in body:
         return body
@@ -109,7 +113,9 @@ def decision(response):
             text = "".join(p["text"] for p in text)
     else:
         return body
-    return _json(text)
+    parsed = _normalize_scene_array(_json(text))
+    require(isinstance(parsed, dict) and not parsed.get("error"), "invalid_response")
+    return parsed
 
 
 def invoke(call, prompt, data, deadline):
