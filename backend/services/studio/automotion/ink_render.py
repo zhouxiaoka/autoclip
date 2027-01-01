@@ -316,6 +316,95 @@ def render(cut: Cut, direction: Direction, path: Path, theme: dict):
         os.link(movie, path)
 
 
+def render_overlay(cut: Cut, direction: Direction, path: Path, theme: dict, box: dict):
+    """Mode 2: Render a transparent RGBA FFV1 `.mkv` overlay strictly inside `box`."""
+    from backend.core.optional_deps import safe_import_optional
+    from backend.services.studio.chromium_sandbox import install_sync_sandbox
+    from backend.utils.ffmpeg_utils import get_ffmpeg_path
+
+    from .v11.html_overlay import _chromium_launch_kwargs
+
+    sync_playwright = safe_import_optional(
+        "playwright.sync_api", attr="sync_playwright", reason="automotion_ink"
+    )
+    require(sync_playwright is not None, "playwright_unavailable")
+    ctx = direction.context
+    frames = max(2, cut.window.end - cut.window.start)
+    fps = f"{ctx.fps_num}/{ctx.fps_den}"
+    fonts = ROOT / "fonts"
+    script = (ROOT / "automotion_sdk" / "ac_ink.js").read_text(encoding="utf8")
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        work = Path(tmp)
+        html = work / "index.html"
+        html.write_text(
+            '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="'
+            + (fonts / "preview" / "faces.css").as_uri()
+            + '"><style>@font-face{font-family:SC;src:url("'
+            + (fonts / "NotoSansSC.ttf").as_uri()
+            + '")}</style>',
+            encoding="utf8",
+        )
+        with sync_playwright() as p:
+            browser = p.chromium.launch(**_chromium_launch_kwargs())
+            page = browser.new_page()
+            install_sync_sandbox(page, [work, fonts])
+            page.goto(html.as_uri())
+            page.add_script_tag(content=script)
+            page.evaluate(
+                "async v => {window.draw = await inkOverlay(v)}",
+                {
+                    "width": ctx.width,
+                    "height": ctx.height,
+                    "scene": cut.scene.model_dump(),
+                    "onsets": list(cut.onsets),
+                    "theme": theme,
+                    "box": box,
+                    "thread": cut.thread,
+                    "preview": cut.preview,
+                    "count": cut.count,
+                },
+            )
+            for i in range(frames):
+                data = page.evaluate("p => window.draw(p)", i / (frames - 1))
+                (work / f"{i:04d}.png").write_bytes(
+                    base64.b64decode(data, validate=True)
+                )
+            browser.close()
+        movie = work / "overlay.mkv"
+        ffmpeg_bin = get_ffmpeg_path()
+        subprocess.run(
+            [
+                ffmpeg_bin,
+                "-y",
+                "-v",
+                "error",
+                "-framerate",
+                fps,
+                "-i",
+                str(work / "%04d.png"),
+                "-r",
+                fps,
+                "-fps_mode",
+                "cfr",
+                "-frames:v",
+                str(frames),
+                "-c:v",
+                "ffv1",
+                "-level",
+                "3",
+                "-pix_fmt",
+                "rgba",
+                "-an",
+                str(movie),
+            ],
+            stdin=subprocess.DEVNULL,
+            check=True,
+            timeout=120,
+            capture_output=True,
+        )
+        os.link(movie, path)
+
+
 def prepare(
     *,
     context,
@@ -366,21 +455,62 @@ def prepare(
     return _materialize(result, theme, measure, folder)
 
 
-def _materialize(result: Result, theme: dict, measure, folder: Path) -> Prepared:
+def _materialize(
+    result: Result,
+    theme: dict,
+    measure,
+    folder: Path,
+    *,
+    render_mode: str = "cutaway_fullscreen",
+    overlay_boxes: dict | None = None,
+    overlay_box_solver=None,
+    style_override: dict | None = None,
+) -> Prepared:
     """Reuse a validated direction without another provider request."""
     if result.status != "planned":
         return Prepared(result.status)
     direction = result.direction
     try:
-        reports = measure(direction.model_copy(deep=True))
+        reports = list(measure(direction.model_copy(deep=True)))
+        resolved_boxes = dict(overlay_boxes) if isinstance(overlay_boxes, dict) else {}
+        if render_mode == "overlay_transparent" and callable(overlay_box_solver):
+            measured_rects: list[dict] = []
+            for row in reports or ():
+                if isinstance(row, dict):
+                    occ = row.get("occupied")
+                    if isinstance(occ, dict):
+                        for rect in occ.get("rects") or ():
+                            if isinstance(rect, dict):
+                                measured_rects.append(rect)
+                    for key in ("title_bounds", "caption_bounds", "occupied_rects"):
+                        for rect in row.get(key) or ():
+                            if isinstance(rect, dict):
+                                measured_rects.append(rect)
+            solved = overlay_box_solver(measured_rects)
+            if isinstance(solved, dict):
+                resolved_boxes["*"] = solved
+            else:
+                resolved_boxes.clear()
+        use_overlay = render_mode == "overlay_transparent" and bool(resolved_boxes)
+        active_theme = {**theme, **(style_override or {})} if use_overlay else theme
+        effect_bounds = [{"x": 0.0, "y": 0.0, "w": 1.0, "h": theme["limit"]}]
+        if use_overlay and resolved_boxes:
+            first_box = next(iter(resolved_boxes.values()))
+            if isinstance(first_box, dict):
+                effect_bounds = [
+                    {
+                        "x": float(first_box.get("x", 0.06)),
+                        "y": float(first_box.get("y", 0.06)),
+                        "w": float(first_box.get("w", 0.88)),
+                        "h": float(first_box.get("h", 0.24)),
+                    }
+                ]
         exchange = Exchange(
             **direction.model_dump(),
             checks=[
                 {
                     **row,
-                    "effect_bounds": [
-                        {"x": 0.0, "y": 0.0, "w": 1.0, "h": theme["limit"]}
-                    ],
+                    "effect_bounds": effect_bounds,
                 }
                 for row in reports
             ],
@@ -394,12 +524,30 @@ def _materialize(result: Result, theme: dict, measure, folder: Path) -> Prepared
 
         folder.mkdir(parents=True, exist_ok=True)
         for cut in result.cuts:
-            target = folder / f"ink-{uuid4().hex}.mp4"
-            render(cut, direction, target, theme)
             w = cut.window
-            intervals.append(
-                CutawayInterval(w.start, w.end, target, w.shot, ASSET, cut.scene.window)
-            )
+            box = None
+            if use_overlay and resolved_boxes:
+                box = resolved_boxes.get(cut.scene.window) or resolved_boxes.get("*")
+            if use_overlay and isinstance(box, dict):
+                target = folder / f"ink-ov-{uuid4().hex}.mkv"
+                render_overlay(cut, direction, target, active_theme, box)
+                intervals.append(
+                    CutawayInterval(
+                        w.start,
+                        w.end,
+                        target,
+                        w.shot,
+                        ASSET,
+                        cut.scene.window,
+                        overlay_mode=True,
+                    )
+                )
+            else:
+                target = folder / f"ink-{uuid4().hex}.mp4"
+                render(cut, direction, target, theme)
+                intervals.append(
+                    CutawayInterval(w.start, w.end, target, w.shot, ASSET, cut.scene.window)
+                )
         require(len(intervals) == len(result.cuts), "partial_render")
     except Exception as exc:  # noqa: BLE001 - optional runtime boundary
         for iv in intervals:

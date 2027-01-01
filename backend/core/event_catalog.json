@@ -2643,6 +2643,14 @@
             "legacy_layered"
           ],
           "description": "Video splicing path used to assemble the enhanced AutoMotion clip."
+        },
+        "render_mode": {
+          "type": "string",
+          "enum": [
+            "overlay_transparent",
+            "cutaway_fullscreen"
+          ],
+          "description": "Visual compositing mode used for AutoMotion enhancement."
         }
       }
     },
