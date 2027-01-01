@@ -789,8 +789,16 @@ def _run_single_pass_fallback(
         cmd.extend(["-i", str(cut.video_path)])
 
     sar_expr = stream.sar.replace(":", "/")
-    parts: list[str] = []
-    prev_label = "[0:v]"
+    r_f = float(stream.r_frame_rate) if stream.r_frame_rate > 0 else 0.0
+    if 1.0 <= r_f <= 120.0:
+        tf_num, tf_den = _canonical_cfr_fraction(stream.r_frame_rate)
+        target_fps = f"{tf_num}/{tf_den}"
+    else:
+        target_fps = stream.fps_str
+    parts: list[str] = [
+        f"[0:v]fps={target_fps},setpts=PTS-STARTPTS,setsar={sar_expr}[vbase]"
+    ]
+    prev_label = "[vbase]"
     for idx, cut in enumerate(ordered, start=1):
         clbl = f"c{idx}"
         olbl = f"v{idx}"
@@ -821,13 +829,21 @@ def _run_single_pass_fallback(
         ]
     )
     if stream.has_audio:
-        cmd.extend(["-map", "0:a?", "-c:a", "copy"])
+        # Reset both video & audio PTS to 0.0s so fallback output guarantees v_start == a_start (av_diff=0.0ms)
+        # and avoids inheriting negative B-frame start_time offsets or duplicate DTS warnings.
+        cmd.extend(["-map", "0:a?", "-af", "asetpts=PTS-STARTPTS", "-c:a", "aac", "-b:a", "160k"])
     else:
         cmd.append("-an")
     cmd.extend(
         [
+            "-r",
+            target_fps,
+            "-fps_mode",
+            "cfr",
             "-c:v",
             "libx264",
+            "-bf",
+            "0",
             "-preset",
             "veryfast",
             "-crf",

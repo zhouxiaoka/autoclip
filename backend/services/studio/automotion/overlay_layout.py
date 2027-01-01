@@ -255,27 +255,31 @@ def solve_safe_overlay_box(
     candidates: list[OverlayBox] = []
     if aspect == "portrait":
         if has_framing_state:
-            # 1) Upper headroom band: y in [0.06, 0.34]
+            # 1) Priority 1: Upper headroom band y in [0.06, 0.28] (best gesture avoidance:
+            #    stays cleanly above the speaker's head & raised hands, >= 0.04 above face.top).
             top_y = 0.06
-            max_bottom = min(0.34, caption_top - 0.03)
+            max_bottom = min(0.28, caption_top - 0.03)
             if faces:
                 min_face_top = min(f.y for f in faces)
-                if min_face_top > top_y + 0.15:
-                    max_bottom = min(max_bottom, min_face_top - 0.03)
+                if min_face_top > top_y + 0.14:
+                    max_bottom = min(max_bottom, min_face_top - 0.04)
+                else:
+                    max_bottom = 0.0
             top_h = max_bottom - top_y
-            if top_h >= 0.14:
-                candidates.append(OverlayBox(0.06, top_y, 0.88, min(0.28, top_h), "portrait_top"))
+            if top_h >= 0.12:
+                candidates.append(OverlayBox(0.06, top_y, 0.88, min(0.22, top_h), "portrait_top"))
 
-            # 2) Chest / shoulder compact capsule: y in [0.56, 0.72]
-            # Strictly top >= face_box.bottom + 0.04 and bottom <= caption_safe_rect.top - 0.03.
-            min_chest_top = 0.56
+            # 2) Priority 2: Compact, slimmer chest / shoulder capsule y in [0.58, 0.71]
+            #    (strictly top >= face_box.bottom + 0.04 and bottom <= caption_safe_rect.top - 0.03,
+            #    narrower width/height to minimize overlap with raised hand gestures).
+            min_chest_top = 0.58
             if faces:
                 min_chest_top = max(min_chest_top, max(f.bottom for f in faces) + 0.04)
-            max_chest_bottom = min(0.72, caption_top - 0.03)
+            max_chest_bottom = min(0.71, caption_top - 0.03)
             chest_h = max_chest_bottom - min_chest_top
             if chest_h >= 0.12:
                 candidates.append(
-                    OverlayBox(0.08, min_chest_top, 0.84, min(0.16, chest_h), "portrait_chest_capsule")
+                    OverlayBox(0.10, min_chest_top, 0.80, min(0.13, chest_h), "portrait_chest_capsule")
                 )
         else:
             # Conservative no-ShotFramingState fallback: top mini-card y in [0.06, 0.24]
