@@ -91,11 +91,29 @@ class InkPreparation:
             else ()
         )
 
-    def render(self, *, measure, folder) -> ink_render.Prepared:
+    def render(
+        self,
+        *,
+        measure,
+        folder,
+        render_mode: str = "cutaway_fullscreen",
+        overlay_boxes: dict | None = None,
+        overlay_box_solver=None,
+        style_override: dict | None = None,
+    ) -> ink_render.Prepared:
         """Explicit worker step. Measure actual HTML layers before rendering."""
         if self._plan is None:
             return ink_render.Prepared(self.receipt.reason)
-        return ink_render._materialize(self._plan, self._theme, measure, folder)
+        return ink_render._materialize(
+            self._plan,
+            self._theme,
+            measure,
+            folder,
+            render_mode=render_mode,
+            overlay_boxes=overlay_boxes,
+            overlay_box_solver=overlay_box_solver,
+            style_override=style_override,
+        )
 
 
 @dataclass

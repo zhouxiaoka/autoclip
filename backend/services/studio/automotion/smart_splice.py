@@ -129,6 +129,7 @@ class SpliceCutaway:
     start_sec: float
     end_sec: float
     video_path: Path
+    overlay_mode: bool = False
 
 
 @dataclass(frozen=True)
@@ -438,6 +439,7 @@ def plan_gop_splice_segments(
                 start_sec=max(0.0, float(c.start_sec)),
                 end_sec=min(body_end, float(c.end_sec)),
                 video_path=Path(c.video_path),
+                overlay_mode=bool(c.overlay_mode),
             )
             for c in cutaways
         ),
@@ -651,53 +653,82 @@ def _encode_bridge_segment(
 
     sar_expr = stream.sar.replace(":", "/")
     parts: list[str] = []
-    concat_inputs: list[str] = []
-    cursor = seg.start_sec
-    label_idx = 0
 
-    for cut_idx, cut in enumerate(seg.cutaways, start=1):
-        if cut.start_sec > cursor + 1e-3:
+    if seg.cutaways and all(c.overlay_mode for c in seg.cutaways):
+        # Mode 2 transparent in-frame overlay: keep the live speaker bridge 100% continuous
+        # and composite RGBA overlays at exact segment-relative timestamps.
+        # NEVER use `shortest=1` here: truncating the bridge breaks frame count & A/V sync.
+        parts.append(
+            f"[0:v]trim=start={seg.start_sec:.6f}:end={seg.end_sec:.6f},"
+            f"setpts=PTS-STARTPTS,fps={stream.fps_str},"
+            f"scale={stream.width}:{stream.height},setsar={sar_expr}[base]"
+        )
+        prev_label = "[base]"
+        for cut_idx, cut in enumerate(seg.cutaways, start=1):
+            offset = max(0.0, cut.start_sec - seg.start_sec)
+            end_offset = max(offset + 0.05, cut.end_sec - seg.start_sec)
+            ov_lbl = f"ov{cut_idx}"
+            out_lbl = f"v{cut_idx}"
+            parts.append(
+                f"[{cut_idx}:v]scale={stream.width}:{stream.height},format=rgba,"
+                f"setpts=PTS-STARTPTS+{offset:.6f}/TB[{ov_lbl}]"
+            )
+            parts.append(
+                f"{prev_label}[{ov_lbl}]overlay=0:0:eof_action=pass:"
+                f"enable='between(t,{offset:.6f},{end_offset:.6f})'[{out_lbl}]"
+            )
+            prev_label = f"[{out_lbl}]"
+        parts.append(f"{prev_label}format={stream.pix_fmt}[vout]")
+        filter_graph = ";".join(parts)
+        out_label = "[vout]"
+    else:
+        concat_inputs: list[str] = []
+        cursor = seg.start_sec
+        label_idx = 0
+
+        for cut_idx, cut in enumerate(seg.cutaways, start=1):
+            if cut.start_sec > cursor + 1e-3:
+                lbl = f"s{label_idx}"
+                label_idx += 1
+                parts.append(
+                    f"[0:v]trim=start={cursor:.6f}:end={cut.start_sec:.6f},"
+                    f"setpts=PTS-STARTPTS,fps={stream.fps_str},"
+                    f"scale={stream.width}:{stream.height},setsar={sar_expr},"
+                    f"format={stream.pix_fmt}[{lbl}]"
+                )
+                concat_inputs.append(f"[{lbl}]")
+
+            cut_dur = max(0.05, cut.end_sec - cut.start_sec)
+            clbl = f"s{label_idx}"
+            label_idx += 1
+            parts.append(
+                f"[{cut_idx}:v]fps={stream.fps_str},"
+                f"scale={stream.width}:{stream.height}:force_original_aspect_ratio=decrease,"
+                f"pad={stream.width}:{stream.height}:(ow-iw)/2:(oh-ih)/2,setsar={sar_expr},"
+                f"trim=start=0:duration={cut_dur:.6f},setpts=PTS-STARTPTS,"
+                f"format={stream.pix_fmt}[{clbl}]"
+            )
+            concat_inputs.append(f"[{clbl}]")
+            cursor = cut.end_sec
+
+        if seg.end_sec > cursor + 1e-3:
             lbl = f"s{label_idx}"
             label_idx += 1
             parts.append(
-                f"[0:v]trim=start={cursor:.6f}:end={cut.start_sec:.6f},"
+                f"[0:v]trim=start={cursor:.6f}:end={seg.end_sec:.6f},"
                 f"setpts=PTS-STARTPTS,fps={stream.fps_str},"
                 f"scale={stream.width}:{stream.height},setsar={sar_expr},"
                 f"format={stream.pix_fmt}[{lbl}]"
             )
             concat_inputs.append(f"[{lbl}]")
 
-        cut_dur = max(0.05, cut.end_sec - cut.start_sec)
-        clbl = f"s{label_idx}"
-        label_idx += 1
-        parts.append(
-            f"[{cut_idx}:v]fps={stream.fps_str},"
-            f"scale={stream.width}:{stream.height}:force_original_aspect_ratio=decrease,"
-            f"pad={stream.width}:{stream.height}:(ow-iw)/2:(oh-ih)/2,setsar={sar_expr},"
-            f"trim=start=0:duration={cut_dur:.6f},setpts=PTS-STARTPTS,"
-            f"format={stream.pix_fmt}[{clbl}]"
-        )
-        concat_inputs.append(f"[{clbl}]")
-        cursor = cut.end_sec
-
-    if seg.end_sec > cursor + 1e-3:
-        lbl = f"s{label_idx}"
-        label_idx += 1
-        parts.append(
-            f"[0:v]trim=start={cursor:.6f}:end={seg.end_sec:.6f},"
-            f"setpts=PTS-STARTPTS,fps={stream.fps_str},"
-            f"scale={stream.width}:{stream.height},setsar={sar_expr},"
-            f"format={stream.pix_fmt}[{lbl}]"
-        )
-        concat_inputs.append(f"[{lbl}]")
-
-    if len(concat_inputs) == 1:
-        filter_graph = ";".join(parts)
-        out_label = concat_inputs[0]
-    else:
-        parts.append(f"{''.join(concat_inputs)}concat=n={len(concat_inputs)}:v=1:a=0[vout]")
-        filter_graph = ";".join(parts)
-        out_label = "[vout]"
+        if len(concat_inputs) == 1:
+            filter_graph = ";".join(parts)
+            out_label = concat_inputs[0]
+        else:
+            parts.append(f"{''.join(concat_inputs)}concat=n={len(concat_inputs)}:v=1:a=0[vout]")
+            filter_graph = ";".join(parts)
+            out_label = "[vout]"
 
     expected_frames = max(1, int(round((seg.end_sec - seg.start_sec) * stream.fps)))
     cmd.extend(
@@ -735,6 +766,7 @@ def _run_single_pass_fallback(
                 start_sec=max(0.0, float(c.start_sec)),
                 end_sec=min(body_end, float(c.end_sec)),
                 video_path=Path(c.video_path),
+                overlay_mode=bool(c.overlay_mode),
             )
             for c in cutaways
         ),
@@ -762,11 +794,17 @@ def _run_single_pass_fallback(
     for idx, cut in enumerate(ordered, start=1):
         clbl = f"c{idx}"
         olbl = f"v{idx}"
-        parts.append(
-            f"[{idx}:v]scale={stream.width}:{stream.height}:force_original_aspect_ratio=decrease,"
-            f"pad={stream.width}:{stream.height}:(ow-iw)/2:(oh-ih)/2,setsar={sar_expr},"
-            f"setpts=PTS-STARTPTS+{cut.start_sec:.6f}/TB[{clbl}]"
-        )
+        if cut.overlay_mode:
+            parts.append(
+                f"[{idx}:v]scale={stream.width}:{stream.height},format=rgba,"
+                f"setpts=PTS-STARTPTS+{cut.start_sec:.6f}/TB[{clbl}]"
+            )
+        else:
+            parts.append(
+                f"[{idx}:v]scale={stream.width}:{stream.height}:force_original_aspect_ratio=decrease,"
+                f"pad={stream.width}:{stream.height}:(ow-iw)/2:(oh-ih)/2,setsar={sar_expr},"
+                f"setpts=PTS-STARTPTS+{cut.start_sec:.6f}/TB[{clbl}]"
+            )
         parts.append(
             f"{prev_label}[{clbl}]overlay=0:0:eof_action=pass:"
             f"enable='between(t,{cut.start_sec:.6f},{cut.end_sec:.6f})'[{olbl}]"
