@@ -237,13 +237,18 @@ Intel Mac 目前沒有桌面安裝包，與 Linux 一樣請使用 Docker 或 CLI
 **CLI / MCP（Claude Code、Codex、OpenCode 與腳本）**
 
 ```bash
-uvx autoclip-mcp
+uvx autoclip-mcp --version
 pip install autoclip-mcp
 npx skills add zhouxiaoka/autoclip
 
-autoclip --version
+# Zero-API-key 10-second flow (ingest → render with your own JSON plan)
+autoclip ingest talk.mp4 --srt talk.srt
+autoclip render PROJECT_ID --plan plan.json --platform tiktok --portrait-layout blur
+
+# Full AI one-command produce (requires AUTOCLIP_API_KEY or Ollama/LM Studio)
 autoclip produce talk.mp4 --srt talk.srt --platform tiktok --portrait-style podcast --json
 autoclip outputs PROJECT_ID --export-kits
+autoclip runtime install framing   # optional: install speaker-tracking runtime in CLI/uvx
 ```
 
 <details>
