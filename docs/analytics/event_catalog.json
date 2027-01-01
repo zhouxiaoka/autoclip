@@ -2708,6 +2708,31 @@
         "callback_received": {
           "type": "boolean",
           "description": "Whether the local loopback callback listener actually received the browser redirect."
+        },
+        "http_status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599,
+          "description": "HTTP status code returned by the OAuth token endpoint on failure."
+        },
+        "oauth_error": {
+          "type": "string",
+          "enum": [
+            "invalid_grant",
+            "invalid_client",
+            "access_denied",
+            "unauthorized_client",
+            "invalid_scope",
+            "invalid_request",
+            "server_error",
+            "temporarily_unavailable",
+            "other"
+          ],
+          "description": "Sanitized RFC 6749 OAuth error code returned by the token endpoint."
+        },
+        "has_callback_client_id": {
+          "type": "boolean",
+          "description": "Whether the OAuth loopback callback included a dynamically issued client_id."
         }
       }
     }

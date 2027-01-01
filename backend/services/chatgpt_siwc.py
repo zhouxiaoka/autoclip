@@ -70,6 +70,19 @@ TOKEN_EXPIRY_SKEW_SEC = 60.0
 DISCOVERY_TTL_SEC = 3600.0
 JWKS_TTL_SEC = 1800.0
 APP_NAME_HINT = "AutoClip"
+OAUTH_ERROR_ENUM = frozenset(
+    {
+        "invalid_grant",
+        "invalid_client",
+        "access_denied",
+        "unauthorized_client",
+        "invalid_scope",
+        "invalid_request",
+        "server_error",
+        "temporarily_unavailable",
+        "other",
+    }
+)
 
 _discovery_lock = threading.RLock()
 _discovery_cache: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -94,12 +107,14 @@ class SIWCError(RuntimeError):
         *,
         retryable: bool = False,
         http_status: Optional[int] = None,
+        oauth_error: Optional[str] = None,
     ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.retryable = retryable
         self.http_status = http_status
+        self.oauth_error = oauth_error
 
 
 @dataclass(frozen=True)
