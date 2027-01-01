@@ -40,6 +40,16 @@ def test_packaging_and_sensevoice_installers_use_uv_pip_when_pip_missing(monkeyp
     assert "--target" in sv_cmd and str(tmp_path) in sv_cmd
     assert "--only-binary" in sv_cmd
 
+    mixed_cmd = pip_install.build_install_command(
+        ["torch", "funasr"],
+        str(tmp_path),
+        index_url="https://pypi.org/simple",
+        extra_index_urls=("https://download.pytorch.org/whl/cpu",),
+    )
+    assert "--index-strategy" in mixed_cmd
+    assert mixed_cmd[mixed_cmd.index("--index-strategy") + 1] == "unsafe-best-match"
+    assert "--index-strategy" not in pkg_cmd
+
 
 def test_pip_install_prefers_python_m_pip_when_available(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(pip_install, "has_pip_module", lambda: True)

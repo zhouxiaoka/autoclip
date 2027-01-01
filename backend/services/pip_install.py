@@ -185,9 +185,13 @@ def build_install_command(
     if index_url:
         resolved = validate_index_url(index_url) if validate_index else index_url
         cmd += ["--index-url", resolved]
-    for extra in extra_index_urls:
-        if extra:
-            cmd += ["--extra-index-url", extra]
+    extras = [extra for extra in extra_index_urls if extra]
+    if use_uv and extras:
+        # uv defaults to --index-strategy first-index; match pip's multi-index resolution
+        # when combining PyPI/mirror with extra indexes (e.g. PyTorch CPU wheels on Windows/Linux).
+        cmd += ["--index-strategy", "unsafe-best-match"]
+    for extra in extras:
+        cmd += ["--extra-index-url", extra]
     return cmd
 
 
