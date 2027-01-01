@@ -67,7 +67,7 @@ def save_settings(settings: BrandingSettings) -> BrandingSettings:
     temporary = path.with_suffix(f'.{uuid.uuid4().hex}.tmp')
     try:
         temporary.write_text(settings.model_dump_json(), encoding='utf-8')
-        os.replace(temporary, path)
+        replace_file_with_retry(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
     return settings
@@ -102,7 +102,7 @@ def _parse_fps_ratio(raw: str) -> float | None:
 def _stream_params(source: Path) -> dict:
     """Video time base / fps and audio layout of the content, so the outro concatenates by copy."""
     raw = _ffmpeg([
-        get_ffprobe_path(), '-v', 'error', '-show_entries', 'stream=codec_type,time_base,r_frame_rate,avg_frame_rate,sample_rate,channels',
+        get_ffprobe_path(), '-v', 'error', '-show_entries', 'stream=codec_type,time_base,r_frame_rate,avg_frame_rate,has_b_frames,sample_rate,channels',
         '-of', 'json', str(source),
     ], timeout=30, text=True).stdout
     streams = json.loads(raw).get('streams', [])
@@ -119,12 +119,19 @@ def _stream_params(source: Path) -> dict:
         valid_fps = f'{resolve_target_fps(avg_val)}/1'
     else:
         valid_fps = '30'
-    return {
+    raw_bframes = video.get('has_b_frames')
+    has_b_frames = int(raw_bframes) if raw_bframes is not None and str(raw_bframes).lstrip('-').isdigit() else None
+    params = {
         'timescale': timescale if timescale.isdigit() else '15360',
         'fps': valid_fps,
         'sample_rate': str(audio.get('sample_rate') or 48000),
         'channels': int(audio.get('channels') or 2),
     }
+    if has_b_frames == 0:
+        # Match B-frame-less encoders (e.g. Apple Silicon h264_videotoolbox) so stream-copy concat
+        # does not collide negative B-frame DTS with the content tail and introduce CFR fps drift.
+        params['has_b_frames'] = 0
+    return params
 
 
 def _cache_dir() -> Path:
@@ -166,13 +173,14 @@ def _designed_outro(width: int, height: int, params: dict) -> Path | None:
         if target.is_file() and target.stat().st_size:
             return target
         layout = 'mono' if params['channels'] == 1 else 'stereo'
+        bf_args = ['-bf', '0'] if params.get('has_b_frames') == 0 else []
         partial = target.with_suffix('.part.mp4')
         try:
             _ffmpeg([
                 get_ffmpeg_path(), '-v', 'error', '-i', str(asset),
                 '-vf', f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color={OUTRO_BACKGROUND},fps={params['fps']},format=yuv420p",
                 '-af', f"aresample={params['sample_rate']},aformat=channel_layouts={layout}",
-                '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-r', params['fps'], '-video_track_timescale', params['timescale'],
+                '-c:v', 'libx264', *bf_args, '-preset', 'veryfast', '-crf', '18', '-r', params['fps'], '-video_track_timescale', params['timescale'],
                 '-c:a', 'aac', '-b:a', '160k', '-ar', params['sample_rate'], '-ac', str(params['channels']),
                 '-movflags', '+faststart', '-y', str(partial),
             ], timeout=120)
@@ -306,11 +314,12 @@ def _text_outro(outro: Path, width: int, height: int, params: dict) -> None:
     """Fallback when the designed animation is missing: one dark second with the credit line."""
     ffmpeg = get_ffmpeg_path()
     layout = 'mono' if params['channels'] == 1 else 'stereo'
+    bf_args = ['-bf', '0'] if params.get('has_b_frames') == 0 else []
     drawtext = f"drawtext={_font_arg()}:text='Made with AutoClip':x=(w-text_w)/2:y=(h-text_h)/2:fontsize={max(22, round(width * .035))}:fontcolor=white"
     _ffmpeg([
         ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', f"color=c=0x1A1A19:s={width}x{height}:d=1:r={params['fps']}",
         '-f', 'lavfi', '-i', f"anullsrc=channel_layout={layout}:sample_rate={params['sample_rate']}", '-t', '1',
-        '-vf', drawtext, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', params['fps'],
+        '-vf', drawtext, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'libx264', *bf_args, '-pix_fmt', 'yuv420p', '-r', params['fps'],
         '-video_track_timescale', params['timescale'],
         '-c:a', 'aac', '-b:a', '160k', '-ar', params['sample_rate'], '-ac', str(params['channels']),
         '-movflags', '+faststart', '-y', str(outro),
