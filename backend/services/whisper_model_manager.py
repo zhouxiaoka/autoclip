@@ -879,10 +879,13 @@ class WhisperModelManager:
 
 
 _model_manager: Optional[WhisperModelManager] = None
+_model_manager_lock = threading.Lock()
 
 
 def get_model_manager() -> WhisperModelManager:
     global _model_manager
     if _model_manager is None:
-        _model_manager = WhisperModelManager()
+        with _model_manager_lock:
+            if _model_manager is None:
+                _model_manager = WhisperModelManager()
     return _model_manager

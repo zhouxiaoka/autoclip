@@ -222,6 +222,7 @@ def is_installed() -> bool:
 
 # ---- 安装状态（供前端轮询）----
 _state_lock = threading.Lock()
+_uninstalling = False
 _state: Dict[str, Any] = {
     "status": "unknown",   # not_installed | installing | installed | error
     "progress": 0,         # 粗粒度百分比
@@ -324,6 +325,8 @@ def start_install(index_url: Optional[str] = None) -> Dict[str, Any]:
     with _state_lock:
         if _state["status"] == "installing":
             return {"started": False, "message": "正在安装中"}
+        if _uninstalling:
+            return {"started": False, "message": "正在卸载中，请稍后重试"}
         _state.update(status="installing", progress=0, message="正在检查运行时…", log_tail="")
     if is_installed():
         _set_state(status="installed", progress=100, message="已安装")
@@ -334,9 +337,13 @@ def start_install(index_url: Optional[str] = None) -> Dict[str, Any]:
 
 
 def uninstall() -> Dict[str, Any]:
+    global _uninstalling
     with _state_lock:
         if _state["status"] == "installing":
             return {"success": False, "message": "正在安装中，无法卸载"}
+        if _uninstalling:
+            return {"success": False, "message": "正在卸载中，请稍后重试"}
+        _uninstalling = True
     install_dir = get_install_dir()
     try:
         shutil.rmtree(install_dir, ignore_errors=True)
@@ -353,6 +360,9 @@ def uninstall() -> Dict[str, Any]:
     except Exception as e:  # noqa: BLE001
         logger.error(f"卸载 Whisper 运行时失败: {e}")
         return {"success": False, "message": str(e)}
+    finally:
+        with _state_lock:
+            _uninstalling = False
 
 
 def cancel_install() -> bool:
