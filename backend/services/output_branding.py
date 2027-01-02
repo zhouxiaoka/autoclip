@@ -127,10 +127,11 @@ def _stream_params(source: Path) -> dict:
         'sample_rate': str(audio.get('sample_rate') or 48000),
         'channels': int(audio.get('channels') or 2),
     }
-    if has_b_frames == 0:
-        # Match B-frame-less encoders (e.g. Apple Silicon h264_videotoolbox) so stream-copy concat
-        # does not collide negative B-frame DTS with the content tail and introduce CFR fps drift.
-        params['has_b_frames'] = 0
+    if has_b_frames is not None:
+        # Preserve probed B-frame presence: `has_b_frames == 0` forces `-bf 0` on the outro
+        # (matching Apple Silicon h264_videotoolbox), and any probed stream uses independent
+        # V/A stream-copy concat in `_append()` so both 24fps and 30fps achieve av_diff=0.0ms.
+        params['has_b_frames'] = has_b_frames
     return params
 
 
@@ -323,11 +324,11 @@ def _append(source: Path, partial: Path, width: int, height: int) -> float:
             dur_line = ""
         concat.write_text(f"file '{quote(source)}'\n{dur_line}file '{quote(outro)}'\n", encoding='utf-8')
         fps_val = _parse_fps_ratio(params.get('fps', ''))
-        if fps_val is None or abs(fps_val - 30.0) > 0.5:
-            # On 24fps / 23.976fps / non-30fps streams with B-frames + AAC priming, single-muxer
-            # concat shifts video start_time by +21ms/+83ms relative to audio. Stream-copying
-            # video and audio independently before remuxing yields exact v_start == a_start == 0.0s
-            # (av_diff=0.0ms), is_cfr=True, and zero non-monotonic DTS warnings.
+        if (fps_val is None or abs(fps_val - 30.0) > 0.5) or ('has_b_frames' in params):
+            # On real probed H.264 streams (both 24fps and 30fps with B-frames + AAC priming),
+            # single-muxer concat shifts video start_time by +21ms/+83ms relative to audio.
+            # Stream-copying video and audio independently before remuxing yields exact
+            # v_start == a_start == 0.0s (av_diff=0.0ms), is_cfr=True, and zero DTS warnings.
             v_only = Path(tmp) / 'v_only.mp4'
             a_only = Path(tmp) / 'a_only.m4a'
             _ffmpeg([
