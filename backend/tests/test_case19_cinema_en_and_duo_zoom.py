@@ -14,7 +14,7 @@ from backend.services.studio.framing_parts.shot_solver import (
     classify_shot_state,
     compute_safe_duo_wide_zoom,
 )
-from backend.services.studio.models import Draft, Scene
+from backend.services.studio.models import Draft, PackagingCue, Scene
 from backend.services.studio.overlay_fill import build_fill
 from backend.services.studio.overlay_fill_parts.text_wrapping import _EN_NO_LINE_END, _wrap_units
 from backend.services.studio.speech_unit import coalesce_short_latin_cues
@@ -133,6 +133,38 @@ def test_coalesce_short_latin_cues_preserves_emoji_emphasis_and_bare_nouns():
     assert bi_out[0]["end"] == 3.5  # max(prev_end, cur_end) — never moves backward
     assert bi_out[0]["secondary"] == "最后一个问题。 嗯。"
     assert bi_out[0]["speaker"] == "Host"
+
+
+def test_coalesce_short_latin_cues_preserves_packaging_cue_source_text():
+    """Merging short Latin PackagingCue objects preserves bilingual source_text in both directions."""
+    backward = [
+        PackagingCue(start=1.0, end=3.5, text="One last question.", source_text="最后一个问题。"),
+        PackagingCue(start=3.5, end=3.9, text="Yeah.", source_text="嗯。"),
+    ]
+    back_out = coalesce_short_latin_cues(backward)
+    assert len(back_out) == 1
+    assert back_out[0].text == "One last question. Yeah."
+    assert back_out[0].source_text == "最后一个问题。 嗯。"
+
+    forward = [
+        PackagingCue(start=0.0, end=0.5, text="Elon Musk,", source_text="埃隆·马斯克，"),
+        PackagingCue(start=0.6, end=2.5, text="launched a new rocket.", source_text="发射了新火箭。"),
+    ]
+    fwd_out = coalesce_short_latin_cues(forward)
+    assert len(fwd_out) == 1
+    assert fwd_out[0].text == "Elon Musk, launched a new rocket."
+    assert fwd_out[0].source_text == "埃隆·马斯克， 发射了新火箭。"
+
+    # Mixed-field cues: if only one side sets source_text, fall back to the other side's original
+    mixed = [
+        PackagingCue(start=1.0, end=3.5, text="One last question.", original="最后一个问题。"),
+        PackagingCue(start=3.5, end=3.9, text="Yeah.", original="嗯。", source_text="嗯。"),
+    ]
+    mixed_out = coalesce_short_latin_cues(mixed)
+    assert len(mixed_out) == 1
+    assert mixed_out[0].text == "One last question. Yeah."
+    assert mixed_out[0].original == "最后一个问题。 嗯。"
+    assert mixed_out[0].source_text == "最后一个问题。 嗯。"
 
 
 def test_classify_shot_state_records_subject_union_and_duo_wide_safe_zoom():
