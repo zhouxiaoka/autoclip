@@ -1083,8 +1083,8 @@ def _compile(
             and not recalled
             and bool(re.fullmatch(r"[1-9]\d*", label))
             and _linked_count(beats[0], label, q, prev),
-            max_words=5 if repair else 4,
-            max_cjk=10 if repair else 8,
+            max_words=(4 if _QUANTITY_GUARD_RE.search(label) else 5) if repair else 4,
+            max_cjk=(8 if _QUANTITY_GUARD_RE.search(label) else 10) if repair else 8,
         )
         beats.append(b)
         require(label and label not in labels, "repetition")
