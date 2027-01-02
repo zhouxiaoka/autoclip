@@ -16,6 +16,23 @@ def test_concat_quote_drops_plain_quotes_and_escapes_space_and_apostrophe():
     assert concat_quote("/tmp/it's/0.mkv") == r"/tmp/it\'s/0.mkv"
 
 
+def test_automotion_and_motion_pipeline_use_concat_quote():
+    import re
+
+    studio_dir = Path(__file__).resolve().parents[1] / 'services' / 'studio'
+    expected_counts = {
+        'jobs_parts/automotion_beta.py': 1,
+        'motion_pipeline.py': 2,  # per-run entry + trailing hold entry
+    }
+    for rel, expected in expected_counts.items():
+        text = (studio_dir / rel).read_text(encoding='utf-8')
+        assert "file '{" not in text, f"unescaped concat path found in {rel}"
+        quoted = re.findall(r'file \{concat_quote\(', text)
+        all_interp = re.findall(r'file \{', text)
+        assert len(quoted) == expected, f"expected {expected} concat_quote entries in {rel}, got {len(quoted)}"
+        assert len(quoted) == len(all_interp), f"non-concat_quote file interpolation found in {rel}"
+
+
 def _ffmpeg(*args):
     subprocess.run(['ffmpeg', '-v', 'error', *args], check=True, capture_output=True)
 
