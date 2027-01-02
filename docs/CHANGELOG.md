@@ -9,6 +9,32 @@
 
 _（本周尚无改动）_
 
+## [1.8.6] - 2027-01-03
+
+### 要点
+
+#### English
+- **AutoMotion Mode 2 & Zero-Drift `smart_concat`**: Adds transparent in-frame overlays inheriting V3 palette tokens with gesture avoidance, plus `0.0ms` A/V-drift `smart_concat` preserving `brand_outro` on Apple Silicon and Windows (24/30fps, zero DTS errors).
+- **ChatGPT OAuth Rescue & Desktop UX**: Splits initial OAuth failures from session expiry (with Plus/Pro hints and one-click provider alternatives), adds a card brand-outro pill toggle, project Chromium install banner, and local Zernio/Upload-Post key precedence.
+- **Zero-Pip CLI/MCP & Rendering**: Falls back to `uv pip` in `uvx`, adds `autoclip runtime install`, `autoclip-mcp --version`, and expanded `autoclip doctor`, and fixes ASS highlight tags plus portrait hook offsets.
+
+#### 中文
+- **AutoMotion Mode 2 浮层与零漂移极速拼接**：上线继承 V3 色板的画内透明图文浮层与手势避让，并在 Apple Silicon 与 Windows 实现带片尾 24/30fps 0.0ms 音画零漂移 `smart_concat`。
+- **ChatGPT OAuth 救援与桌面交互**：区分首次失败与会话过期（Plus/Pro 标注与一键平替），新增卡片片尾开关、项目级渲染引擎横幅，并让本地发布密钥优先于环境变量。
+- **CLI/MCP 免 pip 与渲染修复**：支持 `uvx` 回退 `uv pip`、新增 `autoclip runtime install`、`autoclip-mcp --version` 与 `doctor` 诊断，并修复 ASS 字幕标签与竖屏标题偏移。
+
+### Fixes & Improvements
+
+- **AutoMotion Phase 2 & Zero-Drift `smart_concat` (PR #1531, #1532, #1534, #1535, #1538)**:
+  - Added AutoMotion Phase 2 Mode 2 (`overlay_transparent`) with V3 palette token inheritance, safe-zone projection, gesture/face avoidance, native V3 template passthrough, and tightened Tier-1 calibration (`#1532`, `#1534`, `#1535`, `#1538`).
+  - Achieved Apple Silicon `h264_videotoolbox` `-bf 0` CFR parity and `24/30fps` `0.0ms` `av_diff` / zero non-monotonic DTS in `smart_concat` with `brand_outro` enabled (`#1531`, `#1534`, `#1535`, `#1538`).
+- **ChatGPT OAuth, Result Cards & Publishing Key Precedence (PR #1528, #1529, #1541, #1542)**:
+  - Clarified ChatGPT Plus/Pro eligibility, separated initial OAuth failures from session-expired prompts with alternative setup links, cleared stale pending `client_id` drafts, and added zero-PII OAuth diagnostics (`#1528`, `#1529`).
+  - Added an inline brand-outro pill toggle on studio result cards (default enabled), surfaced a project-level `ChromiumMissingBanner`, added `WinError 5` settings retry, and ensured saved local Zernio/Upload-Post API keys override stale environment variables with UI override notices (`#1529`, `#1531`, `#1541`, `#1542`).
+- **CLI / MCP, Rendering & Community Fixes (PR #1514, #1515, #1523, #1530, #1533, #1535)**:
+  - Added `uv pip` fallback when `pip` is absent in `uvx`, exposed `autoclip-mcp --version` / `--help` and `autoclip runtime install`, enriched headless CLI defaults and `autoclip doctor --json` packaging/zero-key diagnostics, and expanded MCP telemetry (`#1530`, `#1533`, `#1535`).
+  - Fixed plain portrait hook `y` offset (`#1514`), ASS override tag and line-break corruption in caption highlight coloring (`#1515`), and stale `init_database.py` startup docs (`#1523`).
+
 ## [1.8.5] - 2026-12-30
 
 ### 要点
@@ -1607,7 +1633,8 @@ _（本周尚无改动）_
 
 ### 链接
 
-- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.5...HEAD
+- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.6...HEAD
+- [1.8.6]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.5...v1.8.6
 - [1.8.5]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.4...v1.8.5
 - [1.8.4]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.3...v1.8.4
 - [1.8.3]: https://github.com/zhouxiaoka/autoclip/compare/v1.8.2...v1.8.3
