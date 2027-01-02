@@ -513,3 +513,17 @@ def test_coderabbit_edge_cases_window_shot_times_zoom_and_midtone_contrast():
     theme = ink_render._theme("editorial", True, signed, {"x": 0.06, "y": 0.80, "w": 0.88, "h": 0.14})
     assert theme["digest"] == signed["tokens_digest"]
 
+    # 7e) Tall source (9:16) in landscape (16:9) with `blur` matches `scale={w}:-2` width-fill
+    tall_blur = project_source_rect_to_canvas(
+        NormRect(0.20, 0.40, 0.60, 0.20),
+        layout="blur",
+        src_w=1080,
+        src_h=1920,
+        out_w=1920,
+        out_h=1080,
+    )
+    assert tall_blur is not None
+    assert abs(tall_blur.x - 0.20) < 1e-4 and abs(tall_blur.w - 0.60) < 1e-4
+    assert tall_blur.h > 0.50  # vertically scaled up by 1 / (9/16 / (16/9)) ≈ 3.16x
+
+

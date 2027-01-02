@@ -168,12 +168,27 @@ def project_source_rect_to_canvas(
             y0 = max(0.0, min(1.0, y_off + rect.y * h_band))
             y1 = max(y0, min(1.0, y_off + rect.bottom * h_band))
         else:
-            w_band = src_ar / out_ar
-            x_off = (1.0 - w_band) * 0.5
-            x0 = max(0.0, min(1.0, x_off + rect.x * w_band))
-            x1 = max(x0, min(1.0, x_off + rect.right * w_band))
-            y0 = max(0.0, min(1.0, rect.y))
-            y1 = max(y0, min(1.0, rect.bottom))
+            if norm_layout == "blur" and float(zoom or 1.0) <= 1.001:
+                # `publish_export._layout_filters("blur")` without zoom uses `scale={w}:-2`
+                # centered vertically, which fills width and crops top/bottom on taller sources.
+                frac = src_ar / out_ar
+                win_y0 = (1.0 - frac) * 0.5
+                win_y1 = win_y0 + frac
+                iy0 = max(rect.y, win_y0)
+                iy1 = min(rect.bottom, win_y1)
+                if iy1 <= iy0 + 1e-5:
+                    return None
+                x0 = max(0.0, min(1.0, rect.x))
+                x1 = max(x0, min(1.0, rect.right))
+                y0 = max(0.0, min(1.0, (iy0 - win_y0) / frac))
+                y1 = max(y0, min(1.0, (iy1 - win_y0) / frac))
+            else:
+                w_band = src_ar / out_ar
+                x_off = (1.0 - w_band) * 0.5
+                x0 = max(0.0, min(1.0, x_off + rect.x * w_band))
+                x1 = max(x0, min(1.0, x_off + rect.right * w_band))
+                y0 = max(0.0, min(1.0, rect.y))
+                y1 = max(y0, min(1.0, rect.bottom))
         return NormRect(x0, y0, x1 - x0, y1 - y0) if (x1 - x0) > 1e-4 and (y1 - y0) > 1e-4 else None
 
     # Cover-scale crop (`crop` / default)
@@ -270,10 +285,15 @@ def extract_framing_geometry(
         and int(out_size[1]) > 0
     )
 
+    base_norm_layout = str(layout or "crop").strip().lower()
+
     def _scene_zoom(sc: dict[str, Any], eff_layout: str) -> tuple[float, float]:
+        # Duo-wide zoom only applies on non-crop base layouts (`packaging_render.picture_only`);
+        # `crop_track` `mode="fit"` spans inside a `crop` base layout stay unzoomed.
         if (
             not do_project
             or preserve_full_frame
+            or base_norm_layout == "crop"
             or eff_layout not in ("blur", "fit", "window")
             or int(out_size[1]) <= int(out_size[0])
             or sc.get("has_demo_slide")
