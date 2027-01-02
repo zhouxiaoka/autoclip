@@ -209,6 +209,13 @@ def find_record_file(record_id: str, project_id: str | None = None) -> tuple[Pat
     return None
 
 
+# Providers report in-progress work with their own status names. Storing one must not
+# disqualify the record from the next sync, or it stays on that status forever.
+_TERMINAL_SYNC_STATUSES = frozenset({
+    "completed", "partial", "failed", "interrupted", "cancelled", "not_found",
+})
+
+
 def _is_past_due(iso_ts: str | None, now: datetime) -> bool:
     if not iso_ts:
         return False
@@ -229,7 +236,7 @@ def sync_records(
     project_id: str | None = None,
     record_ids: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Refresh remote provider status for `submitted` or past-due `scheduled` records."""
+    """Refresh remote provider status for non-terminal or past-due `scheduled` records."""
     from backend.services import upload_post_publisher as up
     from backend.services import zernio_publisher as zernio
 
@@ -247,9 +254,13 @@ def sync_records(
         rid = str(raw.get("record_id") or raw.get("request_id") or path.stem)
         if wanted and rid not in wanted:
             continue
-        status = str(raw.get("status") or "")
+        status = str(raw.get("status") or "").strip().lower()
         sched = raw.get("scheduled_at") or raw.get("scheduled_date")
-        needs_sync = (status == "submitted") or (status == "scheduled" and _is_past_due(sched, now)) or bool(wanted)
+        if status == "scheduled":
+            eligible = _is_past_due(sched, now)
+        else:
+            eligible = bool(status) and status not in _TERMINAL_SYNC_STATUSES
+        needs_sync = eligible or bool(wanted)
         if not needs_sync:
             continue
 
