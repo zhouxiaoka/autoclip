@@ -21,6 +21,10 @@ def _cli():
 
 def _sanitize_cli_llm_error(message: Any) -> Any:
     """Replace desktop-only Settings UI guidance with copy-pasteable headless CLI commands."""
+    if isinstance(message, dict):
+        return {k: _sanitize_cli_llm_error(v) for k, v in message.items()}
+    if isinstance(message, list):
+        return [_sanitize_cli_llm_error(v) for v in message]
     if not isinstance(message, str) or "设置 → 服务商与模型" not in message:
         return message
     from backend.services.local_runner import HEADLESS_LLM_HINT
@@ -70,8 +74,8 @@ def cmd_produce(args: argparse.Namespace) -> int:
         else:
             error_code = mcp_telemetry.normalize_error(result.get("error_code") or result.get("status"), ok=False)
         outcome = {"ok": ok, "error_code": error_code, "job_id": project_id, "terminal": True}
-        if not ok and isinstance(result.get("error"), str):
-            result["error"] = _sanitize_cli_llm_error(result["error"])
+        if not ok:
+            result = _sanitize_cli_llm_error(result)
         result["ok"] = ok
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0 if ok else 1
@@ -233,7 +237,8 @@ def _cmd_run_body(args, outcome, configure_llm, prepare_project, run_pipeline, s
         if args.json:
             return
         stage = c.STAGE_NAMES.get(p.get("stage", ""), p.get("stage", ""))
-        line = f"[{p.get('percent', 0):3d}%] {stage:<3} {p.get('message', '')}"
+        msg = _sanitize_cli_llm_error(p.get("message", ""))
+        line = f"[{p.get('percent', 0):3d}%] {stage:<3} {msg}"
         if line != last["line"]:
             print(line, file=sys.stderr)
             last["line"] = line
@@ -533,7 +538,7 @@ def cmd_runtime_install(args: argparse.Namespace) -> int:
                 print(f"{mark} {row['component']}  {c._dim(err)}")
                 if row["component"] == "packaging":
                     next_step = (
-                        "    下一步：可指定镜像重试 `AUTOCLIP_PLAYWRIGHT_DOWNLOAD_MODE=mirror "
+                        "    下一步：可指定镜像重试 `AUTOCLIP_PLAYWRIGHT_DOWNLOAD_SOURCE=mirror "
                         "autoclip runtime install packaging --index-url https://pypi.tuna.tsinghua.edu.cn/simple` 或加 `-v` 查看详情"
                     )
                 else:
