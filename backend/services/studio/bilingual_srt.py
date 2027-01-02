@@ -234,10 +234,10 @@ def _is_latin_translation_pair(line0: str, line1: str) -> bool:
     a, b = line0.strip(), line1.strip()
     if not a or not b or a == b:
         return False
-    if _SPEAKER_PREFIX_RE.match(b):
+    if _SPEAKER_PREFIX_RE.match(_TAG_RE.sub('', b).strip()):
         return False
     first_clean = _TAG_RE.sub('', a).rstrip().rstrip('"\'”’»)]}')
-    if not first_clean or first_clean[-1] not in '.!?;:…':
+    if not first_clean or first_clean[-1] not in '.!?…':
         return False
     lang0, lang1 = _latin_sublanguage(a), _latin_sublanguage(b)
     if lang0 and lang1 and lang0 == lang1:

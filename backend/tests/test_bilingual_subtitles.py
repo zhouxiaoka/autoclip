@@ -498,6 +498,9 @@ def test_short_latin_bilingual_cues_split_into_primary_and_secondary(tmp_path):
         'I think we should go\nhome before dark.',
         '- Where is John?\n- He left.',
         'Where is John?\n- He left.',
+        'Where is John?\n<i>- He left.</i>',
+        'Remember:\npassport, tickets, wallet.',
+        'Note;\nkeep it safe.',
         'We are here today.\nWe have our friends.',
     ]
     expected = [
@@ -510,6 +513,9 @@ def test_short_latin_bilingual_cues_split_into_primary_and_secondary(tmp_path):
         ('I think we should go\nhome before dark.', None),
         ('- Where is John?\n- He left.', None),
         ('Where is John?\n- He left.', None),
+        ('Where is John?\n<i>- He left.</i>', None),
+        ('Remember:\npassport, tickets, wallet.', None),
+        ('Note;\nkeep it safe.', None),
         ('We are here today.\nWe have our friends.', None),
     ]
     assert split_bilingual_srt_cues(pairs) == expected
