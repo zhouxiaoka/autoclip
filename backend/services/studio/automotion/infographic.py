@@ -160,10 +160,16 @@ def _scene_has_disallowed_keys(item: object) -> bool:
 
 
 _POLARITY_OR_HEDGE_RE = re.compile(
-    r"\b(?:not|no|never|neither|cannot|without|unless|except|doubt|unlikely|uncertain|"
-    r"maybe|might|could|perhaps|probably|possibly|if|hardly|barely|rarely|seldom|"
-    r"allegedly|claimed|rumored)\b|n['’]t\b|"
+    r"\b(?:not|no|none|nothing|nobody|nowhere|never|neither|cannot|without|unless|except|"
+    r"doubt|unlikely|uncertain|maybe|may|might|could|should|would|perhaps|probably|possibly|"
+    r"if|hardly|barely|rarely|seldom|allegedly|claimed|rumored)\b|n['’]t\b|"
     r"没有|不是|不能|不会|无法|难以|未必|可能|也许|怀疑|是否|不",
+    re.IGNORECASE,
+)
+_QUANTITY_GUARD_RE = re.compile(
+    r"\d|%|％|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+    r"hundred|thousand|million|billion|trillion|percent|half|quarter|double|triple)\b|"
+    r"[零一二三四五六七八九十百千万亿两半倍]",
     re.IGNORECASE,
 )
 
@@ -224,7 +230,11 @@ def _sanitize_decision_payload(raw: object) -> tuple[object, bool]:
                     repaired = True
                 if isinstance(bd.get("label"), str):
                     stripped = bd["label"].strip().strip('"\'“”‘’「」『』`').strip()
-                    if len(stripped) > 32 and not _POLARITY_OR_HEDGE_RE.search(stripped):
+                    if (
+                        len(stripped) > 32
+                        and not _POLARITY_OR_HEDGE_RE.search(stripped)
+                        and not _QUANTITY_GUARD_RE.search(stripped)
+                    ):
                         cut = stripped[:32]
                         if " " in cut and not re.search(r"[\u4e00-\u9fff]", cut):
                             cut = cut.rsplit(" ", 1)[0].strip() or cut
@@ -690,11 +700,14 @@ def _try_trim_trailing_connector(label: str, text: str, start: int) -> str | Non
 def _try_trim_verbose(label: str, text: str, start: int) -> str | None:
     """Deterministically shorten a 5-6 word or 9-12 CJK-char verbatim label to fit
     compact limits (<=4 words, <=8 CJK chars) while staying 100% verbatim and never
-    dropping negation or uncertainty/hedge qualifiers."""
+    dropping negation, uncertainty/hedge qualifiers, or numeric quantities."""
     norm = _norm(label)
     words = re.findall(r"[a-z0-9]+(?:['’.-][a-z0-9]+)*|[^\W\d_a-z]+", norm)
     cjk_count = len(re.findall(r"[一-鿿]", norm))
     if len(words) <= 4 and cjk_count <= 8:
+        return None
+    if _QUANTITY_GUARD_RE.search(norm):
+        # Never shorten labels containing numeric or written-out quantities (e.g. "two hundred and five percent").
         return None
     orig_markers = {m.group(0).lower() for m in _POLARITY_OR_HEDGE_RE.finditer(norm)}
     has_neg = bool(orig_markers)
@@ -716,13 +729,17 @@ def _try_trim_verbose(label: str, text: str, start: int) -> str | None:
         candidates.extend(windows_4 if has_neg else list(reversed(windows_4)))
         windows_3 = [" ".join(toks[i : i + 3]) for i in range(len(toks) - 2)]
         candidates.extend(windows_3 if has_neg else list(reversed(windows_3)))
-    # 2) For CJK > 8 chars, try prefix/suffix 6-8 char slices
+    # 2) For CJK > 8 chars, only split on clause delimiters or strip explicit leading fillers
+    #    (never slice arbitrarily inside a Chinese word).
     if cjk_count > 8:
         clean = label.strip()
-        for span_len in (8, 7, 6):
-            if len(clean) >= span_len:
-                candidates.append(clean[:span_len].strip())
-                candidates.append(clean[-span_len:].strip())
+        for prefix in ("其实", "就是", "非常", "真的", "一个", "我们可以", "大家知道"):
+            if clean.startswith(prefix):
+                candidates.append(clean[len(prefix) :].strip())
+        for part in re.split(r"[，,、；;：:\s]+", clean):
+            part = part.strip()
+            if part and part != clean:
+                candidates.append(part)
     for cand in candidates:
         c_norm = _norm(cand)
         if orig_markers:
@@ -980,6 +997,8 @@ def _compile(
     if recalled:
         if repair:
             require(any(b.cue in w.cues for b in scene.beats), "missing_anchor")
+            if not any(b.cue == w.cues[0] for b in scene.beats):
+                _mark_repaired()
         else:
             require(any(b.cue == w.cues[0] for b in scene.beats), "missing_anchor")
     labels = set()
