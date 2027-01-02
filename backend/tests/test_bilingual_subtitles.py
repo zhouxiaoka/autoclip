@@ -485,6 +485,32 @@ def test_latin_share_counts_two_line_cues_even_when_the_cue_rule_misses_them(tmp
     assert entries[0]['source_text'] == 'Esta es la casa que compramos, ¿no?'
 
 
+def test_short_latin_bilingual_cues_split_into_primary_and_secondary(tmp_path):
+    from backend.services.studio.bilingual_srt import split_bilingual_srt_cues
+
+    pairs = [
+        'This is the house that we bought.\nEsta es la casa que compramos, ¿no?',
+        'Yes.\nSí.',
+        'Maybe.\nQuizás.',
+        'Look!\n¡Mira!',
+        'Run!\n¡Corre!',
+        'OK.\nOK.',
+    ]
+    expected = [
+        ('This is the house that we bought.', 'Esta es la casa que compramos, ¿no?'),
+        ('Yes.', 'Sí.'),
+        ('Maybe.', 'Quizás.'),
+        ('Look!', '¡Mira!'),
+        ('Run!', '¡Corre!'),
+        ('OK.\nOK.', None),
+    ]
+    assert split_bilingual_srt_cues(pairs) == expected
+
+    entries = TextProcessor.parse_srt(_write_srt(tmp_path / 'short_latin_pairs.srt', pairs))
+    assert [(entry['text'], entry.get('source_text')) for entry in entries] == expected
+    assert 'source_text' not in entries[-1]
+
+
 def test_latin_brand_in_bilingual_cue_respects_file_order():
     from backend.services.studio.bilingual_srt import split_bilingual_srt_cues
 
