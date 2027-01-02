@@ -129,13 +129,27 @@ def _validate_base_url(url: str, *, strict: bool = False) -> str:
     return cleaned
 
 
+def _is_desktop_mode() -> bool:
+    return os.getenv("AUTOCLIP_DESKTOP_MODE", "").strip().lower() in ("1", "true", "yes")
+
+
 def load_config() -> ZernioConfig:
-    """环境变量（ZERNIO_API_KEY / LATE_API_KEY）优先于本地 zernio.json。"""
+    """加载 Zernio 配置。
+
+    桌面端模式下用户通过 UI 显式保存到本地 zernio.json 的 Key 优先于残留环境变量；
+    非桌面端（CLI / Docker / Web 源码）维持环境变量（ZERNIO_API_KEY / LATE_API_KEY）优先。
+    """
     env_base = (os.getenv("ZERNIO_API_BASE") or os.getenv("LATE_API_BASE") or "").strip()
     env_key = (os.getenv("ZERNIO_API_KEY") or os.getenv("LATE_API_KEY") or "").strip()
     data = read_secret_json(config_path())
     file_key = str(data.get("api_key") or "").strip()
     file_base = str(data.get("base_url") or "").strip()
+    if _is_desktop_mode():
+        if file_key:
+            return ZernioConfig(api_key=file_key, base_url=(file_base or env_base or DEFAULT_API_BASE).rstrip("/"), source="file")
+        if env_key:
+            return ZernioConfig(api_key=env_key, base_url=(env_base or DEFAULT_API_BASE).rstrip("/"), source="env")
+        return ZernioConfig(base_url=(file_base or env_base or DEFAULT_API_BASE).rstrip("/"), source="none")
     if env_key:
         return ZernioConfig(api_key=env_key, base_url=(env_base or DEFAULT_API_BASE).rstrip("/"), source="env")
     if file_key:
