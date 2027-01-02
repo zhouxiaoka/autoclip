@@ -109,16 +109,32 @@ def config_path() -> Path:
     return get_data_directory() / CONFIG_FILENAME
 
 
+def _is_desktop_mode() -> bool:
+    return os.getenv("AUTOCLIP_DESKTOP_MODE", "").strip().lower() in ("1", "true", "yes")
+
+
 def load_config() -> UploadPostConfig:
-    """环境变量优先于数据目录里的 upload_post.json。user 也是环境变量优先。"""
-    base_url = (os.getenv("UPLOAD_POST_API_BASE") or DEFAULT_API_BASE).rstrip("/")
+    """加载 Upload-Post 配置。
+
+    桌面端模式下用户通过 UI 显式保存到本地 upload_post.json 的 Key / user 优先于残留环境变量；
+    非桌面端（CLI / Docker / Web 源码）维持环境变量优先。
+    """
+    env_base = (os.getenv("UPLOAD_POST_API_BASE") or "").strip()
     env_key = (os.getenv("UPLOAD_POST_API_KEY") or "").strip()
     env_user = (os.getenv("UPLOAD_POST_USER") or "").strip()
     data = read_secret_json(config_path())
     file_key = str(data.get("api_key") or "").strip()
     file_user = str(data.get("user") or "").strip()
-    if data.get("base_url") and not os.getenv("UPLOAD_POST_API_BASE"):
-        base_url = str(data["base_url"]).rstrip("/")
+    file_base = str(data.get("base_url") or "").strip()
+    if _is_desktop_mode():
+        base_url = (file_base or env_base or DEFAULT_API_BASE).rstrip("/")
+        user = file_user or env_user
+        if file_key:
+            return UploadPostConfig(api_key=file_key, user=user, base_url=base_url, source="file")
+        if env_key:
+            return UploadPostConfig(api_key=env_key, user=user, base_url=base_url, source="env")
+        return UploadPostConfig(user=user, base_url=base_url, source="none")
+    base_url = (env_base or file_base or DEFAULT_API_BASE).rstrip("/")
     user = env_user or file_user
     if env_key:
         return UploadPostConfig(api_key=env_key, user=user, base_url=base_url, source="env")
