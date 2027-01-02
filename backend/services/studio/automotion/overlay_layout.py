@@ -258,6 +258,39 @@ def _resolve_shot_crop_and_mode(
     return chosen_mode, chosen_cx
 
 
+def _resolve_shot_crop_modes_in_span(
+    scene: dict[str, Any],
+    span_lo: float,
+    span_hi: float,
+    *,
+    layout: str,
+    default_crop_x: float,
+) -> list[tuple[str, float]]:
+    """Return all distinct `(eff_layout, crop_x)` states active during scene-relative `[span_lo, span_hi]`."""
+    norm_layout = str(layout or "crop").strip().lower()
+    if norm_layout in ("blur", "fit", "window"):
+        return [(norm_layout, default_crop_x)]
+    track = scene.get("crop_track") or ()
+    if not isinstance(track, (list, tuple)) or not track:
+        return [_resolve_shot_crop_and_mode(scene, (span_lo + span_hi) * 0.5, layout=layout, default_crop_x=default_crop_x)]
+    sample_times = [span_lo]
+    for pt in track:
+        if not isinstance(pt, dict):
+            continue
+        try:
+            pt_start = float(pt.get("start", 0.0))
+        except (TypeError, ValueError):
+            continue
+        if span_lo < pt_start < span_hi - 1e-4:
+            sample_times.append(pt_start + 1e-4)
+    seen: list[tuple[str, float]] = []
+    for t in sample_times:
+        state = _resolve_shot_crop_and_mode(scene, t, layout=layout, default_crop_x=default_crop_x)
+        if state not in seen:
+            seen.append(state)
+    return seen
+
+
 def extract_framing_geometry(
     enriched_scenes: Sequence[Any],
     *,
@@ -343,46 +376,57 @@ def extract_framing_geometry(
                     clip_hi = clip_offset + st_hi
                     if clip_hi <= filter_window[0] + 1e-4 or clip_lo >= filter_window[1] - 1e-4:
                         continue
+                    ov_lo = max(st_lo, filter_window[0] - clip_offset)
+                    ov_hi = min(st_hi, filter_window[1] - clip_offset)
+                else:
+                    ov_lo, ov_hi = st_lo, st_hi
                 matched_any = True
-                shot_mid = (st_lo + st_hi) * 0.5
-                eff_layout, eff_cx = _resolve_shot_crop_and_mode(
+                active_states = _resolve_shot_crop_modes_in_span(
                     sc,
-                    shot_mid,
+                    ov_lo,
+                    ov_hi,
                     layout=str(layout or "crop"),
                     default_crop_x=default_crop_x,
                 )
-                if eff_layout not in zoom_cache:
-                    zoom_cache[eff_layout] = _scene_zoom(sc, eff_layout)
-                eff_zoom, eff_zcx = zoom_cache[eff_layout]
+                for eff_layout, eff_cx in active_states:
+                    if eff_layout not in zoom_cache:
+                        zoom_cache[eff_layout] = _scene_zoom(sc, eff_layout)
+                    eff_zoom, eff_zcx = zoom_cache[eff_layout]
 
-                def _proj(r: NormRect | None) -> NormRect | None:
-                    if r is None:
-                        return None
-                    if not do_project:
-                        return r
-                    return project_source_rect_to_canvas(
-                        r,
-                        layout=eff_layout,
-                        src_w=int(src_size[0]),
-                        src_h=int(src_size[1]),
-                        out_w=int(out_size[0]),
-                        out_h=int(out_size[1]),
-                        crop_x=eff_cx,
-                        zoom=eff_zoom,
-                        zoom_center_x=eff_zcx,
-                    )
+                    def _proj(
+                        r: NormRect | None,
+                        _el: str = eff_layout,
+                        _cx: float = eff_cx,
+                        _ez: float = eff_zoom,
+                        _ezcx: float = eff_zcx,
+                    ) -> NormRect | None:
+                        if r is None:
+                            return None
+                        if not do_project:
+                            return r
+                        return project_source_rect_to_canvas(
+                            r,
+                            layout=_el,
+                            src_w=int(src_size[0]),
+                            src_h=int(src_size[1]),
+                            out_w=int(out_size[0]),
+                            out_h=int(out_size[1]),
+                            crop_x=_cx,
+                            zoom=_ez,
+                            zoom_center_x=_ezcx,
+                        )
 
-                su = _proj(_coerce_rect(st_row.get("subject_union")))
-                if su is not None:
-                    face_boxes.append(su)
-                for fb in st_row.get("face_boxes") or ():
-                    rect = _proj(_coerce_rect(fb))
-                    if rect is not None:
-                        face_boxes.append(rect)
-                for reg in st_row.get("protected_regions") or ():
-                    rect = _proj(_coerce_rect(reg))
-                    if rect is not None:
-                        protected.append(rect)
+                    su = _proj(_coerce_rect(st_row.get("subject_union")))
+                    if su is not None and su not in face_boxes:
+                        face_boxes.append(su)
+                    for fb in st_row.get("face_boxes") or ():
+                        rect = _proj(_coerce_rect(fb))
+                        if rect is not None and rect not in face_boxes:
+                            face_boxes.append(rect)
+                    for reg in st_row.get("protected_regions") or ():
+                        rect = _proj(_coerce_rect(reg))
+                        if rect is not None and rect not in protected:
+                            protected.append(rect)
             clip_offset += sc_dur
         return face_boxes, protected, matched_any
 

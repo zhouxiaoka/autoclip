@@ -403,7 +403,18 @@ def test_30fps_bframe_append_outro_zero_av_diff_and_zero_dts_warnings(tmp_path: 
         stdin=subprocess.DEVNULL,
     )
     branded = tmp_path / "branded_30fps.mp4"
+    concat_stderrs: list[str] = []
+    orig_ffmpeg = output_branding._ffmpeg
+
+    def _spy_ffmpeg(cmd, timeout, **kwargs):
+        res = orig_ffmpeg(cmd, timeout, **kwargs)
+        err = res.stderr.decode("utf-8", errors="replace") if isinstance(res.stderr, bytes) else str(res.stderr or "")
+        concat_stderrs.append(err)
+        return res
+
+    monkeypatch.setattr(output_branding, "_ffmpeg", _spy_ffmpeg)
     assert output_branding.append_outro(src, branded, width=640, height=360, enabled=True) is True
+    assert all("non monotonically increasing dts" not in e.lower() for e in concat_stderrs), concat_stderrs
 
     info = probe_source_stream(branded)
     assert info is not None and info.is_cfr is True
@@ -525,5 +536,34 @@ def test_coderabbit_edge_cases_window_shot_times_zoom_and_midtone_contrast():
     assert tall_blur is not None
     assert abs(tall_blur.x - 0.20) < 1e-4 and abs(tall_blur.w - 0.60) < 1e-4
     assert tall_blur.h > 0.50  # vertically scaled up by 1 / (9/16 / (16/9)) ≈ 3.16x
+
+    # 7f) Mid-shot `crop` -> `fit` switch: cutaway window [1.0, 4.0] uses crop state (not later fit midpoint)
+    mixed_scenes = [
+        {
+            "start": 0.0,
+            "end": 20.0,
+            "crop_x": 0.5,
+            "crop_track": [
+                {"start": 0.0, "mode": "crop", "crop_x": 0.5},
+                {"start": 8.0, "mode": "fit", "crop_x": 0.5},
+            ],
+            "shot_states": [
+                {
+                    "shot_start": 0.0,
+                    "shot_end": 20.0,
+                    "subject_union": {"left": 0.42, "top": 0.10, "right": 0.58, "bottom": 0.70},
+                }
+            ],
+        }
+    ]
+    early_faces, _ = extract_framing_geometry(
+        mixed_scenes,
+        layout="crop",
+        src_size=(1920, 1080),
+        out_size=(1080, 1920),
+        window_sec=(1.0, 4.0),
+    )
+    assert len(early_faces) == 1
+    assert abs(early_faces[0].y - 0.10) < 1e-4  # projected as `crop`, NOT letterboxed to y≈0.37!
 
 
