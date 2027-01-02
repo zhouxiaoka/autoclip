@@ -3457,5 +3457,7 @@
   "studio.packaging_runtime.project_banner_title": "{{count}} clip(s) rétrogradé(s) en sous-titres standard faute de moteur HD (Chromium)",
   "studio.packaging_runtime.project_banner_desc": "Installez-le en un clic pour rerendre automatiquement ces clips en HD et éviter les rétrogradations suivantes.",
   "studio.packaging_runtime.project_banner_cta": "Installer le moteur HD et rerendre",
-  "studio.packaging_runtime.project_banner_rerendering": "Rerendu des clips rétrogradés…"
+  "studio.packaging_runtime.project_banner_rerendering": "Rerendu des clips rétrogradés…",
+  "publish.connectors.env_override_notice": "Actuellement remplacé par la variable d’environnement {{envVar}}. Les clés enregistrées ici ne prendront effet qu’après sa suppression.",
+  "publish.connectors.saved_env_override_warning": "Enregistré localement, mais le processus actuel utilise la variable {{envVar}} ; le compte n’a pas changé. Supprimez {{envVar}} et redémarrez."
 }

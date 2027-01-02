@@ -17,11 +17,12 @@ import { uploadPostApi } from './uploadPostApi'
 const GatewayConfiguredSummary: React.FC<{
   apiKeyMasked?: string
   source?: string
+  envVarName: string
   connectedPlatforms?: string[]
   channelError?: string | null
   clearing: boolean
   onClear: () => void
-}> = ({ apiKeyMasked, source, connectedPlatforms = [], channelError, clearing, onClear }) => (
+}> = ({ apiKeyMasked, source, envVarName, connectedPlatforms = [], channelError, clearing, onClear }) => (
   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
     <div className="ac-auth-actions ac-auth-actions--spread">
       <StatusDot
@@ -34,6 +35,11 @@ const GatewayConfiguredSummary: React.FC<{
         </Btn>
       )}
     </div>
+    {source === 'env' && (
+      <p className="ac-inline-warn" role="status" data-testid="gateway-env-override-notice" style={{ margin: 0 }}>
+        {t('publish.connectors.env_override_notice', { envVar: envVarName })}
+      </p>
+    )}
     {connectedPlatforms.length > 0 && (
       <div className="ac-auth-linked-chips">
         {connectedPlatforms.map((p) => (
@@ -85,6 +91,7 @@ export const OverseasGatewayPanel: React.FC<{
   const [upKey, setUpKey] = useState('')
   const [upUser, setUpUser] = useState(overview?.channels?.upload_post?.user || '')
   const [clearingUp, setClearingUp] = useState(false)
+  const [saveWarning, setSaveWarning] = useState<string | null>(null)
 
   const zernioChannel = overview?.channels?.zernio
   const upChannel = overview?.channels?.upload_post
@@ -96,9 +103,11 @@ export const OverseasGatewayPanel: React.FC<{
   useEffect(() => {
     if (!open) {
       overseasTabTouchedRef.current = false
+      setSaveWarning(null)
       return
     }
     overseasTabTouchedRef.current = false
+    setSaveWarning(null)
     const preferUploadPost = Boolean(
       initialOverview?.channels?.upload_post?.configured && !initialOverview?.channels?.zernio?.configured,
     )
@@ -120,18 +129,29 @@ export const OverseasGatewayPanel: React.FC<{
     }
     setSavingZernio(true)
     setError(null)
+    setSaveWarning(null)
     try {
       const saved = await connectorsApi.saveZernioConfig(key)
       setZernioKey('')
+      const noteText = typeof saved.note === 'string' ? saved.note.trim() : ''
+      const envOverridden = saved.source === 'env' || Boolean(noteText)
+      notifyConnectorsChanged()
+      const next = await refreshOverview()
+      onAuthorized?.(platform, next ?? undefined)
+      if (envOverridden) {
+        const warnMsg = saved.source === 'env'
+          ? t('publish.connectors.saved_env_override_warning', { envVar: 'ZERNIO_API_KEY' })
+          : noteText
+        setSaveWarning(warnMsg)
+        acToast.warning(warnMsg)
+        return
+      }
       const count = saved.connected_platforms?.length || 0
       acToast.success(
         count > 0
           ? t('publish.connectors.zernio_connected_count', { count })
           : t('密钥已校验并保存'),
       )
-      notifyConnectorsChanged()
-      const next = await refreshOverview()
-      onAuthorized?.(platform, next ?? undefined)
       onClose()
     } catch (err) {
       setError(readApiDetail(err, t('发布失败')))
@@ -165,17 +185,28 @@ export const OverseasGatewayPanel: React.FC<{
     }
     setSavingUp(true)
     setError(null)
+    setSaveWarning(null)
     try {
       const saved = await uploadPostApi.saveConfig({
         ...(key ? { api_key: key } : {}),
         ...(profile ? { user: profile } : {}),
       })
       setUpKey('')
-      const who = key ? saved.account?.email : ''
-      acToast.success(key ? (who ? `${t('密钥已校验并保存')} · ${who}` : t('密钥已校验并保存')) : t('已保存'))
+      const noteText = typeof saved.note === 'string' ? saved.note.trim() : ''
+      const envOverridden = saved.source === 'env' || Boolean(noteText)
       notifyConnectorsChanged()
       const next = await refreshOverview()
       onAuthorized?.(platform, next ?? undefined)
+      if (envOverridden) {
+        const warnMsg = saved.source === 'env'
+          ? t('publish.connectors.saved_env_override_warning', { envVar: 'UPLOAD_POST_API_KEY' })
+          : noteText
+        setSaveWarning(warnMsg)
+        acToast.warning(warnMsg)
+        return
+      }
+      const who = key ? saved.account?.email : ''
+      acToast.success(key ? (who ? `${t('密钥已校验并保存')} · ${who}` : t('密钥已校验并保存')) : t('已保存'))
       onClose()
     } catch (err) {
       setError(readApiDetail(err, t('发布失败')))
@@ -211,6 +242,7 @@ export const OverseasGatewayPanel: React.FC<{
           onChange={(next) => {
             overseasTabTouchedRef.current = true
             setError(null)
+            setSaveWarning(null)
             setOverseasTab(next as 'zernio' | 'upload_post')
           }}
           options={[
@@ -235,11 +267,17 @@ export const OverseasGatewayPanel: React.FC<{
             <GatewayConfiguredSummary
               apiKeyMasked={zernioChannel.api_key_masked}
               source={zernioChannel.source}
+              envVarName="ZERNIO_API_KEY"
               connectedPlatforms={zernioChannel.connected_platforms}
               channelError={zernioChannel.error}
               clearing={clearingZernio}
               onClear={() => void clearZernio()}
             />
+          )}
+          {saveWarning && (
+            <p className="ac-inline-warn" role="alert" data-testid="gateway-save-warning" style={{ margin: 0 }}>
+              {saveWarning}
+            </p>
           )}
 
           <div className="ac-auth-field">
@@ -298,11 +336,17 @@ export const OverseasGatewayPanel: React.FC<{
             <GatewayConfiguredSummary
               apiKeyMasked={upChannel.api_key_masked}
               source={upChannel.source}
+              envVarName="UPLOAD_POST_API_KEY"
               connectedPlatforms={upChannel.connected_platforms}
               channelError={upChannel.error}
               clearing={clearingUp}
               onClear={() => void clearUploadPost()}
             />
+          )}
+          {saveWarning && (
+            <p className="ac-inline-warn" role="alert" data-testid="gateway-save-warning" style={{ margin: 0 }}>
+              {saveWarning}
+            </p>
           )}
 
           <div className="ac-auth-field">

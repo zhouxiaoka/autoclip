@@ -3457,5 +3457,7 @@
   "studio.packaging_runtime.project_banner_title": "{{count}} clip(s) bajaron a subtítulos estándar porque falta el motor de renderizado HD (Chromium)",
   "studio.packaging_runtime.project_banner_desc": "Instálalo con un clic para volver a renderizar automáticamente los clips degradados en HD y evitar futuras degradaciones.",
   "studio.packaging_runtime.project_banner_cta": "Instalar motor HD y volver a renderizar",
-  "studio.packaging_runtime.project_banner_rerendering": "Volviendo a renderizar clips…"
+  "studio.packaging_runtime.project_banner_rerendering": "Volviendo a renderizar clips…",
+  "publish.connectors.env_override_notice": "Actualmente anulado por la variable de entorno {{envVar}}. Las claves guardadas aquí solo se aplicarán tras eliminarla.",
+  "publish.connectors.saved_env_override_warning": "Guardado en el archivo local, pero el proceso actual está anulado por {{envVar}}, por lo que la cuenta no cambió. Elimina {{envVar}} y reinicia."
 }

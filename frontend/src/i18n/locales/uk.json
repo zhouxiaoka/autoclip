@@ -3457,5 +3457,7 @@
   "studio.packaging_runtime.project_banner_title": "{{count}} кліп(ів) переведено на стандартні субтитри через відсутність HD-рушія (Chromium)",
   "studio.packaging_runtime.project_banner_desc": "Встановіть в один клік, щоб автоматично перерендерити кліпи в HD і уникнути зниження якості надалі.",
   "studio.packaging_runtime.project_banner_cta": "Встановити HD-рушій і перерендерити",
-  "studio.packaging_runtime.project_banner_rerendering": "Перерендеринг кліпів…"
+  "studio.packaging_runtime.project_banner_rerendering": "Перерендеринг кліпів…",
+  "publish.connectors.env_override_notice": "Наразі перевизначено змінною середовища {{envVar}}. Збережені тут ключі запрацюють лише після її видалення.",
+  "publish.connectors.saved_env_override_warning": "Ключ збережено у файл, але поточний процес використовує змінну середовища {{envVar}}, тому акаунт не перемкнувся. Видаліть {{envVar}} і перезапустіть."
 }

@@ -3457,5 +3457,7 @@
   "studio.packaging_runtime.project_banner_title": "{{count}} Clip(s) wurden wegen fehlender HD-Rendering-Engine (Chromium) auf Standard-Untertitel herabgestuft",
   "studio.packaging_runtime.project_banner_desc": "Mit einem Klick installieren, um herabgestufte Clips automatisch in HD neu zu rendern und künftige Herabstufungen zu vermeiden.",
   "studio.packaging_runtime.project_banner_cta": "HD-Rendering-Engine installieren & neu rendern",
-  "studio.packaging_runtime.project_banner_rerendering": "Herabgestufte Clips werden neu gerendert…"
+  "studio.packaging_runtime.project_banner_rerendering": "Herabgestufte Clips werden neu gerendert…",
+  "publish.connectors.env_override_notice": "Derzeit durch Umgebungsvariable {{envVar}} überschrieben. Hier gespeicherte Schlüssel gelten erst nach deren Entfernung.",
+  "publish.connectors.saved_env_override_warning": "Lokal gespeichert, aber der laufende Prozess wird durch {{envVar}} überschrieben, sodass das Konto nicht gewechselt wurde. Entfernen Sie {{envVar}} und starten Sie neu."
 }

@@ -3457,5 +3457,7 @@
   "studio.packaging_runtime.project_banner_title": "{{count}} clip(s) teruggevallen op standaardondertitels omdat de HD-renderengine (Chromium) ontbreekt",
   "studio.packaging_runtime.project_banner_desc": "Installeer met één klik om teruggevallen clips automatisch opnieuw in HD te renderen en toekomstige terugval te voorkomen.",
   "studio.packaging_runtime.project_banner_cta": "HD-renderengine installeren & opnieuw renderen",
-  "studio.packaging_runtime.project_banner_rerendering": "Clips opnieuw renderen…"
+  "studio.packaging_runtime.project_banner_rerendering": "Clips opnieuw renderen…",
+  "publish.connectors.env_override_notice": "Momenteel overschreven door omgevingsvariabele {{envVar}}. Hier opgeslagen sleutels werken pas na het verwijderen ervan.",
+  "publish.connectors.saved_env_override_warning": "Opgeslagen in lokaal bestand, maar het actieve proces wordt overschreven door {{envVar}}, waardoor het account niet is gewisseld. Verwijder {{envVar}} en herstart."
 }

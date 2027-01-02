@@ -3457,5 +3457,7 @@
   "studio.packaging_runtime.project_banner_title": "检测到 {{count}} 条成片因缺少高清模板渲染引擎（Chromium）已降级为标准字幕",
   "studio.packaging_runtime.project_banner_desc": "一键安装后将自动为当前降级成片重新渲染高清动态模板，并避免后续批次继续降级。",
   "studio.packaging_runtime.project_banner_cta": "安装高清模板渲染引擎并重新渲染",
-  "studio.packaging_runtime.project_banner_rerendering": "正在重新渲染降级成片…"
+  "studio.packaging_runtime.project_banner_rerendering": "正在重新渲染降级成片…",
+  "publish.connectors.env_override_notice": "当前进程正由环境变量 {{envVar}} 覆盖，界面保存的密钥在移除该环境变量后才会生效。",
+  "publish.connectors.saved_env_override_warning": "密钥已保存到本机文件，但当前进程正由环境变量 {{envVar}} 覆盖，账号不会立即切换；请移除该环境变量并重启应用。"
 }

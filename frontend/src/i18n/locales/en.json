@@ -3457,5 +3457,7 @@
   "studio.packaging_runtime.project_banner_title": "{{count}} clip(s) fell back to standard captions because the HD template rendering engine (Chromium) is missing",
   "studio.packaging_runtime.project_banner_desc": "Install it in one click to automatically re-render the downgraded clips with HD animated templates and prevent future batches from downgrading.",
   "studio.packaging_runtime.project_banner_cta": "Install HD rendering engine & re-render",
-  "studio.packaging_runtime.project_banner_rerendering": "Re-rendering downgraded clips…"
+  "studio.packaging_runtime.project_banner_rerendering": "Re-rendering downgraded clips…",
+  "publish.connectors.env_override_notice": "Currently overridden by environment variable {{envVar}}. Keys saved here take effect only after removing it.",
+  "publish.connectors.saved_env_override_warning": "Saved to local config, but the active process is overridden by environment variable {{envVar}}, so the account did not switch. Remove {{envVar}} and restart."
 }

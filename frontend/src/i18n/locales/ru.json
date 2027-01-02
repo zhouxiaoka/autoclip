@@ -3457,5 +3457,7 @@
   "studio.packaging_runtime.project_banner_title": "{{count}} клип(ов) переведены на стандартные субтитры из-за отсутствия HD-движка (Chromium)",
   "studio.packaging_runtime.project_banner_desc": "Установите в один клик, чтобы автоматически перерендерить клипы в HD-шаблонах и избежать снижения качества в будущем.",
   "studio.packaging_runtime.project_banner_cta": "Установить HD-движок и перерендерить",
-  "studio.packaging_runtime.project_banner_rerendering": "Перерендеринг клипов…"
+  "studio.packaging_runtime.project_banner_rerendering": "Перерендеринг клипов…",
+  "publish.connectors.env_override_notice": "Сейчас переопределено переменной среды {{envVar}}. Сохранённые здесь ключи заработают только после её удаления.",
+  "publish.connectors.saved_env_override_warning": "Ключ сохранён в файл, но текущий процесс использует переменную среды {{envVar}}, поэтому аккаунт не переключился. Удалите {{envVar}} и перезапустите приложение."
 }

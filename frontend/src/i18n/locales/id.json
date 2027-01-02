@@ -3457,5 +3457,7 @@
   "studio.packaging_runtime.project_banner_title": "{{count}} klip turun ke takarir standar karena mesin render HD (Chromium) belum terpasang",
   "studio.packaging_runtime.project_banner_desc": "Pasang dalam satu klik untuk merender ulang klip yang diturunkan ke templat HD dan mencegah penurunan di batch berikutnya.",
   "studio.packaging_runtime.project_banner_cta": "Pasang mesin render HD & render ulang",
-  "studio.packaging_runtime.project_banner_rerendering": "Merender ulang klip…"
+  "studio.packaging_runtime.project_banner_rerendering": "Merender ulang klip…",
+  "publish.connectors.env_override_notice": "Saat ini ditimpa oleh variabel lingkungan {{envVar}}. Kunci yang disimpan di sini baru berlaku setelah variabel tersebut dihapus.",
+  "publish.connectors.saved_env_override_warning": "Tersimpan ke file lokal, tetapi proses aktif masih ditimpa oleh variabel lingkungan {{envVar}} sehingga akun belum berpindah. Hapus {{envVar}} lalu mulai ulang."
 }
