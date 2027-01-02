@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 from typing import Optional
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Form, HTTPException
 import yt_dlp
@@ -34,6 +35,46 @@ from .async_task_manager import (
 logger = logging.getLogger(__name__)
 router = APIRouter()
 download_tasks: dict = {}
+
+_ALLOWED_YT_HOSTS = {"youtube.com", "youtu.be"}
+_ALLOWED_COOKIES_BROWSERS = {
+    "brave",
+    "chrome",
+    "chromium",
+    "edge",
+    "firefox",
+    "opera",
+    "safari",
+    "vivaldi",
+    "whale",
+}
+
+
+def validate_youtube_url(url: str) -> bool:
+    """Validate that url is an http(s) YouTube URL and not a CLI flag."""
+    raw = (url or "").strip()
+    if not raw or raw.startswith("-"):
+        return False
+    try:
+        parsed = urlparse(raw)
+    except ValueError:
+        return False
+    if parsed.scheme not in {"http", "https"}:
+        return False
+    host = (parsed.hostname or "").lower().rstrip(".")
+    return any(host == allowed or host.endswith(f".{allowed}") for allowed in _ALLOWED_YT_HOSTS)
+
+
+def validate_browser_name(browser: Optional[str]) -> Optional[str]:
+    """Validate optional browser cookie source against yt-dlp's supported list."""
+    if browser is None:
+        return None
+    name = browser.strip().lower()
+    if not name:
+        return None
+    if name not in _ALLOWED_COOKIES_BROWSERS:
+        return None
+    return name
 
 DEFAULT_SUBTITLE_LANGS = ["zh-Hans", "zh", "en"]
 DOWNLOAD_PROGRESS_START = 30.0
@@ -104,8 +145,11 @@ async def parse_youtube_video(
     client: Optional[str] = Form(None),
 ):
     try:
-        if "youtube.com" not in url and "youtu.be" not in url:
+        if not validate_youtube_url(url):
             raise HTTPException(status_code=400, detail="无效的YouTube视频链接")
+        safe_browser = validate_browser_name(browser)
+        if browser and browser.strip() and safe_browser is None:
+            raise HTTPException(status_code=400, detail="不支持的浏览器类型")
 
         def extract_sync():
             cmd = [
@@ -119,12 +163,12 @@ async def parse_youtube_video(
                 "--skip-download",
                 "--no-cache-dir",
             ]
-            if browser:
-                cmd.extend(["--cookies-from-browser", browser.lower()])
+            if safe_browser:
+                cmd.extend(["--cookies-from-browser", safe_browser])
             yt_client = (client or os.getenv("AUTOCLIP_YT_CLIENT", "")).strip().lower()
             if yt_client in {"android", "ios", "tv"}:
                 cmd.extend(["--extractor-args", f"youtube:player_client={yt_client}"])
-            cmd.append(url)
+            cmd.extend(["--", url.strip()])
             from backend.services import ytdlp_runtime
 
             env = ytdlp_runtime.subprocess_env(_clean_yt_env(os.environ.copy()))
@@ -166,6 +210,11 @@ async def parse_youtube_video(
 @router.post("/download")
 async def create_youtube_download_task(request: YouTubeDownloadRequest):
     try:
+        if not validate_youtube_url(request.url):
+            raise HTTPException(status_code=400, detail="无效的YouTube视频链接")
+        safe_browser = validate_browser_name(request.browser)
+        if request.browser and request.browser.strip() and safe_browser is None:
+            raise HTTPException(status_code=400, detail="不支持的浏览器类型")
         opts = _apply_yt_opts(
             {
                 "quiet": True,
@@ -178,12 +227,12 @@ async def create_youtube_download_task(request: YouTubeDownloadRequest):
                 "config_locations": [],
                 "cachedir": False,
             },
-            request.browser,
+            safe_browser,
         )
 
         def extract_sync():
             with sanitized_yt_env(), yt_dlp.YoutubeDL(opts) as ydl:
-                return ydl.extract_info(request.url, download=False)
+                return ydl.extract_info(request.url.strip(), download=False)
 
         info = await asyncio.get_running_loop().run_in_executor(None, extract_sync)
         thumb_url = info.get("thumbnail", "")
@@ -206,6 +255,8 @@ async def create_youtube_download_task(request: YouTubeDownloadRequest):
             task_prefix="youtube_download",
             worker_coro=process_youtube_download_task,
         )
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error("创建YouTube下载任务失败: %s", exc)
         raise HTTPException(status_code=500, detail=f"创建任务失败: {exc}")
@@ -273,6 +324,11 @@ async def process_youtube_download_task(
         download_dir = Path(tempfile.mkdtemp(prefix="youtube-", dir=temp_root))
         await update_project_download_progress(project_id, 30.0, "正在下载视频...")
 
+        if not validate_youtube_url(request.url):
+            raise ValueError("无效的YouTube视频链接")
+        safe_browser = validate_browser_name(request.browser)
+        if request.browser and request.browser.strip() and safe_browser is None:
+            raise ValueError("不支持的浏览器类型")
         ydl_opts = _apply_yt_opts(
             {
                 "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
@@ -291,13 +347,13 @@ async def process_youtube_download_task(
                 "progress_hooks": [make_download_progress_hook(project_id, task_id)],
                 **ytdlp_ffmpeg_options(),
             },
-            request.browser,
+            safe_browser,
         )
 
         def download_sync():
             from backend.utils.download_recovery import download_with_recovery
 
-            return download_with_recovery(request.url, ydl_opts)
+            return download_with_recovery(request.url.strip(), ydl_opts)
 
         await asyncio.get_running_loop().run_in_executor(None, download_sync)
         videos = [

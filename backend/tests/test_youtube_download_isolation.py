@@ -53,16 +53,18 @@ def test_concurrent_downloads_ignore_stale_files_and_reach_whisper(tmp_path, mon
     monkeypatch.setattr(speech_recognizer, 'generate_subtitle_for_video', transcribe)
     async def run():
         await asyncio.gather(*(youtube.process_youtube_download_task(
-            pid, SimpleNamespace(url=pid, browser=None, project_name=pid), pid
+            pid, SimpleNamespace(url=f'https://www.youtube.com/watch?v={pid}', browser=None, project_name=pid), pid
         ) for pid in projects))
     asyncio.run(run())
     assert len(set(folders)) == 2
     assert all(f.parent == temp for f in folders)
-    assert sorted(transcribed) == [b'one', b'two']
+    expected = [f'https://www.youtube.com/watch?v={pid}'.encode() for pid in projects]
+    assert sorted(transcribed) == expected
     assert sorted(started) == ['one', 'two']
     for pid in projects:
         assert youtube.download_tasks[pid].status == 'completed'
         raw = tmp_path / 'projects' / pid / 'raw'
-        assert (raw / 'input.mp4').read_bytes() == pid.encode()
-        assert (raw / 'input.srt').read_text() == pid
+        expected_url = f'https://www.youtube.com/watch?v={pid}'
+        assert (raw / 'input.mp4').read_bytes() == expected_url.encode()
+        assert (raw / 'input.srt').read_text() == expected_url
     assert (temp / 'stale.mp4').read_bytes() == b'wrong video'
