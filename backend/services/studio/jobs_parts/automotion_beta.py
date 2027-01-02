@@ -217,8 +217,15 @@ def _template_supports_caption_only(template_id: str) -> bool:
     return False
 
 
-def _resolve_variant_template_id(variant: dict[str, Any], orig_job: dict[str, Any] | None, aspect: str) -> str:
+def _resolve_variant_template_id(
+    variant: dict[str, Any],
+    orig_job: dict[str, Any] | None,
+    aspect: str,
+    *,
+    for_mode2: bool = False,
+) -> str:
     from backend.services.studio.automotion import ink_render
+    from backend.services.studio.templates import registry as template_registry
 
     builtin_fallback = "editorial_landscape" if aspect == "landscape" else "editorial"
     candidate = str(variant.get("html_template") or "").strip()
@@ -229,6 +236,10 @@ def _resolve_variant_template_id(variant: dict[str, Any], orig_job: dict[str, An
             candidate = t
     if not candidate or candidate in ("classic", "none"):
         return builtin_fallback
+    if for_mode2:
+        compatible, _ = automotion_template_compatibility(candidate)
+        if compatible and template_registry.is_html_template(candidate):
+            return candidate
     expected_aspect = "landscape" if candidate == "editorial_landscape" else "portrait"
     if (
         candidate not in ink_render.THEMES
@@ -394,7 +405,7 @@ def request_automotion_beta(
                 code="validation",
             )
         resolved_aspect = aspect
-        resolved_template = _resolve_variant_template_id(variant, orig_job, aspect)
+        resolved_template = _resolve_variant_template_id(variant, orig_job, aspect, for_mode2=True)
 
         existing = variant.get("automotion_beta")
         if isinstance(existing, dict) and existing.get("status") == "running":
@@ -1618,6 +1629,8 @@ def _run_automotion_beta_job(
         )
         stage_timings_ms["prepare_ms"] = max(0, int((time.monotonic() - prepare_started) * 1000))
         prepare_receipt = plan.receipt.to_dict()
+        if template_id and template_id != plan_template_id:
+            prepare_receipt["template_id"] = template_id
         if plan.receipt.status != "enhanced":
             _finish(plan.receipt.status, plan.receipt.reason, detail_reason=getattr(plan.receipt, "detail_reason", None))
             return
@@ -2524,7 +2537,7 @@ def _run_progressive_automotion_batch(
                             res = orig_job.get("result") or {}
                             aspect = "landscape" if int(res.get("width") or 0) > int(res.get("height") or 0) else "portrait"
                         claimed_aspect = aspect
-                        claimed_template = _resolve_variant_template_id(variant, orig_job, aspect)
+                        claimed_template = _resolve_variant_template_id(variant, orig_job, aspect, for_mode2=True)
                         prev_enhanced = existing.get("enhanced_job_id") if isinstance(existing, dict) else None
                         variant["automotion_beta"] = {
                             "status": "running",

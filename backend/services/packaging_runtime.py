@@ -179,7 +179,11 @@ def pip_index_plan(explicit: str | None = None) -> list[tuple[str, str]]:
 
 
 def playwright_download_mode() -> str:
-    raw = (os.getenv("AUTOCLIP_PLAYWRIGHT_DOWNLOAD_SOURCE") or "").strip().lower()
+    raw = (
+        os.getenv("AUTOCLIP_PLAYWRIGHT_DOWNLOAD_SOURCE")
+        or os.getenv("AUTOCLIP_PLAYWRIGHT_DOWNLOAD_MODE")
+        or ""
+    ).strip().lower()
     chosen = _named_mode(raw, PLAYWRIGHT_DOWNLOAD_MODES, {
         "cdn": "official", "playwright": "official",
         "npmmirror": "mirror", "cn": "mirror", "china": "mirror",

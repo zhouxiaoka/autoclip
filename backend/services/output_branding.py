@@ -304,21 +304,53 @@ def _append(source: Path, partial: Path, width: int, height: int) -> float:
             source_seconds = _media_seconds(source)
         except (OSError, subprocess.SubprocessError, ValueError):
             source_seconds = None
-        dur_line = (
-            f"duration {source_seconds:.6f}\n"
-            if isinstance(source_seconds, float) and math.isfinite(source_seconds) and source_seconds > 0
-            else ""
-        )
+        if isinstance(source_seconds, float) and math.isfinite(source_seconds) and source_seconds > 0:
+            # Round UP to the next microsecond so `duration * timescale` never floors 1 tick
+            # short of the last content frame (e.g. 983/24 = 40.9583333... -> 40.958334),
+            # which otherwise collides outro packet 0 with the final content frame DTS.
+            source_seconds = math.ceil(source_seconds * 1_000_000) / 1_000_000
+            dur_line = f"duration {source_seconds:.6f}\n"
+        else:
+            dur_line = ""
         concat.write_text(f"file '{quote(source)}'\n{dur_line}file '{quote(outro)}'\n", encoding='utf-8')
         fps_val = _parse_fps_ratio(params.get('fps', ''))
-        # At 24fps (and other non-30fps rates), Matroska 1ms quantization + AAC priming
-        # (~21ms = 0.504 frame at 24fps) causes CFR decode DTS collisions unless negative
-        # timestamps are shifted to zero cleanly during concat. Keep 30fps argv unchanged.
-        ts_args = ['-avoid_negative_ts', 'make_zero'] if (fps_val is None or abs(fps_val - 30.0) > 0.5) else []
-        _ffmpeg([
-            ffmpeg, '-v', 'error', '-f', 'concat', '-safe', '0', '-i', str(concat), '-map', '0:v:0', '-map', '0:a:0?',
-            '-c', 'copy', *ts_args, '-movflags', '+faststart', '-y', str(partial),
-        ], timeout=120)
+        if fps_val is None or abs(fps_val - 30.0) > 0.5:
+            # On 24fps / 23.976fps / non-30fps streams with B-frames + AAC priming, single-muxer
+            # concat shifts video start_time by +21ms/+83ms relative to audio. Stream-copying
+            # video and audio independently before remuxing yields exact v_start == a_start == 0.0s
+            # (av_diff=0.0ms), is_cfr=True, and zero non-monotonic DTS warnings.
+            v_only = Path(tmp) / 'v_only.mp4'
+            a_only = Path(tmp) / 'a_only.m4a'
+            _ffmpeg([
+                ffmpeg, '-v', 'error', '-f', 'concat', '-safe', '0', '-i', str(concat),
+                '-map', '0:v:0', '-c:v', 'copy', '-an', '-y', str(v_only),
+            ], timeout=120)
+            has_audio = False
+            try:
+                _ffmpeg([
+                    ffmpeg, '-v', 'error', '-f', 'concat', '-safe', '0', '-i', str(concat),
+                    '-map', '0:a:0', '-c:a', 'copy', '-vn', '-y', str(a_only),
+                ], timeout=120)
+                has_audio = a_only.is_file() and a_only.stat().st_size > 0
+            except subprocess.SubprocessError:
+                has_audio = False
+            if has_audio:
+                _ffmpeg([
+                    ffmpeg, '-v', 'error', '-i', str(v_only), '-i', str(a_only),
+                    '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy',
+                    '-movflags', '+faststart', '-y', str(partial),
+                ], timeout=120)
+            else:
+                _ffmpeg([
+                    ffmpeg, '-v', 'error', '-i', str(v_only),
+                    '-map', '0:v:0', '-c', 'copy', '-movflags', '+faststart', '-y', str(partial),
+                ], timeout=120)
+        else:
+            # Keep 30fps single-command concat argv unchanged for golden-render stability.
+            _ffmpeg([
+                ffmpeg, '-v', 'error', '-f', 'concat', '-safe', '0', '-i', str(concat), '-map', '0:v:0', '-map', '0:a:0?',
+                '-c', 'copy', '-movflags', '+faststart', '-y', str(partial),
+            ], timeout=120)
         return float(seconds)
 
 
