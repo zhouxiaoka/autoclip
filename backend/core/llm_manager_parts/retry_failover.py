@@ -334,9 +334,10 @@ def call_with_retry(
                         )
                     retryable = bool(info.retryable or result_retryable)
                     kind = result_kind if result_retryable else info.error_type.value
-                    if single_attempt_cap_active() or (
+                    fail_fast_cap = single_attempt_cap_active() or (
                         info.error_type is UpstreamErrorType.TIMEOUT and timeout_fail_fast_active()
-                    ):
+                    )
+                    if fail_fast_cap:
                         budget = 1
                     elif result_retryable and not info.retryable:
                         from backend.core.result_retry import MAX_ATTEMPTS
@@ -353,39 +354,28 @@ def call_with_retry(
                     can_degrade = (
                         source == "preset"
                         and more
+                        and not fail_fast_cap
                         and not getattr(error, "_model_recovery_attempted", False)
                         and should_degrade_to_next(error)
                         and chunk_http_remaining() >= http_attempts_per_call() + failover_reserve
                     )
                     if can_degrade:
                         if retryable and attempt >= budget - 1:
-                            if attempt:
-                                logger.error(
-                                    "LLM调用在%s次后失败（%s，retryable=%s）。",
-                                    attempt + 1,
-                                    kind,
-                                    retryable,
-                                )
-                            can_degrade = False
-                            break
-                        logger.warning(
-                            "upstream/model failure (%s) on %s, trying next same-provider candidate",
-                            kind,
-                            sanitize_model(str(model or "")) or "model",
-                        )
-                        call_note_same_provider_degrade(mgr)
-                        if retryable and info.retryable:
-                            delay = backoff_seconds(retry_after, attempt)
-                            logger.warning(
-                                "第%s次调用失败（%s，http=%s），%.1fs 后切换候选模型重试: %s",
+                            logger.error(
+                                "LLM调用在%s次后失败（%s，retryable=%s），切换下一个同服务商候选模型。",
                                 attempt + 1,
                                 kind,
-                                status,
-                                delay,
-                                llm_telemetry.sanitize_exception_text(error),
+                                retryable,
                             )
-                            time.sleep(delay)
-                        attempt += 1
+                        else:
+                            logger.warning(
+                                "upstream/model failure (%s) on %s, trying next same-provider candidate",
+                                kind,
+                                sanitize_model(str(model or "")) or "model",
+                            )
+                        call_note_same_provider_degrade(mgr)
+                        # Reset per-candidate retry counter; global chunk_call_budget still bounds total calls.
+                        attempt = 0
                         break
                     if (
                         not retryable
@@ -409,6 +399,7 @@ def call_with_retry(
                         delay,
                         llm_telemetry.sanitize_exception_text(error),
                     )
+                    ensure_clip_job_budget()
                     time.sleep(delay)
                     attempt += 1
                 finally:
