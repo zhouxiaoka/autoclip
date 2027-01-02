@@ -3457,5 +3457,7 @@
   "studio.packaging_runtime.project_banner_title": "偵測到 {{count}} 支成片因缺少高畫質模板渲染引擎（Chromium）已降級為標準字幕",
   "studio.packaging_runtime.project_banner_desc": "一鍵安裝後將自動為降級成片重新渲染高畫質動態模板，並避免後續批次繼續降級。",
   "studio.packaging_runtime.project_banner_cta": "安裝高畫質模板渲染引擎並重新渲染",
-  "studio.packaging_runtime.project_banner_rerendering": "正在重新渲染降級成片…"
+  "studio.packaging_runtime.project_banner_rerendering": "正在重新渲染降級成片…",
+  "publish.connectors.env_override_notice": "目前進程正由環境變數 {{envVar}} 覆蓋，介面儲存的金鑰需移除該環境變數後才會生效。",
+  "publish.connectors.saved_env_override_warning": "金鑰已儲存至本機檔案，但目前進程正由環境變數 {{envVar}} 覆蓋，帳號不會立即切換；請移除該環境變數並重啟應用程式。"
 }

@@ -3457,5 +3457,7 @@
   "studio.packaging_runtime.project_banner_title": "{{count}} klip(ów) obniżono do standardowych napisów z powodu braku silnika HD (Chromium)",
   "studio.packaging_runtime.project_banner_desc": "Zainstaluj jednym kliknięciem, aby automatycznie ponownie wyrenderować klipy w HD i uniknąć kolejnych obniżeń.",
   "studio.packaging_runtime.project_banner_cta": "Zainstaluj silnik HD i wyrenderuj ponownie",
-  "studio.packaging_runtime.project_banner_rerendering": "Ponowne renderowanie klipów…"
+  "studio.packaging_runtime.project_banner_rerendering": "Ponowne renderowanie klipów…",
+  "publish.connectors.env_override_notice": "Obecnie nadpisywane przez zmienną środowiskową {{envVar}}. Zapisane tu klucze zadziałają dopiero po jej usunięciu.",
+  "publish.connectors.saved_env_override_warning": "Zapisano w pliku lokalnym, ale bieżący proces używa zmiennej {{envVar}}, więc konto się nie zmieniło. Usuń ją i uruchom ponownie."
 }

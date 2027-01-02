@@ -3457,5 +3457,7 @@
   "studio.packaging_runtime.project_banner_title": "{{count}} clip degradati a sottotitoli standard perché manca il motore di rendering HD (Chromium)",
   "studio.packaging_runtime.project_banner_desc": "Installalo con un clic per riesportare automaticamente i clip degradati in HD ed evitare futuri degradi.",
   "studio.packaging_runtime.project_banner_cta": "Installa motore HD e riesporta",
-  "studio.packaging_runtime.project_banner_rerendering": "Riesportazione clip in corso…"
+  "studio.packaging_runtime.project_banner_rerendering": "Riesportazione clip in corso…",
+  "publish.connectors.env_override_notice": "Attualmente sovrascritto dalla variabile d’ambiente {{envVar}}. Le chiavi salvate qui avranno effetto solo dopo averla rimossa.",
+  "publish.connectors.saved_env_override_warning": "Salvato nel file locale, ma il processo attivo è sovrascritto da {{envVar}}, quindi l’account non è cambiato. Rimuovi tale variabile e riavvia."
 }

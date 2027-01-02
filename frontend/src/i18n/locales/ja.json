@@ -3457,5 +3457,7 @@
   "studio.packaging_runtime.project_banner_title": "HD テンプレート描画エンジン（Chromium）未導入のため {{count}} 件が標準字幕にフォールバックされました",
   "studio.packaging_runtime.project_banner_desc": "ワンクリックで導入すると、フォールバック済み動画を HD テンプレートで自動再書き出しし、今後のバッチでも降格を防ぎます。",
   "studio.packaging_runtime.project_banner_cta": "HD 描画エンジンを導入して再書き出し",
-  "studio.packaging_runtime.project_banner_rerendering": "再書き出しを開始中…"
+  "studio.packaging_runtime.project_banner_rerendering": "再書き出しを開始中…",
+  "publish.connectors.env_override_notice": "現在、環境変数 {{envVar}} により上書きされています。ここで保存したキーは環境変数を削除した後に有効になります。",
+  "publish.connectors.saved_env_override_warning": "ローカル設定に保存されましたが、現在のプロセスは環境変数 {{envVar}} で上書きされているためアカウントは切り替わりません。環境変数を削除して再起動してください。"
 }

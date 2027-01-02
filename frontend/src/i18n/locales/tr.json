@@ -3457,5 +3457,7 @@
   "studio.packaging_runtime.project_banner_title": "HD şablon motoru (Chromium) eksik olduğundan {{count}} klip standart altyazıya düşürüldü",
   "studio.packaging_runtime.project_banner_desc": "Tek tıkla kurarak düşürülen klipleri otomatik olarak HD yeniden oluşturun ve sonraki gruplarda düşüşü önleyin.",
   "studio.packaging_runtime.project_banner_cta": "HD motorunu kur ve yeniden oluştur",
-  "studio.packaging_runtime.project_banner_rerendering": "Klipler yeniden oluşturuluyor…"
+  "studio.packaging_runtime.project_banner_rerendering": "Klipler yeniden oluşturuluyor…",
+  "publish.connectors.env_override_notice": "Şu anda {{envVar}} ortam değişkeni tarafından geçersiz kılınıyor. Buraya kaydedilen anahtarlar ancak bu değişken kaldırıldığında geçerli olur.",
+  "publish.connectors.saved_env_override_warning": "Yerel dosyaya kaydedildi ancak etkin işlem {{envVar}} ortam değişkenini kullandığı için hesap değişmedi. Bu değişkeni kaldırıp yeniden başlatın."
 }

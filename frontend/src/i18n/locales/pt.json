@@ -3457,5 +3457,7 @@
   "studio.packaging_runtime.project_banner_title": "{{count}} clipe(s) rebaixado(s) para legendas padrão por falta do motor HD (Chromium)",
   "studio.packaging_runtime.project_banner_desc": "Instale com um clique para re-renderizar automaticamente os clipes rebaixados em HD e evitar novos rebaixamentos.",
   "studio.packaging_runtime.project_banner_cta": "Instalar motor HD e re-renderizar",
-  "studio.packaging_runtime.project_banner_rerendering": "Re-renderizando clipes…"
+  "studio.packaging_runtime.project_banner_rerendering": "Re-renderizando clipes…",
+  "publish.connectors.env_override_notice": "Atualmente substituído pela variável de ambiente {{envVar}}. As chaves salvas aqui só valerão após removê-la.",
+  "publish.connectors.saved_env_override_warning": "Salvo localmente, mas o processo atual está substituído por {{envVar}}, então a conta não mudou. Remova essa variável e reinicie."
 }

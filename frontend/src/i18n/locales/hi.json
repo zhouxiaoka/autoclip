@@ -3457,5 +3457,7 @@
   "studio.packaging_runtime.project_banner_title": "HD टेम्पलेट रेंडरिंग इंजन (Chromium) न होने से {{count}} क्लिप मानक कैप्शन पर चले गए",
   "studio.packaging_runtime.project_banner_desc": "एक क्लिक में इंस्टॉल करें ताकि डाउनग्रेड क्लिप अपने आप HD में री-रेंडर हों और आगे के बैच डाउनग्रेड न हों।",
   "studio.packaging_runtime.project_banner_cta": "HD रेंडरिंग इंजन इंस्टॉल करें और री-रेंडर करें",
-  "studio.packaging_runtime.project_banner_rerendering": "क्लिप री-रेंडर हो रहे हैं…"
+  "studio.packaging_runtime.project_banner_rerendering": "क्लिप री-रेंडर हो रहे हैं…",
+  "publish.connectors.env_override_notice": "वर्तमान में पर्यावरण चर {{envVar}} द्वारा ओवरराइड किया गया है। यहाँ सहेजी गई कुंजी इसे हटाने के बाद ही लागू होगी।",
+  "publish.connectors.saved_env_override_warning": "स्थानीय फ़ाइल में सहेजा गया, लेकिन वर्तमान प्रक्रिया {{envVar}} पर्यावरण चर से ओवरराइड है, इसलिए खाता नहीं बदला। इसे हटाएँ और ऐप पुनः प्रारंभ करें।"
 }
