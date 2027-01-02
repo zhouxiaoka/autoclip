@@ -60,16 +60,30 @@ export const UnifiedStatusBar: React.FC<UnifiedStatusBarProps> = ({
     return () => getKeepAwakeController().setSource(`statusbar:${projectId}`, false)
   }, [status, projectId])
 
+  const onDownloadProgressUpdateRef = useRef(onDownloadProgressUpdate)
+  const onStatusChangeRef = useRef(onStatusChange)
+  onDownloadProgressUpdateRef.current = onDownloadProgressUpdate
+  onStatusChangeRef.current = onStatusChange
+
   // 下载进度轮询
   useEffect(() => {
     if (status === 'downloading') {
       let cancelled = false
+      let inFlight = false
+      let activeController: AbortController | null = null
+      let statusTimeout: ReturnType<typeof setTimeout> | null = null
+
       const pollDownloadProgress = async () => {
+        if (inFlight || cancelled) return
+        inFlight = true
+        const controller = new AbortController()
+        activeController = controller
+        const requestTimeout = setTimeout(() => controller.abort(), 15_000)
         try {
           console.log(`轮询下载进度: ${projectId}`)
           const response = await fetch(
             apiConfigManager.buildUrl(`/projects/${projectId}`),
-            { headers: apiTokenHeaders() },
+            { headers: apiTokenHeaders(), signal: controller.signal },
           )
           if (cancelled || !response.ok) {
             if (!cancelled && !response.ok) {
@@ -83,16 +97,23 @@ export const UnifiedStatusBar: React.FC<UnifiedStatusBarProps> = ({
           const newProgress = readDownloadProgress(projectData)
           console.log(`下载进度更新: ${newProgress}%`)
           setPolledProgress(newProgress)
-          onDownloadProgressUpdate?.(newProgress)
+          onDownloadProgressUpdateRef.current?.(newProgress)
 
-          if (newProgress >= 100) {
+          if (newProgress >= 100 && !statusTimeout) {
             console.log('下载完成，切换到处理状态')
-            setTimeout(() => {
-              onStatusChange?.('processing')
+            statusTimeout = setTimeout(() => {
+              statusTimeout = null
+              if (!cancelled) onStatusChangeRef.current?.('processing')
             }, 1000)
           }
         } catch (error) {
-          if (!cancelled) console.error('获取下载进度失败:', error)
+          if (!cancelled && (error as { name?: string })?.name !== 'AbortError') {
+            console.error('获取下载进度失败:', error)
+          }
+        } finally {
+          clearTimeout(requestTimeout)
+          if (activeController === controller) activeController = null
+          inFlight = false
         }
       }
 
@@ -105,9 +126,11 @@ export const UnifiedStatusBar: React.FC<UnifiedStatusBarProps> = ({
       return () => {
         cancelled = true
         clearInterval(interval)
+        if (statusTimeout) clearTimeout(statusTimeout)
+        activeController?.abort()
       }
     }
-  }, [status, projectId, onDownloadProgressUpdate, onStatusChange])
+  }, [status, projectId])
 
   // 处理状态变化
   useEffect(() => {

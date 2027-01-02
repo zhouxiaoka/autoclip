@@ -103,30 +103,49 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
   
   // 生成项目视频缩略图（带缓存）
   useEffect(() => {
+    let cancelled = false
+    let videoEl: HTMLVideoElement | null = null
+    let activeTimeoutId: ReturnType<typeof setTimeout> | null = null
+
+    const clearActiveTimeout = () => {
+      if (activeTimeoutId !== null) {
+        clearTimeout(activeTimeoutId)
+        activeTimeoutId = null
+      }
+    }
+
     const generateThumbnail = async () => {
       // 优先使用后端提供的缩略图
       if (project.thumbnail) {
         setVideoThumbnail(project.thumbnail)
+        setThumbnailLoading(false)
         console.log(`使用后端提供的缩略图: ${project.id}`)
         return
       }
       
       if (!project.video_path) {
+        setThumbnailLoading(false)
         console.log('项目没有视频路径:', project.id)
         return
       }
       
       // 检查缓存
-      const cachedThumbnail = localStorage.getItem(thumbnailCacheKey)
-      if (cachedThumbnail) {
-        setVideoThumbnail(cachedThumbnail)
-        return
+      try {
+        const cachedThumbnail = localStorage.getItem(thumbnailCacheKey)
+        if (cachedThumbnail) {
+          setVideoThumbnail(cachedThumbnail)
+          setThumbnailLoading(false)
+          return
+        }
+      } catch {
+        // Ignore restricted/private storage errors
       }
       
       setThumbnailLoading(true)
       
       try {
         const video = document.createElement('video')
+        videoEl = video
         video.crossOrigin = 'anonymous'
         video.muted = true
         video.preload = 'metadata'
@@ -137,26 +156,46 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
         let videoLoaded = false
         
         for (const path of possiblePaths) {
-          if (videoLoaded) break
+          if (videoLoaded || cancelled) break
           
           try {
             const videoUrl = path
             console.log('尝试加载视频:', videoUrl)
             
             await new Promise((resolve, reject) => {
-              const timeoutId = setTimeout(() => {
-                reject(new Error(t("视频加载超时")))
-              }, 10000) // 10秒超时
+              const startTimeout = (message: string) => {
+                clearActiveTimeout()
+                activeTimeoutId = setTimeout(() => {
+                  activeTimeoutId = null
+                  reject(new Error(message))
+                }, 10000) // 10秒超时
+              }
+
+              startTimeout(t("视频加载超时"))
               
               video.onloadedmetadata = () => {
-                clearTimeout(timeoutId)
+                if (cancelled) {
+                  clearActiveTimeout()
+                  reject(new Error('cancelled'))
+                  return
+                }
                 console.log('视频元数据加载成功:', videoUrl)
-                video.currentTime = Math.min(5, video.duration / 4) // 取视频1/4处或5秒处的帧
+                startTimeout(t("视频加载超时"))
+                const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0
+                video.currentTime = Math.min(5, duration / 4) // 取视频1/4处或5秒处的帧
               }
               
               video.onseeked = () => {
-                clearTimeout(timeoutId)
+                clearActiveTimeout()
+                if (cancelled) {
+                  reject(new Error('cancelled'))
+                  return
+                }
                 try {
+                  if (video.videoWidth <= 0 || video.videoHeight <= 0) {
+                    reject(new Error('Invalid video dimensions'))
+                    return
+                  }
                   const canvas = document.createElement('canvas')
                   const ctx = canvas.getContext('2d')
                   if (!ctx) {
@@ -183,17 +222,23 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
                   ctx.drawImage(video, 0, 0, width, height)
                   
                   const thumbnail = canvas.toDataURL('image/jpeg', 0.7)
-                  setVideoThumbnail(thumbnail)
+                  if (!cancelled) {
+                    setVideoThumbnail(thumbnail)
+                  }
                   
                   // 缓存缩略图
                   try {
                     localStorage.setItem(thumbnailCacheKey, thumbnail)
-                  } catch (e) {
+                  } catch {
                     // 如果localStorage空间不足，清理旧缓存
-                    const keys = Object.keys(localStorage).filter(key => key.startsWith('thumbnail_'))
-                    if (keys.length > 50) { // 保留最多50个缩略图缓存
-                      keys.slice(0, 10).forEach(key => localStorage.removeItem(key))
-                      localStorage.setItem(thumbnailCacheKey, thumbnail)
+                    try {
+                      const keys = Object.keys(localStorage).filter(key => key.startsWith('thumbnail_'))
+                      if (keys.length > 50) { // 保留最多50个缩略图缓存
+                        keys.slice(0, 10).forEach(key => localStorage.removeItem(key))
+                        localStorage.setItem(thumbnailCacheKey, thumbnail)
+                      }
+                    } catch {
+                      // Ignore quota/storage errors on retry
                     }
                   }
                   
@@ -205,7 +250,7 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
               }
               
               video.onerror = (error) => {
-                clearTimeout(timeoutId)
+                clearActiveTimeout()
                 console.error('视频加载失败:', videoUrl, error)
                 reject(error)
               }
@@ -215,22 +260,41 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
             
             break // 如果成功加载，跳出循环
           } catch (error) {
-            console.warn(`路径 ${path} 加载失败:`, error)
+            if (!cancelled) {
+              console.warn(`路径 ${path} 加载失败:`, error)
+            }
             continue // 尝试下一个路径
           }
         }
         
-        if (!videoLoaded) {
+        if (!videoLoaded && !cancelled) {
           console.error('所有视频路径都加载失败')
         }
       } catch (error) {
-        console.error('生成缩略图时发生错误:', error)
+        if (!cancelled) {
+          console.error('生成缩略图时发生错误:', error)
+        }
       } finally {
-        setThumbnailLoading(false)
+        clearActiveTimeout()
+        if (!cancelled) {
+          setThumbnailLoading(false)
+        }
       }
     }
     
     generateThumbnail()
+
+    return () => {
+      cancelled = true
+      clearActiveTimeout()
+      if (videoEl) {
+        videoEl.onloadedmetadata = null
+        videoEl.onseeked = null
+        videoEl.onerror = null
+        videoEl.src = ''
+        videoEl.load()
+      }
+    }
   }, [project.id, project.video_path, project.thumbnail, thumbnailCacheKey])
 
   // 片源进度在接口的 settings 上（后端字段名 processing_config）。
