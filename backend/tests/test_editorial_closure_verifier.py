@@ -11,6 +11,7 @@ import pytest
 
 from backend.pipeline.editorial_v2.closure_verifier import (
     _run_batched_llm_verification,
+    _split_sentence_spans,
     resolve_non_overlapping_spans,
     rollback_trailing_leak,
     snap_to_voice_valleys,
@@ -139,6 +140,19 @@ def _make_aligned(
 # ---------------------------------------------------------------------------
 # 1. shift_to_answer: Rescue 45s Sam-Altman-style host preamble (2013-2058s -> 2044-2115s)
 # ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("first, second", [
+    ("متى اتخذت هذا القرار؟", "قبل عامين."),
+    ("اسی لیے میں نے نوکری چھوڑ دی۔", "یہ مشکل تھا۔"),
+    ("इसी वजह से मैंने नौकरी छोड़ी।", "यह मुश्किल था।"),
+    ("متى اتخذت هذا القرار؟؟", "قبل عامين."),
+    ("لهذا السبب تركت عملي.", "متى حدث؟!"),
+    ("真的吗？！", "是的。"),
+    ("قال: «متى حدث؟»", "قبل عامين."),
+])
+def test_sentence_spans_split_at_arabic_urdu_and_hindi_marks(first: str, second: str) -> None:
+    assert [span[2] for span in _split_sentence_spans(f"{first} {second}")] == [first, second]
+
 
 def test_shift_to_answer_rescues_sam_altman_host_preamble() -> None:
     rows_spec = [
@@ -272,6 +286,56 @@ def test_rollback_unpunctuated_zh_multirow_question() -> None:
     assert clips[0].end_row == 2
     assert clips[0].end_sec == pytest.approx(387.86, abs=0.3)
     assert report["rolled_back"] == 1
+
+
+@pytest.mark.parametrize("question, answer, kept", [
+    ("متى اتخذت هذا القرار؟", "قبل عامين.", True),
+    ("آپ نے یہ فیصلہ کب کیا؟", "دو سال پہلے۔", True),
+    ("When did you decide that?", "Two years ago.", True),
+    ("متى اتخذت هذا القرار؟", "قبل عامين كنت", False),  # the answer goes on after the clip
+    ("When did you decide that?", "Two years ago I was", False),
+    ("«متى اتخذت هذا القرار؟»", "«قبل عامين.»", True),
+])
+def test_rollback_keeps_a_question_with_its_short_finished_answer(question: str, answer: str, kept: bool) -> None:
+    doc = _make_doc(
+        [
+            (0.0, 30.0, "I worked there for many years.", 0, "S1", "ANS"),
+            (30.0, 32.0, question, 1, "S2", "Q"),
+            (32.0, 35.0, answer, 2, "S1", "ANS"),
+        ],
+        [
+            (0, 0, 0, "S1", "substantive_speech_turn", None),
+            (1, 1, 1, "S2", "question_turn", 1),
+            (2, 2, 2, "S1", "substantive_speech_turn", None),
+        ],
+    )
+    end_row, _, ops = rollback_trailing_leak(doc, 0, 2)
+    assert (end_row, "rollback_multirow_question" in ops) == ((2, False) if kept else (0, True))
+
+
+@pytest.mark.parametrize("question, answer, included, kept", [
+    ("When did you decide that?", "Two years ago I was tired of it.", "Two years ago", False),
+    ("When did you decide that?", "Two years ago. I was tired of it.", "Two years ago.", True),
+    ("متى اتخذت هذا القرار؟", "قبل عامين كنت متعبا.", "قبل عامين", False),
+    ("متى اتخذت هذا القرار؟", "قبل عامين. كنت متعبا.", "قبل عامين.", True),
+])
+def test_rollback_checks_only_the_part_of_the_answer_in_the_clip(
+    question: str, answer: str, included: str, kept: bool
+) -> None:
+    doc = _make_doc(
+        [
+            (0.0, 30.0, "I worked there for many years.", 0, "S1", "ANS"),
+            (30.0, 32.0, question, 1, "S2", "Q"),
+            (32.0, 35.0, answer, 2, "S1", "ANS"),
+        ],
+        [
+            (0, 0, 0, "S1", "substantive_speech_turn", None),
+            (1, 1, 1, "S2", "question_turn", 1),
+            (2, 2, 2, "S1", "substantive_speech_turn", None),
+        ],
+    )
+    end_row, end_offset, _ = rollback_trailing_leak(doc, 0, 2, end_char_offset=len(included))
+    assert (end_row, end_offset) == ((2, len(included)) if kept else (0, None))
 
 
 def test_rollback_inner_row_topic_pivot_with_valley_snap(monkeypatch: pytest.MonkeyPatch) -> None:

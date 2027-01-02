@@ -3,6 +3,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from backend.pipeline.quality import (
@@ -59,6 +61,26 @@ def test_refine_snaps_to_cue_and_drops_too_short():
     for x in out:
         assert x["duration_sec"] >= 10
         assert abs(to_seconds(x["start_time"]) % 2) < 1e-6
+
+
+@pytest.mark.parametrize("statement, question", [
+    ("इसी वजह से मैंने नौकरी छोड़ी।", "आपने यह फ़ैसला कब किया?"),
+    ("اسی لیے میں نے نوکری چھوڑ دی۔", "آپ نے یہ فیصلہ کب کیا؟"),
+])
+def test_max_length_trim_lands_on_a_finished_hindi_or_urdu_sentence(statement, question):
+    # The 150 s cap falls on the question at 148–150 s; the last finished sentence ends at 140 s.
+    texts = {138: statement, 148: question}
+    cues = [_cue(i, i + 2, texts.get(i, "और फिर हमने")) for i in range(0, 300, 2)]
+    items = [{"outline": "a", "start_time": to_srt_time(0), "end_time": to_srt_time(200), "content": []}]
+    out, _ = refine_timeline(items, cues, profile_for(300))
+    assert to_seconds(out[0]["end_time"]) == 140
+
+
+def test_max_length_trim_steps_back_from_an_arabic_question():
+    cues = [_cue(i, i + 2, "متى اتخذت هذا القرار؟" if i == 148 else "وبعد ذلك بدأنا") for i in range(0, 300, 2)]
+    items = [{"outline": "a", "start_time": to_srt_time(0), "end_time": to_srt_time(200), "content": []}]
+    out, _ = refine_timeline(items, cues, profile_for(300))
+    assert to_seconds(out[0]["end_time"]) == 148
 
 
 def _t(x):

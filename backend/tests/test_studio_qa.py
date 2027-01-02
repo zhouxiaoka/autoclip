@@ -154,6 +154,14 @@ def test_ending_word_and_sentence_boundaries():
     ]
     assert ending.judge_ending(paused, 1.0, 0.0) == ('pass', 'complete')
     assert ending.judge_ending([], 1.0, 0.0) == ('skip', 'no_words')
+    for last_word in ('القرار؟', 'دی۔', 'छोड़ी।', 'القرار؟»', 'عملي.»'):
+        finished = [
+            {'start': 0.0, 'end': 1.0, 'text': last_word},
+            {'start': 1.2, 'end': 1.6, 'text': 'next'},
+        ]
+        assert ending.judge_ending(finished, 1.0, 0.0) == ('pass', 'complete')
+    quoted_name = [{'start': 0.0, 'end': 1.0, 'text': '«بغداد»'}, {'start': 1.2, 'end': 1.6, 'text': 'next'}]
+    assert ending.judge_ending(quoted_name, 1.0, 0.0) == ('fail', 'mid_sentence')
     assert ending.check(_ctx(), 1) == ('skip', 'no_words')
 
 

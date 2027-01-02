@@ -72,7 +72,8 @@ _RHETORICAL_TAG_JA_RE = re.compile(
     r"(?:ですよね|じゃないですか|ね)\s*[？?」』]*\s*$"
 )
 
-_PUNCTUATED_QUESTION_RE = re.compile(r"[?？][\"'”」』]*\s*$")
+_PUNCTUATED_QUESTION_RE = re.compile(r"[?？؟][\"'”」』»]*\s*$")
+_FINISHED_STATEMENT_RE = re.compile(r"[.!。！۔।॥][\"'”」』»]*\s*$")
 
 _JA_QUESTION_END_RE = re.compile(
     r"(?:ですか|ますか|でしょうか|ませんか|でしたか|ましたか|のか|かな)[」』\"']?\s*$"
@@ -107,7 +108,7 @@ _EN_LEXICAL_QUESTION_OPENER_RE = re.compile(
     re.IGNORECASE,
 )
 
-_CLAUSE_SPLIT_RE = re.compile(r"(?<=[.!?。！？])\s+")
+_CLAUSE_SPLIT_RE = re.compile(r"(?<=[.!?。！？؟۔।॥])\s+")
 _EN_STUTTER_DEDUPE_RE = re.compile(r"\b([A-Za-z]+)(?:\s+\1)+\b", re.IGNORECASE)
 
 # ---------------------------------------------------------------------------
@@ -615,6 +616,11 @@ def is_question_clause(text: str) -> bool:
         if _EN_LEXICAL_QUESTION_OPENER_RE.search(deduped_clause):
             return True
     return False
+
+
+def is_answered_question(question: str, answer: str) -> bool:
+    """Return True if ``question`` ends with a question mark and ``answer`` is a finished statement."""
+    return bool(_PUNCTUATED_QUESTION_RE.search(question) and _FINISHED_STATEMENT_RE.search(answer))
 
 
 def is_topic_pivot_opener(text: str) -> bool:

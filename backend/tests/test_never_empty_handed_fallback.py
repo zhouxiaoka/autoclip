@@ -55,6 +55,14 @@ def test_local_fallback_slicer_produces_tagged_clips_with_audio_energy(monkeypat
     assert len(saved) == len(clips)
 
 
+@pytest.mark.parametrize('mark', ['.', '؟', '۔', '।', '॥'])
+def test_local_fallback_segments_prefer_a_row_that_ends_a_sentence(mark):
+    rows = [{'start': i * 4.0, 'end': i * 4.0 + 4.0, 'text': 'word'} for i in range(20)]
+    rows[8]['text'] = f'word{mark}'  # one row before the target length, which has no sentence end
+    segments = local_fallback_slicer._segment_rows(rows, min_sec=20, target_lo=30, target_hi=50, max_sec=60)
+    assert segments[0] == (0, 8)
+
+
 def test_local_fallback_slicer_handles_short_video_without_ffmpeg():
     entries = _build_srt_entries(6, step_sec=4.0)
     clips = local_fallback_slicer.slice_locally(entries, video_path=None)

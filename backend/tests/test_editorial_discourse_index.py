@@ -116,6 +116,10 @@ def test_discourse_rules_questions_and_rhetorical_exclusions():
     assert is_question_clause("为什么会用潮水这个概念")
     assert is_question_clause("你怎么看这个趋势")
     assert is_question_clause("これは本当ですか")
+    assert is_question_clause("متى اتخذت هذا القرار؟")
+    assert is_question_clause("اسی لیے میں نے نوکری چھوڑ دی۔ What did you do next")
+    assert is_question_clause("इसी वजह से मैंने नौकरी छोड़ी। What did you do next")
+    assert not is_question_clause("متى اتخذت هذا القرار؟ قبل عامين.")
 
     # Self-rhetorical tags mid-monologue MUST NOT trigger question detection
     assert not is_question_clause("And that changes everything, right?")
