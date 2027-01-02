@@ -485,6 +485,57 @@ def test_latin_share_counts_two_line_cues_even_when_the_cue_rule_misses_them(tmp
     assert entries[0]['source_text'] == 'Esta es la casa que compramos, ¿no?'
 
 
+def test_short_latin_bilingual_cues_split_into_primary_and_secondary(tmp_path):
+    from backend.services.studio.bilingual_srt import split_bilingual_srt_cues
+
+    pairs = [
+        'This is the house that we bought.\nEsta es la casa que compramos, ¿no?',
+        'Yes.\nSí.',
+        'Maybe.\nQuizás.',
+        'Look!\n¡Mira!',
+        'Run!\n¡Corre!',
+        'OK.\nOK.',
+        'I think we should go\nhome before dark.',
+        '- Where is John?\n- He left.',
+        'Where is John?\n- He left.',
+        'Where is John?\n<i>- He left.</i>',
+        'Remember:\npassport, tickets, wallet.',
+        'Note;\nkeep it safe.',
+        'We are here today.\nWe have our friends.',
+    ]
+    expected = [
+        ('This is the house that we bought.', 'Esta es la casa que compramos, ¿no?'),
+        ('Yes.', 'Sí.'),
+        ('Maybe.', 'Quizás.'),
+        ('Look!', '¡Mira!'),
+        ('Run!', '¡Corre!'),
+        ('OK.\nOK.', None),
+        ('I think we should go\nhome before dark.', None),
+        ('- Where is John?\n- He left.', None),
+        ('Where is John?\n- He left.', None),
+        ('Where is John?\n<i>- He left.</i>', None),
+        ('Remember:\npassport, tickets, wallet.', None),
+        ('Note;\nkeep it safe.', None),
+        ('We are here today.\nWe have our friends.', None),
+    ]
+    assert split_bilingual_srt_cues(pairs) == expected
+
+    entries = TextProcessor.parse_srt(_write_srt(tmp_path / 'short_latin_pairs.srt', pairs))
+    assert [(entry['text'], entry.get('source_text')) for entry in entries] == expected
+    assert all('source_text' not in entry for entry in entries[5:])
+
+    # Unpunctuated short pairs still count toward file-level evidence so established splits survive.
+    unpunctuated = [
+        'This is the house that we bought.\nEsta es la casa que compramos, ¿no?',
+        'Yes\nSí',
+        'Maybe\nQuizás',
+    ]
+    unpunct_entries = TextProcessor.parse_srt(_write_srt(tmp_path / 'unpunct_latin_pairs.srt', unpunctuated))
+    assert unpunct_entries[0]['text'] == 'This is the house that we bought.'
+    assert unpunct_entries[0]['source_text'] == 'Esta es la casa que compramos, ¿no?'
+    assert has_bilingual_entries(unpunct_entries) is True
+
+
 def test_latin_brand_in_bilingual_cue_respects_file_order():
     from backend.services.studio.bilingual_srt import split_bilingual_srt_cues
 

@@ -229,6 +229,22 @@ def _are_two_latin_languages(first_lines: Sequence[str], second_lines: Sequence[
     return min(first[lang0] - first[lang1], second[lang1] - second[lang0]) >= _MIN_LATIN_EVIDENCE
 
 
+def _is_latin_translation_pair(line0: str, line1: str) -> bool:
+    """Guard the file-level Latin bilingual fallback against wrapped sentences and dialogues."""
+    a, b = line0.strip(), line1.strip()
+    if not a or not b or a == b:
+        return False
+    if _SPEAKER_PREFIX_RE.match(_TAG_RE.sub('', b).strip()):
+        return False
+    first_clean = _TAG_RE.sub('', a).rstrip().rstrip('"\'”’»)]}')
+    if not first_clean or first_clean[-1] not in '.!?…':
+        return False
+    lang0, lang1 = _latin_sublanguage(a), _latin_sublanguage(b)
+    if lang0 and lang1 and lang0 == lang1:
+        return False
+    return True
+
+
 def split_bilingual_srt_cues(raw_texts: Sequence[str]) -> list[tuple[str, str | None]]:
     """Split the cues of one SRT file into ``(primary, secondary)`` only when the file is bilingual.
 
@@ -262,6 +278,12 @@ def split_bilingual_srt_cues(raw_texts: Sequence[str]) -> list[tuple[str, str | 
     if len(bilingual_cues) * 4 < len(texts) or len(bilingual_cues) * 2 < len(cue_lines):
         bilingual_cues = set()
     elif latin_cues:
+        if latin_is_bilingual:
+            for i in bilingual_cues & latin_cues:
+                if splits[i][1] is None:
+                    lines = cue_lines[i]
+                    if _is_latin_translation_pair(lines[0], lines[1]):
+                        splits[i] = (lines[0].strip(), lines[1].strip())
         # A Latin brand can outweigh the Han characters in a Chinese line. Infer its slot
         # only from a strict majority of unambiguous two-line pairs in this bilingual file.
         for slot in (0, 1):
