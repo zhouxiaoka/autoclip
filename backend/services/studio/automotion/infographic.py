@@ -162,12 +162,15 @@ def _scene_has_disallowed_keys(item: object) -> bool:
 _POLARITY_OR_HEDGE_RE = re.compile(
     r"\b(?:not|no|none|nothing|nobody|nowhere|never|neither|cannot|without|unless|except|"
     r"doubt|unlikely|uncertain|maybe|may|might|could|should|would|perhaps|probably|possibly|"
-    r"if|hardly|barely|rarely|seldom|allegedly|claimed|rumored)\b|n['’]t\b|"
-    r"没有|不是|不能|不会|无法|难以|未必|可能|也许|怀疑|是否|不",
+    r"if|hardly|barely|rarely|seldom|allegedly|claimed|rumored|"
+    r"at most|at least|up to|less than|more than|over|under|about|around|nearly|almost|roughly)\b|n['’]t\b|"
+    r"没有|不是|不能|不会|无法|难以|未必|可能|也许|怀疑|是否|假如|如果|若|一旦|只要|除非|不",
     re.IGNORECASE,
 )
 _QUANTITY_GUARD_RE = re.compile(
     r"\d|%|％|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+    r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|"
+    r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
     r"hundred|thousand|million|billion|trillion|percent|half|quarter|double|triple)\b|"
     r"[零一二三四五六七八九十百千万亿两半倍]",
     re.IGNORECASE,
@@ -698,64 +701,25 @@ def _try_trim_trailing_connector(label: str, text: str, start: int) -> str | Non
 
 
 def _try_trim_verbose(label: str, text: str, start: int) -> str | None:
-    """Deterministically shorten a 5-6 word or 9-12 CJK-char verbatim label to fit
-    compact limits (<=4 words, <=8 CJK chars) while staying 100% verbatim and never
-    dropping negation, uncertainty/hedge qualifiers, or numeric quantities."""
+    """Safely strip ONLY a leading English article ('the'/'a'/'an') when a 6-word
+    label exceeds Mode 2's 5-word budget and contains no negation, hedge, condition, or quantity.
+    Never slices CJK mid-word or drops qualifiers."""
     norm = _norm(label)
     words = re.findall(r"[a-z0-9]+(?:['’.-][a-z0-9]+)*|[^\W\d_a-z]+", norm)
     cjk_count = len(re.findall(r"[一-鿿]", norm))
-    if len(words) <= 4 and cjk_count <= 8:
+    if (len(words) <= 5 and cjk_count <= 10) or cjk_count > 0:
         return None
-    if _QUANTITY_GUARD_RE.search(norm):
-        # Never shorten labels containing numeric or written-out quantities (e.g. "two hundred and five percent").
+    if _QUANTITY_GUARD_RE.search(norm) or _POLARITY_OR_HEDGE_RE.search(norm):
         return None
-    orig_markers = {m.group(0).lower() for m in _POLARITY_OR_HEDGE_RE.finditer(norm)}
-    has_neg = bool(orig_markers)
-    fillers = frozenset({
-        "the", "a", "an", "this", "that", "these", "those", "our", "their", "your",
-        "very", "really", "just", "actually", "basically", "so", "to", "in", "of", "for", "and",
-    })
-    candidates: list[str] = []
-    # 1) Strip leading filler words from English phrases
     toks = label.strip().split()
-    if len(toks) > 4:
-        trimmed = list(toks)
-        while len(trimmed) > 4 and trimmed[0].lower().strip(",.;:") in fillers:
-            trimmed.pop(0)
-        if 1 <= len(trimmed) <= 4:
-            candidates.append(" ".join(trimmed))
-        # Also try contiguous 4-word windows (preferring start if negated, else tail)
-        windows_4 = [" ".join(toks[i : i + 4]) for i in range(len(toks) - 3)]
-        candidates.extend(windows_4 if has_neg else list(reversed(windows_4)))
-        windows_3 = [" ".join(toks[i : i + 3]) for i in range(len(toks) - 2)]
-        candidates.extend(windows_3 if has_neg else list(reversed(windows_3)))
-    # 2) For CJK > 8 chars, only split on clause delimiters or strip explicit leading fillers
-    #    (never slice arbitrarily inside a Chinese word).
-    if cjk_count > 8:
-        clean = label.strip()
-        for prefix in ("其实", "就是", "非常", "真的", "一个", "我们可以", "大家知道"):
-            if clean.startswith(prefix):
-                candidates.append(clean[len(prefix) :].strip())
-        for part in re.split(r"[，,、；;：:\s]+", clean):
-            part = part.strip()
-            if part and part != clean:
-                candidates.append(part)
-    for cand in candidates:
-        c_norm = _norm(cand)
-        if orig_markers:
-            cand_markers = {m.group(0).lower() for m in _POLARITY_OR_HEDGE_RE.finditer(c_norm)}
-            if not orig_markers.issubset(cand_markers):
-                continue
-        c_words = re.findall(r"[a-z0-9]+(?:['’.-][a-z0-9]+)*|[^\W\d_a-z]+", c_norm)
-        c_cjk = len(re.findall(r"[一-鿿]", c_norm))
-        if not c_words or len(c_words) > 4 or c_cjk > 8:
-            continue
-        if _find_quote(c_norm, text, start) is not None:
+    if len(toks) == 6 and toks[0].lower() in ("the", "a", "an"):
+        cand = " ".join(toks[1:]).strip()
+        if cand and _find_quote(_norm(cand), text, start) is not None:
             return cand
     return None
 
 
-def _compact(beat, cue_text, *, has_metric_subject=False):
+def _compact(beat, cue_text, *, has_metric_subject=False, max_words: int = 4, max_cjk: int = 8):
     label = _norm(beat.label)
     # A count can stand with its explicit subject, never as a padded
     # ordinal or standalone list item. Unit and quote guards still apply.
@@ -764,8 +728,8 @@ def _compact(beat, cue_text, *, has_metric_subject=False):
     words = re.findall(r"[a-z0-9]+(?:['’.-][a-z0-9]+)*|[^\W\d_a-z]+", label)
     require(
         beat.label.isprintable()
-        and len(words) <= 4
-        and len(re.findall(r"[一-鿿]", label)) <= 8,
+        and len(words) <= max_words
+        and len(re.findall(r"[一-鿿]", label)) <= max_cjk,
         "too_verbose",
     )
 
@@ -1119,6 +1083,8 @@ def _compile(
             and not recalled
             and bool(re.fullmatch(r"[1-9]\d*", label))
             and _linked_count(beats[0], label, q, prev),
+            max_words=5 if repair else 4,
+            max_cjk=10 if repair else 8,
         )
         beats.append(b)
         require(label and label not in labels, "repetition")
