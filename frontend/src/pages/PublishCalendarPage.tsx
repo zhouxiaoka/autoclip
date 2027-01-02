@@ -7,6 +7,7 @@ import { Icon } from '../ui'
 import PublishDetailDrawer from '../features/publish/PublishDetailDrawer'
 import BatchScheduleDrawer from '../features/publish/BatchScheduleDrawer'
 import { publishRecordsApi, type UnifiedPublishRecord } from '../publish/publishRecordsApi'
+import { recordNeedsSync } from '../publish/recordSync'
 import { platformLabel, readApiDetail } from '../publish/uploadPost'
 import { acToast } from '../ui/toast'
 import '../styles/publish-calendar.css'
@@ -129,18 +130,11 @@ export default function PublishCalendarPage() {
     void loadRecords()
   }, [loadRecords])
 
-  // Silent auto-sync once per visit when submitted or past-due scheduled records exist
+  // Silent auto-sync once per visit while any record is in an in-progress state or scheduled in the past
   useEffect(() => {
     if (loading || autoSyncedRef.current || !records.length) return
     const nowMs = Date.now()
-    const hasStale = records.some((rec) => {
-      if (rec.status === 'submitted') return true
-      if (rec.status === 'scheduled' && rec.scheduled_at) {
-        const ms = Date.parse(rec.scheduled_at)
-        return !Number.isNaN(ms) && ms <= nowMs
-      }
-      return false
-    })
+    const hasStale = records.some((rec) => recordNeedsSync(rec, nowMs))
     if (!hasStale) return
     autoSyncedRef.current = true
     void publishRecordsApi.sync().then((res) => {
