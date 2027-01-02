@@ -1621,9 +1621,28 @@ def _run_automotion_beta_job(
         llm_provider_tier, model_family = _snapshot_llm_telemetry_meta()
         prepare_started = time.monotonic()
         llm_call = _make_single_shot_llm_call()
+        norm_aspect = "landscape" if aspect == "landscape" else "portrait"
+        raw_tid = raw_template_candidate or template_id
+        from backend.services.studio.automotion.overlay_layout import (
+            build_signed_design_tokens,
+            extract_framing_geometry,
+            extract_template_slot_blockers,
+            extract_template_style_tokens,
+            solve_safe_overlay_box,
+        )
+
+        overlay_style_tokens = extract_template_style_tokens(raw_tid, norm_aspect)
+        prepare_design_tokens: dict[str, Any] | None = None
+        if raw_tid and raw_tid != plan_template_id and raw_tid not in ("classic", "none"):
+            try:
+                prepare_design_tokens = build_signed_design_tokens(
+                    plan_template_id, overlay_style_tokens, norm_aspect
+                )
+            except Exception:  # noqa: BLE001 - fall back to built-in tokens if signing fails
+                prepare_design_tokens = None
         plan = prepare_ink_cutaways(
             clip_context,
-            None,  # built-in profile for supported templates
+            prepare_design_tokens,
             llm_call,
             budget_sec=AUTOMOTION_BETA_BUDGET_SEC,
         )
@@ -1667,19 +1686,31 @@ def _run_automotion_beta_job(
         }
 
         measured_occupied: list[dict[str, float]] = []
+        is_mode2_path = orig_stream is not None and orig_mp4 is not None
 
         def measure(direction):
+            import inspect as _inspect
+
             windows = [
                 (int(a.start), int(a.end))
                 for a in direction.plan.actions
                 if getattr(a, "mode", None) != "live"
             ]
+            measure_kwargs: dict[str, Any] = {
+                "fps": effective_fps,
+                "caption_safe_rect": caption_safe_rect,
+            }
+            if is_mode2_path and "automotion_mode" in _inspect.signature(
+                packaging_html.measure_template_occupancy
+            ).parameters:
+                # Mode 2 composites onto the full rendered plate (which keeps persistent
+                # titles/kickers/badges), so measure in `normal` mode instead of `caption_only`.
+                measure_kwargs["automotion_mode"] = "normal"
             rows = packaging_html.measure_template_occupancy(
                 template_id,
                 base_fill,
                 windows,
-                fps=effective_fps,
-                caption_safe_rect=caption_safe_rect,
+                **measure_kwargs,
             )
             for row in rows or ():
                 if isinstance(row, dict):
@@ -1691,17 +1722,11 @@ def _run_automotion_beta_job(
 
         # Mode 2 (transparent in-frame overlay): default on real-media fast-path when a
         # guaranteed non-overlapping safe zone exists after measuring real template occupancy;
-        # otherwise cleanly fall back to Mode 1 (`cutaway_fullscreen`).
+        # otherwise cleanly preserve live (`kept_live` / `unsafe_composition`).
         overlay_box_dict: dict[str, Any] | None = None
-        overlay_style_tokens: dict[str, Any] | None = None
-        if orig_stream is not None and orig_mp4 is not None:
+        if is_mode2_path:
             import inspect
-            from backend.services.studio.automotion.overlay_layout import (
-                extract_framing_geometry,
-                extract_template_slot_blockers,
-                extract_template_style_tokens,
-                solve_safe_overlay_box,
-            )
+            from backend.services.publish_export import _probe as _probe_source
 
             has_framing_state = any(
                 _shot_states_match_scene(
@@ -1710,13 +1735,36 @@ def _run_automotion_beta_job(
                 )
                 for sc in enriched_scenes
             )
-            face_boxes, protected_boxes = extract_framing_geometry(enriched_scenes)
-            raw_tid = raw_template_candidate or template_id
-            norm_aspect = "landscape" if aspect == "landscape" else "portrait"
-            raw_slot_blockers = (
-                extract_template_slot_blockers(raw_tid, norm_aspect)
-                if raw_tid not in _ink_render.THEMES
-                else []
+            cutaway_span_sec: tuple[float, float] | None = None
+            if getattr(plan, "windows", None):
+                try:
+                    win_lo = min(int(a) for a, _ in plan.windows) / max(1e-6, effective_fps)
+                    win_hi = max(int(b) for _, b in plan.windows) / max(1e-6, effective_fps)
+                    if win_hi > win_lo:
+                        cutaway_span_sec = (win_lo, win_hi)
+                except (TypeError, ValueError):
+                    cutaway_span_sec = None
+            src_size: tuple[int, int] | None = None
+            try:
+                src_info = _probe_source(video) if video.is_file() else {}
+                sw = int((src_info or {}).get("width") or 0)
+                sh = int((src_info or {}).get("height") or 0)
+                if sw > 0 and sh > 0:
+                    src_size = (sw, sh)
+            except Exception:  # noqa: BLE001
+                src_size = None
+            face_boxes, protected_boxes = extract_framing_geometry(
+                enriched_scenes,
+                layout=draft.layout,
+                src_size=src_size,
+                out_size=(width, height),
+                default_crop_x=float(draft.crop_x if draft.crop_x is not None else 0.5),
+                window_sec=cutaway_span_sec,
+            )
+            raw_slot_blockers = extract_template_slot_blockers(
+                raw_tid,
+                norm_aspect,
+                window_sec=cutaway_span_sec,
             )
 
             def _solve_after_measure(occ_rects: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -1731,7 +1779,6 @@ def _run_automotion_beta_job(
                 overlay_box_dict = solved.to_dict() if solved is not None else None
                 return overlay_box_dict
 
-            overlay_style_tokens = extract_template_style_tokens(raw_tid, norm_aspect)
             render_params = inspect.signature(plan.render).parameters
             if "overlay_box_solver" in render_params:
                 prepared = plan.render(

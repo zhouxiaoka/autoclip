@@ -1116,11 +1116,12 @@ async def _playwright_measure_occupancy(
     fill: dict,
     windows: list[tuple[int, int]],
     *,
-    fps: int = 30,
+    fps: int | float = 30,
     caption_safe_rect: dict | None = None,
     entry: str = 'index.html',
+    automotion_mode: str = 'caption_only',
 ) -> list[dict]:
-    """Measure normalized `occupiedRects` in `caption_only` mode across half-open windows."""
+    """Measure normalized `occupiedRects` across half-open windows (`caption_only` or `normal` mode)."""
     from backend.core.optional_deps import safe_import_optional
 
     async_playwright = safe_import_optional('playwright.async_api', attr='async_playwright', reason='html_packaging_measure')
@@ -1148,10 +1149,13 @@ async def _playwright_measure_occupancy(
     effective_fill = dict(fill)
     if spec.variables and 'vars' not in effective_fill:
         effective_fill['vars'] = resolved_vars(spec)
-    effective_fill['automotion'] = {
-        'mode': 'caption_only',
-        'caption_safe_rect': caption_safe_rect,
-    }
+    if automotion_mode == 'normal':
+        effective_fill.pop('automotion', None)
+    else:
+        effective_fill['automotion'] = {
+            'mode': 'caption_only',
+            'caption_safe_rect': caption_safe_rect,
+        }
 
     template_dir = resolve_dir(template).resolve()
     page_url = (template_dir / entry).as_uri()
@@ -1240,8 +1244,9 @@ def measure_template_occupancy(
     fps: int | float = 30,
     caption_safe_rect: dict | None = None,
     entry: str = 'index.html',
+    automotion_mode: str = 'caption_only',
 ) -> list[dict]:
-    """Synchronously measure normalized `occupiedRects` in `caption_only` mode for AutoMotion."""
+    """Synchronously measure normalized `occupiedRects` (`caption_only` or `normal` mode) for AutoMotion."""
     if not windows:
         return []
     return _run_capture_coro(
@@ -1252,6 +1257,7 @@ def measure_template_occupancy(
             fps=fps,
             caption_safe_rect=caption_safe_rect,
             entry=entry,
+            automotion_mode=automotion_mode,
         )
     )
 
