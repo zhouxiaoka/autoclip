@@ -1753,13 +1753,26 @@ def _run_automotion_beta_job(
                     src_size = (sw, sh)
             except Exception:  # noqa: BLE001
                 src_size = None
+            effective_picture_layout = draft.layout
+            if raw_tid and _tpl_registry.is_html_template(raw_tid):
+                try:
+                    tpl_spec = _tpl_registry.get(raw_tid)
+                    locked_layout = getattr(getattr(tpl_spec, "base", None), "picture_layout", "auto")
+                    burned_captions = bool(draft.packaging and draft.packaging.burned_captions)
+                    if locked_layout == "crop" and (getattr(draft, "preserve_full_frame", False) or burned_captions):
+                        locked_layout = "auto"
+                    if locked_layout not in ("auto", effective_picture_layout):
+                        effective_picture_layout = locked_layout
+                except Exception:  # noqa: BLE001
+                    pass
             face_boxes, protected_boxes = extract_framing_geometry(
                 enriched_scenes,
-                layout=draft.layout,
+                layout=effective_picture_layout,
                 src_size=src_size,
                 out_size=(width, height),
                 default_crop_x=float(draft.crop_x if draft.crop_x is not None else 0.5),
                 window_sec=cutaway_span_sec,
+                preserve_full_frame=bool(getattr(draft, "preserve_full_frame", False)),
             )
             raw_slot_blockers = extract_template_slot_blockers(
                 raw_tid,

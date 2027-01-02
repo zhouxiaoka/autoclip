@@ -124,12 +124,15 @@ def project_source_rect_to_canvas(
     out_w: int,
     out_h: int,
     crop_x: float = 0.5,
+    zoom: float = 1.0,
+    zoom_center_x: float = 0.5,
 ) -> NormRect | None:
     """Project a normalized `[0,1]x[0,1]` source-frame rect into the final rendered canvas.
 
-    Matches the exact FFmpeg geometry used by Studio renders:
-    - ``blur`` / ``fit``: `force_original_aspect_ratio=decrease` centered on canvas.
-    - ``crop`` / ``window``: `force_original_aspect_ratio=increase` cropped at `x=(iw-ow)*crop_x`.
+    Matches the exact FFmpeg geometry used by Studio HTML renders (`packaging_render.picture_only`):
+    - ``blur`` / ``fit`` / ``window``: optional horizontal duo-wide zoom crop followed by
+      `force_original_aspect_ratio=decrease` centered on canvas.
+    - ``crop``: `force_original_aspect_ratio=increase` cropped at `x=(iw-ow)*crop_x`.
     - Matching aspect ratios (e.g. 16:9 -> 16:9 landscape): 1:1 identity.
     """
     if src_w <= 0 or src_h <= 0 or out_w <= 0 or out_h <= 0:
@@ -140,12 +143,28 @@ def project_source_rect_to_canvas(
         return rect
 
     norm_layout = str(layout or "crop").strip().lower()
-    if norm_layout in ("blur", "fit"):
+    if norm_layout in ("blur", "fit", "window"):
         if src_ar > out_ar:
-            h_band = out_ar / src_ar
+            safe_zoom = float(zoom or 1.0)
+            if safe_zoom > 1.001:
+                crop_w_px = min(float(src_w), max(float(src_w) / safe_zoom, float(src_h) * float(out_w) / float(out_h)))
+                crop_frac = max(1e-4, crop_w_px / float(src_w))
+                cx = max(0.0, min(1.0, float(zoom_center_x if zoom_center_x is not None else 0.5)))
+                win_x0 = max(0.0, min(1.0 - crop_frac, cx - crop_frac * 0.5))
+                win_x1 = win_x0 + crop_frac
+                ix0 = max(rect.x, win_x0)
+                ix1 = min(rect.right, win_x1)
+                if ix1 <= ix0 + 1e-5:
+                    return None
+                x0 = max(0.0, min(1.0, (ix0 - win_x0) / crop_frac))
+                x1 = max(x0, min(1.0, (ix1 - win_x0) / crop_frac))
+                eff_src_ar = crop_w_px / float(src_h)
+                h_band = min(1.0, out_ar / max(1e-6, eff_src_ar))
+            else:
+                x0 = max(0.0, min(1.0, rect.x))
+                x1 = max(x0, min(1.0, rect.right))
+                h_band = out_ar / src_ar
             y_off = (1.0 - h_band) * 0.5
-            x0 = max(0.0, min(1.0, rect.x))
-            x1 = max(x0, min(1.0, rect.right))
             y0 = max(0.0, min(1.0, y_off + rect.y * h_band))
             y1 = max(y0, min(1.0, y_off + rect.bottom * h_band))
         else:
@@ -157,7 +176,7 @@ def project_source_rect_to_canvas(
             y1 = max(y0, min(1.0, rect.bottom))
         return NormRect(x0, y0, x1 - x0, y1 - y0) if (x1 - x0) > 1e-4 and (y1 - y0) > 1e-4 else None
 
-    # Cover-scale crop (`crop` / `window` / default)
+    # Cover-scale crop (`crop` / default)
     if src_ar > out_ar:
         frac = out_ar / src_ar
         cx = max(0.0, min(1.0, float(crop_x)))
@@ -195,7 +214,7 @@ def _resolve_shot_crop_and_mode(
     default_crop_x: float,
 ) -> tuple[str, float]:
     norm_layout = str(layout or "crop").strip().lower()
-    if norm_layout in ("blur", "fit"):
+    if norm_layout in ("blur", "fit", "window"):
         return norm_layout, default_crop_x
     sc_crop_x = scene.get("crop_x")
     base_cx = float(sc_crop_x) if sc_crop_x is not None else float(default_crop_x)
@@ -232,14 +251,15 @@ def extract_framing_geometry(
     out_size: tuple[int, int] | None = None,
     default_crop_x: float = 0.5,
     window_sec: tuple[float, float] | None = None,
+    preserve_full_frame: bool = False,
 ) -> tuple[list[NormRect], list[NormRect]]:
     """Extract normalized subject/face boxes and protected regions from `ShotFramingState.to_dict()`.
 
     When `src_size` and `out_size` are provided, projects source-frame boxes into the final
     rendered canvas `[0,1]x[0,1]` according to `layout` (`crop` with `crop_x`/`crop_track`,
-    `blur`/`fit` letterbox, or 1:1 `landscape`). When `window_sec` is provided, restricts to
-    shots overlapping that clip-timeline `[start_sec, end_sec]` window (falling back to all
-    shots if none overlap).
+    `blur`/`fit`/`window` letterbox including portrait duo-wide zoom, or 1:1 `landscape`).
+    When `window_sec` is provided, restricts to shots overlapping that clip-timeline
+    `[start_sec, end_sec]` window (falling back to all shots if none overlap).
     """
     do_project = (
         src_size is not None
@@ -249,6 +269,31 @@ def extract_framing_geometry(
         and int(out_size[0]) > 0
         and int(out_size[1]) > 0
     )
+
+    def _scene_zoom(sc: dict[str, Any], eff_layout: str) -> tuple[float, float]:
+        if (
+            not do_project
+            or preserve_full_frame
+            or eff_layout not in ("blur", "fit", "window")
+            or int(out_size[1]) <= int(out_size[0])
+            or sc.get("has_demo_slide")
+        ):
+            return 1.0, 0.5
+        try:
+            from backend.services.studio.framing_parts.shot_solver import compute_safe_duo_wide_zoom
+
+            z_layout = "fit" if eff_layout == "window" else eff_layout
+            info = compute_safe_duo_wide_zoom(
+                sc,
+                layout=z_layout,
+                w=int(out_size[0]),
+                h=int(out_size[1]),
+                src_w=int(src_size[0]),
+                src_h=int(src_size[1]),
+            )
+            return float(info.get("zoom", 1.0)), float(info.get("center_x", 0.5))
+        except Exception:  # noqa: BLE001
+            return 1.0, 0.5
 
     def _collect(filter_window: tuple[float, float] | None) -> tuple[list[NormRect], list[NormRect], bool]:
         face_boxes: list[NormRect] = []
@@ -262,12 +307,15 @@ def extract_framing_geometry(
                 sc_dur = max(0.0, float(sc.get("end", 0.0)) - float(sc.get("start", 0.0)))
             except (TypeError, ValueError):
                 sc_dur = 0.0
+            zoom_cache: dict[str, tuple[float, float]] = {}
             for st_row in sc.get("shot_states") or ():
                 if not isinstance(st_row, dict):
                     continue
                 try:
-                    st_lo = float(st_row.get("start", 0.0))
-                    st_hi = float(st_row.get("end", sc_dur))
+                    raw_lo = st_row.get("shot_start") if st_row.get("shot_start") is not None else st_row.get("start", 0.0)
+                    raw_hi = st_row.get("shot_end") if st_row.get("shot_end") is not None else st_row.get("end", sc_dur)
+                    st_lo = float(raw_lo)
+                    st_hi = float(raw_hi)
                 except (TypeError, ValueError):
                     st_lo, st_hi = 0.0, sc_dur
                 if filter_window is not None:
@@ -283,6 +331,9 @@ def extract_framing_geometry(
                     layout=str(layout or "crop"),
                     default_crop_x=default_crop_x,
                 )
+                if eff_layout not in zoom_cache:
+                    zoom_cache[eff_layout] = _scene_zoom(sc, eff_layout)
+                eff_zoom, eff_zcx = zoom_cache[eff_layout]
 
                 def _proj(r: NormRect | None) -> NormRect | None:
                     if r is None:
@@ -297,6 +348,8 @@ def extract_framing_geometry(
                         out_w=int(out_size[0]),
                         out_h=int(out_size[1]),
                         crop_x=eff_cx,
+                        zoom=eff_zoom,
+                        zoom_center_x=eff_zcx,
                     )
 
                 su = _proj(_coerce_rect(st_row.get("subject_union")))
@@ -608,6 +661,14 @@ def _luminance(hex_color: str) -> float:
     return sum(c * w for c, w in zip(linear, (0.2126, 0.7152, 0.0722))) + 0.05
 
 
+def _pick_high_contrast(bg: str, preferred: tuple[str, ...], min_ratio: float) -> str:
+    """Return the first candidate achieving `>= min_ratio` contrast against `bg`, else the best contrast."""
+    for cand in preferred:
+        if _contrast(bg, cand) >= min_ratio:
+            return cand
+    return max(preferred, key=lambda c: _contrast(bg, c))
+
+
 def _contrast(a: str, b: str) -> float:
     ratio = _luminance(a) / _luminance(b)
     return max(ratio, 1.0 / ratio)
@@ -718,11 +779,19 @@ def extract_template_style_tokens(template_id: str | None, aspect: Literal["port
         except Exception:  # noqa: BLE001 - unreadable user template falls back safely
             pass
 
-    # Guarantee readable high-contrast overlay card colors
+    # Guarantee readable high-contrast overlay card colors (even on midtone ink like #888888)
     if _contrast(ink, paper) < 4.5:
-        paper = "#F7F4EC" if _luminance(ink) < 0.3 else "#141418"
+        paper = _pick_high_contrast(
+            ink,
+            ("#F7F4EC", "#141418", "#FFFFFF", "#000000") if _luminance(ink) < 0.3 else ("#141418", "#F7F4EC", "#000000", "#FFFFFF"),
+            4.5,
+        )
     if _contrast(ink, foil) < 3.0:
-        foil = "#F2D98C" if _luminance(ink) < 0.3 else "#B45309"
+        foil = _pick_high_contrast(
+            ink,
+            ("#F2D98C", "#B45309", paper, "#FFFFFF", "#000000") if _luminance(ink) < 0.3 else ("#B45309", "#F2D98C", paper, "#000000", "#FFFFFF"),
+            3.0,
+        )
 
     return {
         "ink": ink,
@@ -749,9 +818,17 @@ def build_signed_design_tokens(
     paper = _normalize_hex(style_tokens.get("paper")) or base["palette"]["text_primary"]
     foil = _normalize_hex(style_tokens.get("foil")) or base["palette"]["accent"]
     if _contrast(ink, paper) < 3.0:
-        paper = "#F7F4EC" if _luminance(ink) < 0.3 else "#141418"
+        paper = _pick_high_contrast(
+            ink,
+            ("#F7F4EC", "#141418", "#FFFFFF", "#000000") if _luminance(ink) < 0.3 else ("#141418", "#F7F4EC", "#000000", "#FFFFFF"),
+            3.0,
+        )
     if _contrast(ink, foil) < 3.0:
-        foil = "#F2D98C" if _luminance(ink) < 0.3 else "#B45309"
+        foil = _pick_high_contrast(
+            ink,
+            ("#F2D98C", "#B45309", paper, "#FFFFFF", "#000000") if _luminance(ink) < 0.3 else ("#B45309", "#F2D98C", paper, "#000000", "#FFFFFF"),
+            3.0,
+        )
 
     allowed_fonts = ("Instrument Serif", "Inter Tight", "Anton")
     display = style_tokens.get("display") if style_tokens.get("display") in allowed_fonts else base["typography"]["display_font"]

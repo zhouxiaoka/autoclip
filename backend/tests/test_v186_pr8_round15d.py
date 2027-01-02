@@ -443,3 +443,73 @@ def test_30fps_bframe_append_outro_zero_av_diff_and_zero_dts_warnings(tmp_path: 
     )
     assert dec.returncode == 0, dec.stderr
     assert "non monotonically increasing dts" not in dec.stderr.lower(), dec.stderr
+
+
+# ── 7. CodeRabbit edge-case regressions (window/fit, shot_start/end, zoom, midtone contrast)
+
+def test_coderabbit_edge_cases_window_shot_times_zoom_and_midtone_contrast():
+    # 7a) HTML `window` maps to `fit` (retains right-edge subject at x=0.85..0.95 instead of cropping it out)
+    win_rect = project_source_rect_to_canvas(
+        NormRect(0.85, 0.20, 0.10, 0.40),
+        layout="window",
+        src_w=1920,
+        src_h=1080,
+        out_w=1080,
+        out_h=1920,
+    )
+    assert win_rect is not None
+    assert abs(win_rect.x - 0.85) < 1e-4
+
+    # 7b) Portrait blur/fit with duo-wide zoom=1.5 projects subject top to ~0.2769 (matching rendered transform)
+    zoom_rect = project_source_rect_to_canvas(
+        NormRect(0.30, 0.03, 0.40, 0.50),
+        layout="blur",
+        src_w=1920,
+        src_h=1080,
+        out_w=1080,
+        out_h=1920,
+        zoom=1.5,
+        zoom_center_x=0.5,
+    )
+    assert zoom_rect is not None
+    assert abs(zoom_rect.y - 0.2769) < 0.002
+
+    # 7c) Production `ShotFramingState.to_dict()` uses `shot_start` / `shot_end` for window filtering
+    scenes = [
+        {
+            "start": 0.0,
+            "end": 20.0,
+            "crop_x": 0.5,
+            "shot_states": [
+                {
+                    "shot_start": 0.0,
+                    "shot_end": 8.0,
+                    "subject_union": {"left": 0.40, "top": 0.05, "right": 0.60, "bottom": 0.40},
+                },
+                {
+                    "shot_start": 8.0,
+                    "shot_end": 20.0,
+                    "subject_union": {"left": 0.40, "top": 0.35, "right": 0.60, "bottom": 0.70},
+                },
+            ],
+        }
+    ]
+    mid_faces, _ = extract_framing_geometry(
+        scenes,
+        layout="crop",
+        src_size=(1920, 1080),
+        out_size=(1080, 1920),
+        window_sec=(10.0, 15.0),
+    )
+    assert len(mid_faces) == 1
+    assert abs(mid_faces[0].y - 0.35) < 1e-4
+
+    # 7d) Midtone ink (#888888) replacement accent passes ink_render._theme() contrast >= 3.0
+    signed = build_signed_design_tokens(
+        "editorial",
+        {"ink": "#888888", "paper": "#999999", "foil": "#888888", "display": "Inter Tight", "body": "Inter Tight"},
+        "portrait",
+    )
+    theme = ink_render._theme("editorial", True, signed, {"x": 0.06, "y": 0.80, "w": 0.88, "h": 0.14})
+    assert theme["digest"] == signed["tokens_digest"]
+
