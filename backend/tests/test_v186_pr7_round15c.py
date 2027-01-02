@@ -309,6 +309,33 @@ def test_mode2_tier1_recovers_all_five_round15b_schema_invalid_cases():
     )
     assert out_late.receipt.status == "enhanced", out_late.receipt
 
+    # 5) Safety guards: never strip negation or uncertainty/hedging when trimming long/verbose labels
+    clip_neg = _make_clip_2windows()
+    clip_neg["base"]["cues"][1]["text"] = "We can safely increase production under no circumstances"
+    clip_neg["base"]["cues"][2]["text"] = "I doubt we will see growth this year"
+    out_neg = prepare_ink_cutaways(
+        clip_neg,
+        None,
+        Mock(
+            return_value={
+                "scenes": [
+                    {
+                        "window": "w0",
+                        "kind": "contrast",
+                        "relation": "pair",
+                        "beats": [
+                            {"cue": "q1", "label": "We can safely increase production under no circumstances"},
+                            {"cue": "q2", "label": "I doubt we will see growth"},
+                        ],
+                        "reason": "Safety test.",
+                    }
+                ]
+            }
+        ),
+        budget_sec=25.0,
+    )
+    assert out_neg.receipt.status != "enhanced"
+
 
 # ── 4. Dot Round 15b: nested error sanitization & mirror env var alias ──────
 

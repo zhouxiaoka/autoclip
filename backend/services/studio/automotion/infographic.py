@@ -159,6 +159,15 @@ def _scene_has_disallowed_keys(item: object) -> bool:
     return False
 
 
+_POLARITY_OR_HEDGE_RE = re.compile(
+    r"\b(?:not|no|never|neither|cannot|without|unless|except|doubt|unlikely|uncertain|"
+    r"maybe|might|could|perhaps|probably|possibly|if|hardly|barely|rarely|seldom|"
+    r"allegedly|claimed|rumored)\b|n['’]t\b|"
+    r"没有|不是|不能|不会|无法|难以|未必|可能|也许|怀疑|是否|不",
+    re.IGNORECASE,
+)
+
+
 def _sanitize_decision_payload(raw: object) -> tuple[object, bool]:
     """Tier 1 deterministic schema hygiene (zero hallucination, strict allowlist stripping).
 
@@ -215,7 +224,7 @@ def _sanitize_decision_payload(raw: object) -> tuple[object, bool]:
                     repaired = True
                 if isinstance(bd.get("label"), str):
                     stripped = bd["label"].strip().strip('"\'“”‘’「」『』`').strip()
-                    if len(stripped) > 32:
+                    if len(stripped) > 32 and not _POLARITY_OR_HEDGE_RE.search(stripped):
                         cut = stripped[:32]
                         if " " in cut and not re.search(r"[\u4e00-\u9fff]", cut):
                             cut = cut.rsplit(" ", 1)[0].strip() or cut
@@ -680,14 +689,15 @@ def _try_trim_trailing_connector(label: str, text: str, start: int) -> str | Non
 
 def _try_trim_verbose(label: str, text: str, start: int) -> str | None:
     """Deterministically shorten a 5-6 word or 9-12 CJK-char verbatim label to fit
-    compact limits (<=4 words, <=8 CJK chars) while staying 100% verbatim and keeping negation."""
+    compact limits (<=4 words, <=8 CJK chars) while staying 100% verbatim and never
+    dropping negation or uncertainty/hedge qualifiers."""
     norm = _norm(label)
     words = re.findall(r"[a-z0-9]+(?:['’.-][a-z0-9]+)*|[^\W\d_a-z]+", norm)
     cjk_count = len(re.findall(r"[一-鿿]", norm))
     if len(words) <= 4 and cjk_count <= 8:
         return None
-    neg_re = re.compile(r"\b(?:not|no|never|neither|cannot)\b|n['’]t\b|没有|不是|不")
-    has_neg = bool(neg_re.search(norm))
+    orig_markers = {m.group(0).lower() for m in _POLARITY_OR_HEDGE_RE.finditer(norm)}
+    has_neg = bool(orig_markers)
     fillers = frozenset({
         "the", "a", "an", "this", "that", "these", "those", "our", "their", "your",
         "very", "really", "just", "actually", "basically", "so", "to", "in", "of", "for", "and",
@@ -715,8 +725,10 @@ def _try_trim_verbose(label: str, text: str, start: int) -> str | None:
                 candidates.append(clean[-span_len:].strip())
     for cand in candidates:
         c_norm = _norm(cand)
-        if has_neg and not neg_re.search(c_norm):
-            continue
+        if orig_markers:
+            cand_markers = {m.group(0).lower() for m in _POLARITY_OR_HEDGE_RE.finditer(c_norm)}
+            if not orig_markers.issubset(cand_markers):
+                continue
         c_words = re.findall(r"[a-z0-9]+(?:['’.-][a-z0-9]+)*|[^\W\d_a-z]+", c_norm)
         c_cjk = len(re.findall(r"[一-鿿]", c_norm))
         if not c_words or len(c_words) > 4 or c_cjk > 8:
@@ -1115,12 +1127,30 @@ def _compile(
     if not (onsets[0] <= 0.33 and onsets[-1] <= 0.72):
         if repair:
             # Mode 2 transparent floating cards keep the speaker continuously on screen;
-            # compress late cue onsets evenly into [0.0, 0.54] so every beat has ample read time.
+            # shift late reveals only as far as needed to fit [<=0.33, <=0.72], preserving
+            # relative spoken timing as closely as possible.
             if len(onsets) == 1:
-                onsets = [0.0]
+                onsets = [min(onsets[0], 0.33)]
             else:
-                step = min(0.22, 0.54 / (len(onsets) - 1))
-                onsets = [round(idx * step, 4) for idx in range(len(onsets))]
+                shift = max(onsets[0] - 0.33, onsets[-1] - 0.72, 0.0)
+                shifted = [max(0.0, t - shift) for t in onsets]
+                # Enforce minimum 0.12 gap while staying <= 0.72
+                adjusted = [min(0.33, shifted[0])]
+                for t in shifted[1:]:
+                    adjusted.append(max(t, adjusted[-1] + 0.12))
+                if adjusted[-1] > 0.72:
+                    span = max(1e-6, adjusted[-1] - adjusted[0])
+                    target_span = max(0.12 * (len(adjusted) - 1), 0.72 - adjusted[0])
+                    if target_span <= 0.72:
+                        start_t = min(adjusted[0], 0.72 - target_span)
+                        scale = target_span / span
+                        adjusted = [round(start_t + (t - adjusted[0]) * scale, 4) for t in adjusted]
+                    else:
+                        step = 0.72 / (len(adjusted) - 1)
+                        adjusted = [round(idx * step, 4) for idx in range(len(adjusted))]
+                else:
+                    adjusted = [round(t, 4) for t in adjusted]
+                onsets = adjusted
             _mark_repaired()
         else:
             require(False, "insufficient_read_time")

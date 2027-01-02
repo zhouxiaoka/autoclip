@@ -270,6 +270,15 @@ def _media_seconds(path: Path) -> float | None:
     return None
 
 
+def _has_audio_stream(path: Path) -> bool:
+    raw = _ffmpeg([
+        get_ffprobe_path(), '-v', 'error', '-select_streams', 'a:0',
+        '-show_entries', 'stream=codec_type', '-of', 'json', str(path),
+    ], timeout=30, text=True).stdout
+    streams = json.loads(raw or '{}').get('streams', [])
+    return any(s.get('codec_type') == 'audio' for s in streams)
+
+
 def _append(source: Path, partial: Path, width: int, height: int) -> float:
     with tempfile.TemporaryDirectory(prefix='ac-outro-') as tmp:
         concat = Path(tmp) / 'concat.txt'
@@ -325,16 +334,13 @@ def _append(source: Path, partial: Path, width: int, height: int) -> float:
                 ffmpeg, '-v', 'error', '-f', 'concat', '-safe', '0', '-i', str(concat),
                 '-map', '0:v:0', '-c:v', 'copy', '-an', '-y', str(v_only),
             ], timeout=120)
-            has_audio = False
-            try:
+            if _has_audio_stream(source):
+                # Never silently drop source audio on concat error: let SubprocessError
+                # propagate so append_outro() safely delivers the original video+audio intact.
                 _ffmpeg([
                     ffmpeg, '-v', 'error', '-f', 'concat', '-safe', '0', '-i', str(concat),
                     '-map', '0:a:0', '-c:a', 'copy', '-vn', '-y', str(a_only),
                 ], timeout=120)
-                has_audio = a_only.is_file() and a_only.stat().st_size > 0
-            except subprocess.SubprocessError:
-                has_audio = False
-            if has_audio:
                 _ffmpeg([
                     ffmpeg, '-v', 'error', '-i', str(v_only), '-i', str(a_only),
                     '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy',
