@@ -115,7 +115,7 @@ test('OverseasGatewayPanel shows env-override notice and keeps modal open with w
       },
       './connectorsApi': {
         connectorsApi: {
-          saveZernioConfig: async () => zernioResponse,
+          saveZernioConfig: async () => (typeof zernioResponse === 'function' ? zernioResponse() : zernioResponse),
           clearZernioConfig: async () => ({ ok: true, configured: false }),
         },
         notifyConnectorsChanged: () => {},
@@ -217,6 +217,79 @@ test('OverseasGatewayPanel shows env-override notice and keeps modal open with w
     assert.equal(closeCount, 1, 'Upload-Post env-overridden save MUST NOT close modal')
     assert.equal(toasts[2].kind, 'warning')
     assert.ok(toasts[2].msg.includes('UPLOAD_POST_API_KEY'))
+
+    // 5. Upload-Post profile-only save with env key note (no key submitted, user matches) -> succeeds & closes modal
+    upResponse = {
+      ok: true,
+      configured: true,
+      source: 'env',
+      api_key_masked: 'up_env***',
+      user: 'demo',
+      note: '已保存到文件，但当前进程用的是环境变量 UPLOAD_POST_API_KEY',
+    }
+    await act(async () => {
+      upSaveBtn.click()
+      await new Promise(r => setTimeout(r, 10))
+    })
+    assert.equal(closeCount, 2, 'profile-only save with env key note must close modal')
+    assert.equal(toasts[3].kind, 'success')
+    assert.equal(container.querySelector('[data-testid="gateway-save-warning"]'), null)
+
+    // 6. Upload-Post profile-only save overridden by UPLOAD_POST_USER -> warns with UPLOAD_POST_USER & stays open
+    upResponse = {
+      ok: true,
+      configured: true,
+      source: 'env',
+      api_key_masked: 'up_env***',
+      user: 'env-override-profile',
+      note: '已保存到文件，但当前进程用的是环境变量 UPLOAD_POST_API_KEY',
+    }
+    await act(async () => {
+      upSaveBtn.click()
+      await new Promise(r => setTimeout(r, 10))
+    })
+    assert.equal(closeCount, 2, 'profile-only save overridden by UPLOAD_POST_USER must stay open')
+    assert.equal(toasts[4].kind, 'warning')
+    assert.ok(toasts[4].msg.includes('UPLOAD_POST_USER'))
+    assert.ok(container.querySelector('[data-testid="gateway-save-warning"]')?.textContent.includes('UPLOAD_POST_USER'))
+
+    // 7. Pending Zernio save must not restore a warning on Upload-Post after switching tabs
+    await act(async () => {
+      container.querySelector('[data-testid="tab-zernio"]').click()
+    })
+    let resolveDelayedZernio
+    zernioResponse = () => new Promise((resolve) => {
+      resolveDelayedZernio = resolve
+    })
+    const zernioInput2 = container.querySelector('#ac-zernio-key')
+    await act(async () => {
+      setInputValue(win, zernioInput2, 'sk_live_pending')
+    })
+    const zernioSaveBtn2 = Array.from(container.querySelectorAll('button')).find(b => b.textContent === '保存并校验')
+    await act(async () => {
+      zernioSaveBtn2.click()
+    })
+    await act(async () => {
+      container.querySelector('[data-testid="tab-upload_post"]').click()
+    })
+    await act(async () => {
+      resolveDelayedZernio({
+        ok: true,
+        configured: true,
+        source: 'env',
+        api_key_masked: 'sk_env***',
+        accounts: [],
+        connected_platforms: [],
+        reconnect_platforms: [],
+        note: '已保存到文件，但当前进程用的是环境变量 ZERNIO_API_KEY',
+      })
+      await new Promise(r => setTimeout(r, 10))
+    })
+    assert.equal(
+      container.querySelector('[data-testid="gateway-save-warning"]'),
+      null,
+      'pending Zernio save must not display warning on Upload-Post after tab switch',
+    )
 
     await act(async () => { root.unmount() })
   })

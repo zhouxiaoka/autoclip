@@ -84,6 +84,8 @@ export const OverseasGatewayPanel: React.FC<{
 }) => {
   const [overseasTab, setOverseasTab] = useState<'zernio' | 'upload_post'>('zernio')
   const overseasTabTouchedRef = useRef(false)
+  const activeGatewayRef = useRef<'zernio' | 'upload_post'>('zernio')
+  const warningEpochRef = useRef(0)
 
   const [zernioKey, setZernioKey] = useState('')
   const [clearingZernio, setClearingZernio] = useState(false)
@@ -91,7 +93,7 @@ export const OverseasGatewayPanel: React.FC<{
   const [upKey, setUpKey] = useState('')
   const [upUser, setUpUser] = useState(overview?.channels?.upload_post?.user || '')
   const [clearingUp, setClearingUp] = useState(false)
-  const [saveWarning, setSaveWarning] = useState<string | null>(null)
+  const [saveWarning, setSaveWarning] = useState<{ gateway: 'zernio' | 'upload_post'; message: string } | null>(null)
 
   const zernioChannel = overview?.channels?.zernio
   const upChannel = overview?.channels?.upload_post
@@ -101,6 +103,7 @@ export const OverseasGatewayPanel: React.FC<{
   }, [upChannel?.user])
 
   useEffect(() => {
+    warningEpochRef.current += 1
     setSaveWarning(null)
   }, [open, platform])
 
@@ -113,12 +116,21 @@ export const OverseasGatewayPanel: React.FC<{
     const preferUploadPost = Boolean(
       initialOverview?.channels?.upload_post?.configured && !initialOverview?.channels?.zernio?.configured,
     )
-    setOverseasTab(preferUploadPost ? 'upload_post' : 'zernio')
+    const nextTab: 'zernio' | 'upload_post' = preferUploadPost ? 'upload_post' : 'zernio'
+    if (activeGatewayRef.current !== nextTab) {
+      activeGatewayRef.current = nextTab
+      warningEpochRef.current += 1
+    }
+    setOverseasTab(nextTab)
   }, [open, platform, initialOverview])
 
   useEffect(() => {
     if (!open || !overview || overseasTabTouchedRef.current) return
     if (overview.channels?.upload_post?.configured && !overview.channels?.zernio?.configured) {
+      if (activeGatewayRef.current !== 'upload_post') {
+        activeGatewayRef.current = 'upload_post'
+        warningEpochRef.current += 1
+      }
       setOverseasTab('upload_post')
     }
   }, [open, overview])
@@ -129,6 +141,7 @@ export const OverseasGatewayPanel: React.FC<{
       setError(t('publish.connectors.zernio_key_missing'))
       return
     }
+    const requestEpoch = warningEpochRef.current
     setSavingZernio(true)
     setError(null)
     setSaveWarning(null)
@@ -145,7 +158,9 @@ export const OverseasGatewayPanel: React.FC<{
         const warnMsg = saved.source === 'env'
           ? t('publish.connectors.saved_env_override_warning', { envVar: detectedEnvVar })
           : noteText
-        setSaveWarning(warnMsg)
+        if (warningEpochRef.current === requestEpoch && activeGatewayRef.current === 'zernio') {
+          setSaveWarning({ gateway: 'zernio', message: warnMsg })
+        }
         acToast.warning(warnMsg)
         return
       }
@@ -186,6 +201,7 @@ export const OverseasGatewayPanel: React.FC<{
       setError(t('填写密钥，或选择一个默认账号'))
       return
     }
+    const requestEpoch = warningEpochRef.current
     setSavingUp(true)
     setError(null)
     setSaveWarning(null)
@@ -196,16 +212,30 @@ export const OverseasGatewayPanel: React.FC<{
       })
       setUpKey('')
       const noteText = typeof saved.note === 'string' ? saved.note.trim() : ''
-      const envOverridden = (Boolean(key) && saved.source === 'env') || Boolean(noteText)
+      const keyEnvOverridden = Boolean(key) && (saved.source === 'env' || Boolean(noteText))
+      const savedUser = typeof saved.user === 'string' ? saved.user.trim() : ''
+      const profileEnvOverridden = Boolean(profile) && Boolean(savedUser) && savedUser !== profile
+      const envOverridden = keyEnvOverridden || profileEnvOverridden
       notifyConnectorsChanged()
       const next = await refreshOverview()
       onAuthorized?.(platform, next ?? undefined)
       if (envOverridden) {
         const detectedEnvVar = noteText.match(/\b[A-Z0-9_]*API_KEY\b/)?.[0] || 'UPLOAD_POST_API_KEY'
-        const warnMsg = Boolean(key) && saved.source === 'env'
-          ? t('publish.connectors.saved_env_override_warning', { envVar: detectedEnvVar })
-          : noteText
-        setSaveWarning(warnMsg)
+        let warnMsg: string
+        if (keyEnvOverridden && profileEnvOverridden) {
+          warnMsg = t('publish.connectors.saved_env_override_warning', {
+            envVar: `${detectedEnvVar} / UPLOAD_POST_USER`,
+          })
+        } else if (profileEnvOverridden) {
+          warnMsg = t('publish.connectors.saved_env_override_warning', { envVar: 'UPLOAD_POST_USER' })
+        } else if (saved.source === 'env') {
+          warnMsg = t('publish.connectors.saved_env_override_warning', { envVar: detectedEnvVar })
+        } else {
+          warnMsg = noteText
+        }
+        if (warningEpochRef.current === requestEpoch && activeGatewayRef.current === 'upload_post') {
+          setSaveWarning({ gateway: 'upload_post', message: warnMsg })
+        }
         acToast.warning(warnMsg)
         return
       }
@@ -244,10 +274,13 @@ export const OverseasGatewayPanel: React.FC<{
           ariaLabel={t('publish.connectors.gateway_switcher')}
           value={overseasTab}
           onChange={(next) => {
+            const nextTab = next as 'zernio' | 'upload_post'
             overseasTabTouchedRef.current = true
+            activeGatewayRef.current = nextTab
+            warningEpochRef.current += 1
             setError(null)
             setSaveWarning(null)
-            setOverseasTab(next as 'zernio' | 'upload_post')
+            setOverseasTab(nextTab)
           }}
           options={[
             { value: 'zernio', label: zernioChannel?.configured ? 'Zernio ✓' : 'Zernio' },
@@ -278,9 +311,9 @@ export const OverseasGatewayPanel: React.FC<{
               onClear={() => void clearZernio()}
             />
           )}
-          {saveWarning && (
+          {saveWarning?.gateway === 'zernio' && (
             <p className="ac-inline-warn" role="alert" data-testid="gateway-save-warning" style={{ margin: 0 }}>
-              {saveWarning}
+              {saveWarning.message}
             </p>
           )}
 
@@ -347,9 +380,9 @@ export const OverseasGatewayPanel: React.FC<{
               onClear={() => void clearUploadPost()}
             />
           )}
-          {saveWarning && (
+          {saveWarning?.gateway === 'upload_post' && (
             <p className="ac-inline-warn" role="alert" data-testid="gateway-save-warning" style={{ margin: 0 }}>
-              {saveWarning}
+              {saveWarning.message}
             </p>
           )}
 
