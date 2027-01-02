@@ -155,6 +155,17 @@ def test_coalesce_short_latin_cues_preserves_packaging_cue_source_text():
     assert fwd_out[0].text == "Elon Musk, launched a new rocket."
     assert fwd_out[0].source_text == "埃隆·马斯克， 发射了新火箭。"
 
+    # Mixed-field cues: if only one side sets source_text, fall back to the other side's original
+    mixed = [
+        PackagingCue(start=1.0, end=3.5, text="One last question.", original="最后一个问题。"),
+        PackagingCue(start=3.5, end=3.9, text="Yeah.", original="嗯。", source_text="嗯。"),
+    ]
+    mixed_out = coalesce_short_latin_cues(mixed)
+    assert len(mixed_out) == 1
+    assert mixed_out[0].text == "One last question. Yeah."
+    assert mixed_out[0].original == "最后一个问题。 嗯。"
+    assert mixed_out[0].source_text == "最后一个问题。 嗯。"
+
 
 def test_classify_shot_state_records_subject_union_and_duo_wide_safe_zoom():
     """Two-person wide studio shot (like Case 19) computes safe ~1.25-1.50x zoom keeping both speakers inside."""
