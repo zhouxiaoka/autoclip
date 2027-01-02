@@ -234,7 +234,7 @@ def _is_latin_translation_pair(line0: str, line1: str) -> bool:
     a, b = line0.strip(), line1.strip()
     if not a or not b or a == b:
         return False
-    if _SPEAKER_PREFIX_RE.match(a) and _SPEAKER_PREFIX_RE.match(b):
+    if _SPEAKER_PREFIX_RE.match(b):
         return False
     first_clean = _TAG_RE.sub('', a).rstrip().rstrip('"\'”’»)]}')
     if not first_clean or first_clean[-1] not in '.!?;:…':
@@ -271,11 +271,7 @@ def split_bilingual_srt_cues(raw_texts: Sequence[str]) -> list[tuple[str, str | 
     # of three or more lines do not: that rule never splits them, so they show only wrapping.
     bilingual_cues = {
         index for index, lines in cue_lines.items()
-        if (
-            latin_is_bilingual and len(lines) == 2
-            and (bool(splits[index][1]) or _is_latin_translation_pair(lines[0], lines[1]))
-            if index in latin_cues else splits[index][1]
-        )
+        if (latin_is_bilingual and len(lines) == 2 if index in latin_cues else splits[index][1])
     }
     # An exact quarter. has_bilingual_entries rounds down, which would let a single product name
     # on its own line make a Korean or Chinese file of five to seven cues bilingual.
@@ -286,7 +282,8 @@ def split_bilingual_srt_cues(raw_texts: Sequence[str]) -> list[tuple[str, str | 
             for i in bilingual_cues & latin_cues:
                 if splits[i][1] is None:
                     lines = cue_lines[i]
-                    splits[i] = (lines[0].strip(), lines[1].strip())
+                    if _is_latin_translation_pair(lines[0], lines[1]):
+                        splits[i] = (lines[0].strip(), lines[1].strip())
         # A Latin brand can outweigh the Han characters in a Chinese line. Infer its slot
         # only from a strict majority of unambiguous two-line pairs in this bilingual file.
         for slot in (0, 1):

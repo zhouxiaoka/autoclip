@@ -497,6 +497,7 @@ def test_short_latin_bilingual_cues_split_into_primary_and_secondary(tmp_path):
         'OK.\nOK.',
         'I think we should go\nhome before dark.',
         '- Where is John?\n- He left.',
+        'Where is John?\n- He left.',
         'We are here today.\nWe have our friends.',
     ]
     expected = [
@@ -508,6 +509,7 @@ def test_short_latin_bilingual_cues_split_into_primary_and_secondary(tmp_path):
         ('OK.\nOK.', None),
         ('I think we should go\nhome before dark.', None),
         ('- Where is John?\n- He left.', None),
+        ('Where is John?\n- He left.', None),
         ('We are here today.\nWe have our friends.', None),
     ]
     assert split_bilingual_srt_cues(pairs) == expected
@@ -515,6 +517,17 @@ def test_short_latin_bilingual_cues_split_into_primary_and_secondary(tmp_path):
     entries = TextProcessor.parse_srt(_write_srt(tmp_path / 'short_latin_pairs.srt', pairs))
     assert [(entry['text'], entry.get('source_text')) for entry in entries] == expected
     assert all('source_text' not in entry for entry in entries[5:])
+
+    # Unpunctuated short pairs still count toward file-level evidence so established splits survive.
+    unpunctuated = [
+        'This is the house that we bought.\nEsta es la casa que compramos, ¿no?',
+        'Yes\nSí',
+        'Maybe\nQuizás',
+    ]
+    unpunct_entries = TextProcessor.parse_srt(_write_srt(tmp_path / 'unpunct_latin_pairs.srt', unpunctuated))
+    assert unpunct_entries[0]['text'] == 'This is the house that we bought.'
+    assert unpunct_entries[0]['source_text'] == 'Esta es la casa que compramos, ¿no?'
+    assert has_bilingual_entries(unpunct_entries) is True
 
 
 def test_latin_brand_in_bilingual_cue_respects_file_order():
