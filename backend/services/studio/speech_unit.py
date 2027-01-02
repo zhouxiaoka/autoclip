@@ -310,6 +310,10 @@ def coalesce_short_latin_cues(
         r_orig = str(_get(right_item, "original", "") or "").strip()
         if l_orig or r_orig:
             updates["original"] = _join_text(l_orig, r_orig)
+        l_src = str(_get(left_item, "source_text", "") or "").strip()
+        r_src = str(_get(right_item, "source_text", "") or "").strip()
+        if l_src or r_src:
+            updates["source_text"] = _join_text(l_src, r_src)
         l_sec = str(_get(left_item, "secondary", "") or "").strip()
         r_sec = str(_get(right_item, "secondary", "") or "").strip()
         if l_sec or r_sec:
