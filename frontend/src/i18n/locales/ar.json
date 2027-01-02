@@ -3459,5 +3459,5 @@
   "studio.packaging_runtime.project_banner_cta": "تثبيت محرك HD وإعادة التصيير",
   "studio.packaging_runtime.project_banner_rerendering": "جارٍ إعادة تصيير المقاطع…",
   "publish.connectors.env_override_notice": "يتم تجاوزه حالياً بمتغير البيئة {{envVar}}. لن تسري المفاتيح المحفوظة هنا إلا بعد إزالته.",
-  "publish.connectors.saved_env_override_warning": "تم الحفظ في الملف المحلي، لكن العملية الحالية تستخدم متغير البيئة {{envVar}} لذا لم يتبدل الحساب. أزل {{envVar}} وأعد التشغيل."
+  "publish.connectors.saved_env_override_warning": "تم الحفظ في الملف المحلي، لكن العملية الحالية تستخدم متغير البيئة {{envVar}} لذا لم يتبدل الحساب. أزل هذا المتغير وأعد التشغيل."
 }

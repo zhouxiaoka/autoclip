@@ -3459,5 +3459,5 @@
   "studio.packaging_runtime.project_banner_cta": "HD-Rendering-Engine installieren & neu rendern",
   "studio.packaging_runtime.project_banner_rerendering": "Herabgestufte Clips werden neu gerendert…",
   "publish.connectors.env_override_notice": "Derzeit durch Umgebungsvariable {{envVar}} überschrieben. Hier gespeicherte Schlüssel gelten erst nach deren Entfernung.",
-  "publish.connectors.saved_env_override_warning": "Lokal gespeichert, aber der laufende Prozess wird durch {{envVar}} überschrieben, sodass das Konto nicht gewechselt wurde. Entfernen Sie {{envVar}} und starten Sie neu."
+  "publish.connectors.saved_env_override_warning": "Lokal gespeichert, aber der laufende Prozess wird durch {{envVar}} überschrieben, sodass das Konto nicht gewechselt wurde. Entfernen Sie diese Variable und starten Sie neu."
 }

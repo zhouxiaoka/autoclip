@@ -3459,5 +3459,5 @@
   "studio.packaging_runtime.project_banner_cta": "Instalar motor HD y volver a renderizar",
   "studio.packaging_runtime.project_banner_rerendering": "Volviendo a renderizar clips…",
   "publish.connectors.env_override_notice": "Actualmente anulado por la variable de entorno {{envVar}}. Las claves guardadas aquí solo se aplicarán tras eliminarla.",
-  "publish.connectors.saved_env_override_warning": "Guardado en el archivo local, pero el proceso actual está anulado por {{envVar}}, por lo que la cuenta no cambió. Elimina {{envVar}} y reinicia."
+  "publish.connectors.saved_env_override_warning": "Guardado en el archivo local, pero el proceso actual está anulado por {{envVar}}, por lo que la cuenta no cambió. Elimina esa variable y reinicia."
 }

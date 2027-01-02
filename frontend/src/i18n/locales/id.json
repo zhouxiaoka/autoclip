@@ -3459,5 +3459,5 @@
   "studio.packaging_runtime.project_banner_cta": "Pasang mesin render HD & render ulang",
   "studio.packaging_runtime.project_banner_rerendering": "Merender ulang klip…",
   "publish.connectors.env_override_notice": "Saat ini ditimpa oleh variabel lingkungan {{envVar}}. Kunci yang disimpan di sini baru berlaku setelah variabel tersebut dihapus.",
-  "publish.connectors.saved_env_override_warning": "Tersimpan ke file lokal, tetapi proses aktif masih ditimpa oleh variabel lingkungan {{envVar}} sehingga akun belum berpindah. Hapus {{envVar}} lalu mulai ulang."
+  "publish.connectors.saved_env_override_warning": "Tersimpan ke file lokal, tetapi proses aktif masih ditimpa oleh variabel lingkungan {{envVar}} sehingga akun belum berpindah. Hapus variabel tersebut lalu mulai ulang."
 }

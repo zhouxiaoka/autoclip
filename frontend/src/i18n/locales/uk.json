@@ -3459,5 +3459,5 @@
   "studio.packaging_runtime.project_banner_cta": "Встановити HD-рушій і перерендерити",
   "studio.packaging_runtime.project_banner_rerendering": "Перерендеринг кліпів…",
   "publish.connectors.env_override_notice": "Наразі перевизначено змінною середовища {{envVar}}. Збережені тут ключі запрацюють лише після її видалення.",
-  "publish.connectors.saved_env_override_warning": "Ключ збережено у файл, але поточний процес використовує змінну середовища {{envVar}}, тому акаунт не перемкнувся. Видаліть {{envVar}} і перезапустіть."
+  "publish.connectors.saved_env_override_warning": "Ключ збережено у файл, але поточний процес використовує змінну середовища {{envVar}}, тому акаунт не перемкнувся. Видаліть її і перезапустіть."
 }

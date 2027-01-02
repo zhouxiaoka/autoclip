@@ -3459,5 +3459,5 @@
   "studio.packaging_runtime.project_banner_cta": "Cài công cụ kết xuất HD & xuất lại",
   "studio.packaging_runtime.project_banner_rerendering": "Đang kết xuất lại các clip…",
   "publish.connectors.env_override_notice": "Hiện đang bị ghi đè bởi biến môi trường {{envVar}}. Khóa lưu tại đây chỉ có hiệu lực sau khi gỡ biến này.",
-  "publish.connectors.saved_env_override_warning": "Đã lưu vào tệp cục bộ, nhưng tiến trình hiện tại đang dùng biến môi trường {{envVar}} nên tài khoản chưa chuyển. Hãy gỡ {{envVar}} và khởi động lại."
+  "publish.connectors.saved_env_override_warning": "Đã lưu vào tệp cục bộ, nhưng tiến trình hiện tại đang dùng biến môi trường {{envVar}} nên tài khoản chưa chuyển. Hãy gỡ biến này và khởi động lại."
 }

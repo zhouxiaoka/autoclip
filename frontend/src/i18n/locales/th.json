@@ -3459,5 +3459,5 @@
   "studio.packaging_runtime.project_banner_cta": "ติดตั้งเอนจินเรนเดอร์ HD และเรนเดอร์ใหม่",
   "studio.packaging_runtime.project_banner_rerendering": "กำลังเรนเดอร์คลิปใหม่…",
   "publish.connectors.env_override_notice": "ขณะนี้ถูกแทนที่ด้วยตัวแปรสภาพแวดล้อม {{envVar}} คีย์ที่บันทึกที่นี่จะมีผลหลังจากลบตัวแปรนี้แล้วเท่านั้น",
-  "publish.connectors.saved_env_override_warning": "บันทึกลงไฟล์แล้ว แต่โปรเซสปัจจุบันยังถูกแทนที่ด้วยตัวแปรสภาพแวดล้อม {{envVar}} จึงยังไม่สลับบัญชี โปรดลบ {{envVar}} แล้วรีสตาร์ทแอป"
+  "publish.connectors.saved_env_override_warning": "บันทึกลงไฟล์แล้ว แต่โปรเซสปัจจุบันยังถูกแทนที่ด้วยตัวแปรสภาพแวดล้อม {{envVar}} จึงยังไม่สลับบัญชี โปรดลบตัวแปรนี้แล้วรีสตาร์ทแอป"
 }

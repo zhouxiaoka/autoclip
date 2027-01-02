@@ -3459,5 +3459,5 @@
   "studio.packaging_runtime.project_banner_cta": "نصب موتور رندر HD و بازرندر",
   "studio.packaging_runtime.project_banner_rerendering": "در حال بازرندر کلیپ‌ها…",
   "publish.connectors.env_override_notice": "در حال حاضر توسط متغیر محیطی {{envVar}} بازنویسی شده است. کلیدهای ذخیره‌شده اینجا تنها پس از حذف آن اعمال می‌شوند.",
-  "publish.connectors.saved_env_override_warning": "در فایل محلی ذخیره شد، اما فرآیند فعلی توسط متغیر محیطی {{envVar}} بازنویسی شده و حساب تغییر نکرد. {{envVar}} را حذف و برنامه را دوباره اجرا کنید."
+  "publish.connectors.saved_env_override_warning": "در فایل محلی ذخیره شد، اما فرآیند فعلی توسط متغیر محیطی {{envVar}} بازنویسی شده و حساب تغییر نکرد. این متغیر را حذف و برنامه را دوباره اجرا کنید."
 }

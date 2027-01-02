@@ -101,13 +101,15 @@ export const OverseasGatewayPanel: React.FC<{
   }, [upChannel?.user])
 
   useEffect(() => {
+    setSaveWarning(null)
+  }, [open, platform])
+
+  useEffect(() => {
     if (!open) {
       overseasTabTouchedRef.current = false
-      setSaveWarning(null)
       return
     }
     overseasTabTouchedRef.current = false
-    setSaveWarning(null)
     const preferUploadPost = Boolean(
       initialOverview?.channels?.upload_post?.configured && !initialOverview?.channels?.zernio?.configured,
     )
@@ -139,8 +141,9 @@ export const OverseasGatewayPanel: React.FC<{
       const next = await refreshOverview()
       onAuthorized?.(platform, next ?? undefined)
       if (envOverridden) {
+        const detectedEnvVar = noteText.match(/\b[A-Z0-9_]*API_KEY\b/)?.[0] || 'ZERNIO_API_KEY'
         const warnMsg = saved.source === 'env'
-          ? t('publish.connectors.saved_env_override_warning', { envVar: 'ZERNIO_API_KEY' })
+          ? t('publish.connectors.saved_env_override_warning', { envVar: detectedEnvVar })
           : noteText
         setSaveWarning(warnMsg)
         acToast.warning(warnMsg)
@@ -193,13 +196,14 @@ export const OverseasGatewayPanel: React.FC<{
       })
       setUpKey('')
       const noteText = typeof saved.note === 'string' ? saved.note.trim() : ''
-      const envOverridden = saved.source === 'env' || Boolean(noteText)
+      const envOverridden = (Boolean(key) && saved.source === 'env') || Boolean(noteText)
       notifyConnectorsChanged()
       const next = await refreshOverview()
       onAuthorized?.(platform, next ?? undefined)
       if (envOverridden) {
-        const warnMsg = saved.source === 'env'
-          ? t('publish.connectors.saved_env_override_warning', { envVar: 'UPLOAD_POST_API_KEY' })
+        const detectedEnvVar = noteText.match(/\b[A-Z0-9_]*API_KEY\b/)?.[0] || 'UPLOAD_POST_API_KEY'
+        const warnMsg = Boolean(key) && saved.source === 'env'
+          ? t('publish.connectors.saved_env_override_warning', { envVar: detectedEnvVar })
           : noteText
         setSaveWarning(warnMsg)
         acToast.warning(warnMsg)
@@ -267,7 +271,7 @@ export const OverseasGatewayPanel: React.FC<{
             <GatewayConfiguredSummary
               apiKeyMasked={zernioChannel.api_key_masked}
               source={zernioChannel.source}
-              envVarName="ZERNIO_API_KEY"
+              envVarName="ZERNIO_API_KEY / LATE_API_KEY"
               connectedPlatforms={zernioChannel.connected_platforms}
               channelError={zernioChannel.error}
               clearing={clearingZernio}

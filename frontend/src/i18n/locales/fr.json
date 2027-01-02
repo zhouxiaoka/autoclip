@@ -3459,5 +3459,5 @@
   "studio.packaging_runtime.project_banner_cta": "Installer le moteur HD et rerendre",
   "studio.packaging_runtime.project_banner_rerendering": "Rerendu des clips rétrogradés…",
   "publish.connectors.env_override_notice": "Actuellement remplacé par la variable d’environnement {{envVar}}. Les clés enregistrées ici ne prendront effet qu’après sa suppression.",
-  "publish.connectors.saved_env_override_warning": "Enregistré localement, mais le processus actuel utilise la variable {{envVar}} ; le compte n’a pas changé. Supprimez {{envVar}} et redémarrez."
+  "publish.connectors.saved_env_override_warning": "Enregistré localement, mais le processus actuel utilise la variable {{envVar}} ; le compte n’a pas changé. Supprimez cette variable et redémarrez."
 }

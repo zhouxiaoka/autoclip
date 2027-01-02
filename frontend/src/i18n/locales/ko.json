@@ -3459,5 +3459,5 @@
   "studio.packaging_runtime.project_banner_cta": "HD 렌더링 엔진 설치 및 재렌더링",
   "studio.packaging_runtime.project_banner_rerendering": "다운그레이드 클립 재렌더링 중…",
   "publish.connectors.env_override_notice": "현재 환경 변수 {{envVar}}에 의해 재정의되어 있습니다. 여기에 저장한 키는 해당 변수를 제거해야 적용됩니다.",
-  "publish.connectors.saved_env_override_warning": "로컬 파일에 저장되었지만 현재 프로세스가 환경 변수 {{envVar}}로 재정의되어 계정이 전환되지 않았습니다. {{envVar}}를 제거한 뒤 재시작하세요."
+  "publish.connectors.saved_env_override_warning": "로컬 파일에 저장되었지만 현재 프로세스가 환경 변수 {{envVar}}로 재정의되어 계정이 전환되지 않았습니다. 해당 변수를 제거한 뒤 재시작하세요."
 }
