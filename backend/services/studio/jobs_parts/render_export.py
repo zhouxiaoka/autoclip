@@ -15,13 +15,25 @@ from backend.services.studio.templates import registry as template_registry
 logger = logging.getLogger("backend.services.studio.jobs")
 
 
+def _render_result_degraded(result) -> bool:
+    """True when a completed render fell back to a downgraded template or plain clip."""
+    if not isinstance(result, dict):
+        return False
+    if result.get('degraded_plain_render'):
+        return True
+    template_render = result.get('template_render')
+    return isinstance(template_render, dict) and template_render.get('downgraded') is True
+
+
 def export(project_id, draft, *, brand_outro=False, _variant_identity=None, html_template=None, html_fallback=None, safe_area='xiaohongshu', requested_template=None, clean_source=False):
     _j = jobs_facade()
+    from backend.services import labs_settings
     from backend.services.output_branding import load_settings
     brand_outro = False if clean_source else bool(brand_outro and load_settings().enabled)
+    automotion_enabled = bool(labs_settings.is_automotion_enabled())
     from backend.services.studio.template_choice import recorded_style
     style = recorded_style(None if clean_source else html_template, None if clean_source else requested_template)
-    job = {'job_id': uuid.uuid4().hex, 'status': 'queued', 'percent': 0, 'draft_id': draft.id, 'title': draft.title, 'revision': draft.revision, 'brand_outro': brand_outro, 'clean_source': bool(clean_source), 'created_at': _j.store.now(), 'instance': _j.store.INSTANCE, 'snapshot': draft.model_dump(), **style}
+    job = {'job_id': uuid.uuid4().hex, 'status': 'queued', 'percent': 0, 'draft_id': draft.id, 'title': draft.title, 'revision': draft.revision, 'brand_outro': brand_outro, 'clean_source': bool(clean_source), 'automotion_enabled': automotion_enabled, 'created_at': _j.store.now(), 'instance': _j.store.INSTANCE, 'snapshot': draft.model_dump(), **style}
     if not clean_source and template_registry.is_html_template(html_template) and template_registry.is_html_template(style['template']):
         job['html_template'] = html_template
         job['html_safe_area'] = safe_area
@@ -36,12 +48,29 @@ def export(project_id, draft, *, brand_outro=False, _variant_identity=None, html
     def _completed_output_reusable(candidate) -> bool:
         if candidate.get('status') != 'completed':
             return False
-        raw_out = candidate.get('output_path') or candidate.get('file_path') or ''
-        if not raw_out:
+        # A downgraded fallback (missing packaging runtime or failed overlay) must not be
+        # returned again after the user repairs the cause; render the requested output.
+        if _render_result_degraded(candidate.get('result')):
             return False
-        try:
+        # AutoMotion changes the rendered output independently of the draft; older jobs
+        # without a recorded identity are treated as cache misses.
+        if not isinstance(candidate.get('automotion_enabled'), bool) or candidate['automotion_enabled'] != automotion_enabled:
+            return False
+        raw_out = candidate.get('output_path') or candidate.get('file_path') or ''
+        if raw_out:
             from pathlib import Path as _Path
             out_path = _Path(raw_out)
+        else:
+            # Jobs written by export()/render never store a path; the renderer always writes
+            # output/studio/<job_id>.mp4. Resolve that canonical file for reuse checks.
+            job_id = str(candidate.get('job_id') or '')
+            if not re.fullmatch(r'[a-f0-9]{32}', job_id):
+                return False
+            try:
+                out_path = _j.store.directory(project_id) / 'output' / 'studio' / f'{job_id}.mp4'
+            except (OSError, ValueError):
+                return False
+        try:
             return out_path.is_file() and out_path.stat().st_size >= 1024
         except OSError:
             return False

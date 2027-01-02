@@ -124,6 +124,7 @@ def test_render_export_reuses_completed_valid_mp4_and_rerenders_missing_file(tmp
         "title": draft.title,
         "revision": draft.revision,
         "brand_outro": False,
+        "automotion_enabled": False,
         "template": "classic",
         "requested_template": "classic",
         "output_path": str(valid_mp4),
@@ -154,6 +155,7 @@ def test_render_export_reuses_completed_valid_mp4_and_rerenders_missing_file(tmp
         "backend.services.output_branding.load_settings",
         lambda: SimpleNamespace(enabled=False),
     )
+    monkeypatch.setattr("backend.services.labs_settings.is_automotion_enabled", lambda: False)
 
     # 1. Existing completed job with valid MP4 on disk -> reused without dispatching FFmpeg
     res = render_export.export("proj-1", draft, brand_outro=False)
@@ -167,6 +169,174 @@ def test_render_export_reuses_completed_valid_mp4_and_rerenders_missing_file(tmp
     assert res2["job_id"] != "job-existing"
     assert res2["status"] == "queued"
     assert len(submitted) == 1
+
+
+def test_render_export_reuses_completed_job_without_stored_output_path(tmp_path: Path, monkeypatch) -> None:
+    draft = models.Draft(
+        id="d-canonical",
+        title="Canonical Output Clip",
+        revision=1,
+        aspect="portrait",
+        scenes=[models.Scene(id="s-1", label="part", start=0.0, end=12.0)],
+    )
+    job_id = "a" * 32
+    project_dir = tmp_path / "projects" / "proj-real"
+    output = project_dir / "output" / "studio" / f"{job_id}.mp4"
+    output.parent.mkdir(parents=True)
+    output.write_bytes(b"M" * 4096)
+
+    # Real jobs written by export()/render never carry output_path or file_path.
+    completed_job = {
+        "job_id": job_id,
+        "status": "completed",
+        "percent": 100,
+        "draft_id": draft.id,
+        "title": draft.title,
+        "revision": draft.revision,
+        "brand_outro": False,
+        "automotion_enabled": False,
+        "template": "classic",
+        "requested_template": "classic",
+        "snapshot": draft.model_dump(),
+    }
+    state = {"jobs": [completed_job]}
+    submitted: list[tuple] = []
+
+    class _FakeStore:
+        INSTANCE = "test-inst"
+        lock = __import__("threading").RLock()
+
+        @staticmethod
+        def now():
+            return "2026-12-10T00:00:00Z"
+
+        @staticmethod
+        def directory(_pid):
+            return project_dir
+
+        @staticmethod
+        def change(_pid, fn):
+            return fn(state)
+
+    class _FakeExecutor:
+        def submit(self, *args, **kwargs):
+            submitted.append((args, kwargs))
+
+    monkeypatch.setattr(jobs, "store", _FakeStore())
+    monkeypatch.setattr(jobs, "render_executor", _FakeExecutor())
+    monkeypatch.setattr(
+        "backend.services.output_branding.load_settings",
+        lambda: SimpleNamespace(enabled=False),
+    )
+    monkeypatch.setattr("backend.services.labs_settings.is_automotion_enabled", lambda: False)
+
+    res = render_export.export("proj-real", draft, brand_outro=False)
+    assert res["job_id"] == job_id
+    assert res["status"] == "completed"
+    assert len(submitted) == 0
+
+    output.unlink()
+    res2 = render_export.export("proj-real", draft, brand_outro=False)
+    assert res2["job_id"] != job_id
+    assert res2["status"] == "queued"
+    assert len(submitted) == 1
+
+
+def test_render_export_does_not_reuse_degraded_or_outdated_automotion_completed_job(tmp_path: Path, monkeypatch) -> None:
+    draft = models.Draft(
+        id="d-degraded",
+        title="Degraded Clip",
+        revision=1,
+        aspect="portrait",
+        scenes=[models.Scene(id="s-1", label="part", start=0.0, end=12.0)],
+    )
+    job_id = "b" * 32
+    project_dir = tmp_path / "projects" / "proj-degraded"
+    output = project_dir / "output" / "studio" / f"{job_id}.mp4"
+    output.parent.mkdir(parents=True)
+    output.write_bytes(b"M" * 4096)
+
+    base_job = {
+        "job_id": job_id,
+        "status": "completed",
+        "percent": 100,
+        "draft_id": draft.id,
+        "title": draft.title,
+        "revision": draft.revision,
+        "brand_outro": False,
+        "template": "classic",
+        "requested_template": "classic",
+        "snapshot": draft.model_dump(),
+    }
+    state = {"jobs": [dict(base_job)]}
+    submitted: list[tuple] = []
+
+    class _FakeStore:
+        INSTANCE = "test-inst"
+        lock = __import__("threading").RLock()
+
+        @staticmethod
+        def now():
+            return "2026-12-11T00:00:00Z"
+
+        @staticmethod
+        def directory(_pid):
+            return project_dir
+
+        @staticmethod
+        def change(_pid, fn):
+            return fn(state)
+
+    class _FakeExecutor:
+        def submit(self, *args, **kwargs):
+            submitted.append((args, kwargs))
+
+    monkeypatch.setattr(jobs, "store", _FakeStore())
+    monkeypatch.setattr(jobs, "render_executor", _FakeExecutor())
+    monkeypatch.setattr(
+        "backend.services.output_branding.load_settings",
+        lambda: SimpleNamespace(enabled=False),
+    )
+    automotion = {"enabled": False}
+    monkeypatch.setattr("backend.services.labs_settings.is_automotion_enabled", lambda: automotion["enabled"])
+
+    def _rerenders() -> bool:
+        before = len(submitted)
+        res = render_export.export("proj-degraded", draft, brand_outro=False)
+        assert res["status"] == "queued"
+        assert res["job_id"] != job_id
+        assert len(submitted) == before + 1
+        state["jobs"] = [dict(base_job)]
+        return True
+
+    # 1. Template fallback after a missing packaging runtime is never reused.
+    state["jobs"] = [{**base_job, "automotion_enabled": False,
+                      "result": {"template_render": {"template": "classic", "downgraded": True}}}]
+    _rerenders()
+
+    # 2. Plain-clip fallback is never reused.
+    state["jobs"] = [{**base_job, "automotion_enabled": False,
+                      "result": {"degraded_plain_render": True, "warnings": ["fallback"]}}]
+    _rerenders()
+
+    # 3. A completed job rendered under a different AutoMotion setting is not reused.
+    state["jobs"] = [{**base_job, "automotion_enabled": False, "result": {"template_render": {"downgraded": False}}}]
+    automotion["enabled"] = True
+    _rerenders()
+    automotion["enabled"] = False
+
+    # 4. Legacy completed jobs without the AutoMotion identity are cache misses.
+    state["jobs"] = [dict(base_job, result={"template_render": {"downgraded": False}})]
+    _rerenders()
+
+    # 5. A non-degraded completed job with matching identity is still reused.
+    state["jobs"] = [{**base_job, "automotion_enabled": False,
+                      "result": {"template_render": {"downgraded": False}}}]
+    before = len(submitted)
+    res = render_export.export("proj-degraded", draft, brand_outro=False)
+    assert res["job_id"] == job_id
+    assert res["status"] == "completed"
+    assert len(submitted) == before
 
 
 def test_content_drafts_rescues_empty_drafts_with_local_quick_cut_when_srt_exists(tmp_path: Path, monkeypatch) -> None:
