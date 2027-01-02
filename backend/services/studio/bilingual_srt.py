@@ -229,6 +229,22 @@ def _are_two_latin_languages(first_lines: Sequence[str], second_lines: Sequence[
     return min(first[lang0] - first[lang1], second[lang1] - second[lang0]) >= _MIN_LATIN_EVIDENCE
 
 
+def _is_latin_translation_pair(line0: str, line1: str) -> bool:
+    """Guard the file-level Latin bilingual fallback against wrapped sentences and dialogues."""
+    a, b = line0.strip(), line1.strip()
+    if not a or not b or a == b:
+        return False
+    if _SPEAKER_PREFIX_RE.match(a) and _SPEAKER_PREFIX_RE.match(b):
+        return False
+    first_clean = _TAG_RE.sub('', a).rstrip().rstrip('"\'”’»)]}')
+    if not first_clean or first_clean[-1] not in '.!?;:…':
+        return False
+    lang0, lang1 = _latin_sublanguage(a), _latin_sublanguage(b)
+    if lang0 and lang1 and lang0 == lang1:
+        return False
+    return True
+
+
 def split_bilingual_srt_cues(raw_texts: Sequence[str]) -> list[tuple[str, str | None]]:
     """Split the cues of one SRT file into ``(primary, secondary)`` only when the file is bilingual.
 
@@ -256,7 +272,8 @@ def split_bilingual_srt_cues(raw_texts: Sequence[str]) -> list[tuple[str, str | 
     bilingual_cues = {
         index for index, lines in cue_lines.items()
         if (
-            latin_is_bilingual and len(lines) == 2 and lines[0].strip() != lines[1].strip()
+            latin_is_bilingual and len(lines) == 2
+            and (bool(splits[index][1]) or _is_latin_translation_pair(lines[0], lines[1]))
             if index in latin_cues else splits[index][1]
         )
     }

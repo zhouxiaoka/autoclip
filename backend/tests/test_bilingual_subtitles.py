@@ -495,6 +495,9 @@ def test_short_latin_bilingual_cues_split_into_primary_and_secondary(tmp_path):
         'Look!\n¡Mira!',
         'Run!\n¡Corre!',
         'OK.\nOK.',
+        'I think we should go\nhome before dark.',
+        '- Where is John?\n- He left.',
+        'We are here today.\nWe have our friends.',
     ]
     expected = [
         ('This is the house that we bought.', 'Esta es la casa que compramos, ¿no?'),
@@ -503,12 +506,15 @@ def test_short_latin_bilingual_cues_split_into_primary_and_secondary(tmp_path):
         ('Look!', '¡Mira!'),
         ('Run!', '¡Corre!'),
         ('OK.\nOK.', None),
+        ('I think we should go\nhome before dark.', None),
+        ('- Where is John?\n- He left.', None),
+        ('We are here today.\nWe have our friends.', None),
     ]
     assert split_bilingual_srt_cues(pairs) == expected
 
     entries = TextProcessor.parse_srt(_write_srt(tmp_path / 'short_latin_pairs.srt', pairs))
     assert [(entry['text'], entry.get('source_text')) for entry in entries] == expected
-    assert 'source_text' not in entries[-1]
+    assert all('source_text' not in entry for entry in entries[5:])
 
 
 def test_latin_brand_in_bilingual_cue_respects_file_order():
